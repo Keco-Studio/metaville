@@ -1,5 +1,7 @@
-import { MAX_PLAN, own, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
+import { MAX_PLAN, own, parseRules, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
 import { advance, interrupt } from './actions';
+import { checkRulesAgainstWorld } from './effects';
+import { releaseDisabled } from './market';
 
 /** Moves the world on by one tick. The only way the world changes. */
 export function applyTick(s: WorldState, inputs: Input[]): WorldEvent[] {
@@ -10,8 +12,8 @@ export function applyTick(s: WorldState, inputs: Input[]): WorldEvent[] {
   return events;
 }
 
-function applyInput(s: WorldState, _events: WorldEvent[], input: Input): void {
-  if (input.kind === 'set_rules') return;
+function applyInput(s: WorldState, events: WorldEvent[], input: Input): void {
+  if (input.kind === 'set_rules') return setRules(s, events, input.rules);
   const ch = own(s.characters, input.characterId);
   if (!ch) return;
   if (input.kind === 'set_driver') {
@@ -22,4 +24,18 @@ function applyInput(s: WorldState, _events: WorldEvent[], input: Input): void {
   if (ch.status === 'collapsed') return;
   ch.plan = structuredClone(input.actions.slice(0, MAX_PLAN));
   interrupt(ch);
+}
+
+function setRules(s: WorldState, events: WorldEvent[], json: unknown): void {
+  // Checked here as well as at the edges, because a bad rule set is the one input that can break everything.
+  const parsed = parseRules(json);
+  const errors = parsed.ok ? checkRulesAgainstWorld(s, parsed.rules) : parsed.errors;
+  if (!parsed.ok || errors.length > 0) {
+    events.push({ tick: s.tick, type: 'rules_rejected', data: { errors: errors.join('\n') } });
+    return;
+  }
+  s.rules = parsed.rules;
+  s.ruleVersion++;
+  releaseDisabled(s);
+  events.push({ tick: s.tick, type: 'rules_changed', data: { version: s.ruleVersion } });
 }
