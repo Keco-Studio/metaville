@@ -55,7 +55,7 @@ export class Pictures {
     return name;
   }
   blob(): string {
-    return this.raw('blob', 26, 10, () => { const d = new Uint8ClampedArray(26 * 10 * 4); for (let y = 0; y < 10; y++) for (let x = 0; x < 26; x++) if (((x - 12.5) / 13) ** 2 + ((y - 4.5) / 5) ** 2 < 1) d.set([47, 26, 92, 255], (y * 26 + x) * 4); return d; });
+    return this.raw('blob', 34, 14, () => { const d = new Uint8ClampedArray(34 * 14 * 4); for (let y = 0; y < 14; y++) for (let x = 0; x < 34; x++) if (((x - 16.5) / 17) ** 2 + ((y - 6.5) / 7) ** 2 < 1) d.set([47, 26, 92, 255], (y * 34 + x) * 4); return d; });
   }
   glow(): string {
     if (!this.textures.exists('glow')) {
@@ -72,7 +72,7 @@ export class Pictures {
     const key = `building-${kind}-${w}x${h}-${kind === 'house' ? seed % 20 : 0}`;
     return this.make(key, () => { const { sprite, shadow, ...rest } = building(kind, w, h, kind === 'house' ? seed % 20 : seed); extras.set(key, rest); this.textures.addCanvas(`shadow-${key}`, canvas(shadow.w, shadow.h, shadow.d)); return sprite; });
   }
-  slabs(n: number): string { return this.make(`slabs-${n}`, () => slabs(n, n)); }
+  slabs(long: number): string { return this.make(`slabs-${long}`, () => slabs(long, long)); }
   sails(now: number): string { const f = Math.floor(now / 90) % SAIL_FRAMES; return this.make(`sails-${f}`, () => sails(f)); }
   lamp(): string { return this.make('lamp', lamp); }
   pile(): string { return this.make('pile', sack); }

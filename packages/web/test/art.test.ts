@@ -23,7 +23,7 @@ test('every kind of building can be painted at any size, even kinds invented lat
 });
 test('everyone can be painted in every pose, whatever their job or colours', () => {
   const poses: Pose[] = [{ kind: 'still' }, { kind: 'blink' }, { kind: 'walk', frame: 4 }, ...(['hands', 'axe', 'pick', 'rod', 'sickle', 'hammer'] as const).map((tool, frame): Pose => ({ kind: 'work', tool, frame }))];
-  for (const job of ['farmer', 'miner', 'healer', 'wizard', 'constructor']) for (const view of ['front', 'back'] as View[]) for (const pose of poses) {
+  for (const job of ['farmer', 'miner', 'healer', 'wizard', 'constructor']) for (const view of ['down', 'up', 'side', 'front', 'back'] as View[]) for (const pose of poses) {
     const s = person(outfit({ id: 'c1', name: 'Mira', job, look: { hair: 'nonsense', shirt: '#4d7fc4' } }), view, pose);
     expect(painted(s)).toBeGreaterThan(500);
     expect(s.on(FOOT.x - 3, FOOT.y - 2) || s.on(FOOT.x + 3, FOOT.y - 2) || s.on(FOOT.x, FOOT.y - 2)).toBe(true);
@@ -40,13 +40,13 @@ test('each creature has its own look, and unknown ones still get one', () => {
 });
 test('land is solid, water is see-through, and neighbouring squares join up', () => {
   const w = 24, terrain = Array.from({ length: w * w }, (_, i): Terrain => (i % w > 14 ? 'water' : TERRAINS[Math.floor(i / w / 3) % TERRAINS.length]!)), land = new Land(terrain, w, w);
-  const a = land.chunk(0, 0), sea = land.chunk(4, 1), alpha = (d: Uint8ClampedArray, x: number, y: number): number => d[(y * CHUNK + x) * 4 + 3]!;
-  for (let i = 0; i < CHUNK; i += 5) expect(alpha(land.chunk(2, 1), i % 60, 200)).toBe(255);
+  const a = land.chunk(0, 0), sea = land.chunk(3, 1), alpha = (d: Uint8ClampedArray, x: number, y: number): number => d[(y * CHUNK + x) * 4 + 3]!;
+  for (let i = 0; i < CHUNK; i += 5) expect(alpha(a, i, 40)).toBe(255);
   expect(alpha(sea, 60, 128)).toBe(0);
   expect(land.chunk(0, 0)).toEqual(a);
 });
 test('open water stays clear all the way across, with no foam far from land', () => {
-  const w = 24, land = new Land(Array.from({ length: w * w }, (_, i): Terrain => (i < w * 4 ? 'grass' : 'water')), w, w), d = land.chunk(3, 1);
+  const w = 24, land = new Land(Array.from({ length: w * w }, (_, i): Terrain => (i < w * 4 ? 'grass' : 'water')), w, w), d = land.chunk(1, 1);
   for (let x = 0; x < CHUNK; x++) expect(d[(220 * CHUNK + x) * 4 + 3], `column ${x}`).toBe(0);
 });
 test('the water repeats without a seam', () => {

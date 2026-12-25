@@ -295,10 +295,12 @@ viewers can report it, and the owner can hide text or suspend an account.
 
 ## Art
 
-Isometric view, chosen by the owner on 2026-12-25 after comparing it with a
-straight-on three-quarter view. Ground tiles are 64 x 32 pixel diamonds; east
-leads down to the right and south down to the left. Only the drawing is
-isometric: the world itself stays a square grid.
+The view follows a picture the owner chose on 2026-12-25, after trying a
+straight-on and an isometric view. The ground is seen straight on from above,
+so roads run straight across and straight up and down, on tiles of 48 x 32
+pixels. Buildings stand turned on it by about 30 degrees: the long front wall
+with the door faces the viewer, and one end wall shows on the left. Only the
+drawing is turned: the world itself stays a square grid.
 
 Warm, detailed pixel art with sunlit tops and violet shadows. Light follows the
 town clock. All of it is original and painted in code (`packages/web/src/art`),

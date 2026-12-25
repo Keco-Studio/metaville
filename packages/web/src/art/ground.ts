@@ -1,10 +1,10 @@
 import { TERRAINS, type Terrain } from '@metaville/shared';
+import { TH, TW } from './angle';
 import { blossom } from './nature';
 import { P, at, blend, cells, cl, fl, hash, noise, rgb, type RGB, type Ramp } from './pixels';
 
-/** The ground is seen at an angle: going east leads down to the right, and going south down to the left. */
-export const T = 32;
-export const spot = (mapHeight: number, x: number, y: number): [number, number] => [(x - y + mapHeight) * T, ((x + y) * T) / 2];
+/** Borders between kinds of land are worked out on tiles this wide, then stretched to the view. */
+const T = 32;
 export const CHUNK = 256;
 const N = 256, M = 40, SIZE = CHUNK + M * 2;
 const ID = Object.fromEntries(TERRAINS.map((t, i) => [t, i])) as Record<Terrain, number>;
@@ -41,13 +41,13 @@ function materials(): Cloth[] {
     const cx = hash(i, 1, 14) * N, cy = hash(i, 2, 14) * N, r = 3 + hash(i, 3, 14) * 7;
     for (let y = -r; y < r; y++) for (let x = -r; x < r; x++) { const v = y / (r * 0.66), u = x / r; if (u * u + v * v < 1) by.hill.px(cx + x, cy + y, u * u + v * v > 0.8 && v > 0 ? P.olive[1] : at(P.stone, cl(0.76 - u * 0.2 - v * 0.34 + (hash(fl(x / 3), fl(y / 2), i) - 0.5) * 0.2))); }
   }
-  by.path = new Cloth().fill((x, y) => at(P.dirt, cl(0.62 + (soft(x, y, 21) - 0.5) * 0.4 + (noise((y + x / 2) / 8, (y - x / 2) / 2, 22, 16) - 0.5) * 0.3)));
+  by.path = new Cloth().fill((x, y) => at(P.dirt, cl(0.62 + (soft(x, y, 21) - 0.5) * 0.4 + (noise(x / 8, y / 2, 22, 32) - 0.5) * (y % 2 ? 0.34 : 0.2))));
   for (let i = 0; i < 62; i++) { // flat stones trodden into the path
     const cx = hash(i, 1, 23) * N, cy = hash(i, 2, 23) * N, r = 3 + hash(i, 3, 23) * 6;
     for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) { const u = x / r, v = y / (r * 0.58), q = Math.abs(u) ** 2.6 + Math.abs(v) ** 2.6; if (q < 1) by.path.px(cx + x, cy + y, q > 0.72 && v > 0 ? P.dirt[0] : at(P.stone, cl(0.84 - u * 0.14 - v * 0.2))); }
   }
   by.soil = new Cloth().fill((x, y) => {
-    const k = (y - x / 2 + (noise(x / 16, y / 16, 31, 16) - 0.5) * 4 + 256) % 16, c = cells(x, y, 4, 32, 4, 64);
+    const k = (y + (noise(x / 16, y / 16, 31, 16) - 0.5) * 4 + 16) % 16, c = cells(x, y, 4, 32, 4, 64);
     return at(P.soil, cl(0.72 - Math.abs(k - 6) * 0.036 - (c.dx + c.dy) * 0.24 + (c.id - 0.5) * 0.22 - (k > 13 ? 0.08 : 0)));
   });
   by.water = new Cloth();
@@ -76,7 +76,7 @@ export class Land {
 
   /** What lies at a pixel, with rounded and ragged borders. */
   private kind(sx: number, sy: number, push: Int8Array): number {
-    const across = (sx - this.h * T) / 2, x = sy + across, y = sy - across;
+    const x = (sx * T) / TW, y = (sy * T) / TH;
     const i = fl(x / T), j = fl(y / T);
     if (i >= 0 && j >= 0 && i < this.w && j < this.h && this.plain[j * this.w + i]) return this.ids[j * this.w + i];
     const k = ((sy & 255) * N + (sx & 255)) * 2, fx = (x + push[k]) / T - 0.5, fy = (y + push[k + 1]) / T - 0.5, a = fl(fx), b = fl(fy), u = fx - a, v = fy - b;

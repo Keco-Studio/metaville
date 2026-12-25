@@ -84,8 +84,8 @@ export function boulder(seed: number, w: number, h: number, ore = 0, moss = 0.35
 
 /** One tile of wheat. `full` runs from stubble at 0 to ripe at 2. */
 export function wheat(seed: number, full: number): Sprite {
-  const s = new Sprite(68, 64), stalks: number[][] = [];
-  for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) { const x = (i + 0.2 + hash(i, j, seed) * 0.6) / 7, y = (j + 0.2 + hash(i, j, seed + 1) * 0.6) / 7; stalks.push([34 + (x - y) * 32, 30 + (x + y) * 16, i * 7 + j]); }
+  const s = new Sprite(56, 64), stalks: number[][] = [];
+  for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) { const x = (i + 0.2 + hash(i, j, seed) * 0.6) / 7, y = (j + 0.2 + hash(i, j, seed + 1) * 0.6) / 7; stalks.push([4 + x * 48, 30 + y * 32, i * 7 + j]); }
   stalks.sort((p, q) => p[1] - q[1]);
   for (const [x, foot, n] of stalks) {
     if (full === 0) { if (n % 2 === 0) { s.rect(x, foot - 4, 1, 5, P.hay[1]); s.px(x, foot - 5, P.hay[3]); } continue; }
@@ -166,12 +166,12 @@ export function lean(s: Sprite, by: number, still = 0): Sprite {
   return o;
 }
 
-/** Flat stones laid as a path, `n` tiles long, running down to the left. */
-export function slabs(n: number, seed: number): Sprite {
-  const s = new Sprite(n * 32 + 40, n * 16 + 20);
-  for (let i = 0; i < n * 3; i++) for (const side of i % 2 ? [0] : [-1, 1]) {
-    const along = i * 10.6 + 5, cx = s.w - 20 - along + side * 7, cy = 8 + along / 2 + side * 3.5, rx = side ? 7.5 : 10;
-    for (let y = -5; y < 6; y++) for (let x = -11; x < 12; x++) { const q = Math.abs(x / rx) ** 2.4 + Math.abs(y / 4) ** 2.4; if (q < 1) s.px(cx + x, cy + y, q > 0.7 && y > 0 ? P.stone[1] : at(P.stone, cl(0.86 - (x / rx) * 0.1 - (y / 4) * 0.14 + (hash(i, side, seed + 1) - 0.5) * 0.16))); }
+/** Flat stones laid as a path straight down, `long` pixels of it. */
+export function slabs(long: number, seed: number): Sprite {
+  const s = new Sprite(40, long + 6);
+  for (let i = 0; i * 9 + 5 < long; i++) for (const side of i % 2 ? [0] : [-1, 1]) {
+    const cx = 20 + side * 9 + (hash(i, side, seed) - 0.5) * 3, cy = 5 + i * 9, rx = side ? 8 : 11;
+    for (let y = -4; y < 5; y++) for (let x = -12; x < 13; x++) { const q = Math.abs(x / rx) ** 2.4 + Math.abs(y / 4) ** 2.4; if (q < 1) s.px(cx + x, cy + y, q > 0.7 && y > 0 ? P.stone[1] : at(P.stone, cl(0.86 - (x / rx) * 0.1 - (y / 4) * 0.14 + (hash(i, side, seed + 1) - 0.5) * 0.16))); }
   }
   return s;
 }

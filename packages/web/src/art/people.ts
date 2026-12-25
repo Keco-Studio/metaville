@@ -1,12 +1,25 @@
 import { own, type CharacterView } from '@metaville/shared';
-import { P, Sprite, at, cells, cl, fl, hash, mix, ramp, rgb, seedOf, tones, type RGB, type Ramp } from './pixels';
+import { P, Sprite, at, cells, cl, enlarge, fl, hash, mix, ramp, rgb, seedOf, tones, type RGB, type Ramp } from './pixels';
 
 // Everyone stands with their feet at this point of the picture. The rest is room for hats and tools.
-export const FOOT = { x: 32, y: 61 };
-const W = 64, H = 66, UP = 10;
+const AT = { x: 33, y: 61 };
+export const FOOT = { x: 44, y: 81 };
+const W = 66, H = 66, UP = 10;
 
-/** Everyone is seen at an angle, facing down to the right or up to the right. Turned the other way, they are mirrored. */
-export type View = 'front' | 'back';
+/** `side` looks right, `front` halfway between down and right, and `back` between up and right. The other half are mirrored. */
+export type View = 'down' | 'up' | 'side' | 'front' | 'back';
+type Angle = { view: View; flip: boolean };
+const facingTo = (view: View, flip = false): Angle => ({ view, flip });
+/** Every way to stand about, with faces more often than backs. */
+const RESTING = [facingTo('front'), facingTo('front', true), facingTo('down'), facingTo('side'), facingTo('front'), facingTo('back'), facingTo('front', true), facingTo('side', true), facingTo('down'), facingTo('back', true), facingTo('side'), facingTo('up')];
+/** Which picture to show. Walkers face where they go, workers roughly toward the job, and others any way. `pick` runs from 0 to 1. */
+export function turned(facing: CharacterView['facing'], doing: 'walk' | 'work' | 'rest', pick: number): Angle {
+  const one = (from: Angle[]): Angle => from[fl(pick * from.length) % from.length];
+  if (doing === 'rest') return one(RESTING);
+  if (facing === 'left' || facing === 'right') { const left = facing === 'left'; return doing === 'walk' ? facingTo('side', left) : one([facingTo('side', left), facingTo('front', left), facingTo('back', left)]); }
+  const near = facing === 'down' ? 'front' : 'back';
+  return doing === 'walk' ? facingTo(facing) : one([facingTo(facing), facingTo(near), facingTo(near, true)]);
+}
 export type Tool = 'hands' | 'axe' | 'pick' | 'rod' | 'sickle' | 'hammer';
 export type Pose = { kind: 'still' | 'blink' } | { kind: 'walk'; frame: number } | { kind: 'work'; frame: number; tool: Tool };
 
@@ -61,7 +74,107 @@ function cloth(t: Sprite, cx: number, y0: number, y1: number, half: (k: number) 
 }
 
 export function person(o: Outfit, view: View, pose: Pose): Sprite {
-  const s = new Sprite(W, H), cx = FOOT.x, up = view === 'back', walking = pose.kind === 'walk', working = pose.kind === 'work';
+  if (view === 'front' || view === 'back') return quarter(o, view, pose);
+  const s = new Sprite(W, H), cx = AT.x, side = view === 'side', up = view === 'up', walking = pose.kind === 'walk', working = pose.kind === 'work';
+  const ph = walking ? (pose.frame / 6) * Math.PI * 2 : 0, sw = walking ? Math.sin(ph) : 0;
+  // 0 is the top of the swing and 1 the bottom.
+  const hit = working ? [0, 0.35, 1, 0.8][pose.frame % 4] : 0;
+  const B = UP + (walking && Math.abs(Math.cos(ph)) > 0.6 ? -1 : 0) + (working && hit > 0.7 ? 1 : 0), foot = 47 + UP, { skin } = o, S = o.shirt;
+
+  const strand = (x: number, y: number, extra = 0): RGB => {
+    const dx = x + 0.5 - (cx - (side ? 2 : 1)), dy = y + 0.5 - (5 + B), d = Math.hypot(dx, dy * 0.9), L = Math.atan2(dx, Math.max(0.2, dy + 3)) * 3.1 + 40, u = L - fl(L);
+    let t = 0.64 - u * 0.2 - dx * 0.018 - Math.max(0, dy - 9) * 0.012 + extra;
+    if (o.curl) { const c = cells(x, y, 3.6, o.seed & 255); t = 0.64 - (c.dx + c.dy) * 0.36 - dx * 0.018 - (c.edge < 0.6 ? 0.12 : 0) + extra; }
+    else { if (u > 0.84) t -= 0.17; if (d > 5.5 + u * 1.6 && d < 8 + u * 1.4) t += 0.22; }
+    return at(o.hair, cl(t));
+  };
+  const back = (t: Sprite): void => {
+    const len = o.style === 'long' ? 35 : o.style === 'bob' ? 25 : 0;
+    for (let y = 12; y <= len; y++) for (let x = cx - 11; x < cx + 11; x++) {
+      const k = (y - 12) / (len - 12), h = (o.style === 'long' ? 10.2 - k * 2.4 : 10.3 - k * 0.8) * (side ? 0.66 : 1);
+      if (Math.abs(x + 0.5 - (side ? cx - 3.5 - k * 1.5 : cx)) < h && y < len - ((x * 7) % 3)) t.px(x, y + B, strand(x, y + B, -k * 0.13 - (up ? 0 : 0.08)));
+    }
+    if (o.style === 'braid') { const n = side ? -9 : 8; for (let i = 0; i < 4; i++) t.ball(cx + n + (i & 1), 24 + i * 3.6 + B, 2.7 - i * 0.25, 2.4, o.hair, 0.66); t.rect(cx + n - 1, 36 + B, 3, 1, P.red[3]); t.ball(cx + n + 0.5, 38 + B, 1.7, 2, o.hair, 0.55); }
+    if (o.style === 'bun') t.ball(side ? cx - 9 : cx, (side ? 9 : 5) + B, 4.4, 3.8, o.hair, 0.72);
+  };
+  const leg = (n: number, far = false): void => part(s, t => {
+    const rise = !walking ? 0 : side ? Math.max(0, Math.cos(ph) * n) * 2.4 : Math.max(0, sw * n) * 2.4, hx = side ? cx - 0.3 : cx + n * 3.1;
+    const fx = side ? hx + (walking ? sw * n * 4.6 : working ? n * 2.4 : 0) : hx + n * 0.3, fy = foot - rise, w = side ? 3.1 : 2.6, toe = side ? fx + 0.9 : fx;
+    limb(t, hx, 37 + B, fx - (side && rise > 1 ? 1 : 0), fy - 1, 2.6, 1.9, o.pants, far ? 0.42 : 0.66);
+    for (let y = -2; y < 3; y++) for (let x = -4; x < 5; x++) if (y < 0 ? Math.abs(x + 0.5 + (side ? 0.7 : 0)) < 2.2 : Math.abs(x + 0.5) < w)
+      t.px(Math.round(toe) + x, Math.round(fy + 1) + y, y === 2 ? o.boot[0] : y === -2 ? o.boot[4] : at(o.boot, (far ? 0.42 : 0.62) - x * 0.05 - y * 0.03));
+  });
+  // Where the hands are while working: they swing from over the shoulder down to the job.
+  const reach = side ? [mix(cx - 1, cx + 9, hit), mix(20, 34, hit) + B] : [cx, mix(22, 35, hit) + B];
+  const arm = (n: number, far = false): void => part(s, t => {
+    const x0 = side ? cx - 0.5 : cx + n * 6.4, y0 = 28 + B, k = side ? -sw * n * 4.4 : 0;
+    const x1 = working ? reach[0] + (side ? 0 : n * 1.6) : side ? x0 + k + 0.6 : x0 + n * 1.6, y1 = working ? reach[1] : (side ? 36 - Math.abs(k) * 0.25 : 36 + sw * n * 1.2) + B, m = o.rolled ? 0.45 : 0.8;
+    limb(t, x0, y0, x1, y1, 2.1, 1.9, skin, far ? 0.5 : 0.76); limb(t, x0, y0, mix(x0, x1, m), mix(y0, y1, m), 2.6, 2.4, S, far ? 0.45 : 0.7); limb(t, x1, y1 + 0.6, x1, y1 + 0.7, 1.9, 1.9, skin, far ? 0.5 : 0.82);
+  });
+  const tool = (): void => { if (working && pose.tool !== 'hands') part(s, t => drawTool(t, pose.tool, reach[0], reach[1], side ? mix(-2.2, 0.55, hit) : mix(-1.57, 1.2, hit), side)); };
+
+  if (!up) part(s, back); else if (working) tool();
+  if (side) { arm(-1, true); leg(-1, true); leg(1); } else { leg(-1); leg(1); }
+  if (up) { arm(-1); arm(1); }
+  part(s, t => {
+    cloth(t, cx, 25 + B, (o.dress ? 42 : 39) + B, k => (side ? (o.dress ? 4.2 + k * 3.2 : 4.3 + k * 0.7) : k < 0.5 ? 6.3 - k * 1.6 : 5.5 + (k - 0.5) * (o.dress ? 7 : 2.4)), S, o.dress ? P.plaster : undefined, true);
+    if (o.overall) {
+      const c = o.overall;
+      for (let y = 29; y < 40; y++) for (let x = cx - 5; x < cx + 5; x++) if (t.on(x, y + B)) t.px(x, y + B, at(c, cl(0.74 - (x - cx) * 0.03 - (y - 29) * 0.018)));
+      for (const x of side ? [cx] : [cx - 5, cx + 3]) t.rect(x, 25 + B, 2, 5, c[3]);
+      if (!up) { const x = cx - (side ? 0 : 2); t.rect(x, 32 + B, 4, 3, c[1]); t.rect(x, 32 + B, 4, 1, c[4]); if (!side) { t.px(cx - 4, 29 + B, P.gold[4]); t.px(cx + 3, 29 + B, P.gold[4]); } }
+    }
+    if (o.apron && !up) {
+      for (let y = 30; y < (o.dress ? 41 : 39); y++) { const h = side ? 3 : 4 + (y - 30) * 0.12; for (let x = -h; x < h; x++) t.px(cx + x + (side ? 2 : 0), y + B, at(P.plaster, cl(0.95 - (x + h) * 0.03 - (y - 30) * 0.02))); }
+      t.rect(cx - (side ? 1 : 4), 27 + B, side ? 4 : 8, 3, P.plaster[4]); if (!side) t.rect(cx + 1, 35 + B, 2, 2, P.plaster[2]);
+    }
+    if (!o.overall) { t.rect(cx - (side ? 5 : 6), 33 + B, side ? 10 : 12, 2, o.apron ? P.plaster[2] : P.wood[1]); if (!up && !o.apron) t.rect(cx + (side ? 2 : -1), 33 + B, 2, 2, P.gold[4]); }
+  });
+  if (o.bag) part(s, t => { const x = side ? cx - 3 : cx + 4; for (let i = 0; i < 10; i++) t.px(cx - 5 + i, 26 + i + B, P.wood[1]); t.rect(x, 36 + B, 6, 5, P.wood[3]); t.rect(x, 36 + B, 6, 2, P.wood[4]); t.px(x + 3, 38 + B, P.gold[4]); });
+  if (!up) tool();
+  if (side) arm(1); else if (!up) { arm(-1); arm(1); }
+  if (o.cape) part(s, t => cloth(t, cx, 24 + B, 30 + B, k => (side ? 4.3 : 5.5) + k * (side ? 2 : 3.2), o.cape!, P.hay));
+  if (!up) s.rect(cx - 2, 24 + B, 4, 2, skin[1]);
+  if (o.scarf) part(s, t => { t.ball(cx, 25.5 + B, side ? 5 : 6, 2.6, o.scarf!, 0.72); if (!up) t.rect(cx + (side ? 2 : -1), 27 + B, 3, 4, o.scarf![2]); });
+
+  // The head.
+  part(s, t => {
+    for (let y = 13; y <= 25; y++) for (let x = cx - 10; x < cx + 10; x++) {
+      const v = y < 18 ? 0 : (y - 18) / 7.6, c = side ? cx + 0.8 : cx, u = (x + 0.5 - c) / 8.4;
+      if (Math.abs(x + 0.5 - c) < 8.4 * Math.sqrt(Math.max(0, 1 - v * v * (0.72 + v * 0.2)))) t.px(x, y + B, at(skin, cl(0.9 - Math.max(0, u) * 0.2 - (y > 22 ? 0.12 : 0) - (y > 24 ? 0.1 : 0))));
+    }
+    if (side) t.px(cx + 9, 20 + B, skin[2]); else for (const n of [-1, 1]) t.ball(cx + n * 8.6, 19.5 + B, 1.7, 2.2, skin, 0.74);
+  }, 0.66);
+  if (!up) {
+    const dark = rgb('#33233f'), mouth = skin[0], shut = pose.kind === 'blink' || (working && hit === 1);
+    for (const x of side ? [cx + 4] : [cx - 6, cx + 3]) {
+      s.rect(x, 14 + B, 3, 1, o.hair[1]);
+      if (shut) { s.rect(x, 20 + B, 3, 1, dark); continue; }
+      s.rect(x, 16 + B, 3, 5, dark); s.rect(x, 17 + B, 1, 2, '#fffaf0'); s.rect(x + 1, 19 + B, 2, 2, o.eye);
+      if (!side && o.style !== 'short') s.px(x < cx ? x - 1 : x + 3, 16 + B, dark);
+    }
+    for (const x of side ? [cx + 2] : [cx - 8, cx + 6]) for (let i = 0; i < 2; i++) s.px(x + i, 21 + B, rgb('#f0705c'), 0.45);
+    if (side) { s.px(cx + 6, 23 + B, mouth); s.px(cx + 7, 22 + B, mouth); } else { s.px(cx - 2, 22 + B, mouth); s.rect(cx - 1, 23 + B, 2, 1, mouth); s.px(cx + 1, 22 + B, mouth); }
+    if (o.beard) part(s, t => { for (let y = 19; y < 29; y++) for (let x = cx - 9; x < cx + 9; x++) { const q = Math.abs(x + 0.5 - (side ? cx + 2 : cx)); if (q < 8.4 - Math.max(0, y - 21) * 0.95 && (q > 6 || y > 21) && !(y === 23 && q < 2)) t.px(x, y + B, strand(x, y + B, 0.08)); } });
+  }
+  part(s, t => {
+    for (let y = 2; y < 26; y++) for (let x = cx - 12; x < cx + 12; x++) {
+      const X = x + 0.5 - cx, u = (X + (side ? 1 : 0)) / 10.1, v = (y + 0.5 - 15.2) / (o.curl ? 11.6 : 11), dome = u * u + v * v < (o.curl ? (cells(x, y, 3.6, o.seed & 255).edge < 1 ? 0.9 : 1.05) : 1);
+      let inn: boolean;
+      if (up) inn = dome || (y > 14 && y < 22 + ((x * 5) % 3) && Math.abs(X) < 9.2);
+      else if (side) { const fr = 12 + Math.max(0, (X - 1) * 0.1) + [0, 1.4, 2.4, 1][((x + 40) >> 1) % 4] * 0.9; inn = (dome && (X < 0 ? y < 21 + ((x * 5) % 3) : y < fr)) || (X > -1 && X < 1.6 && y > 12 && y < (o.beard ? 21 : 18.6)); }
+      else { const q = Math.abs(X - o.part), l = (q % 4.3) / 4.3, fr = Math.min(15.3, 10.6 + q * 0.24 + (l < 0.72 ? l * 4.2 : (1 - l) * 10) * 0.6); inn = (dome && y < fr) || (Math.abs(X) > 8.1 && Math.abs(X) < 10.2 && y > 10 && y < (o.style === 'short' ? 18.5 : 23) - ((x * 3) % 2)); }
+      if (inn) t.px(x, y + B, strand(x, y + B));
+    }
+  }, 0.5);
+  if (up && o.style !== 'short') part(s, back, 0.5);
+  if (o.hat) part(s, t => drawHat(t, o, cx, B, side, up), 0.5);
+  return enlarge(s.outline(0.34));
+}
+
+/** The same person half turned, toward the viewer or away. */
+function quarter(o: Outfit, view: View, pose: Pose): Sprite {
+  const s = new Sprite(W, H), cx = AT.x, up = view === 'back', walking = pose.kind === 'walk', working = pose.kind === 'work';
   const ph = walking ? (pose.frame / 6) * Math.PI * 2 : 0, sw = walking ? Math.sin(ph) : 0;
   // 0 is the top of the swing and 1 the bottom.
   const hit = working ? [0, 0.35, 1, 0.8][pose.frame % 4] : 0;
@@ -96,7 +209,7 @@ export function person(o: Outfit, view: View, pose: Pose): Sprite {
     const x0 = cx + n * 6, y0 = 28 + B, x1 = working ? reach[0] - (far ? 0 : 1.5) : x0 + n * 1.5 - sw * n * 3, y1 = working ? reach[1] : 36 - Math.abs(sw) + B, m = o.rolled ? 0.45 : 0.8;
     limb(t, x0, y0, x1, y1, 2.1, 1.9, skin, far ? 0.56 : 0.76); limb(t, x0, y0, mix(x0, x1, m), mix(y0, y1, m), 2.6, 2.4, S, far ? 0.5 : 0.7); limb(t, x1, y1 + 0.6, x1, y1 + 0.7, 1.9, 1.9, skin, far ? 0.56 : 0.82);
   });
-  const tool = (): void => { if (working && pose.tool !== 'hands') part(s, t => drawTool(t, pose.tool, reach[0], reach[1], mix(-2.2, up ? -0.2 : 0.55, hit))); };
+  const tool = (): void => { if (working && pose.tool !== 'hands') part(s, t => drawTool(t, pose.tool, reach[0], reach[1], mix(-2.2, up ? -0.2 : 0.55, hit), true)); };
 
   if (up) { if (working) { arm(1, true); arm(-1, true); } tool(); } else part(s, behind);
   if (!working) arm(1, true);
@@ -152,22 +265,23 @@ export function person(o: Outfit, view: View, pose: Pose): Sprite {
     }
   }, 0.5);
   if (up && o.style !== 'short') part(s, behind, 0.5);
-  if (o.hat) part(s, t => drawHat(t, o, cx, B, up), 0.5);
-  return s.outline(0.34);
+  if (o.hat) part(s, t => drawHat(t, o, cx, B, 'quarter', up), 0.5);
+  return enlarge(s.outline(0.34));
 }
 
-function drawTool(t: Sprite, tool: Tool, x: number, y: number, a: number): void {
-  const len = tool === 'rod' ? 24 : tool === 'sickle' ? 7 : tool === 'hammer' ? 10 : 16, c = Math.cos(a), n = Math.sin(a);
+function drawTool(t: Sprite, tool: Tool, x: number, y: number, a: number, side: boolean): void {
+  const len = tool === 'rod' ? 24 : tool === 'sickle' ? 7 : tool === 'hammer' ? 10 : 16, c = Math.cos(a) * (side ? 1 : 0.25), n = Math.sin(a);
   for (let i = -3; i < len; i++) { const X = x + c * i, Y = y + n * i; t.px(X, Y, P.wood[4]); t.px(X, Y + 1, P.wood[2]); }
   const hx = x + c * len, hy = y + n * len;
-  if (tool === 'rod') { for (let i = 0; i < 16 && hy + i < FOOT.y; i++) t.px(hx, hy + i, P.iron[4]); return; }
+  if (tool === 'rod') { for (let i = 0; i < 16 && hy + i < AT.y; i++) t.px(hx, hy + i, P.iron[4]); return; }
   if (tool === 'sickle') { for (let q = 0; q < 14; q++) { const b = a - 1.4 + q * 0.2; t.px(hx + Math.cos(b) * 5, hy + Math.sin(b) * 5, P.iron[q & 1 ? 4 : 5]); t.px(hx + Math.cos(b) * 4, hy + Math.sin(b) * 4, P.iron[3]); } return; }
   // The head of the tool lies across the end of its handle.
   const px = -n, py = c || 1, wide = tool === 'pick' ? 7 : tool === 'axe' ? 5 : 4;
   for (let k = tool === 'axe' ? -1 : -wide; k <= wide; k++) for (let d = 0; d < (tool === 'pick' ? 3 - Math.abs(k) / 3.5 : 4); d++) t.px(hx + px * k - c * d, hy + py * k - n * d, P.iron[k > 2 ? 5 : d ? 3 : 4]);
 }
 
-function drawHat(t: Sprite, o: Outfit, cx: number, B: number, up: boolean): void {
+function drawHat(t: Sprite, o: Outfit, cx: number, B: number, turn: boolean | 'quarter', up: boolean): void {
+  const half = turn === 'quarter', side = turn === true;
   const dome = (y0: number, y1: number, rx: number, ry: number, r: Ramp, band?: Ramp): void => {
     for (let y = y0; y < y1; y++) for (let x = cx - 12; x < cx + 12; x++) { const u = (x + 0.5 - cx) / rx, v = (y + 0.5 - y1) / ry; if (u * u + v * v < 1) t.px(x, y + B, band && y > y1 - 4 ? at(band, 0.62 - u * 0.25) : at(r, cl(0.7 - u * 0.24 - v * 0.12))); }
   };
@@ -179,9 +293,9 @@ function drawHat(t: Sprite, o: Outfit, cx: number, B: number, up: boolean): void
     case 'baker':
       for (const [x, y, q] of [[-5, 4.6, 4.4], [5, 4.6, 4.4], [0, 3.4, 4.8]]) t.ball(cx + x, y + B, q, q * 0.85, P.plaster, 0.95);
       for (let y = 6; y < 11; y++) for (let x = -8; x < 8; x++) t.px(cx + x, y + B, y === 10 ? P.plaster[1] : at(P.plaster, cl(0.95 - (x + 8) * 0.025 - (x % 4 === 0 ? 0.15 : 0)))); return;
-    case 'lamp': dome(2, 12, 10.8, 10, P.hay, P.iron); if (!up) { const x = cx + 1; t.rect(x, 4 + B, 5, 5, P.iron[2]); t.rect(x + 1, 5 + B, 3, 3, '#fff3b8'); } return;
-    case 'cap': dome(3, 12, 10.6, 9, o.overall ?? P.slate); if (!up) t.rect(cx - 5, 11 + B, 17, 2, P.slate[1]); return;
-    case 'kerchief': dome(2, 13, 10.6, 11, P.plaster); for (let i = 0; i < 9; i++) t.px(cx - 8 + ((i * 7) % 17), 5 + ((i * 5) % 7) + B, P.red[3]); t.ball(up ? cx - 2 : cx - 9, 17 + B, 3, 2.4, P.plaster, 0.8); return;
-    case 'flower': if (!up) { const x = cx - 6, y = 10 + B; for (const [a, b] of [[0, -2], [-2, 0], [2, 0], [0, 2]]) t.rect(x + a - 1, y + b - 1, 2, 2, '#fff4e2'); t.rect(x - 1, y - 1, 2, 2, P.gold[3]); }
+    case 'lamp': dome(2, 12, 10.8, 10, P.hay, P.iron); if (!up) { const x = side ? cx + 6 : half ? cx + 1 : cx - 2; t.rect(x, 4 + B, 5, 5, P.iron[2]); t.rect(x + 1, 5 + B, 3, 3, '#fff3b8'); } return;
+    case 'cap': dome(3, 12, 10.6, 9, o.overall ?? P.slate); if (!up) { if (side) t.rect(cx + 4, 11 + B, 10, 2, P.slate[1]); else if (half) t.rect(cx - 5, 11 + B, 17, 2, P.slate[1]); else t.rect(cx - 8, 11 + B, 16, 2, P.slate[1]); } return;
+    case 'kerchief': dome(2, 13, 10.6, 11, P.plaster); for (let i = 0; i < 9; i++) t.px(cx - 8 + ((i * 7) % 17), 5 + ((i * 5) % 7) + B, P.red[3]); if (side || up || half) t.ball(side ? cx - 9 : half ? cx - (up ? 2 : 9) : cx, 16 + B, 3, 2.4, P.plaster, 0.8); return;
+    case 'flower': if (!up) { const x = side ? cx + 1 : half ? cx - 6 : cx + 6, y = 10 + B; for (const [a, b] of [[0, -2], [-2, 0], [2, 0], [0, 2]]) t.rect(x + a - 1, y + b - 1, 2, 2, '#fff4e2'); t.rect(x - 1, y - 1, 2, 2, P.gold[3]); }
   }
 }

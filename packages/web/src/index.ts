@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { connect } from './net';
 import { $, addNews, markPerson, showCaption, showClock, showDetail, showPeople } from './panel';
 import { TownScene } from './TownScene';
+import { welcome } from './welcome';
 
 /** The camera stays with someone at least this long before moving to newer news. */
 const STAY_MS = 20_000;
@@ -39,7 +40,7 @@ function receive(m: ServerMessage): void {
       $('news').replaceChildren(); addNews(m.events, name);
       showPeople(m.characters, id => pin(id));
       if (pinned && !people.has(pinned)) pinned = null;
-      watch(pinned ?? (watching && people.has(watching) ? watching : null) ?? newest(m.events) ?? m.characters[0]?.id ?? null);
+      watch(pinned ?? (watching && people.has(watching) ? watching : null) ?? welcome(m.characters, m.buildings, m.sizes));
       if (pinned) net?.send({ t: 'follow', id: pinned });
       return setTick(m.tick);
     case 'frame':

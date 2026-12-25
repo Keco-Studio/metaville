@@ -136,8 +136,8 @@ export class Sprite {
       if (o.glow?.on(from, j)) { this.glow ??= new Sprite(this.w, this.h); this.glow.px(x, y + j, o.glow.color(from, j)); }
     }
   }
-  /** Stands a flat picture up along a wall seen at an angle: each column sits half a pixel lower, or higher, than the last. */
-  slant(o: Sprite, x: number, y: number, slope: 0.5 | -0.5, dim = 0): void {
+  /** Stands a flat picture up along a wall seen at an angle: `slope` is how much lower each column sits than the last. */
+  slant(o: Sprite, x: number, y: number, slope: number, dim = 0): void {
     for (let i = 0; i < o.w; i++) this.column(o, i, x + i, y + fl(i * slope), dim);
     for (const [a, b, small] of o.halos) this.halos.push([a + x, b + y + a * slope, small]);
   }
@@ -153,6 +153,22 @@ export class Sprite {
     for (let i = 0; i < o.w; i++) this.column(o, i, x + i, y);
     for (const [a, b, small] of o.halos) this.halos.push([a + x, b + y, small]);
   }
+}
+
+/** A third larger, still on whole pixels: grown four times with its corners rounded, then thinned to every third. */
+export function enlarge(s: Sprite): Sprite {
+  const twice = (a: Sprite): Sprite => {
+    const o = new Sprite(a.w * 2, a.h * 2), code = (x: number, y: number): number => { if (!a.on(x, y)) return -1; const [r, g, b] = a.color(x, y); return (r << 16) | (g << 8) | b; };
+    for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) {
+      const me = code(x, y), up = code(x, y - 1), left = code(x - 1, y), right = code(x + 1, y), down = code(x, y + 1);
+      const four = up !== down && left !== right ? [left === up ? up : me, up === right ? right : me, left === down ? down : me, down === right ? right : me] : [me, me, me, me];
+      four.forEach((c, k) => { if (c >= 0) o.px(x * 2 + (k & 1), y * 2 + (k >> 1), [c >> 16, (c >> 8) & 255, c & 255]); });
+    }
+    return o;
+  };
+  const big = twice(twice(s)), out = new Sprite(Math.floor(big.w / 3), Math.floor(big.h / 3));
+  for (let y = 0; y < out.h; y++) for (let x = 0; x < out.w; x++) if (big.on(x * 3 + 1, y * 3 + 1)) out.px(x, y, big.color(x * 3 + 1, y * 3 + 1));
+  return out;
 }
 
 /** Overlapping balls of leaves. Every leaf catches its own bit of sun. */
