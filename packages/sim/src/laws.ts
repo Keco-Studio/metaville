@@ -1,0 +1,83 @@
+import { TICKS_PER_DAY, own, type Id, type Input, type Law, type RuleChange, type RuleSet, type WorldEvent, type WorldState } from '@metaville/shared';
+import { applyChanges, entryOf, isMajor, same, within } from './changes';
+import { checkRulesAgainstWorld, note } from './effects';
+import { newId } from './inventory';
+import type { ActionKind } from './kinds';
+import { releaseDisabled } from './market';
+
+export const NOTICE = { small: TICKS_PER_DAY, major: 6 * TICKS_PER_DAY };
+export const LAW_DELAY = 300;
+const MAX_SMALL = 3;
+
+type LawInput = Extract<Input, { kind: `${string}_law` }>;
+
+/** The rules as a law would leave them, or why it cannot be. */
+export function lawful(s: WorldState, changes: RuleChange[]): { ok: true; rules: RuleSet } | { ok: false; reason: string } {
+  const parsed = applyChanges(s.rules, changes), errors = parsed.ok ? checkRulesAgainstWorld(s, parsed.rules) : parsed.errors;
+  return parsed.ok && errors.length === 0 ? { ok: true, rules: parsed.rules } : { ok: false, reason: errors.slice(0, 5).join('; ').slice(0, 300) };
+}
+
+/** Why a law may not be announced now, or null. */
+export function lawRefusal(s: WorldState, changes: RuleChange[]): string | null {
+  const next = lawful(s, changes), pending = Object.values(s.laws);
+  if (!next.ok) return next.reason;
+  const taken = pending.flatMap(l => l.changes.map(c => [entryOf(c), l.title] as const)).find(([e]) => changes.some(c => entryOf(c) === e));
+  if (taken) return `"${taken[1]}" already changes ${taken[0]} and has not taken effect yet`;
+  if (same(next.rules, s.rules)) return 'it changes nothing';
+  if (isMajor(s.rules, next.rules)) return pending.some(l => l.major) ? 'another major law is waiting; one at a time' : null;
+  return pending.filter(l => !l.major).length >= MAX_SMALL ? 'three small laws are waiting already' : null;
+}
+
+export function applyLaw(s: WorldState, events: WorldEvent[], input: LawInput): void {
+  const tell = (type: string, data: WorldEvent['data']): void => { events.push({ tick: s.tick, type, data }); };
+  if (input.kind === 'announce_law') {
+    const { title, reason, prediction, changes } = input, no = lawRefusal(s, changes);
+    if (no) return tell('law_refused', { title, reason: no });
+    const next = lawful(s, changes) as { rules: RuleSet }, major = isMajor(s.rules, next.rules), id = newId(s, 'l');
+    s.laws[id] = {
+      id, title, reason, prediction, changes: structuredClone(changes), announced: structuredClone(changes), major,
+      announcedTick: s.tick, effectTick: s.tick + (major ? NOTICE.major : NOTICE.small), petitions: [], delayed: false,
+    };
+    return tell('law_announced', { law: id, title, reason, days: major ? 6 : 1 });
+  }
+  const l = own(s.laws, input.lawId);
+  if (!l) return;
+  const about = { law: l.id, title: l.title };
+  const withdraw = (reason: string): void => { delete s.laws[l.id]; tell('law_withdrawn', { ...about, reason }); };
+  switch (input.kind) {
+    case 'withdraw_law': return withdraw(input.reason);
+    case 'delay_law':
+      if (l.delayed) return;
+      l.delayed = true; l.effectTick += LAW_DELAY;
+      return tell('law_delayed', about);
+    case 'amend_law': {
+      const next = lawful(s, input.changes);
+      const no = !within(s.rules, l.announced, input.changes) ? 'it goes further than what was announced' : !next.ok ? next.reason
+        : isMajor(s.rules, next.rules) && !l.major ? 'it would become a major law' : null;
+      if (no) return tell('law_refused', { ...about, reason: no });
+      l.changes = structuredClone(input.changes);
+      return tell('law_amended', { ...about, reason: input.reason });
+    }
+    case 'enact_law': {
+      if (s.tick < l.effectTick) return;
+      const next = lawful(s, l.changes);
+      if (!next.ok) return withdraw(next.reason);
+      // It may have become major through a law that came between. Nobody was given notice of that.
+      if (!l.major && isMajor(s.rules, next.rules)) return withdraw('it has become a major law since it was announced');
+      delete s.laws[l.id];
+      s.rules = next.rules; s.ruleVersion++;
+      releaseDisabled(s);
+      tell('law_enacted', about);
+      return tell('rules_changed', { version: s.ruleVersion });
+    }
+  }
+}
+
+export const petition: ActionKind<'petition'> = {
+  check: (s, _ch, a) => (own(s.laws, a.lawId) ? null : 'bad_target'),
+  finish: (c, ch, a) => {
+    const l: Law = c.state.laws[a.lawId]!, by: Id = ch.id;
+    l.petitions = [...l.petitions.filter(p => p.by !== by), { by, stance: a.stance, text: a.text, tick: c.state.tick }];
+    note(c, 'petitioned', { law: l.id, title: l.title, stance: a.stance, text: a.text });
+  },
+};

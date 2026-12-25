@@ -4,6 +4,7 @@ import { clampNeed, emit, limitNote, note, relate, runEffects } from './effects'
 import { RULE_WORK, WorkLimit, evalCond, evalExpr, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, wearTool } from './inventory';
 import { buildingReach, holderOf, isWhole, personReach, usable, type ActionKind } from './kinds';
+import { petition } from './laws';
 import { agreement, closeProposal, postOffer, takeOffer, trade, workFor } from './market';
 import { distance, footprint, isWalkable, pathTo, tile, type Rect } from './path';
 
@@ -25,8 +26,6 @@ function siteFree(s: WorldState, r: Rect): boolean {
   const taken = [...Object.values(s.characters), ...Object.values(s.nodes), ...Object.values(s.piles)];
   return !taken.some(t => distance(t.pos, r) === 0);
 }
-
-const notYet: ActionKind<any> = { check: () => 'not_enabled', finish: () => {} };
 
 const KINDS: { [T in ActionName]: ActionKind<T> } = {
   move: {
@@ -161,7 +160,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     },
   },
   wait: { check: (_s, _ch, a) => (isWhole(a.ticks) ? null : 'invalid'), finish: () => {} },
-  trade, post_offer: postOffer, take_offer: takeOffer, work_for: workFor, befriend, petition: notYet,
+  trade, post_offer: postOffer, take_offer: takeOffer, work_for: workFor, befriend, petition,
 };
 
 /** What finishing each action tells the rest of the world. */

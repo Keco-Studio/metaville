@@ -25,7 +25,7 @@ const LESSONS: [Action, string][] = [
 ];
 
 function manual(s: WorldState): string {
-  const on = (a: ActionName): boolean => s.rules.actions[a].enabled;
+  const on = (a: ActionName): boolean => s.rules.actions[a].enabled && (a !== 'petition' || Object.keys(s.laws).length > 0);
   return `You are one of the people of Metaville, a small town where everyone has to make a living. You decide what one person does next. Others decide for themselves and want other things than you do.
 
 Reply with json only, in exactly this shape:

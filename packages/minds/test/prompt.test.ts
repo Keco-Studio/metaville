@@ -65,7 +65,7 @@ test('laws are told as they are now', () => {
 });
 test('only actions that are allowed are taught', () => {
   const s = marketWorld(); expect(texts(s, 'c1')[0]).not.toContain('petition');
-  s.rules.actions.petition.enabled = true; s.rules.actions.give.enabled = false;
+  s.laws.l2 = { id: 'l2', title: 'Tax', reason: 'x', prediction: 'x', changes: [], announced: [], major: true, announcedTick: 0, effectTick: 9, petitions: [], delayed: false }; s.rules.actions.give.enabled = false;
   expect(texts(s, 'c1')[0]).toContain('"petition"'); expect(texts(s, 'c1')[0]).not.toContain('"type":"give"');
 });
 test('a waiting request names its id and how to accept it', () => {
@@ -76,7 +76,7 @@ test('a waiting request names its id and how to accept it', () => {
   expect(texts(s, 'c3')[1]).not.toContain(id);
 });
 test('every action in the instructions passes the real check', () => {
-  const s = marketWorld(); s.rules.actions.petition.enabled = true;
+  const s = marketWorld(); s.laws.l2 = { id: 'l2', title: 'Tax', reason: 'x', prediction: 'x', changes: [], announced: [], major: true, announcedTick: 0, effectTick: 9, petitions: [], delayed: false };
   const shown = [...texts(s, 'c1')[0].matchAll(/^- (\{.*?\}): /gm)].map(m => JSON.parse(m[1]!) as { type: string });
   expect(new Set(shown.map(a => a.type)).size).toBe(15);
   for (const a of shown) expect(ActionSchema.safeParse(a).success, JSON.stringify(a)).toBe(true);

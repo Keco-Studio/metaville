@@ -31,7 +31,7 @@ export function createWorld(seed: number, residents: 10 | 25): WorldState {
   const s: WorldState = {
     schema: 1, tick: 6 * TICKS_PER_HOUR, rng: { s: seed | 0 }, nextId: 1, width: SIZE, height: SIZE,
     terrain: Array.from({ length: SIZE * SIZE }, (): Terrain => 'grass'),
-    characters: {}, buildings: {}, nodes: {}, creatures: {}, piles: {}, offers: {}, proposals: {}, sales: [],
+    characters: {}, buildings: {}, nodes: {}, creatures: {}, piles: {}, offers: {}, proposals: {}, laws: {}, sales: [],
     treasury: START_TREASURY, ledger: { coins: START_TREASURY + residents * START_COINS, items: {} },
     rules: defaultRules(), ruleVersion: 1,
   };

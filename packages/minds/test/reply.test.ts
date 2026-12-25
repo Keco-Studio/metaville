@@ -44,7 +44,7 @@ test.each([
   ['{"thought":"x","actions":[{"type":"gather","targetId":"constructor"}]}', 'actions.0 (gather): there is no "constructor"'],
   ['{"thought":"x","actions":[{"type":"sleep"},{"type":"talk","targetId":"b2","text":"hi"}]}', 'actions.1 (talk): there is no "b2"'],
   ['{"thought":"x","actions":[{"type":"trade","accept":"p1"}]}', 'actions.0 (trade): there is no "p1"'],
-  ['{"thought":"x","actions":[{"type":"petition","lawId":"l1","stance":"for","text":"x"}]}', 'actions.0 (petition): not allowed'],
+  ['{"thought":"x","actions":[{"type":"petition","lawId":"l1","stance":"for","text":"x"}]}', 'actions.0 (petition): there is no "l1"'],
 ])('%s is refused with a reason the AI can act on', (text, why) => {
   const r = read(text); expect(r.ok).toBe(false); expect(r).toMatchObject({ why: expect.stringContaining(why) });
 });
@@ -52,6 +52,10 @@ test('text is cut between characters, never through one', () => {
   const r = read({ thought: `${'a'.repeat(199)}🍞`, actions: [{ type: 'talk', targetId: 'c2', text: `${'b'.repeat(199)}🍞` }] });
   expect(r).toMatchObject({ thought: 'a'.repeat(199), actions: [{ text: 'b'.repeat(199) }] });
   expect(quoted(`${'c'.repeat(199)}🍞`)).toBe('c'.repeat(199)); expect(quoted('x\ud83dy 🍞')).toBe('xy 🍞');
+});
+test('an action the laws forbid is refused', () => {
+  const s = world(); s.rules.actions.talk.enabled = false;
+  expect(read({ actions: [{ type: 'talk', targetId: 'c2', text: 'hi' }] }, s)).toEqual({ ok: false, why: 'actions.0 (talk): not allowed by the laws.' });
 });
 test('a random answer never throws, and whatever passes is a plan the world takes', () => {
   const s = world(), word = fc.constantFrom('eat', 'talk', 'trade', 'build', 'craft', 'move', 'wait', 'c2', 'n1', 'b2', 'bread', 'constructor', '__proto__', 'treasury');

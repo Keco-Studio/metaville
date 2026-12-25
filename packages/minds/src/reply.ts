@@ -72,6 +72,7 @@ function unknownName(s: WorldState, a: Action): string | undefined {
     case 'talk': return lacks(a.targetId, s.characters);
     case 'work_for': return a.employerId === 'treasury' ? undefined : lacks(a.employerId, s.characters);
     case 'befriend': return lacks(a.targetId, s.creatures);
+    case 'petition': return lacks(a.lawId, s.laws);
     default: return undefined;
   }
 }

@@ -17,7 +17,7 @@ export function testWorld(): WorldState {
     schema: 1, tick: 0, rng: { s: 1 }, nextId: 100, width: 12, height: 12,
     terrain: Array.from({ length: 144 }, () => 'grass' as const),
     characters: { c1: person('c1', 2, 2), c2: person('c2', 3, 2) },
-    buildings: {}, nodes: {}, creatures: {}, piles: {}, offers: {}, proposals: {}, sales: [],
+    buildings: {}, nodes: {}, creatures: {}, piles: {}, offers: {}, proposals: {}, laws: {}, sales: [],
     treasury: 0, ledger: { coins: 200, items: {} }, rules: defaultRules(), ruleVersion: 1,
   };
 }

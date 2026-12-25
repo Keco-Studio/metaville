@@ -2,6 +2,7 @@ import { ActionSchema, MAX_PLAN, own, parseRules, type Character, type Input, ty
 import { advance, fail, interrupt } from './actions';
 import { runCreatures } from './creatures';
 import { checkRulesAgainstWorld } from './effects';
+import { applyLaw } from './laws';
 import { expireOffers, releaseDisabled } from './market';
 import { routinePlan } from './routine';
 import { runUpkeep } from './upkeep';
@@ -29,6 +30,7 @@ const isTurn = (s: WorldState, ch: Character): boolean =>
 
 function applyInput(s: WorldState, events: WorldEvent[], input: Input): void {
   if (input.kind === 'set_rules') return setRules(s, events, input.rules);
+  if (!('characterId' in input)) return applyLaw(s, events, input);
   const ch = own(s.characters, input.characterId);
   if (!ch) return;
   if (input.kind === 'set_driver') {

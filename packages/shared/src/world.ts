@@ -1,3 +1,4 @@
+import type { Law } from './laws';
 import type { Action, ActionError } from './actions';
 import type { RuleSet } from './rules';
 
@@ -76,6 +77,8 @@ export type WorldState = {
   piles: Record<Id, Pile>;
   offers: Record<Id, Offer>;
   proposals: Record<Id, Proposal>;
+  /** Announced and not yet in force. */
+  laws: Record<Id, Law>;
   /** The last 500. */
   sales: Sale[];
   treasury: number;
