@@ -1,0 +1,151 @@
+import { ENGINE_VALUES, own, type Effect, type Expr, type Id, type ItemRef, type Pos, type RuleSet, type Who, type WorldEvent, type WorldState } from '@metaville/shared';
+import { RULE_WORK, WorkLimit, evalCond, evalExpr, ownable, spend, whoCharacter, whoHolder, type RuleContext } from './expr';
+import { burnCoins, countItem, createItem, destroyItem, mintCoins, moveCoins, moveItem, type Purse } from './inventory';
+
+const MAX_TRIGGER_DEPTH = 3;
+
+export const clampNeed = (n: number): number => Math.min(100, Math.max(0, n));
+
+function purseOf(c: RuleContext, w: Who): Purse | undefined {
+  if (w === 'treasury') return { kind: 'treasury' };
+  const p = whoCharacter(c, w);
+  return p && { kind: 'character', id: p.id };
+}
+const coinsOf = (s: WorldState, p: Purse): number => (p.kind === 'treasury' ? s.treasury : own(s.characters, p.id)?.coins ?? 0);
+const qtyOf = (c: RuleContext, e: Expr): number => Math.floor(evalExpr(c, e));
+
+function itemOf(c: RuleContext, ref: ItemRef): string | undefined {
+  const id = typeof ref === 'string' ? ref : own(c.args, ref.arg);
+  return typeof id === 'string' && own(c.state.rules.items, id) ? id : undefined;
+}
+
+function posOf(s: WorldState, id: Id | undefined): Pos | undefined {
+  return (own(s.characters, id) ?? own(s.buildings, id) ?? own(s.nodes, id) ?? own(s.creatures, id) ?? own(s.piles, id))?.pos;
+}
+
+/** May throw WorkLimit; what ran before that stays done. */
+export function runEffects(c: RuleContext, effects: Effect[]): void {
+  for (const f of effects) { spend(c); runEffect(c, f); }
+}
+
+function runEffect(c: RuleContext, f: Effect): void {
+  const s = c.state;
+  switch (f.do) {
+    case 'transfer_item': {
+      const from = whoHolder(c, f.from), to = whoHolder(c, f.to), item = itemOf(c, f.item), qty = qtyOf(c, f.qty);
+      if (from && to && item) moveItem(s, from, to, item, Math.min(qty, countItem(s, from, item)));
+      return;
+    }
+    case 'transfer_coins': {
+      const from = purseOf(c, f.from), to = purseOf(c, f.to), n = qtyOf(c, f.amount);
+      if (from && to) moveCoins(s, from, to, Math.min(n, coinsOf(s, from)));
+      return;
+    }
+    case 'create_item': {
+      const to = whoHolder(c, f.to), item = itemOf(c, f.item), qty = qtyOf(c, f.qty);
+      if (to && item) createItem(s, to, item, qty);
+      return;
+    }
+    case 'destroy_item': {
+      const from = whoHolder(c, f.from), item = itemOf(c, f.item), qty = qtyOf(c, f.qty);
+      if (from && item) destroyItem(s, from, item, Math.min(qty, countItem(s, from, item)));
+      return;
+    }
+    case 'mint_coins': {
+      const to = purseOf(c, f.to), n = qtyOf(c, f.amount);
+      if (to && n > 0) { mintCoins(s, to, n); note(c, 'coins_minted', { amount: n }); }
+      return;
+    }
+    case 'burn_coins': {
+      const from = purseOf(c, f.from), n = qtyOf(c, f.amount);
+      const have = from ? Math.min(n, coinsOf(s, from)) : 0;
+      if (from && burnCoins(s, from, have)) note(c, 'coins_burned', { amount: have });
+      return;
+    }
+    case 'change_need': {
+      const p = whoCharacter(c, f.who), by = evalExpr(c, f.by);
+      if (p) p.needs[f.need] = clampNeed(p.needs[f.need] + by);
+      return;
+    }
+    case 'change_skill': {
+      const p = whoCharacter(c, f.who), by = evalExpr(c, f.by);
+      if (p) p.skills[f.skill] = clampNeed((own(p.skills, f.skill) ?? 0) + by);
+      return;
+    }
+    case 'change_relationship': {
+      const a = whoCharacter(c, f.a), b = whoCharacter(c, f.b), by = evalExpr(c, f.by);
+      if (a && b && a !== b) relate(a.relationships, b.id, by);
+      return;
+    }
+    case 'change_owner': {
+      const t = ownable(s, c.targetId);
+      if (!t) return;
+      if (f.to === 'nobody' || f.to === 'treasury') { t.ownerId = null; return; }
+      const p = whoCharacter(c, f.to);
+      if (p) t.ownerId = p.id;
+      return;
+    }
+    case 'change_node': {
+      const n = own(s.nodes, c.targetId), by = qtyOf(c, f.by);
+      if (n) n.amount = Math.min(own(s.rules.nodes, n.kind)?.max ?? n.amount, Math.max(0, n.amount + by));
+      return;
+    }
+    case 'set_terrain': {
+      const p = posOf(s, c.targetId);
+      if (p) s.terrain[p.y * s.width + p.x] = f.to;
+      return;
+    }
+    case 'set_value': {
+      const n = evalExpr(c, f.to), range = own(ENGINE_VALUES, f.key);
+      if (typeof own(s.rules.values, f.key) === 'boolean') s.rules.values[f.key] = n !== 0;
+      else s.rules.values[f.key] = Array.isArray(range) ? Math.min(range[1], Math.max(range[0], n)) : n;
+      return;
+    }
+    case 'announce': note(c, 'announcement', { text: f.text }); return;
+  }
+}
+
+/** Feelings run from -100 to 100. */
+export function relate(rel: Record<Id, number>, id: Id, by: number): void {
+  rel[id] = Math.min(100, Math.max(-100, (own(rel, id) ?? 0) + by));
+}
+
+/** Records an event that no trigger can see. */
+export function note(c: RuleContext, type: string, data: WorldEvent['data'] = {}): void {
+  const e: WorldEvent = { tick: c.state.tick, type, data };
+  if (c.actorId) e.actorId = c.actorId;
+  if (c.targetId) e.targetId = c.targetId;
+  c.events.push(e);
+}
+
+/** Records an event, then runs the triggers waiting for it. */
+export function emit(c: RuleContext, type: string, data: WorldEvent['data'] = {}): void {
+  note(c, type, data);
+  if (c.depth >= MAX_TRIGGER_DEPTH) return;
+  for (const t of c.state.rules.triggers) {
+    if (t.on !== type) continue;
+    const inner: RuleContext = { ...c, args: data, work: { left: RULE_WORK }, depth: c.depth + 1 };
+    try {
+      if (evalCond(inner, t.when)) runEffects(inner, t.effects);
+    } catch (e) {
+      if (!(e instanceof WorkLimit)) throw e;
+      note(inner, 'rule_limit', { rule: t.id });
+    }
+  }
+}
+
+/** What the world contains that the new rules no longer describe. */
+export function checkRulesAgainstWorld(s: WorldState, r: RuleSet): string[] {
+  const missing = new Set<string>();
+  const need = (kind: string, table: Record<string, unknown>, id: string | null): void => {
+    if (id !== null && own(table, id) === undefined) missing.add(`${kind} "${id}" is in the world but not in the new rules`);
+  };
+  for (const h of [s.characters, s.piles, s.offers, s.proposals].flatMap(x => Object.values(x)))
+    for (const k of h.items) need('item', r.items, k.item);
+  for (const o of Object.values(s.offers)) need('item', r.items, o.item);
+  for (const p of Object.values(s.proposals)) { need('item', r.items, p.give.item); need('item', r.items, p.want.item); }
+  for (const n of Object.values(s.nodes)) need('node', r.nodes, n.kind);
+  for (const b of Object.values(s.buildings)) need('building', r.buildings, b.kind);
+  for (const a of Object.values(s.creatures)) need('species', r.species, a.species);
+  return [...missing];
+}

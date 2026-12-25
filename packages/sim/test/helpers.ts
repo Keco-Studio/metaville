@@ -1,5 +1,5 @@
 import type { Character, Id, WorldState } from '@metaville/shared';
-import { createItem, type Holder } from '../src/index';
+import { createItem, defaultRules, type Holder, type RuleContext } from '../src/index';
 
 export const C = (id: Id): Holder & { kind: 'character' } => ({ kind: 'character', id });
 
@@ -18,8 +18,11 @@ export function testWorld(): WorldState {
     terrain: Array.from({ length: 144 }, () => 'grass' as const),
     characters: { c1: person('c1', 2, 2), c2: person('c2', 3, 2) },
     buildings: {}, nodes: {}, creatures: {}, piles: {}, offers: {}, proposals: {}, sales: [],
-    treasury: 0, ledger: { coins: 200, items: {} }, rules: {}, ruleVersion: 1,
+    treasury: 0, ledger: { coins: 200, items: {} }, rules: defaultRules(), ruleVersion: 1,
   };
 }
 
 export const give = (s: WorldState, id: Id, item: string, qty: number): void => createItem(s, C(id), item, qty);
+
+export const ctx = (state: WorldState, actorId?: Id): RuleContext =>
+  ({ state, events: [], actorId, args: {}, work: { left: 200 }, depth: 0 });

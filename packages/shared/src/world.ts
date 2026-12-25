@@ -1,6 +1,6 @@
 type Action = unknown;
 type ActionError = unknown;
-type RuleSet = unknown;
+import type { RuleSet } from './rules';
 
 /** Always prefixed: c1 character, b1 building, n1 node, a1 creature, o1 offer, p1 proposal, g1 pile. */
 export type Id = string;
