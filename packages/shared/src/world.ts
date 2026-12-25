@@ -1,5 +1,4 @@
-type Action = unknown;
-type ActionError = unknown;
+import type { Action, ActionError } from './actions';
 import type { RuleSet } from './rules';
 
 /** Always prefixed: c1 character, b1 building, n1 node, a1 creature, o1 offer, p1 proposal, g1 pile. */
@@ -33,7 +32,7 @@ export type Character = {
   current: ActiveAction | null;
   lastError: ActionError | null;
 };
-export type ActiveAction = { action: Action; path: Pos[]; phase: 'walking' | 'doing'; ticksLeft: number };
+export type ActiveAction = { action: Action; path: Pos[]; phase: 'walking' | 'doing'; ticksLeft: number; repaths: number };
 
 /** ownerId null means public. */
 export type Building = { id: Id; kind: string; pos: Pos; ownerId: Id | null; condition: number };

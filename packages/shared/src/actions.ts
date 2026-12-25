@@ -1,0 +1,44 @@
+import { z } from 'zod';
+import { RuleSetSchema } from './rules';
+
+const id = z.string().min(1).max(40);
+const qty = z.number().int().min(1).max(1_000_000);
+const pos = z.strictObject({ x: z.number().int(), y: z.number().int() });
+const bundle = z.strictObject({
+  item: z.string().max(40).nullable(), qty: z.number().int().min(0).max(1_000_000), coins: z.number().int().min(0).max(1_000_000),
+});
+const text = z.string().min(1).max(200);
+
+export const ActionSchema = z.union([
+  z.strictObject({ type: z.literal('move'), to: pos }),
+  z.strictObject({ type: z.literal('gather'), targetId: id }),
+  z.strictObject({ type: z.literal('craft'), recipe: z.string().max(40), targetId: id.nullable() }),
+  z.strictObject({ type: z.literal('build'), kind: z.string().max(40), at: pos }),
+  z.strictObject({ type: z.literal('build'), repairId: id }),
+  z.strictObject({ type: z.literal('eat'), item: z.string().max(40) }),
+  z.strictObject({ type: z.literal('sleep') }),
+  z.strictObject({ type: z.literal('give'), targetId: id, item: z.string().max(40), qty }),
+  z.strictObject({ type: z.literal('trade'), targetId: id, give: bundle, want: bundle }),
+  z.strictObject({ type: z.literal('trade'), accept: id }),
+  z.strictObject({ type: z.literal('post_offer'), side: z.enum(['sell', 'buy']), item: z.string().max(40), qty, unitPrice: qty }),
+  z.strictObject({ type: z.literal('take_offer'), offerId: id, qty }),
+  z.strictObject({ type: z.literal('talk'), targetId: id, text }),
+  z.strictObject({ type: z.literal('work_for'), employerId: id, wage: qty }),
+  z.strictObject({ type: z.literal('befriend'), targetId: id }),
+  z.strictObject({ type: z.literal('petition'), lawId: id, stance: z.enum(['for', 'against']), text }),
+  z.strictObject({ type: z.literal('wait'), ticks: z.number().int().min(1).max(3000) }),
+]);
+export type Action = z.infer<typeof ActionSchema>;
+
+export type ActionError =
+  | 'not_enabled' | 'not_allowed' | 'unreachable' | 'bad_target' | 'no_item' | 'no_coins' | 'no_tool' | 'empty' | 'invalid';
+
+export const MAX_PLAN = 5;
+
+/** Everything that can reach the world from outside it. */
+export const InputSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('plan'), characterId: id, actions: z.array(ActionSchema).max(MAX_PLAN) }),
+  z.strictObject({ kind: z.literal('set_driver'), characterId: id, driver: z.enum(['ai', 'human', 'routine']) }),
+  z.strictObject({ kind: z.literal('set_rules'), rules: RuleSetSchema }),
+]);
+export type Input = z.infer<typeof InputSchema>;

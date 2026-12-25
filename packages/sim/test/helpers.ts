@@ -1,5 +1,5 @@
-import type { Character, Id, WorldState } from '@metaville/shared';
-import { createItem, defaultRules, type Holder, type RuleContext } from '../src/index';
+import type { Action, Character, Id, Input, Pos, ResourceNode, WorldEvent, WorldState } from '@metaville/shared';
+import { applyTick, createItem, defaultRules, type Holder, type RuleContext } from '../src/index';
 
 export const C = (id: Id): Holder & { kind: 'character' } => ({ kind: 'character', id });
 
@@ -26,3 +26,19 @@ export const give = (s: WorldState, id: Id, item: string, qty: number): void => 
 
 export const ctx = (state: WorldState, actorId?: Id): RuleContext =>
   ({ state, events: [], actorId, args: {}, work: { left: 200 }, depth: 0 });
+
+export const plan = (characterId: Id, ...actions: Action[]): Input => ({ kind: 'plan', characterId, actions });
+
+export function run(s: WorldState, ticks: number): WorldEvent[] {
+  const events: WorldEvent[] = [];
+  for (let i = 0; i < ticks; i++) events.push(...applyTick(s, []));
+  return events;
+}
+
+export const field = (id: Id, x: number, y: number, amount: number): ResourceNode =>
+  ({ id, kind: 'field', pos: { x, y }, amount, ownerId: null });
+
+export function wallAround(s: WorldState, p: Pos): void {
+  for (let y = p.y - 1; y <= p.y + 1; y++) for (let x = p.x - 1; x <= p.x + 1; x++)
+    if (x !== p.x || y !== p.y) s.terrain[y * s.width + x] = 'wall';
+}

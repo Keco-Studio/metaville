@@ -1,7 +1,7 @@
 import { dayOf, own, type Id, type Stack, type WorldState } from '@metaville/shared';
 
 // The only code that moves, creates or destroys goods and coins. The ledger holds the totals that
-// should exist; only createItem, destroyItem, mintCoins and burnCoins change it.
+// should exist; only createItem, destroyItem, wearTool, mintCoins and burnCoins change it.
 
 export type Holder = { kind: 'character' | 'pile' | 'offer' | 'proposal'; id: Id };
 export type Purse = { kind: 'character' | 'offer' | 'proposal'; id: Id } | { kind: 'treasury' };
@@ -93,3 +93,14 @@ export function burnCoins(s: WorldState, from: Purse, amount: number): boolean {
 }
 
 export const newId = (s: WorldState, prefix: string): Id => `${prefix}${s.nextId++}`;
+
+/** Uses a tool once. The most worn one goes first, and is destroyed when it reaches its limit. */
+export function wearTool(s: WorldState, h: Holder, item: string, limit: number | null): void {
+  const stacks = stacksOf(s, h);
+  const used = stacks?.filter(k => k.item === item).sort((a, b) => b.wear - a.wear)[0];
+  if (!stacks || !used || limit === null) return;
+  used.qty--;
+  if (used.qty === 0) stacks.splice(stacks.indexOf(used), 1);
+  if (used.wear + 1 < limit) put(stacks, { ...used, qty: 1, wear: used.wear + 1 });
+  else s.ledger.items[item] = (own(s.ledger.items, item) ?? 0) - 1;
+}

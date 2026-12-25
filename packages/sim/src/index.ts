@@ -4,3 +4,6 @@ export * from './audit';
 export * from './expr';
 export * from './effects';
 export * from './defaultRules';
+export * from './path';
+export * from './snapshot';
+export * from './step';
