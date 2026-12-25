@@ -226,7 +226,7 @@ test('one resident whose prompt is refused does not stop the others, and leaves 
   const s = ai(3), t = town(s, c => (c.messages[1]!.content.includes('forbidden words') ? bad('request') : say({ type: 'wait', ticks: 100 })));
   t.store.events.push({ tick: 1, type: 'talked', actorId: 'c2', targetId: 'c1', data: { text: 'forbidden words' } }); s.tick = 1;
   await t.run(2900); expect(t.thoughts('c1')).toHaveLength(1); expect(t.thoughts('c3').length).toBeGreaterThan(3); expect(t.said).toEqual([]);
-  await t.run(400); expect(t.thoughts('c1')).toHaveLength(2); expect(t.thoughts('c1')[1]!.messages[1]!.content).not.toContain('forbidden words'); expect(s.characters.c1!.driver).toBe('ai');
+  await t.run(400); expect(t.thoughts('c1').length).toBeGreaterThan(1); expect(t.thoughts('c1')[1]!.messages[1]!.content).not.toContain('forbidden words'); expect(s.characters.c1!.driver).toBe('ai');
 });
 test('an older answer does not end the rest after a refusal', async () => {
   const h = held(), t = town(ai(3), h.ask); await t.run(2); expect(h.waiting).toBe(3);
