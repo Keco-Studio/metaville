@@ -9,6 +9,8 @@
     "typecheck": "tsc --noEmit -p packages/shared && tsc --noEmit -p packages/sim && tsc --noEmit -p packages/minds && tsc --noEmit -p packages/server && tsc --noEmit -p packages/web",
     "dev": "node scripts/dev.mjs",
     "recover": "node --import tsx packages/server/src/recover.ts",
+    "minds:check": "node --import tsx packages/server/scripts/check.ts",
+    "minds:report": "node --import tsx packages/server/scripts/report.ts",
     "e2e": "playwright test"
   },
   "devDependencies": {

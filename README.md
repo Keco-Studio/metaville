@@ -3,8 +3,8 @@
 A small pixel town that keeps living whether or not anyone is watching. Its residents gather, make, trade,
 eat and sleep under rules stored as data, so the rules themselves can change while the world runs.
 
-This is part 1 of 6. Residents follow simple scripts for now; AI minds come in part 2. The design is in
-`docs/superpowers/specs` and the build plan in `docs/superpowers/plans`.
+The residents think with DeepSeek if you give it a key, and live by habit if you do not. The design is in
+`docs/superpowers/specs` and the build plans, one for each of six parts, in `docs/superpowers/plans`.
 
 ## Run it
 
@@ -29,6 +29,27 @@ world back to just before the last rule change. A full copy of the broken world 
 | `METAVILLE_PORT` | 8797 | The world server |
 | `METAVILLE_DB` | `data/world.db` | Where the world is saved |
 
+## Let them think
+
+Put a DeepSeek API key in a file called `.deepseek-key` in this folder, only the key and nothing else, and
+start the town again. Git ignores the file. `DEEPSEEK_API_KEY`, in the environment or in `.env`, works too
+and comes first.
+
+**This spends money.** Spending stops at a daily cap, $10 unless you change it, and the residents then live
+by habit until the next day begins at 00:00 UTC. They do the same whenever DeepSeek is down or refuses the key.
+
+| Setting | Default | |
+|---|---|---|
+| `METAVILLE_DAILY_CAP` | 10 | Dollars a day, for everything that uses this key |
+| `METAVILLE_MODEL` | `deepseek-flash` | Or `deepseek-v4-pro`, which costs over three times as much |
+| `METAVILLE_RUN`, `METAVILLE_RUN_LIMIT` | none | A name and a limit in dollars for one stretch of running, across days and restarts |
+| `METAVILLE_BILLING_DB` | `~/.metaville/billing.db` | What has been spent. It is outside this folder so that a fresh world does not reset it |
+
+```
+npm run minds:check                  # three real thoughts, for less than one cent
+npm run minds:report -- --hours 24   # what was spent, and what it was spent on
+```
+
 ## Check it
 
 ```
@@ -42,5 +63,6 @@ npx tsx packages/sim/scripts/economy.ts --seed 1 --days 6   # a day-by-day repor
 
 - `packages/shared`: types, rules, actions and messages used on both sides
 - `packages/sim`: the world itself; `applyTick` is the only thing that changes it
+- `packages/minds`: what a resident sees, thinks and remembers, and what it may cost
 - `packages/server`: runs, saves and streams the world
 - `packages/web`: the page people watch
