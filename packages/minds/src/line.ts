@@ -1,0 +1,78 @@
+import { paid, utcDay, type Billing, type Budget, type Paid, type PaidAnswer } from './budget';
+import type { Ask } from './deepseek';
+import type { Model } from './prices';
+
+const AT_ONCE = 10;
+const RETRY_FROM = 2000, RETRY_MOST = 60_000, REFUSED = 600_000, NO_ROOM = 60_000;
+
+type Trouble = 'key' | 'balance' | 'request' | 'outage' | 'cap';
+const NEWS: Record<Trouble, (cap: number) => string> = {
+  key: () => 'DeepSeek refused the key. The residents live by habit; the key is tried again every 10 minutes.',
+  balance: () => 'The DeepSeek account has no money left. The residents live by habit; it is tried again every 10 minutes.',
+  request: () => 'DeepSeek did not accept a request, which is a fault in Metaville. The residents live by habit; it is tried again every 10 minutes.',
+  outage: () => 'DeepSeek is not answering. The residents live by habit until it does.',
+  cap: cap => `Today's limit of $${cap} is used up. The residents live by habit until the next day begins, at 00:00 UTC.`,
+};
+
+/** One key's connection to DeepSeek: how much may go on at once, and when to leave it alone. */
+export class Line {
+  private busy = 0;
+  private trouble: Trouble | null = null;
+  private quietUntil = 0;
+  private capDay = '';
+  private failures = 0;
+  private lastFailure = -Infinity;
+  private readonly paid: Paid;
+
+  constructor(private readonly o: { ask: Ask; budget: Budget; store: Billing; model: Model; now(): number; say(line: string): void }) { this.paid = paid(o); }
+
+  say(line: string): void { this.o.say(line); }
+  pace(): 'full' | 'half' | 'stop' { return this.o.budget.pace(); }
+
+  /** full: worth waiting a moment. shut: not for a while. */
+  state(): 'open' | 'full' | 'shut' {
+    if (this.pace() === 'stop') { this.enter('cap'); return 'shut'; }
+    if (this.o.now() < this.quietUntil) return 'shut';
+    // In trouble, one call finds out whether it is over.
+    return this.busy < (this.trouble ? 1 : AT_ONCE) ? 'open' : 'full';
+  }
+
+  /** Ask only when the state is open. */
+  async call(...args: Parameters<Paid>): Promise<PaidAnswer> {
+    this.busy++;
+    const from = this.o.now();
+    try {
+      const a = await this.paid(...args);
+      this.learn(a, from);
+      return a;
+    } finally { this.busy--; }
+  }
+
+  private learn(a: PaidAnswer, from: number): void {
+    const now = this.o.now(), why = a.ok ? null : a.failure;
+    switch (why) {
+      case null: case 'blank': case 'cut':
+        this.failures = 0; this.quietUntil = 0;
+        // Under the cap a small question may still fit now and then; that does not make it a new day.
+        if (this.trouble && !(this.trouble === 'cap' && this.capDay === utcDay(now))) { this.trouble = null; this.say('DeepSeek answers again. The residents think for themselves.'); }
+        return;
+      case 'off': this.quietUntil = Infinity; return;
+      case 'budget':
+        // The others under way may give back enough.
+        if (this.busy > 1) return;
+        this.quietUntil = now + NO_ROOM;
+        return this.enter('cap');
+      case 'key': case 'balance': case 'request': this.quietUntil = now + REFUSED; return this.enter(why);
+      default:
+        // Calls that fail together count as one failure.
+        if (from >= this.lastFailure) { this.quietUntil = Math.max(this.quietUntil, now + Math.min(RETRY_MOST, RETRY_FROM * 2 ** this.failures++)); this.lastFailure = now; }
+        this.enter('outage');
+    }
+  }
+  private enter(t: Trouble): void {
+    if (this.trouble === t) return;
+    this.trouble = t;
+    this.capDay = utcDay(this.o.now());
+    this.say(NEWS[t](this.o.budget.cap));
+  }
+}

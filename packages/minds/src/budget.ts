@@ -48,14 +48,16 @@ export class Budget {
   }
 }
 
-export type PaidAnswer = (Answer & { reservationId: string }) | { ok: false; failure: 'budget'; usage: null };
+/** budget: no room under the cap. off: the prices turned out to be wrong, so nothing more is sent. */
+export type PaidAnswer = (Answer & { reservationId: string }) | { ok: false; failure: 'budget' | 'off'; usage: null };
 export type Paid = (messages: Message[], maxTokens: number, about: { characterId: Id | null; tick: number; kind: Purpose }) => Promise<PaidAnswer>;
 
 /** The only way to spend money: set aside the worst case, ask, then settle for what it really cost. */
 export function paid(o: { ask: Ask; budget: Budget; store: Billing; model: Model; now(): number; say(line: string): void }): Paid {
   let broken = false;
   return async (messages, maxTokens, { characterId, tick, kind }) => {
-    const worst = worstCost(messages, maxTokens, o.model), hold = broken ? null : o.budget.reserve(worst);
+    if (broken) return { ok: false, failure: 'off', usage: null };
+    const worst = worstCost(messages, maxTokens, o.model), hold = o.budget.reserve(worst);
     if (!hold) return { ok: false, failure: 'budget', usage: null };
     const from = o.now(), a = await o.ask(messages, maxTokens), to = o.now();
     // A call across a change of price is counted at the higher one.

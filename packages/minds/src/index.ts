@@ -6,3 +6,6 @@ export * from './observe';
 export * from './prompt';
 export * from './reply';
 export * from './memory';
+export * from './inbox';
+export * from './line';
+export * from './minds';
