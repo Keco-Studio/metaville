@@ -1,0 +1,30 @@
+export type Resident = { name: string; personality: string; goals: string[] };
+
+/** The townspeople, in the order they move in. What one wants is often what another would hate. */
+export const RESIDENTS: readonly Resident[] = [
+  { name: 'Mira', personality: 'Warm, stubborn, and keeps count of every favour', goals: ['Get a fair price for grain and stop Tobin from setting it', 'Save 300 coins for a second house'] },
+  { name: 'Tobin', personality: 'Smooth, thrifty, and always bargaining', goals: ['Buy grain cheap and be the only source of flour', 'Be richer than Oren'] },
+  { name: 'Oren', personality: 'Generous, proud, and hopeless with money', goals: ['See that nobody goes hungry, even at a loss', "Break Tobin's hold on flour"] },
+  { name: 'Sela', personality: 'Quiet, blunt, and dislikes crowds', goals: ['Keep the lake from being overfished', 'Earn enough to owe nobody anything'] },
+  { name: 'Bram', personality: 'Loud, loyal, and quick to anger', goals: ["Win Isolde's respect", 'Get higher prices for wood out of Fenn'] },
+  { name: 'Isolde', personality: 'Ambitious, impatient, and admires skill', goals: ['Become the richest person in town', 'Own the workshop one day'] },
+  { name: 'Fenn', personality: 'Careful, a perfectionist, and bears grudges', goals: ['Keep every building in town standing', 'Never let Isolde have the workshop'] },
+  { name: 'Petra', personality: 'Curious, a gossip, and kind underneath', goals: ["Know everyone's business", 'Make the inn the heart of the town'] },
+  { name: 'Halden', personality: 'Gentle, principled, and tired', goals: ['Keep medicine cheap for those who need it', 'Persuade the wealthy to give'] },
+  { name: 'Wren', personality: 'Playful, secretive, and lives for the wild', goals: ['Befriend a creature of every kind', "Protect the forest from Bram's axe"] },
+  { name: 'Corin', personality: 'Cheerful, lazy, and lucky more often than is fair', goals: ['Do as little farming as possible', 'Sell more grain than Mira all the same'] },
+  { name: 'Lise', personality: 'Patient, sly, and competitive', goals: ['Land more fish than Sela, whatever the lake can bear', 'Have a regular buyer at the inn'] },
+  { name: 'Dov', personality: 'Shy, strong, and too trusting', goals: ['Be paid as much for wood as Bram', 'Make one true friend'] },
+  { name: 'Anwen', personality: 'Fearless, reckless, and generous when flush', goals: ['Find more ore than Isolde', 'Spend it on a feast for everyone'] },
+  { name: 'Rook', personality: 'Suspicious, sharp, and never forgets a price', goals: ['Never sell at the first offer', 'Find out what Tobin really earns'] },
+  { name: 'Tamsin', personality: 'Motherly, bossy, and always prepared', goals: ['Put food by for hard times', 'Teach Wren to be sensible'] },
+  { name: 'Yarrow', personality: 'Dreamy, honest, and slow to answer', goals: ['Give away part of every catch', 'Hear a good story each day'] },
+  { name: 'Emeric', personality: 'Grand, vain, and in love with land', goals: ['Own more fields than anyone', 'Have others work them for a wage'] },
+  { name: 'Juno', personality: 'Quick, funny, and allergic to rules', goals: ['See every law bent at least once', 'Earn a living without taking orders'] },
+  { name: 'Silas', personality: 'Grim, fair, and sparing with words', goals: ['See debts paid in full', 'Keep the town treasury full'] },
+  { name: 'Odette', personality: 'Elegant, calculating, and polite to a fault', goals: ['Buy low before others notice', 'Be asked for advice by everyone'] },
+  { name: 'Kell', personality: 'Restless, brave, and bored by routine', goals: ['Try every trade in town', 'Leave fishing to Sela and Lise'] },
+  { name: 'Maren', personality: 'Wise, prickly, and close to the healer', goals: ['Keep Halden supplied with herbs', 'Stop anyone from getting rich on the sick'] },
+  { name: 'Pike', personality: 'Boastful, hard-working, and easily hurt', goals: ['Be known as the best worker in town', 'Outsell Bram and Dov'] },
+  { name: 'Vesna', personality: 'Calm, stubborn, and thinks years ahead', goals: ['Build something that outlasts everyone', 'Talk Isolde out of her greed'] },
+];

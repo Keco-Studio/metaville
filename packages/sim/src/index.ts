@@ -12,3 +12,4 @@ export * from './upkeep';
 export * from './creatures';
 export * from './worldgen';
 export * from './routine';
+export * from './residents';

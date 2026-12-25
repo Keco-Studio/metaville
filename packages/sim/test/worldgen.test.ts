@@ -1,6 +1,6 @@
 import { parseRules } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { applyTick, audit, countItem, createWorld, findPath, hashState, isWalkable } from '../src/index';
+import { applyTick, audit, countItem, createWorld, findPath, hashState, isWalkable, RESIDENTS } from '../src/index';
 import { C, give, plan, run, testWorld } from './helpers';
 
 test.each([1, 2, 3, 4, 5])('seed %i gives a usable world', seed => {
@@ -55,4 +55,24 @@ test('wild creatures stay on open ground, eat and leave things behind', () => {
   expect(ev.filter(e => e.type === 'creature_dropped').length).toBeGreaterThan(0);
   for (const a of Object.values(s.creatures)) expect(isWalkable(s, a.pos)).toBe(true);
   expect(audit(s)).toEqual([]);
+});
+test('every resident is their own person, and the first ten have opinions about each other', () => {
+  expect(new Set(RESIDENTS.map(r => r.name)).size).toBe(25);
+  expect(new Set(RESIDENTS.map(r => r.personality)).size).toBe(25);
+  for (const r of RESIDENTS) {
+    expect(r.personality.length).toBeGreaterThan(20); expect(r.personality.length).toBeLessThanOrEqual(120);
+    expect(r.goals).toHaveLength(2); for (const g of r.goals) expect(g.length).toBeLessThanOrEqual(100);
+  }
+  const ten = RESIDENTS.slice(0, 10), names = ten.map(r => r.name);
+  expect(ten.filter(r => r.goals.some(g => names.some(n => n !== r.name && g.includes(n)))).length).toBeGreaterThanOrEqual(6);
+});
+test('new worlds use them, and nobody wants something from a person who is not there', () => {
+  for (const n of [10, 25] as const) {
+    const s = createWorld(1, n), people = Object.values(s.characters), here = people.map(p => p.name);
+    expect(people.map(({ name, personality, goals }) => ({ name, personality, goals }))).toEqual(RESIDENTS.slice(0, n));
+    for (const p of people) for (const r of RESIDENTS) if (p.goals.join().includes(r.name)) expect(here).toContain(r.name);
+    people[0]!.goals.push('x'); expect(RESIDENTS[0]!.goals).toHaveLength(2);
+  }
+  const { terrain, nodes, buildings } = createWorld(1, 10);
+  expect({ terrain, nodes, buildings }).toEqual((({ terrain, nodes, buildings }) => ({ terrain, nodes, buildings }))(createWorld(1, 10)));
 });

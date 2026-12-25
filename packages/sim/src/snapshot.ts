@@ -1,11 +1,16 @@
 import type { WorldState } from '@metaville/shared';
+import { RESIDENTS } from './residents';
 
 export const cloneState = (s: WorldState): WorldState => structuredClone(s);
 export const serialize = (s: WorldState): string => JSON.stringify(s);
 /** Fields added since the first saved worlds are filled in here, so older saves keep working. */
 export function deserialize(text: string): WorldState {
   const s = JSON.parse(text) as WorldState;
-  for (const c of Object.values(s.characters)) { c.avoid ??= {}; c.thought ??= ''; }
+  for (const c of Object.values(s.characters)) {
+    c.avoid ??= {}; c.thought ??= '';
+    const r = c.personality === '' ? RESIDENTS.find(x => x.name === c.name) : undefined;
+    if (r) { c.personality = r.personality; c.goals = [...r.goals]; }
+  }
   return s;
 }
 

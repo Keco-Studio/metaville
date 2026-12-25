@@ -98,3 +98,13 @@ test('a world saved before residents had thoughts gets empty ones', () => {
   new Store(path).saveSnapshot(old);
   expect(Object.values(new Store(path).restore()!.characters).map(c => c.thought)).toEqual(Array(10).fill(''));
 });
+test('a town saved before anyone had a personality gets them on loading', () => {
+  const path = file(), old = createWorld(1, 10), [mira, tobin] = Object.values(old.characters);
+  for (const c of Object.values(old.characters)) { c.personality = ''; c.goals = []; }
+  tobin!.personality = 'His own man'; tobin!.goals = ['Leave'];
+  new Store(path).saveSnapshot(old);
+  const back = new Store(path).restore()!.characters;
+  expect(back[mira!.id]!.personality).toContain('Warm, stubborn');
+  expect(back[mira!.id]!.goals).toHaveLength(2);
+  expect(back[tobin!.id]).toMatchObject({ personality: 'His own man', goals: ['Leave'] });
+});
