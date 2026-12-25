@@ -1,44 +1,21 @@
 import { own, type Action, type ActionError, type ActionName, type Character, type Cond, type Expr, type Pos, type WorldEvent, type WorldState } from '@metaville/shared';
 import { clampNeed, emit, note, relate, runEffects } from './effects';
 import { RULE_WORK, WorkLimit, evalCond, evalExpr, num, type RuleContext } from './expr';
-import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, wearTool, type Holder } from './inventory';
+import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, wearTool } from './inventory';
+import { buildingReach, holderOf, isWhole, personReach, usable, type ActionKind } from './kinds';
+import { postOffer, takeOffer, trade, workFor } from './market';
 import { distance, footprint, isWalkable, pathTo, tile, type Rect } from './path';
 
 // Every action goes: check it, walk into reach, do it for a while, check again, finish.
 // Nothing changes hands until the finish, so an interrupted action costs nothing.
 
-type Of<T extends ActionName> = Extract<Action, { type: T }>;
-export type Reach = { rect: Rect; range: number };
-export type ActionKind<T extends ActionName = ActionName> = {
-  /** Where the character has to stand. Omitted when anywhere will do. */
-  reach?(s: WorldState, ch: Character, a: Of<T>): Reach | null;
-  /** The built-in reasons it cannot be done. */
-  check(s: WorldState, ch: Character, a: Of<T>): ActionError | null;
-  /** The time it takes, for rules that leave it to the node, recipe or building. */
-  baseTicks?(s: WorldState, ch: Character, a: Of<T>): number;
-  finish(c: RuleContext, ch: Character, a: Of<T>): void;
-};
-
 const UNREACHABLE_REST = 25;
 const MAX_REPATHS = 10;
 const REPAIR = 25;
 
-export const holderOf = (ch: Character): Holder & { kind: 'character' } => ({ kind: 'character', id: ch.id });
-export const isWhole = (n: number, min = 1): boolean => Number.isSafeInteger(n) && n >= min;
-export const buildingReach = (s: WorldState, id: string | null): Reach | null => {
-  const b = own(s.buildings, id);
-  return b ? { rect: footprint(s.rules, b), range: 1 } : null;
-};
-export const personReach = (s: WorldState, id: string, range: number): Reach | null => {
-  const t = own(s.characters, id);
-  return t ? { rect: tile(t.pos), range } : null;
-};
 const learn = (ch: Character, skill: string): void => {
   ch.skills[skill] = clampNeed(Math.round(((own(ch.skills, skill) ?? 0) + 0.1) * 10) / 10);
 };
-export const usable = (s: WorldState, b: { condition: number }): boolean =>
-  b.condition > 0 && b.condition >= num(s.rules, 'property.min_condition');
-
 function siteFree(s: WorldState, r: Rect): boolean {
   for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++)
     if (!isWalkable(s, { x, y }) || s.terrain[y * s.width + x] === 'path') return false;
@@ -176,7 +153,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     },
   },
   wait: { check: (_s, _ch, a) => (isWhole(a.ticks) ? null : 'invalid'), finish: () => {} },
-  trade: notYet, post_offer: notYet, take_offer: notYet, work_for: notYet, befriend: notYet, petition: notYet,
+  trade, post_offer: postOffer, take_offer: takeOffer, work_for: workFor, befriend: notYet, petition: notYet,
 };
 
 /** What finishing each action tells the rest of the world. */

@@ -42,3 +42,11 @@ export function wallAround(s: WorldState, p: Pos): void {
   for (let y = p.y - 1; y <= p.y + 1; y++) for (let x = p.x - 1; x <= p.x + 1; x++)
     if (x !== p.x || y !== p.y) s.terrain[y * s.width + x] = 'wall';
 }
+
+/** testWorld with a market and a third person, c3. */
+export function marketWorld(): WorldState {
+  const s = testWorld();
+  s.buildings.b1 = { id: 'b1', kind: 'market', pos: { x: 6, y: 6 }, ownerId: null, condition: 100 };
+  s.characters.c3 = person('c3', 4, 2); s.ledger.coins = 300;
+  return s;
+}

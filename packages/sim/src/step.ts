@@ -1,7 +1,7 @@
 import { ActionSchema, MAX_PLAN, own, parseRules, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
 import { advance, fail, interrupt } from './actions';
 import { checkRulesAgainstWorld } from './effects';
-import { releaseDisabled } from './market';
+import { expireOffers, releaseDisabled } from './market';
 
 /** Moves the world on by one tick. The only way the world changes. */
 export function applyTick(s: WorldState, inputs: Input[]): WorldEvent[] {
@@ -9,6 +9,7 @@ export function applyTick(s: WorldState, inputs: Input[]): WorldEvent[] {
   s.tick++;
   for (const input of inputs) applyInput(s, events, input);
   for (const ch of Object.values(s.characters)) advance(s, events, ch);
+  expireOffers(s, events);
   return events;
 }
 
