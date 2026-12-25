@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { TICKS_PER_DAY } from '@metaville/shared';
 import { expect, test } from 'vitest';
 import { audit, burnCoins, countItem, createItem, destroyItem, mintCoins, moveCoins, moveItem, newId } from '../src/index';
@@ -50,13 +50,14 @@ test('ids are never reused', () => {
 
 test('random transfers always add up', () => {
   const who = fc.constantFrom('c1', 'c2'), item = fc.constantFrom('grain', 'bread'), n = fc.integer({ min: -2, max: 60 });
-  fc.assert(fc.property(fc.array(fc.tuple(fc.nat(5), who, who, item, n), { maxLength: 200 }), calls => {
+  fc.assert(fc.property(fc.array(fc.tuple(fc.nat(6), who, who, item, n), { maxLength: 200 }), calls => {
     const s = testWorld();
     for (const [op, a, b, it, q] of calls) {
       if (op === 0) createItem(s, C(a), it, q);
       if (op === 1) destroyItem(s, C(a), it, q);
       if (op === 2) moveItem(s, C(a), C(b), it, q);
-      if (op === 3) moveCoins(s, C(a), op % 2 ? { kind: 'treasury' } : C(b), q);
+      if (op === 3) moveCoins(s, C(a), C(b), q);
+      if (op === 6) moveCoins(s, C(a), { kind: 'treasury' }, q);
       if (op === 4) mintCoins(s, C(a), q);
       if (op === 5) burnCoins(s, C(a), q);
       expect(audit(s)).toEqual([]);
