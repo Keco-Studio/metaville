@@ -1,0 +1,81 @@
+type Action = unknown;
+type ActionError = unknown;
+type RuleSet = unknown;
+
+/** Always prefixed: c1 character, b1 building, n1 node, a1 creature, o1 offer, p1 proposal, g1 pile. */
+export type Id = string;
+export type Pos = { x: number; y: number };
+export type Driver = 'ai' | 'human' | 'routine';
+export const TERRAINS = ['grass', 'tall_grass', 'path', 'water', 'forest', 'hill', 'soil', 'wall'] as const;
+export type Terrain = (typeof TERRAINS)[number];
+export type Stack = { item: string; qty: number; bornDay: number; wear: number };
+/** Each 0 to 100, where 100 is best. */
+export type Needs = { fed: number; energy: number; health: number };
+
+export type Character = {
+  id: Id;
+  name: string;
+  look: { hair: string; shirt: string };
+  personality: string;
+  goals: string[];
+  job: string;
+  homeId: Id | null;
+  pos: Pos;
+  facing: 'up' | 'down' | 'left' | 'right';
+  needs: Needs;
+  items: Stack[];
+  coins: number;
+  skills: Record<string, number>;
+  relationships: Record<Id, number>;
+  status: 'awake' | 'asleep' | 'collapsed';
+  driver: Driver;
+  plan: Action[];
+  current: ActiveAction | null;
+  lastError: ActionError | null;
+};
+export type ActiveAction = { action: Action; path: Pos[]; phase: 'walking' | 'doing'; ticksLeft: number };
+
+/** ownerId null means public. */
+export type Building = { id: Id; kind: string; pos: Pos; ownerId: Id | null; condition: number };
+export type ResourceNode = { id: Id; kind: string; pos: Pos; amount: number; ownerId: Id | null };
+export type Creature = { id: Id; species: string; pos: Pos; ownerId: Id | null };
+export type Pile = { id: Id; pos: Pos; items: Stack[] };
+export type Offer = {
+  id: Id; by: Id; side: 'sell' | 'buy'; item: string; qty: number; unitPrice: number;
+  items: Stack[]; coins: number; expiresTick: number;
+};
+export type Bundle = { item: string | null; qty: number; coins: number };
+export type Proposal = {
+  id: Id; kind: 'trade' | 'work'; from: Id; to: Id; give: Bundle; want: Bundle;
+  items: Stack[]; coins: number; expiresTick: number;
+};
+export type Sale = { tick: number; item: string; qty: number; unitPrice: number };
+
+export type WorldState = {
+  schema: 1;
+  tick: number;
+  rng: { s: number };
+  nextId: number;
+  width: number;
+  height: number;
+  /** index = y * width + x */
+  terrain: Terrain[];
+  characters: Record<Id, Character>;
+  buildings: Record<Id, Building>;
+  nodes: Record<Id, ResourceNode>;
+  creatures: Record<Id, Creature>;
+  piles: Record<Id, Pile>;
+  offers: Record<Id, Offer>;
+  proposals: Record<Id, Proposal>;
+  /** The last 500. */
+  sales: Sale[];
+  treasury: number;
+  /** What the totals should be, kept by the inventory functions and checked by audit. */
+  ledger: { coins: number; items: Record<string, number> };
+  rules: RuleSet;
+  ruleVersion: number;
+};
+
+export type WorldEvent = {
+  tick: number; type: string; actorId?: Id; targetId?: Id; data: Record<string, string | number>;
+};

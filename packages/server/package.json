@@ -1,0 +1,1 @@
+{ "name": "@metaville/server", "version": "0.1.0", "private": true, "type": "module", "exports": "./src/index.ts", "dependencies": { "@metaville/shared": "0.1.0", "@metaville/sim": "0.1.0", "better-sqlite3": "13.2.0", "ws": "8.23.4" } }
