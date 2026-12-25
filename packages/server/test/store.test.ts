@@ -70,3 +70,11 @@ test('a world broken by a law can be taken back to before it', () => {
   expect(new Store(`${path}.backup`).restore()!.tick).toBe(s.tick);
   expect(store.recover(`${path}.backup2`)).toBeNull();
 });
+test('a world saved before residents remembered failures still runs', () => {
+  const path = file(), old = createWorld(1, 10);
+  for (const c of Object.values(old.characters)) delete (c as { avoid?: unknown }).avoid;
+  new Store(path).saveSnapshot(old);
+  const back = new Store(path).restore()!;
+  expect(Object.values(back.characters).every(c => c.avoid)).toBe(true);
+  for (let i = 0; i < 500; i++) applyTick(back, []);
+});

@@ -2,7 +2,12 @@ import type { WorldState } from '@metaville/shared';
 
 export const cloneState = (s: WorldState): WorldState => structuredClone(s);
 export const serialize = (s: WorldState): string => JSON.stringify(s);
-export const deserialize = (text: string): WorldState => JSON.parse(text) as WorldState;
+/** Fields added since the first saved worlds are filled in here, so older saves keep working. */
+export function deserialize(text: string): WorldState {
+  const s = JSON.parse(text) as WorldState;
+  for (const c of Object.values(s.characters)) c.avoid ??= {};
+  return s;
+}
 
 /** cyrb53 over the saved form. For spotting differences, not for security. */
 export function hashState(s: WorldState): string {
