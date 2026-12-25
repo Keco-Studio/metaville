@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
 import { ActionSchema, type Action } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { applyTick, audit, cloneState, countItem, deserialize, findPath, hashState, serialize } from '../src/index';
+import { applyTick, audit, cloneState, countItem, deserialize, findPath, hashState, newId, serialize } from '../src/index';
 import { C, field, give, plan, run, testWorld, wallAround } from './helpers';
 
 test('walks to a field and gathers', () => {
@@ -31,7 +31,8 @@ test('paths go around buildings and water', () => {
   const path = findPath(s, { x: 2, y: 2 }, { x: 9, y: 2 }, false)!;
   expect(path.at(-1)).toEqual({ x: 9, y: 2 });
   expect(path.some(p => p.x === 6 && p.y === 11)).toBe(true);
-  s.buildings.b1 = { id: 'b1', kind: 'well', pos: { x: 6, y: 11 }, ownerId: null, condition: 100 };
+  const id = newId(s, 'b');
+  s.buildings[id] = { id, kind: 'well', pos: { x: 6, y: 11 }, ownerId: null, condition: 100 };
   expect(findPath(s, { x: 2, y: 2 }, { x: 9, y: 2 }, false)).toBeNull();
 });
 test('two people racing for the last grain get one between them', () => {

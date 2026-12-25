@@ -16,14 +16,13 @@ const inside = (s: WorldState, x: number, y: number): boolean =>
   Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < s.width && y < s.height;
 const solid = (t: Terrain): boolean => t === 'water' || t === 'wall';
 
-// Which tiles hold a building or a solid node. Rebuilt when things are added or the rules change;
-// kept outside the state because it can always be worked out from it.
-const grids = new WeakMap<WorldState, { key: string; blocked: Uint8Array }>();
+// Which tiles hold a building or a solid node. Kept outside the state because it can always be worked
+// out from it. Anything added takes a new id, so an unchanged nextId means an unchanged map.
+const grids = new WeakMap<WorldState, { nextId: number; ruleVersion: number; blocked: Uint8Array }>();
 
 function obstacles(s: WorldState): Uint8Array {
-  const key = `${s.width}x${s.height}/${s.ruleVersion}/${Object.keys(s.buildings).length}/${Object.keys(s.nodes).length}`;
   const hit = grids.get(s);
-  if (hit?.key === key) return hit.blocked;
+  if (hit && hit.nextId === s.nextId && hit.ruleVersion === s.ruleVersion) return hit.blocked;
   const blocked = new Uint8Array(s.width * s.height);
   for (const b of Object.values(s.buildings)) {
     const r = footprint(s.rules, b);
@@ -31,7 +30,7 @@ function obstacles(s: WorldState): Uint8Array {
   }
   // Nodes worked with a tool (trees, rocks, ore) are solid; fields and bushes can be walked over.
   for (const n of Object.values(s.nodes)) if (own(s.rules.nodes, n.kind)?.tool) blocked[n.pos.y * s.width + n.pos.x] = 1;
-  grids.set(s, { key, blocked });
+  grids.set(s, { nextId: s.nextId, ruleVersion: s.ruleVersion, blocked });
   return blocked;
 }
 

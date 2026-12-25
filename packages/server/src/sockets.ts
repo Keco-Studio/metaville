@@ -1,0 +1,79 @@
+import type { Server } from 'node:http';
+import { ClientMessageSchema, TICKS_PER_SECOND, own, type Id, type ServerMessage, type WorldEvent, type WorldState } from '@metaville/shared';
+import { WebSocket, WebSocketServer } from 'ws';
+import type { WorldLoop } from './loop';
+import type { Store } from './store';
+import { characterView } from './view';
+
+const MAX_MESSAGE = 1024;
+const MAX_BEHIND = 1024 * 1024;
+const NEWS_ON_ARRIVAL = 50;
+
+/** Shows the world to browsers. Nothing they send can change it. */
+export function serveViewers(http: Server, loop: WorldLoop, store: Store): { close(): void } {
+  const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 64 * 1024 });
+  const following = new Map<WebSocket, Id | null>();
+  const s = loop.state;
+  // What everyone has already been sent, to send only what changed.
+  const sent = new Map<Id, string>();
+  let things = '';
+
+  const send = (ws: WebSocket, text: string): void => {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    if (ws.bufferedAmount > MAX_BEHIND) ws.terminate(); else ws.send(text);
+  };
+  const all = (m: ServerMessage): void => { const text = JSON.stringify(m); for (const ws of following.keys()) send(ws, text); };
+  const changed = <T extends { id: Id }>(xs: T[]): T[] => xs.filter(x => {
+    const text = JSON.stringify(x);
+    if (sent.get(x.id) === text) return false;
+    sent.set(x.id, text);
+    return true;
+  });
+  const detail = (ws: WebSocket, id: Id | null): void => {
+    const character = own(s.characters, id);
+    if (character) send(ws, JSON.stringify({ t: 'detail', character } satisfies ServerMessage));
+  };
+
+  wss.on('connection', ws => {
+    following.set(ws, null);
+    send(ws, JSON.stringify(wholeWorld(s, store)));
+    ws.on('close', () => following.delete(ws));
+    ws.on('error', () => ws.terminate());
+    ws.on('message', raw => {
+      const text = String(raw);
+      if (text.length > MAX_MESSAGE) return;
+      let json: unknown;
+      try { json = JSON.parse(text); } catch { return; }
+      const m = ClientMessageSchema.safeParse(json);
+      if (!m.success) return;
+      following.set(ws, m.data.id);
+      detail(ws, m.data.id);
+    });
+  });
+
+  const off = loop.onTick((_, events) => {
+    const characters = changed(Object.values(s.characters).map(c => characterView(s, c)));
+    const creatures = changed(Object.values(s.creatures));
+    if (characters.length > 0 || creatures.length > 0 || s.tick % TICKS_PER_SECOND === 0) all({ t: 'frame', tick: s.tick, characters, creatures });
+    const news = events.filter(newsworthy);
+    if (news.length > 0) all({ t: 'events', events: news });
+    if (s.tick % TICKS_PER_SECOND !== 0) return;
+    const now = JSON.stringify({ t: 'things', nodes: Object.values(s.nodes), buildings: Object.values(s.buildings), piles: Object.values(s.piles) } satisfies ServerMessage);
+    if (now !== things) { things = now; for (const ws of following.keys()) send(ws, now); }
+    for (const [ws, id] of following) detail(ws, id);
+  });
+
+  return { close: () => { off(); for (const ws of wss.clients) ws.terminate(); wss.close(); } };
+}
+
+const newsworthy = (e: WorldEvent): boolean => e.type !== 'action_failed';
+
+function wholeWorld(s: WorldState, store: Store): ServerMessage {
+  const sizes = Object.fromEntries(Object.entries(s.rules.buildings).map(([k, b]) => [k, { name: b.name, w: b.w, h: b.h }]));
+  return {
+    t: 'world', tick: s.tick, width: s.width, height: s.height, terrain: s.terrain, sizes,
+    buildings: Object.values(s.buildings), nodes: Object.values(s.nodes), piles: Object.values(s.piles),
+    characters: Object.values(s.characters).map(c => characterView(s, c)), creatures: Object.values(s.creatures),
+    events: store.recentEvents(NEWS_ON_ARRIVAL),
+  };
+}
