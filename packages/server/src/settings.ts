@@ -1,0 +1,43 @@
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseEnv } from 'node:util';
+import { checkModel } from '@metaville/minds';
+
+export type MindSettings = {
+  key: string; url?: string; model?: string;
+  /** Dollars a day. */
+  cap?: number;
+  /** A limit of its own for one stretch of running, across days and restarts. */
+  run?: { id: string; limit: number };
+  /** Where spending is kept, if not in the usual place. */
+  billing?: string;
+};
+
+/** The settings, with what is missing filled in from `.env` and the key from `.deepseek-key`. */
+export function settings(env: NodeJS.ProcessEnv, folder: string, say: (line: string) => void): NodeJS.ProcessEnv {
+  if (env.METAVILLE_KEY_FILES === 'off') return env;
+  const out = { ...env }, read = (name: string): string => { const p = join(folder, name); return existsSync(p) ? readFileSync(p, 'utf8') : ''; };
+  for (const [k, v] of Object.entries(parseEnv(read('.env')))) if (!out[k]?.trim()) out[k] = v;
+  const file = read('.deepseek-key').trim();
+  if (file && process.platform !== 'win32' && (statSync(join(folder, '.deepseek-key')).mode & 0o077) !== 0) say('Others on this computer can read .deepseek-key. To keep it to yourself: chmod 600 .deepseek-key');
+  if (!out.DEEPSEEK_API_KEY?.trim()) out.DEEPSEEK_API_KEY = file;
+  return out;
+}
+
+function dollars(name: string, text: string | undefined): number {
+  const n = Number(text);
+  if (!text?.trim() || !Number.isFinite(n) || n <= 0) throw new Error(`${name} must be a number of dollars above 0, not "${text ?? ''}"`);
+  return n;
+}
+
+/** Undefined without a key. Throws, in plain words, if a setting makes no sense. */
+export function mindsFrom(env: NodeJS.ProcessEnv): MindSettings | undefined {
+  const key = env.DEEPSEEK_API_KEY?.trim();
+  if (!key) return undefined;
+  const model = env.METAVILLE_MODEL?.trim() || 'deepseek-flash', url = env.METAVILLE_DEEPSEEK_URL?.trim(), run = env.METAVILLE_RUN?.trim();
+  checkModel(model);
+  return {
+    key, model, cap: env.METAVILLE_DAILY_CAP === undefined ? 10 : dollars('METAVILLE_DAILY_CAP', env.METAVILLE_DAILY_CAP),
+    ...(url ? { url } : {}), ...(run ? { run: { id: run, limit: dollars('METAVILLE_RUN_LIMIT', env.METAVILLE_RUN_LIMIT) } } : {}),
+  };
+}

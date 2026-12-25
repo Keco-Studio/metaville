@@ -6,24 +6,34 @@ import { fileURLToPath } from 'node:url';
 import type { Input } from '@metaville/shared';
 import { createWorld } from '@metaville/sim';
 import { WorldLoop } from './loop';
+import type { MindSettings } from './settings';
 import { serveViewers } from './sockets';
 import { Store, lockWorld } from './store';
+import { startThinking } from './thinking';
 
 export type ServerOptions = {
   port: number; dbPath: string; seed: number; residents: 10 | 25; host?: string; onFail?: (e: unknown) => void;
+  /** Without it, everyone lives by habit. */
+  minds?: MindSettings;
+  /** Where to tell the owner things. */
+  say?: (line: string) => void;
 };
 export type RunningServer = { port: number; tick(): number; submit(input: Input): void; close(): Promise<void> };
 
 /** Brings back the saved world, or makes a new one, and starts running it. */
 export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const lock = lockWorld(o.dbPath);
-  const store = new Store(o.dbPath), loop = new WorldLoop(store.restore() ?? createWorld(o.seed, o.residents), store);
+  const store = new Store(o.dbPath);
+  let thinking: ReturnType<typeof startThinking> | undefined;
+  const loop = new WorldLoop(store.restore() ?? createWorld(o.seed, o.residents), store);
   if (o.onFail) loop.onFail(o.onFail);
   const http = createServer(serveFiles);
   const viewers = serveViewers(http, loop, store);
   try {
     await new Promise<void>((ok, no) => { http.once('error', no); http.listen(o.port, o.host ?? '127.0.0.1', ok); });
-  } catch (e) { viewers.close(); store.close(); lock.release(); throw e; }
+    // Last, so that nothing is spent by a server that could not start.
+    thinking = startThinking(loop, store, o.minds, o.say ?? (() => {}));
+  } catch (e) { viewers.close(); http.close(); store.close(); lock.release(); throw e; }
   loop.start();
   return {
     port: (http.address() as AddressInfo).port,
@@ -31,6 +41,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     submit: input => loop.submit(input),
     close: async () => {
       loop.stop(); viewers.close();
+      await thinking?.close();
       await new Promise<void>(ok => { http.close(() => ok()); http.closeAllConnections(); });
       store.close(); lock.release();
     },

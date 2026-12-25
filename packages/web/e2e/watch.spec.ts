@@ -44,7 +44,7 @@ test('follows a person and lets go', async ({ page }) => {
 test('comes back after the server restarts', async ({ page }, info) => {
   const port = 8800 + info.parallelIndex, db = join(mkdtempSync(join(tmpdir(), 'metaville-')), 'world.db');
   const start = (): ChildProcess => spawn(process.execPath, ['--import', 'tsx', 'packages/server/src/run.ts'], {
-    env: { ...process.env, METAVILLE_PORT: String(port), METAVILLE_DB: db }, stdio: 'ignore',
+    env: { ...process.env, METAVILLE_PORT: String(port), METAVILLE_DB: db, METAVILLE_KEY_FILES: 'off', DEEPSEEK_API_KEY: '' }, stdio: 'ignore',
   });
   const stopped = (p: ChildProcess) => new Promise(r => { p.once('exit', r); p.kill('SIGTERM'); });
   let server = start();

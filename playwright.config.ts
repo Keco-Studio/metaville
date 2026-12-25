@@ -3,6 +3,14 @@ import { join } from 'node:path';
 import { defineConfig } from '@playwright/test';
 
 const PORT = 8795;
+export const MINDS_PORT = 8796;
+const town = (port: number, command: string) => {
+  const folder = join(tmpdir(), `metaville-e2e-${port}-${Date.now()}`);
+  return {
+    command, url: `http://127.0.0.1:${port}`, reuseExistingServer: false, timeout: 60_000,
+    env: { METAVILLE_PORT: String(port), METAVILLE_DB: join(folder, 'world.db'), METAVILLE_BILLING_DB: join(folder, 'billing.db'), METAVILLE_KEY_FILES: 'off', DEEPSEEK_API_KEY: '' },
+  };
+};
 export default defineConfig({
   testDir: 'packages/web/e2e',
   timeout: 45_000,
@@ -12,11 +20,6 @@ export default defineConfig({
     { name: 'desktop', use: { viewport: { width: 1280, height: 800 } } },
     { name: 'phone', use: { viewport: { width: 390, height: 844 }, hasTouch: true } },
   ],
-  webServer: {
-    command: 'npm run build -w @metaville/web && node --import tsx packages/server/src/run.ts',
-    url: `http://127.0.0.1:${PORT}`,
-    env: { METAVILLE_PORT: String(PORT), METAVILLE_DB: join(tmpdir(), `metaville-e2e-${Date.now()}`, 'world.db') },
-    reuseExistingServer: false,
-    timeout: 60_000,
-  },
+  // Neither reads a key from this computer, and neither can reach DeepSeek.
+  webServer: [town(PORT, 'npm run build -w @metaville/web && node --import tsx packages/server/src/run.ts'), town(MINDS_PORT, 'node --import tsx packages/web/e2e/town-with-minds.ts')],
 });

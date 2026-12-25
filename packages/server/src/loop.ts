@@ -1,4 +1,5 @@
-import { TICKS_PER_SECOND, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
+import { Inbox } from '@metaville/minds';
+import { TICKS_PER_SECOND, type Id, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
 import { applyTick, audit } from '@metaville/sim';
 import type { Store } from './store';
 
@@ -10,7 +11,7 @@ const MAX_CATCH_UP = 10;
 
 /** Runs the world and records enough to bring it back. */
 export class WorldLoop {
-  private queue: Input[] = [];
+  private readonly inbox = new Inbox();
   private listeners = new Set<(s: WorldState, events: WorldEvent[]) => void>();
   private failListeners = new Set<(e: unknown) => void>();
   private timer: NodeJS.Timeout | undefined;
@@ -18,8 +19,11 @@ export class WorldLoop {
 
   constructor(readonly state: WorldState, private readonly store: Store) { store.saveSnapshot(state); }
 
-  /** Applied on the next tick, in the form it is saved in, so a replay sees exactly the same. */
-  submit(input: Input): void { this.queue.push(JSON.parse(JSON.stringify(input)) as Input); }
+  /** Applied on the next tick. */
+  submit(input: Input): void { this.inbox.submit(input); }
+  /** From a mind: applied on the next tick, whole, unless something has made it out of date by then. */
+  submitBatch(id: Id, generation: number, inputs: Input[]): void { this.inbox.submitBatch(id, generation, inputs); }
+  generation(id: Id): number { return this.inbox.generation(id); }
 
   onTick(fn: (s: WorldState, events: WorldEvent[]) => void): () => void {
     this.listeners.add(fn);
@@ -29,8 +33,7 @@ export class WorldLoop {
 
   step(): void {
     if (this.failed) return;
-    const s = this.state, inputs = this.queue, tick = s.tick + 1;
-    this.queue = [];
+    const s = this.state, inputs = this.inbox.drain(this.state), tick = s.tick + 1;
     if (inputs.some(x => x.kind === 'set_rules')) this.store.saveSnapshot(s);
     if (inputs.length > 0) this.store.logInputs(tick, inputs);
     let events: WorldEvent[];
@@ -40,6 +43,7 @@ export class WorldLoop {
       this.store.dropInputs(tick);
       return this.fail(new Error(`tick ${tick} failed`, { cause: e }));
     }
+    this.inbox.seen(events);
     if (tick % SNAPSHOT_EVERY === 0) {
       const problems = audit(s);
       // The saved world is still good: it is replayed from an earlier snapshot, not from this one.

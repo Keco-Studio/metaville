@@ -70,8 +70,11 @@ export function showClock(tick: number): void {
   if ($('clock').textContent !== text) $('clock').textContent = text;
 }
 
-export function showCaption(p: CharacterView | undefined): void {
-  $('caption').replaceChildren(...(p ? [el('b', p.name), document.createTextNode(`, ${p.job}: ${p.doing}`)] : []));
+/** Who is on screen, and under it what was just said, or else what they think. */
+export function showCaption(p: CharacterView | undefined, said: string | null): void {
+  const line = el('p', said ?? '', said === null ? '' : 'said');
+  if (said === null && p?.thought) line.append(el('em', p.thought));
+  $('caption').replaceChildren(...(p ? [el('b', p.name), document.createTextNode(`, ${p.job}: ${p.doing}`), ...(line.textContent ? [line] : [])] : []));
 }
 
 const NEEDS = [['Food', 'fed'], ['Energy', 'energy'], ['Health', 'health']] as const;

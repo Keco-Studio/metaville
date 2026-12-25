@@ -15,6 +15,9 @@ let pinned: Id | null = null;
 let watching: Id | null = null;
 let since = 0;
 let detail: Character | null = null;
+/** How long a line stays on screen. */
+const SPEECH_MS = 8000;
+let speech: { event: WorldEvent; until: number } | null = null;
 
 const name = (id: Id | undefined): string => (id && people.get(id)?.name) || 'Someone';
 const scene = new TownScene(start, id => pin(id));
@@ -46,13 +49,15 @@ function receive(m: ServerMessage): void {
     case 'frame':
       m.characters.forEach(c => people.set(c.id, c));
       scene.move(m.characters, m.creatures);
-      showCaption(people.get(watching ?? ''));
+      caption();
       return setTick(m.tick);
     case 'things': return scene.setThings(m);
     case 'events': {
       addNews(m.events, name);
+      const talk = m.events.findLast(e => e.type === 'talked' && concerns(e)) ?? m.events.findLast(e => e.type === 'talked');
+      if (talk && (concerns(talk) || !speech || !concerns(speech.event) || performance.now() > speech.until)) speech = { event: talk, until: performance.now() + SPEECH_MS };
       const id = newest(m.events);
-      if (!pinned && id && id !== watching && performance.now() - since > STAY_MS) watch(id);
+      if (!pinned && id && id !== watching && performance.now() - since > STAY_MS) watch(id); else caption();
       return;
     }
     case 'detail': if (m.character.id === pinned) { detail = m.character; drawDetail(); }
@@ -63,12 +68,18 @@ function receive(m: ServerMessage): void {
 const newest = (events: WorldEvent[]): Id | undefined =>
   events.findLast(e => (e.type === 'item_sold' || e.type === 'talked') && e.actorId && people.has(e.actorId))?.actorId;
 
+const concerns = (e: WorldEvent): boolean => watching !== null && (e.actorId === watching || e.targetId === watching);
+function caption(): void {
+  const now = speech && performance.now() < speech.until && concerns(speech.event) ? speech.event : null;
+  showCaption(people.get(watching ?? ''), now && `${name(now.actorId)}: "${now.data.text}"`);
+}
+
 function setTick(t: number): void { page.tick = String(t); showClock(t); scene.setTime(t); }
 function drawDetail(): void { showDetail(detail, detail ? people.get(detail.id)?.doing ?? '' : '', () => pin(null)); }
 
 function watch(id: Id | null): void {
   watching = id; since = performance.now(); page.following = id ?? '';
-  scene.follow(id); markPerson(pinned); showCaption(people.get(id ?? ''));
+  scene.follow(id); markPerson(pinned); caption();
 }
 
 function pin(id: Id | null): void {

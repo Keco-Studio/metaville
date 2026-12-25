@@ -5,3 +5,5 @@ export * from './sockets';
 export * from './main';
 export * from './billing';
 export * from './mindStore';
+export * from './settings';
+export * from './thinking';
