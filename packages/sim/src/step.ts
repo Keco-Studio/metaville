@@ -1,5 +1,6 @@
 import { ActionSchema, MAX_PLAN, own, parseRules, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
 import { advance, fail, interrupt } from './actions';
+import { runCreatures } from './creatures';
 import { checkRulesAgainstWorld } from './effects';
 import { expireOffers, releaseDisabled } from './market';
 import { runUpkeep } from './upkeep';
@@ -12,6 +13,7 @@ export function applyTick(s: WorldState, inputs: Input[]): WorldEvent[] {
   for (const ch of Object.values(s.characters)) advance(s, events, ch);
   expireOffers(s, events);
   runUpkeep(s, events);
+  runCreatures(s, events);
   return events;
 }
 

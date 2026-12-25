@@ -1,4 +1,5 @@
 import { own, type Action, type ActionError, type ActionName, type Character, type Cond, type Expr, type Pos, type WorldEvent, type WorldState } from '@metaville/shared';
+import { befriend, helpFactor } from './creatures';
 import { clampNeed, emit, note, relate, runEffects } from './effects';
 import { RULE_WORK, WorkLimit, evalCond, evalExpr, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, wearTool } from './inventory';
@@ -43,7 +44,10 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       if (rule.tool && countItem(s, holderOf(ch), rule.tool) === 0) return 'no_tool';
       return n.amount < 1 ? 'empty' : null;
     },
-    baseTicks: (s, _ch, a) => own(s.rules.nodes, own(s.nodes, a.targetId)?.kind)?.ticks ?? 20,
+    baseTicks: (s, ch, a) => {
+      const rule = own(s.rules.nodes, own(s.nodes, a.targetId)?.kind);
+      return rule ? rule.ticks * helpFactor(s, ch.id, rule.skill) : 20;
+    },
     finish: (c, ch, a) => {
       const s = c.state, me = holderOf(ch), pile = own(s.piles, a.targetId);
       if (pile) {
@@ -153,7 +157,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     },
   },
   wait: { check: (_s, _ch, a) => (isWhole(a.ticks) ? null : 'invalid'), finish: () => {} },
-  trade, post_offer: postOffer, take_offer: takeOffer, work_for: workFor, befriend: notYet, petition: notYet,
+  trade, post_offer: postOffer, take_offer: takeOffer, work_for: workFor, befriend, petition: notYet,
 };
 
 /** What finishing each action tells the rest of the world. */
