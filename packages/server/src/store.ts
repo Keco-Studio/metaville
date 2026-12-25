@@ -8,7 +8,7 @@ const KEEP_SNAPSHOTS = 144;
 
 /** The saved world: snapshots, plus every input since, so any later moment can be worked out again. */
 export class Store {
-  private readonly db: Database.Database;
+  readonly db: Database.Database;
   private readonly sql;
 
   constructor(path: string) {
@@ -21,6 +21,10 @@ export class Store {
       CREATE TABLE IF NOT EXISTS inputs (tick INTEGER, seq INTEGER, body TEXT NOT NULL, PRIMARY KEY (tick, seq));
       CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, tick INTEGER NOT NULL, type TEXT NOT NULL, body TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS events_tick ON events (tick);
+      CREATE INDEX IF NOT EXISTS events_actor ON events (json_extract(body, '$.actorId'), tick);
+      CREATE INDEX IF NOT EXISTS events_target ON events (json_extract(body, '$.targetId'), tick);
+      CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY, character TEXT NOT NULL, tick INTEGER NOT NULL, kind TEXT NOT NULL, about TEXT, text TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS memories_character ON memories (character, kind, tick);
       CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);`);
     this.sql = {
       snapshot: this.db.prepare('INSERT OR REPLACE INTO snapshots VALUES (?, ?)'),
@@ -83,7 +87,7 @@ export class Store {
     if (!row) return null;
     this.db.prepare('VACUUM INTO ?').run(backupPath);
     this.transaction(() => {
-      for (const table of ['snapshots', 'inputs', 'events']) this.db.prepare(`DELETE FROM ${table} WHERE tick > ?`).run(row.tick);
+      for (const table of ['snapshots', 'inputs', 'events', 'memories']) this.db.prepare(`DELETE FROM ${table} WHERE tick > ?`).run(row.tick);
       this.setLastTick(row.tick);
     });
     return row.tick;

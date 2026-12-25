@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { applyTick, createWorld, hashState } from '@metaville/sim';
 import { expect, test } from 'vitest';
-import { Store, WorldLoop } from '../src/index';
+import { MemoryBook, Store, WorldLoop } from '../src/index';
 
 const file = (): string => join(mkdtempSync(join(tmpdir(), 'metaville-')), 'world.db');
 
@@ -107,4 +107,12 @@ test('a town saved before anyone had a personality gets them on loading', () => 
   expect(back[mira!.id]!.personality).toContain('Warm, stubborn');
   expect(back[mira!.id]!.goals).toHaveLength(2);
   expect(back[tobin!.id]).toMatchObject({ personality: 'His own man', goals: ['Leave'] });
+});
+test('going back to before a law also forgets later memories', () => {
+  const path = file(), s = createWorld(1, 10), store = new Store(path), loop = new WorldLoop(s, store), book = new MemoryBook(store);
+  loop.step(); book.remember({ characterId: 'c1', tick: s.tick, kind: 'day', about: null, text: 'before' });
+  loop.submit({ kind: 'set_rules', rules: structuredClone(s.rules) }); loop.step(); loop.step();
+  book.remember({ characterId: 'c1', tick: s.tick, kind: 'day', about: null, text: 'after' });
+  store.recover(`${path}.backup`);
+  expect(book.days('c1', 9).map(m => m.text)).toEqual(['before']);
 });
