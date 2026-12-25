@@ -25,6 +25,9 @@ export class Store {
       CREATE INDEX IF NOT EXISTS events_target ON events (json_extract(body, '$.targetId'), tick);
       CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY, character TEXT NOT NULL, tick INTEGER NOT NULL, kind TEXT NOT NULL, about TEXT, text TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS memories_character ON memories (character, kind, tick);
+      CREATE TABLE IF NOT EXISTS stats (tick INTEGER PRIMARY KEY, body TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS laws (id INTEGER PRIMARY KEY, tick INTEGER NOT NULL, law TEXT NOT NULL, body TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS ideas (id INTEGER PRIMARY KEY, tick INTEGER NOT NULL, text TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);`);
     this.sql = {
       snapshot: this.db.prepare('INSERT OR REPLACE INTO snapshots VALUES (?, ?)'),
@@ -87,7 +90,7 @@ export class Store {
     if (!row) return null;
     this.db.prepare('VACUUM INTO ?').run(backupPath);
     this.transaction(() => {
-      for (const table of ['snapshots', 'inputs', 'events', 'memories']) this.db.prepare(`DELETE FROM ${table} WHERE tick > ?`).run(row.tick);
+      for (const table of ['snapshots', 'inputs', 'events', 'memories', 'stats', 'laws', 'ideas']) this.db.prepare(`DELETE FROM ${table} WHERE tick > ?`).run(row.tick);
       this.setLastTick(row.tick);
     });
     return row.tick;

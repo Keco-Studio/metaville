@@ -6,11 +6,11 @@ export type Reply = { ok: true; thought: string; actions: Action[] } | { ok: fal
 export type DaySummary = { summary: string; notes: { about: Id; text: string }[] };
 
 type Loose = Record<string, unknown>;
-const isObject = (x: unknown): x is Loose => typeof x === 'object' && x !== null && !Array.isArray(x);
+export const isObject = (x: unknown): x is Loose => typeof x === 'object' && x !== null && !Array.isArray(x);
 const line = (x: unknown, max: number): string => (typeof x === 'string' ? oneLine(x, max) : '');
 
 /** The object in an answer, even with a few words or a fence around it. */
-function readObject(text: string): Loose | null {
+export function readObject(text: string): Loose | null {
   const from = text.indexOf('{'), to = text.lastIndexOf('}');
   for (const t of [text, text.slice(from, to + 1)]) {
     try { const x: unknown = JSON.parse(t); if (isObject(x)) return x; } catch { /* try the next */ }

@@ -13,7 +13,7 @@ export function applyChanges(r: RuleSet, changes: RuleChange[]): ParsedRules {
   for (const c of changes) {
     const name = entryOf(c);
     if (!RULE_SECTIONS.includes(c.in)) { errors.push(`${c.in}: no such part of the rules`); continue; }
-    if (!NAME.test(c.key)) { errors.push(`${name}: not a name that can be used`); continue; }
+    if (!NAME.test(c.key) || c.key in Object.prototype) { errors.push(`${name}: not a name that can be used`); continue; }
     if (seen.has(name)) { errors.push(`${name}: changed twice`); continue; }
     seen.add(name);
     if (c.to === undefined) { errors.push(`${name}: "to" is missing`); continue; }
