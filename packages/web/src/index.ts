@@ -18,8 +18,8 @@ let detail: Character | null = null;
 const name = (id: Id | undefined): string => (id && people.get(id)?.name) || 'Someone';
 const scene = new TownScene(start, id => pin(id));
 const game = new Phaser.Game({
-  type: Phaser.AUTO, parent: 'game', backgroundColor: '#20303a', pixelArt: true, scene, banner: false,
-  scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' }, audio: { noAudio: true },
+  type: Phaser.AUTO, parent: 'game', backgroundColor: '#2b1f33', pixelArt: true, scene, banner: false,
+  scale: { mode: Phaser.Scale.NONE, width: $('stage').clientWidth, height: $('stage').clientHeight }, audio: { noAudio: true },
 });
 let net: ReturnType<typeof connect> | undefined;
 
@@ -62,7 +62,7 @@ function receive(m: ServerMessage): void {
 const newest = (events: WorldEvent[]): Id | undefined =>
   events.findLast(e => (e.type === 'item_sold' || e.type === 'talked') && e.actorId && people.has(e.actorId))?.actorId;
 
-function setTick(t: number): void { page.tick = String(t); showClock(t); }
+function setTick(t: number): void { page.tick = String(t); showClock(t); scene.setTime(t); }
 function drawDetail(): void { showDetail(detail, detail ? people.get(detail.id)?.doing ?? '' : '', () => pin(null)); }
 
 function watch(id: Id | null): void {
@@ -81,8 +81,9 @@ function layout(): void {
   document.body.classList.toggle('with-panel', page.view === 'town' || pinned !== null);
   $('caption').hidden = page.view === 'town';
   $('view').textContent = page.view === 'town' ? 'Close up' : 'Whole town';
-  game.scale.refresh();
 }
+// The picture always fills its space, whatever changes that space: the panel, the window or the phone turning.
+new ResizeObserver(([e]) => { if (e && e.contentRect.width > 0 && e.contentRect.height > 0) game.scale.resize(e.contentRect.width, e.contentRect.height); }).observe($('stage'));
 
 $('view').onclick = () => {
   page.view = page.view === 'town' ? 'close' : 'town';

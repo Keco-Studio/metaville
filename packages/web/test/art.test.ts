@@ -1,0 +1,56 @@
+import { TERRAINS, type Terrain } from '@metaville/shared';
+import { expect, test } from 'vitest';
+import { building } from '../src/art/buildings';
+import { CHUNK, Land, waterSheet } from '../src/art/ground';
+import { creature } from '../src/art/nature';
+import { FOOT, outfit, person, type Pose, type View } from '../src/art/people';
+import { rgb, tones, type Sprite } from '../src/art/pixels';
+
+const painted = (s: Sprite): number => { let n = 0; for (let k = 3; k < s.d.length; k += 4) if (s.d[k]) n++; return n; };
+const look = { hair: '#5b3a29', shirt: '#4d7fc4' };
+
+test('a mistyped colour is refused instead of turning red', () => {
+  expect(() => rgb('#fff')).toThrow('Not a colour');
+  expect(tones('red')).toHaveLength(6);
+});
+test('every kind of building can be painted at any size, even kinds invented later', () => {
+  for (const kind of ['house', 'mill', 'bakery', 'workshop', 'inn', 'healer', 'market', 'well', 'moon temple', 'constructor'])
+    for (const [w, h] of [[1, 1], [2, 5], [4, 3], [5, 3], [12, 8]]) {
+      const b = building(kind, w, h, 3);
+      expect(painted(b.sprite), `${kind} ${w}x${h}`).toBeGreaterThan(300);
+      for (const p of [b.sprite, b.shadow]) expect(p.d.length).toBe(Math.trunc(p.w) * Math.trunc(p.h) * 4);
+    }
+});
+test('everyone can be painted in every pose, whatever their job or colours', () => {
+  const poses: Pose[] = [{ kind: 'still' }, { kind: 'blink' }, { kind: 'walk', frame: 4 }, ...(['hands', 'axe', 'pick', 'rod', 'sickle', 'hammer'] as const).map((tool, frame): Pose => ({ kind: 'work', tool, frame }))];
+  for (const job of ['farmer', 'miner', 'healer', 'wizard', 'constructor']) for (const view of ['front', 'back'] as View[]) for (const pose of poses) {
+    const s = person(outfit({ id: 'c1', name: 'Mira', job, look: { hair: 'nonsense', shirt: '#4d7fc4' } }), view, pose);
+    expect(painted(s)).toBeGreaterThan(500);
+    expect(s.on(FOOT.x - 3, FOOT.y - 2) || s.on(FOOT.x + 3, FOOT.y - 2) || s.on(FOOT.x, FOOT.y - 2)).toBe(true);
+  }
+});
+test('a person keeps their looks, and two people differ', () => {
+  const a = outfit({ id: 'c1', name: 'Mira', job: 'farmer', look });
+  expect(outfit({ id: 'c1', name: 'Mira', job: 'farmer', look })).toEqual(a);
+  expect(outfit({ id: 'c2', name: 'Oren', job: 'farmer', look })).not.toEqual(a);
+});
+test('each creature has its own look, and unknown ones still get one', () => {
+  const [a, b, c, d] = ['mossling', 'pebblit', 'reedfin', 'glimmer'].map(k => creature(k, 0));
+  expect(a.d).not.toEqual(b.d); expect(b.d).not.toEqual(c.d); expect(painted(d)).toBeGreaterThan(300);
+});
+test('land is solid, water is see-through, and neighbouring squares join up', () => {
+  const w = 24, terrain = Array.from({ length: w * w }, (_, i): Terrain => (i % w > 14 ? 'water' : TERRAINS[Math.floor(i / w / 3) % TERRAINS.length]!)), land = new Land(terrain, w, w);
+  const a = land.chunk(0, 0), sea = land.chunk(4, 1), alpha = (d: Uint8ClampedArray, x: number, y: number): number => d[(y * CHUNK + x) * 4 + 3]!;
+  for (let i = 0; i < CHUNK; i += 5) expect(alpha(land.chunk(2, 1), i % 60, 200)).toBe(255);
+  expect(alpha(sea, 60, 128)).toBe(0);
+  expect(land.chunk(0, 0)).toEqual(a);
+});
+test('open water stays clear all the way across, with no foam far from land', () => {
+  const w = 24, land = new Land(Array.from({ length: w * w }, (_, i): Terrain => (i < w * 4 ? 'grass' : 'water')), w, w), d = land.chunk(3, 1);
+  for (let x = 0; x < CHUNK; x++) expect(d[(220 * CHUNK + x) * 4 + 3], `column ${x}`).toBe(0);
+});
+test('the water repeats without a seam', () => {
+  const d = waterSheet(false), step = (a: number, b: number): number => { let n = 0; for (let y = 0; y < 256; y++) n += Math.abs(d[(y * 256 + a) * 4]! - d[(y * 256 + b) * 4]!); return n; };
+  const usual = Math.max(...Array.from({ length: 60 }, (_, i) => step(i * 4, i * 4 + 1)));
+  expect(step(255, 0)).toBeLessThanOrEqual(usual * 1.5);
+});

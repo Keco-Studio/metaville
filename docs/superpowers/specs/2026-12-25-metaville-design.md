@@ -295,9 +295,15 @@ viewers can report it, and the owner can hide text or suspend an account.
 
 ## Art
 
-16 x 16 pixel tiles, bright colours, chunky characters with four-direction
-walking, and framed dialogue boxes. Sources are original work or packs whose
-licence allows this use, recorded in a credits file.
+Isometric view, chosen by the owner on 2026-12-25 after comparing it with a
+straight-on three-quarter view. Ground tiles are 64 x 32 pixel diamonds; east
+leads down to the right and south down to the left. Only the drawing is
+isometric: the world itself stays a square grid.
+
+Warm, detailed pixel art with sunlit tops and violet shadows. Light follows the
+town clock. All of it is original and painted in code (`packages/web/src/art`),
+so buildings of any size and kinds invented later can be drawn too. Decoration
+that residents cannot use is kept in the page and never enters the world.
 
 New creatures, items and buildings are assembled from prepared parts with
 palette changes. DeepSeek picks parts and colours and writes the description.

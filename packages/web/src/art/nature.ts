@@ -1,0 +1,217 @@
+import { P, Sprite, at, cells, cl, fl, foliage, hash, noise, rgb, type Ramp } from './pixels';
+
+export function tree(seed: number, r: Ramp = P.leaf, big = 1): Sprite {
+  const w = fl(96 * big), h = fl(116 * big), s = new Sprite(w, h), cx = w / 2, b = h - 2;
+  for (let y = fl(h * 0.52); y < b; y++) {
+    const k = (y - h * 0.52) / (b - h * 0.52), hw = (5.5 + k ** 5 * 8) * big;
+    for (let x = fl(cx - hw); x < cx + hw; x++) {
+      if (k > 0.93 && noise(x / 3, 1, seed) < 0.45) continue;
+      s.px(x, y, at(P.bark, cl(0.66 - ((x - cx) / hw) * 0.38 + (noise(x / 1.6, y / 9, seed) - 0.5) * 0.6 - (1 - k) * 0.4)));
+    }
+  }
+  const balls: number[][] = [], n = 15;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * 6.283 + hash(i, 1, seed) * 0.5, q = 0.55 + hash(i, 2, seed) * 0.22;
+    balls.push([cx + Math.cos(a) * 43 * big * q, h * 0.36 + Math.sin(a) * 34 * big * q, (11 + hash(i, 3, seed) * 4) * big]);
+  }
+  for (const [a, q] of [[0, 0], [-15, 4], [15, 4], [0, -14], [0, 15]]) balls.push([cx + a * big, h * 0.36 + q * big, 15 * big]);
+  for (let i = 0; i < 7; i++) balls.push([cx + (hash(i, 4, seed) - 0.5) * 42 * big, h * 0.36 + (hash(i, 5, seed) - 0.55) * 36 * big, (12 + hash(i, 6, seed) * 4) * big]);
+  balls.sort((p, q) => q[1] - p[1]);
+  foliage(s, balls, r, seed, 5.5);
+  return s.outline();
+}
+
+export function apples(s: Sprite, seed: number): Sprite {
+  for (let i = 0; i < 9; i++) {
+    const x = fl(s.w * (0.18 + hash(i, 1, seed) * 0.6)), y = fl(s.h * (0.16 + hash(i, 2, seed) * 0.4));
+    if (s.on(x, y) && s.on(x + 5, y + 5)) { s.ball(x + 2.5, y + 3, 3, 3, P.red, 0.6); s.px(x + 1, y + 1, P.red[5]); s.px(x + 2, y - 1, P.bark[1]); }
+  }
+  return s;
+}
+
+export function pine(seed: number, h = 118): Sprite {
+  const w = 66, s = new Sprite(w, h), cx = w / 2, tiers = fl((h - 34) / 14);
+  for (let y = h - 22; y < h - 2; y++) for (let x = -4; x < 5; x++) s.px(cx + x, y, at(P.bark, cl(0.5 - x * 0.08 + (hash(x, fl(y / 4), seed) - 0.5) * 0.3)));
+  for (let k = tiers - 1; k >= 0; k--) {
+    const top = 2 + k * 14, ht = 30, hw = 9 + (k * 23) / tiers;
+    for (let y = 0; y < ht; y++) {
+      const half = hw * (y / ht) ** 0.8;
+      for (let x = -half; x <= half; x++) {
+        if (y > ht - 7 * noise((x + 40) / 2.6, k * 9, seed) - 1) continue;
+        const L = cells(cx + x, top + y, 4.5, seed + k, 6);
+        s.px(cx + x, top + y, at(P.pine, cl(0.76 - (x / hw) * 0.28 - (y / ht) * 0.44 - (L.dx + L.dy) * 0.26)));
+      }
+    }
+  }
+  return s.outline();
+}
+
+export function stump(): Sprite {
+  const s = new Sprite(30, 24);
+  for (let y = 9; y < 22; y++) { const hw = 8 + Math.max(0, y - 17); for (let x = -hw; x < hw; x++) s.px(15 + x, y, at(P.bark, cl(0.6 - (x / hw) * 0.35 + (hash(x, 1, 4) - 0.5) * 0.3))); }
+  s.ball(15, 9, 8, 4, P.wood, 0.85); s.ball(15, 9, 4.5, 2, P.wood, 0.6); s.ball(15, 9, 2, 1, P.wood, 0.9);
+  return s.outline();
+}
+
+export function bush(seed: number, r: Ramp = P.leaf, berries?: Ramp): Sprite {
+  const s = new Sprite(44, 34);
+  foliage(s, [[11, 23, 8], [32, 23, 8], [21, 24, 9], [15, 15, 8], [28, 15, 8], [21, 12, 8]], r, seed, 4.5);
+  if (berries) for (let i = 0; i < 16; i++) {
+    const x = fl(6 + hash(i, 1, seed) * 30), y = fl(7 + hash(i, 2, seed) * 20);
+    if (s.on(x, y) && s.on(x + 2, y + 2)) { s.rect(x, y, 3, 3, berries[2]); s.px(x, y, berries[5]); s.px(x + 2, y + 2, berries[0]); }
+  }
+  return s.outline();
+}
+
+/** A weathered rock with flat faces, moss on top, and glinting ore if it has any. */
+export function boulder(seed: number, w: number, h: number, ore = 0, moss = 0.35): Sprite {
+  const s = new Sprite(w + 4, h + 4), cx = w / 2 + 2, cy = h * 0.58 + 2;
+  for (let y = 0; y < h + 2; y++) for (let x = 0; x < w + 4; x++) {
+    const u = (x - cx) / (w / 2), v = (y - cy) / (y < cy ? h * 0.56 : h * 0.42);
+    const L = cells(x, y, Math.max(8, w / 3.6), seed, Math.max(7, h / 3.2));
+    if (Math.abs(u) ** 2.4 + Math.abs(v) ** 2.4 > 1 + (noise(x / 6, y / 6, seed) - 0.5) * 0.35) continue;
+    let t = 0.66 - u * 0.2 - v * 0.34 + (L.id - 0.5) * 0.34 - (L.dx * 0.5 + L.dy) * 0.24 + (noise(x / 2, y / 2, seed + 3) - 0.5) * 0.12;
+    if (L.edge < 1.1) t -= 0.26;
+    const mossy = v < -0.45 + noise(x / 4, 3, seed) * moss && moss > 0;
+    s.px(x, y, mossy ? at(P.grass, cl(0.75 - u * 0.2 + (hash(x, y, seed) - 0.5) * 0.4 + (v + 0.5) * -0.3)) : at(P.stone, cl(t)));
+  }
+  for (let i = 0; i < ore; i++) {
+    const x = fl(cx + (hash(i, 1, seed) - 0.5) * w * 0.66), y = fl(cy + (hash(i, 2, seed) - 0.6) * h * 0.6);
+    s.rect(x - 1, y, 5, 3, P.gold[1]); s.rect(x, y - 1, 3, 5, P.gold[2]); s.rect(x, y, 2, 2, P.gold[4]); s.px(x, y, P.gold[5]);
+  }
+  return s.outline(0.4);
+}
+
+/** One tile of wheat. `full` runs from stubble at 0 to ripe at 2. */
+export function wheat(seed: number, full: number): Sprite {
+  const s = new Sprite(68, 64), stalks: number[][] = [];
+  for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) { const x = (i + 0.2 + hash(i, j, seed) * 0.6) / 7, y = (j + 0.2 + hash(i, j, seed + 1) * 0.6) / 7; stalks.push([34 + (x - y) * 32, 30 + (x + y) * 16, i * 7 + j]); }
+  stalks.sort((p, q) => p[1] - q[1]);
+  for (const [x, foot, n] of stalks) {
+    if (full === 0) { if (n % 2 === 0) { s.rect(x, foot - 4, 1, 5, P.hay[1]); s.px(x, foot - 5, P.hay[3]); } continue; }
+    const tall = (full === 2 ? 15 : 9) + hash(n, 1, seed + 2) * 6, lean = hash(n, 2, seed + 3) * 4 - 2, r = full === 1 ? P.olive : P.hay;
+    for (let j = 0; j < tall; j++) for (let k = 0; k < 2; k++) s.px(x + k + lean * (j / tall), foot - j, r[j < 4 ? 0 : j < 9 ? 1 : 2]);
+    for (let j = 0; j < 8; j++) { const X = x + lean + (j > 5 ? Math.sign(lean) : 0), Y = foot - tall - j + 3; s.px(X, Y, r[j > 3 ? 4 : 3]); s.px(X + (j & 1 ? 1 : -1), Y, r[j & 1 ? 2 : 5]); }
+  }
+  return s;
+}
+
+export function herbs(seed: number, left: boolean): Sprite {
+  const s = new Sprite(38, 36);
+  foliage(s, [[10, 29, 5], [19, 30, 6], [28, 29, 5]], P.leaf2, seed, 4);
+  if (left) for (let i = 0; i < 7; i++) spike(s, 6 + i * 4 + fl(hash(i, 1, seed) * 2), 27, 13 + fl(hash(i, 2, seed) * 9), P.violet, seed + i);
+  return s.outline(0.45);
+}
+/** A tall flower: small bells all the way up a stem. */
+function spike(s: Sprite, x: number, foot: number, tall: number, r: Ramp, seed: number): void {
+  s.rect(x, foot - 5, 1, 6, P.leaf[2]);
+  for (let j = 4; j < tall; j++) { const hw = j > tall - 3 ? 0 : 1; for (let i = -hw; i <= hw; i++) s.px(x + i, foot - j, at(r, cl(0.62 - i * 0.16 + (hash(i, j, seed) - 0.5) * 0.4))); }
+}
+
+const DAISY = [['#fffaf0', '#f7bd3e'], ['#fbb0c0', '#fff1c0'], ['#fff0a0', '#e08a34'], ['#c6c4fa', '#fff6d6']];
+/** Wild flowers standing in a clump. */
+export function flowers(kind: number, seed: number): Sprite {
+  const s = new Sprite(32, 30);
+  foliage(s, [[8, 24, 4], [16, 24, 5.5], [24, 24, 4]], P.leaf.slice(1), seed, 4);
+  if (kind < 2) for (let i = 0; i < 6; i++) spike(s, 5 + i * 4, 23, 10 + fl(hash(i, 2, seed) * 9), kind ? P.pink : P.violet, seed + i);
+  else for (let i = 0; i < 9; i++) blossom(s, 5 + fl(hash(i, 1, seed) * 21), 11 + fl(hash(i, 2, seed) * 12), DAISY[(kind - 2) % 4]);
+  return s.outline(0.62);
+}
+export function blossom(s: { px(x: number, y: number, c: number[]): void }, x: number, y: number, [petal, eye]: string[]): void {
+  const c = rgb(petal);
+  for (const [a, b] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) { s.px(x + a, y + b, c); s.px(x + a * 2, y + b * 2, a + b > 0 ? c.map(v => v * 0.82) : c); }
+  s.px(x, y, rgb(eye));
+}
+export function sunflowers(seed: number): Sprite {
+  const s = new Sprite(40, 54);
+  for (let i = 0; i < 3; i++) {
+    const x = 9 + i * 11, top = 11 + fl(hash(i, 1, seed) * 12);
+    for (let y = top; y < 51; y++) { s.px(x, y, P.leaf[3]); s.px(x + 1, y, P.leaf[1]); }
+    for (const [dy, n] of [[17, -1], [23, 1], [30, -1]]) if (top + dy < 50) s.ball(x + n * 4.5, top + dy, 4.5, 2.6, P.leaf, 0.72);
+    for (let a = 0; a < 12; a++) { const q = (a / 12) * 6.283; s.ball(x + 0.5 + Math.cos(q) * 5.6, top + Math.sin(q) * 5.6, 2.1, 2.1, P.hay, 0.62 - Math.sin(q) * 0.16); }
+    s.ball(x + 0.5, top, 4, 4, P.bark, 0.55); s.px(x - 1, top - 1, P.bark[4]); s.px(x + 1, top + 1, P.bark[0]);
+  }
+  return s.outline(0.62);
+}
+export function reeds(seed: number): Sprite {
+  const s = new Sprite(28, 40);
+  for (let i = 0; i < 9; i++) {
+    const x = 4 + hash(i, 1, seed) * 19, tall = 15 + hash(i, 2, seed) * 16, lean = hash(i, 3, seed) * 6 - 3;
+    for (let j = 0; j < tall; j++) s.px(x + lean * (j / tall) ** 2, 38 - j, P.olive[j < 5 ? 1 : j < tall * 0.7 ? 2 : 4]);
+    if (i % 3 === 0) s.rect(x + lean - 1, 38 - tall - 2, 3, 7, P.bark[2]);
+  }
+  return s.outline(0.5);
+}
+export function lily(flower: boolean): Sprite {
+  const s = new Sprite(24, 14);
+  s.ball(12, 8, 9.5, 4.6, P.leaf, 0.72);
+  for (let i = 0; i < 7; i++) s.px(12 + i, 8 - fl(i / 3), P.leaf[1]);
+  if (flower) { s.ball(9, 6, 3.6, 2.8, P.pink, 0.75); s.px(9, 5, P.gold[4]); s.px(8, 5, P.gold[4]); }
+  return s.outline(0.5);
+}
+export function fishing(fish: boolean, frame: number): Sprite {
+  const s = new Sprite(32, 30), c = rgb('#e2f7f6');
+  for (const r of [6 + frame * 2, 12 + frame]) for (let a = 0; a < 40; a++) if (hash(a, r, 3) > 0.3) s.px(16 + Math.cos(a / 6.37) * r, 18 + Math.sin(a / 6.37) * r * 0.45, c);
+  if (fish) { const y = frame === 1 ? 9 : 14; s.ball(15, y, 6, 3, P.blue, 0.75); s.rect(20, y - 2, 3, 2, P.blue[2]); s.rect(20, y + 1, 3, 2, P.blue[1]); s.px(11, y - 1, rgb('#1d1a30')); if (frame !== 1) for (let x = 6; x < 26; x++) s.px(x, 18, c); }
+  return s;
+}
+
+/** The same picture leaning in the wind: the top moves, the foot stays put. */
+export function lean(s: Sprite, by: number, still = 0): Sprite {
+  const o = new Sprite(s.w, s.h);
+  for (let y = 0; y < s.h; y++) {
+    const dx = Math.round(by * Math.max(0, 1 - y / (s.h * (1 - still))));
+    for (let x = 0; x < s.w; x++) if (s.on(x - dx, y)) { const k = (y * s.w + x - dx) * 4; o.px(x, y, [s.d[k], s.d[k + 1], s.d[k + 2]]); }
+  }
+  return o;
+}
+
+/** Flat stones laid as a path, `n` tiles long, running down to the left. */
+export function slabs(n: number, seed: number): Sprite {
+  const s = new Sprite(n * 32 + 40, n * 16 + 20);
+  for (let i = 0; i < n * 3; i++) for (const side of i % 2 ? [0] : [-1, 1]) {
+    const along = i * 10.6 + 5, cx = s.w - 20 - along + side * 7, cy = 8 + along / 2 + side * 3.5, rx = side ? 7.5 : 10;
+    for (let y = -5; y < 6; y++) for (let x = -11; x < 12; x++) { const q = Math.abs(x / rx) ** 2.4 + Math.abs(y / 4) ** 2.4; if (q < 1) s.px(cx + x, cy + y, q > 0.7 && y > 0 ? P.stone[1] : at(P.stone, cl(0.86 - (x / rx) * 0.1 - (y / 4) * 0.14 + (hash(i, side, seed + 1) - 0.5) * 0.16))); }
+  }
+  return s;
+}
+
+// ---------- animals
+
+export function creature(species: string, f: number): Sprite {
+  const s = new Sprite(36, 38), eyes = (y: number): void => {
+    for (const x of [10, 22]) { s.rect(x, y, 4, 6, '#33233f'); s.rect(x, y, 2, 2, '#fffaf0'); s.px(x + 2, y + 4, rgb('#9a7a5a')); }
+    s.rect(7, y + 6, 3, 2, '#f2a08a'); s.rect(26, y + 6, 3, 2, '#f2a08a'); s.px(16, y + 5, rgb('#8a4a4a')); s.rect(17, y + 6, 2, 1, '#8a4a4a'); s.px(19, y + 5, rgb('#8a4a4a'));
+  };
+  const feet = (r: Ramp): void => { s.ball(12, 33 - f, 3.2, 2.6, r, 0.55); s.ball(24, 32 + f, 3.2, 2.6, r, 0.5); };
+  if (species === 'pebblit') {
+    feet(P.stone); s.stamp(boulder(77, 29, 27, 0, 0.5), 2, 5); eyes(18);
+    for (const [x, y, h] of [[12, 1, 8], [18, 0, 10], [23, 3, 7]]) for (let j = 0; j < h; j++) for (let i = -1; i < 3; i++) if (j > Math.abs(i - 0.5)) s.px(x + i, y + j, P.gold[i < 0 ? 5 : i < 1 ? 4 : 2]);
+  } else if (species === 'reedfin') {
+    feet(P.gold); s.ball(18, 22, 13, 11, P.teal, 0.72); s.ball(18, 28, 8, 5, P.plaster, 0.85);
+    for (let j = 0; j < 13; j++) for (let i = 0; i < 9 - Math.abs(j - 8); i++) s.px(14 + i + fl(j / 4), 1 + j, P.gold[j % 3 ? 3 : 1]);
+    for (const [x, n] of [[4, -1], [31, 1]]) for (let j = 0; j < 9; j++) s.rect(n < 0 ? x - fl(j / 3) : x, 17 + j, 2 + fl(j / 3), 1, P.teal[j % 3 ? 4 : 2]);
+    eyes(19);
+  } else {
+    feet(P.leaf); s.ball(18, 25, 12.5, 9.5, P.hay, 0.72);
+    foliage(s, [[8, 17, 4.5], [28, 17, 4.5], [13, 14, 5.5], [23, 14, 5.5], [18, 12, 6]], P.leaf, 8, 4); eyes(22);
+    s.rect(17, 4, 2, 5, P.leaf[2]); s.ball(15, 6, 3, 2, P.leaf, 0.8); s.ball(21, 6, 3, 2, P.leaf, 0.7); s.ball(18, 5, 2.4, 2.2, P.pink, 0.75);
+  }
+  return s.outline(0.38);
+}
+export function chicken(f: number): Sprite {
+  const s = new Sprite(24, 24), peck = f === 2 ? 5 : 0;
+  s.rect(10 - (f === 1 ? 1 : 0), 19, 1, 4, P.gold[2]); s.rect(14 + (f === 1 ? 1 : 0), 19, 1, 4, P.gold[2]);
+  s.ball(11, 14, 7.5, 6, P.plaster, 0.95); s.ball(4.5, 10, 3, 4, P.plaster, 0.85); s.ball(10, 14.5, 4.2, 3, P.plaster, 0.62);
+  s.ball(17, 8 + peck, 3.8, 4, P.plaster, 1); s.rect(16, 3 + peck, 3, 2, P.red[2]); s.px(15, 4 + peck, P.red[3]); s.rect(20, 8 + peck, 3, 2, P.gold[3]); s.rect(19, 11 + peck, 2, 2, P.red[2]); s.px(18, 7 + peck, rgb('#2a1c33'));
+  return s.outline(0.42);
+}
+export function cat(f: number): Sprite {
+  const s = new Sprite(34, 20);
+  s.ball(19, 11.5 - f * 0.5, 11.5, 6.5 + f * 0.5, P.gold, 0.7);
+  for (const x of [15, 19, 23]) for (let j = 0; j < 5; j++) s.px(x + fl(j / 3), 6 + j, P.gold[1]);
+  s.ball(8, 12, 5.6, 5, P.gold, 0.76); s.rect(4, 5, 2, 3, P.gold[3]); s.rect(10, 5, 2, 3, P.gold[2]); s.ball(6, 14.5, 3, 1.8, P.plaster, 0.9);
+  s.rect(4, 12, 3, 1, P.gold[0]); s.rect(9, 12, 2, 1, P.gold[0]);
+  for (let x = 9; x < 27; x++) s.rect(x, 16, 1, 2, P.gold[x % 5 ? 3 : 1]);
+  return s.outline(0.42);
+}

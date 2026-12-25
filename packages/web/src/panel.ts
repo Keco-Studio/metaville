@@ -68,7 +68,6 @@ export function markPerson(id: Id | null): void {
 export function showClock(tick: number): void {
   const h = hourOf(tick), text = `Day ${dayOf(tick)}, ${String(h).padStart(2, '0')}:00`;
   if ($('clock').textContent !== text) $('clock').textContent = text;
-  $('night').style.opacity = String(h >= 21 || h < 4 ? 0.45 : h === 20 || h === 4 ? 0.25 : 0);
 }
 
 export function showCaption(p: CharacterView | undefined): void {

@@ -76,3 +76,14 @@ test('notices a connection that has gone quiet', async ({ page }) => {
   await expect(body(page)).toHaveAttribute('data-status', 'live', { timeout: 9000 });
   expect(connections).toBe(2);
 });
+test('the town fills the space again when the panel closes', async ({ page }) => {
+  const fills = () => page.evaluate(() => { const s = document.getElementById('stage')!, c = document.querySelector('#game canvas')!.getBoundingClientRect(); return Math.abs(c.width - s.clientWidth) < 2 && Math.abs(c.height - s.clientHeight) < 2; });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Whole town' }).click();
+  await page.getByRole('button', { name: 'Tobin' }).click();
+  await page.getByRole('button', { name: 'Close up' }).click();
+  await expect.poll(fills).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#panel')).toBeHidden();
+  await expect.poll(fills).toBe(true);
+});
