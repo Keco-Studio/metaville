@@ -54,7 +54,7 @@ test('nobody can take their own offer or overspend', () => {
   expect(s.characters.c2).toMatchObject({ lastError: 'no_coins', coins: 100 });
 });
 test('an expired offer returns its goods', () => {
-  const s = marketWorld(); sell(s, 'bread', 10, 4);
+  const s = marketWorld(); s.rules.values['offer.days'] = 2; sell(s, 'bread', 10, 4);
   s.tick += 2 * TICKS_PER_DAY; run(s, 1);
   expect(countItem(s, C('c1'), 'bread')).toBe(10);
   expect(s.offers).toEqual({});

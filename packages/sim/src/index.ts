@@ -11,3 +11,4 @@ export * from './market';
 export * from './upkeep';
 export * from './creatures';
 export * from './worldgen';
+export * from './routine';

@@ -85,7 +85,7 @@ function settle(s: WorldState, job: string, i: number, homeId: Id): Character {
   const p: Character = {
     id, name: NAMES[i]!, look: { hair: pick(s.rng, HAIR), shirt: SHIRT[i % SHIRT.length]! }, personality: '', goals: [], job, homeId,
     pos: { x: 47, y: 42 }, facing: 'down', needs: { fed: int(s.rng, 65, 95), energy: 100, health: 100 }, items: [],
-    coins: START_COINS, skills: {}, relationships: {}, status: 'awake', driver: 'routine', plan: [], current: null, lastError: null,
+    coins: START_COINS, asking: {}, skills: {}, relationships: {}, status: 'awake', driver: 'routine', plan: [], current: null, lastError: null,
   };
   s.characters[id] = p;
   s.buildings[homeId]!.ownerId = id;

@@ -23,7 +23,7 @@ export function defaultRules(): RuleSet {
       'needs.starve_per_day': 100,
       'move.ticks_per_tile': 2,
       'nature.growth': 1,
-      'offer.days': 2,
+      'offer.days': 1,
       'work.public_wage': 4,
     },
     items: {
@@ -66,7 +66,7 @@ export function defaultRules(): RuleSet {
     },
     actions: {
       move: act(1), gather: act(base, owned), craft: act(base, owned), build: act(base, owned),
-      eat: act(25), sleep: act(100), give: act(5), trade: act(10), post_offer: act(10), take_offer: act(10),
+      eat: act(25), sleep: act(400), give: act(5), trade: act(10), post_offer: act(10), take_offer: act(10),
       talk: act(10), work_for: act(base), befriend: act(50), petition: act(10, { enabled: false }), wait: act({ arg: 'ticks' }),
     },
     triggers: [{

@@ -24,6 +24,8 @@ export type Character = {
   needs: Needs;
   items: Stack[];
   coins: number;
+  /** What they last asked for each thing they sell; it drifts with how well it sold. */
+  asking: Record<string, number>;
   skills: Record<string, number>;
   relationships: Record<Id, number>;
   status: 'awake' | 'asleep' | 'collapsed';
@@ -42,7 +44,7 @@ export type Creature = { id: Id; species: string; pos: Pos; ownerId: Id | null }
 export type Pile = { id: Id; pos: Pos; items: Stack[]; day: number };
 export type Offer = {
   id: Id; by: Id; side: 'sell' | 'buy'; item: string; qty: number; unitPrice: number;
-  items: Stack[]; coins: number; expiresTick: number;
+  items: Stack[]; coins: number; postedTick: number; expiresTick: number;
 };
 export type Bundle = { item: string | null; qty: number; coins: number };
 export type Proposal = {

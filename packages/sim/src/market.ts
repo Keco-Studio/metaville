@@ -34,6 +34,11 @@ function recordSale(c: RuleContext, sellerId: Id, buyerId: Id, item: string, qty
   emit({ ...c, actorId: sellerId, targetId: buyerId }, 'item_sold', { item, qty, unitPrice, total });
 }
 
+function askMore(s: WorldState, o: Offer, by: number): void {
+  const seller = own(s.characters, o.by);
+  if (seller) seller.asking[o.item] = Math.max(1, o.unitPrice + by);
+}
+
 function marketReach(s: WorldState, ch: Character): Reach | null {
   const markets = Object.values(s.buildings).filter(b => b.kind === 'market').map(b => footprint(s.rules, b));
   markets.sort((a, b) => distance(ch.pos, a) - distance(ch.pos, b));
@@ -52,9 +57,9 @@ export const postOffer: ActionKind<'post_offer'> = {
     const s = c.state, id = newId(s, 'o');
     s.offers[id] = {
       id, by: ch.id, side: a.side, item: a.item, qty: a.qty, unitPrice: a.unitPrice, items: [], coins: 0,
-      expiresTick: s.tick + Math.round(num(s.rules, 'offer.days') * TICKS_PER_DAY),
+      postedTick: s.tick, expiresTick: s.tick + Math.round(num(s.rules, 'offer.days') * TICKS_PER_DAY),
     };
-    if (a.side === 'sell') moveItem(s, holderOf(ch), { kind: 'offer', id }, a.item, a.qty);
+    if (a.side === 'sell') { ch.asking[a.item] = a.unitPrice; moveItem(s, holderOf(ch), { kind: 'offer', id }, a.item, a.qty); }
     else moveCoins(s, holderOf(ch), { kind: 'offer', id }, a.qty * a.unitPrice);
     note(c, 'offer_posted', { side: a.side, item: a.item, qty: a.qty, unitPrice: a.unitPrice });
   },
@@ -76,7 +81,11 @@ export const takeOffer: ActionKind<'take_offer'> = {
     if (o.side === 'sell') { moveItem(s, held, me, o.item, qty); moveCoins(s, me, poster, total); }
     else { moveItem(s, me, poster, o.item, qty); moveCoins(s, held, me, total); }
     o.qty -= qty;
-    if (o.qty === 0) delete s.offers[o.id];
+    if (o.qty === 0) {
+      delete s.offers[o.id];
+      // Sold out within a day: ask a little more next time.
+      if (o.side === 'sell' && s.tick - o.postedTick <= TICKS_PER_DAY) askMore(s, o, 1);
+    }
     recordSale(c, o.side === 'sell' ? o.by : ch.id, o.side === 'sell' ? ch.id : o.by, o.item, qty, total);
   },
 };
@@ -231,6 +240,7 @@ export function closeProposal(s: WorldState, p: Proposal): void {
 export function expireOffers(s: WorldState, events: WorldEvent[]): void {
   for (const o of Object.values(s.offers)) if (o.expiresTick <= s.tick) {
     closeOffer(s, o);
+    if (o.side === 'sell') askMore(s, o, -1);
     events.push({ tick: s.tick, type: 'offer_expired', actorId: o.by, data: { item: o.item, qty: o.qty } });
   }
   for (const p of Object.values(s.proposals)) if (p.expiresTick <= s.tick) closeProposal(s, p);

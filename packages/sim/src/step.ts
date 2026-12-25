@@ -1,21 +1,31 @@
-import { ActionSchema, MAX_PLAN, own, parseRules, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
+import { ActionSchema, MAX_PLAN, own, parseRules, type Character, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
 import { advance, fail, interrupt } from './actions';
 import { runCreatures } from './creatures';
 import { checkRulesAgainstWorld } from './effects';
 import { expireOffers, releaseDisabled } from './market';
+import { routinePlan } from './routine';
 import { runUpkeep } from './upkeep';
+
+const ROUTINE_EVERY = 25;
 
 /** Moves the world on by one tick. The only way the world changes. */
 export function applyTick(s: WorldState, inputs: Input[]): WorldEvent[] {
   const events: WorldEvent[] = [];
   s.tick++;
   for (const input of inputs) applyInput(s, events, input);
-  for (const ch of Object.values(s.characters)) advance(s, events, ch);
+  for (const ch of Object.values(s.characters)) {
+    if (ch.driver === 'routine' && isTurn(s, ch)) ch.plan = routinePlan(s, ch.id);
+    advance(s, events, ch);
+  }
   expireOffers(s, events);
   runUpkeep(s, events);
   runCreatures(s, events);
   return events;
 }
+
+/** Idle characters think every few seconds, each on their own beat so the work is spread out. */
+const isTurn = (s: WorldState, ch: Character): boolean =>
+  ch.status === 'awake' && ch.current === null && ch.plan.length === 0 && (s.tick + Number(ch.id.slice(1))) % ROUTINE_EVERY === 0;
 
 function applyInput(s: WorldState, events: WorldEvent[], input: Input): void {
   if (input.kind === 'set_rules') return setRules(s, events, input.rules);
