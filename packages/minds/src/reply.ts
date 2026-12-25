@@ -1,12 +1,13 @@
 import { ACTION_NAMES, ActionSchema, MAX_PLAN, own, type Action, type ActionName, type Id, type WorldState } from '@metaville/shared';
 import { distance, mayUse, tile, usable } from '@metaville/sim';
+import { oneLine } from './observe';
 
 export type Reply = { ok: true; thought: string; actions: Action[] } | { ok: false; why: string };
 export type DaySummary = { summary: string; notes: { about: Id; text: string }[] };
 
 type Loose = Record<string, unknown>;
 const isObject = (x: unknown): x is Loose => typeof x === 'object' && x !== null && !Array.isArray(x);
-const oneLine = (x: unknown, max: number): string => (typeof x === 'string' ? x.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/gu, ' ').trim().slice(0, max).trim() : '');
+const line = (x: unknown, max: number): string => (typeof x === 'string' ? oneLine(x, max) : '');
 
 /** The object in an answer, even with a few words or a fence around it. */
 function readObject(text: string): Loose | null {
@@ -30,7 +31,7 @@ export function readReply(s: WorldState, id: Id, text: string): Reply {
     if (typeof got === 'string') return { ok: false, why: `actions.${i} (${type}): ${got}.` };
     actions.push(got);
   }
-  return { ok: true, thought: oneLine(json.thought, 200), actions };
+  return { ok: true, thought: line(json.thought, 200), actions };
 }
 
 const bundle = (x: unknown): unknown => (isObject(x) ? { item: x.item ?? null, qty: x.item == null ? 0 : x.qty ?? 1, coins: x.coins ?? 0 } : x);
@@ -42,7 +43,7 @@ function readAction(s: WorldState, id: Id, raw: Loose & { type: ActionName }): A
   const schema = forms.find(o => form && form in o.shape) ?? forms[0]!;
   const x: Loose = {};
   for (const k of Object.keys(schema.shape)) if (Object.hasOwn(raw, k)) x[k] = raw[k];
-  if ('text' in x) x.text = oneLine(x.text, 200);
+  if ('text' in x) x.text = line(x.text, 200);
   if (raw.type === 'trade' && !form) { x.give = bundle(x.give); x.want = bundle(x.want); }
   if (raw.type === 'craft' && x.targetId === undefined) x.targetId = workshop(s, id, String(x.recipe));
   const parsed = schema.safeParse(x);
@@ -76,10 +77,10 @@ function unknownName(s: WorldState, a: Action): string | undefined {
 }
 
 export function readSummary(s: WorldState, id: Id, text: string): DaySummary | null {
-  const json = readObject(text), summary = oneLine(json?.summary, 400);
+  const json = readObject(text), summary = line(json?.summary, 400);
   if (!json || !summary) return null;
   const notes = (Array.isArray(json.notes) ? json.notes : []).flatMap((n: unknown) => {
-    const about = isObject(n) ? n.about : null, note = isObject(n) ? oneLine(n.text, 160) : '';
+    const about = isObject(n) ? n.about : null, note = isObject(n) ? line(n.text, 160) : '';
     return typeof about === 'string' && about !== id && own(s.characters, about) && note ? [{ about, text: note }] : [];
   });
   return { summary, notes: notes.slice(0, 5) };

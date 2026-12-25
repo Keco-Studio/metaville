@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Budget } from '@metaville/minds';
+import { Budget, type Reservation } from '@metaville/minds';
 import { expect, test } from 'vitest';
 import { BillingStore, MemoryBook, Store, billingPath } from '../src/index';
 
@@ -16,25 +16,25 @@ test('spending survives a crash: the amount is saved before the call is made', (
 });
 test('two programs racing for the last cents cannot both have them', () => {
   const path = join(folder(), 'billing.db'), a = new BillingStore(path), b = new BillingStore(path);
-  expect(a.tryReserve('town', DAY, 1, 0.6)).not.toBeNull();
-  expect(b.tryReserve('town', DAY, 1, 0.6)).toBeNull();
-  expect(b.tryReserve('someone', DAY, 1, 0.6)).not.toBeNull();
-  expect(b.tryReserve('town', DAY, 1, 0.4)).not.toBeNull();
+  expect(a.tryReserve('town', DAY, 1, 0.6)).toBeTypeOf('object');
+  expect(b.tryReserve('town', DAY, 1, 0.6)).toBe('day');
+  expect(b.tryReserve('someone', DAY, 1, 0.6)).toBeTypeOf('object');
+  expect(b.tryReserve('town', DAY, 1, 0.4)).toBeTypeOf('object');
   expect(a.spent('town', DAY)).toBeCloseTo(1, 9);
 });
 test('settling twice counts once, on the day and run it was reserved for', () => {
   const b = new BillingStore(join(folder(), 'billing.db')); b.startRun('run1', 1);
-  const r = b.tryReserve('town', DAY, 10, 0.5, 'run1')!;
+  const r = b.tryReserve('town', DAY, 10, 0.5, 'run1') as Reservation;
   r.settle(0.2); r.settle(0.1); r.settle(null);
   expect([b.spent('town', DAY), b.runSpent('run1')]).toEqual([0.2, 0.2]);
 });
 test('a run has its own limit, across midnight and restarts', () => {
   const path = join(folder(), 'billing.db'), b = new BillingStore(path); b.startRun('week', 1);
-  expect(b.tryReserve('town', DAY, 10, 0.7, 'week')).not.toBeNull();
+  expect(b.tryReserve('town', DAY, 10, 0.7, 'week')).toBeTypeOf('object');
   const again = new BillingStore(path); again.startRun('week', 1);
-  expect(again.tryReserve('town', '2026-12-27', 10, 0.7, 'week')).toBeNull();
+  expect(again.tryReserve('town', '2026-12-27', 10, 0.7, 'week')).toBe('run');
   expect(again.spent('town', '2026-12-27')).toBe(0);
-  expect(again.tryReserve('town', '2026-12-27', 10, 0.3, 'week')).not.toBeNull();
+  expect(again.tryReserve('town', '2026-12-27', 10, 0.3, 'week')).toBeTypeOf('object');
   expect(() => again.startRun('week', 2)).toThrow('week');
   expect(() => again.tryReserve('town', DAY, 10, 0.1, 'unknown')).toThrow('unknown');
 });
@@ -54,7 +54,7 @@ test('deleting the data folder and starting a fresh world keeps what was spent t
   expect(statSync(join(home, '.metaville')).mode & 0o077).toBe(0);
 });
 test('calls are kept, and can be marked unusable later', () => {
-  const b = new BillingStore(join(folder(), 'billing.db')), r = b.tryReserve('town', DAY, 1, 0.1)!;
+  const b = new BillingStore(join(folder(), 'billing.db')), r = b.tryReserve('town', DAY, 1, 0.1) as Reservation;
   b.logCall({ reservationId: r.id, ...call }); b.unusable(r.id);
   expect(b.calls(NOON - 1)).toEqual([{ reservationId: r.id, ...call, result: 'unusable' }]);
   expect(b.calls(NOON + 1)).toEqual([]);

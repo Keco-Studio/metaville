@@ -8,9 +8,10 @@ const SIGHT = 12;
 const PEOPLE = 12, SELL = 12, BUY = 6, NOTES = 8, PILES = 5, CREATURES = 3, EACH = 2, REQUESTS = 6;
 
 /** Someone's words, made safe to put between quotation marks: one line, and no way out of the quotation. */
-export function quoted(text: string, max = 200): string {
-  return text.replace(/["“”„«»`]/g, "'").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/gu, ' ').trim().slice(0, max);
-}
+export const quoted = (text: string, max = 200): string => oneLine(text.replace(/["“”„«»`]/g, "'"), max);
+/** On one line, and cut between characters. Half of one could make DeepSeek refuse the whole prompt. */
+export const oneLine = (text: string, max: number): string =>
+  text.replace(/\p{Cs}/gu, '').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/gu, ' ').trim().slice(0, max).replace(/\p{Cs}$/u, '').trim();
 const nameOf = (s: WorldState, id: Id): string => { const c = own(s.characters, id); return c ? quoted(c.name, 30) : 'someone who left'; };
 const goods = (b: Bundle): string => [b.item && `${b.qty} ${b.item}`, b.coins > 0 && `${b.coins} coins`].filter(Boolean).join(' and ') || 'nothing';
 const feeling = (n: number): string => (n >= 30 ? 'a friend' : n >= 8 ? 'you like them' : n <= -30 ? 'an enemy' : n <= -8 ? 'you dislike them' : '');

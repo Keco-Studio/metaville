@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createWorld } from '@metaville/sim';
-import type { CallRecord } from '@metaville/minds';
+import type { CallRecord, Reservation } from '@metaville/minds';
 import { expect, test } from 'vitest';
 import { report, reportText } from '../scripts/report';
 import { BillingStore, Store } from '../src/index';
@@ -12,7 +12,7 @@ test('the report counts what happened, and works while the town has its files op
   const store = new Store(world), billing = new BillingStore(money), s = createWorld(1, 10), [a, b] = Object.keys(s.characters) as [string, string], from = s.tick;
   store.saveSnapshot(s);
   const call = (characterId: string, at: number, result: CallRecord['result'], cost = 0.001, kind: CallRecord['kind'] = 'thought'): void => {
-    const r = billing.tryReserve('town', '2026-12-26', 10, cost)!; r.settle(cost);
+    const r = billing.tryReserve('town', '2026-12-26', 10, cost) as Reservation; r.settle(cost);
     billing.logCall({ reservationId: r.id, at: now - at, tick: from, characterId, model: 'deepseek-flash', kind, result, usage: result === 'down' ? null : { hit: 600, miss: 400, out: 100 }, cost, ms: 500 });
   };
   call(a, 60_000, 'unusable'); call(a, 59_400, 'ok');           // one thought, mended by the retry

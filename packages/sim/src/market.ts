@@ -1,9 +1,9 @@
-import { TICKS_PER_DAY, dayOf, own, type Building, type Bundle, type Character, type Id, type Offer, type Proposal, type ResourceNode, type WorldEvent, type WorldState } from '@metaville/shared';
+import { TICKS_PER_DAY, dayOf, own, type Building, type Bundle, type Character, type Id, type Offer, type Pos, type Proposal, type ResourceNode, type WorldEvent, type WorldState } from '@metaville/shared';
 import { emit, note, relate } from './effects';
 import { RULE_WORK, WorkLimit, evalExpr, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, type Holder, type Purse } from './inventory';
 import { buildingReach, holderOf, isWhole, personReach, usable, type ActionKind, type Reach } from './kinds';
-import { distance, footprint, tile } from './path';
+import { distance, footprint, tile, type Rect } from './path';
 
 // Goods and coins promised in an offer or proposal are moved into it at once, so nobody can
 // promise the same thing twice.
@@ -169,11 +169,12 @@ function workTicks(s: WorldState, actorId: Id, a: { employerId: Id; wage: number
   } catch (e) { if (e instanceof WorkLimit) return 1; throw e; }
 }
 
-/** Where hired help is useful: a field with something left, or a workshop with ingredients to hand. */
-function workplace(s: WorldState, employerId: Id): { node: ResourceNode } | { building: Building; recipe: string } | null {
-  const node = Object.values(s.nodes).filter(n => n.ownerId === employerId && n.amount > 0).sort((a, b) => b.amount - a.amount)[0];
+/** Where hired help is useful: a field with something left, or a workshop with ingredients to hand. Whoever is at one already stays there. */
+function workplace(s: WorldState, employerId: Id, at: Pos): { node: ResourceNode } | { building: Building; recipe: string } | null {
+  const here = (r: Rect): number => (distance(at, r) <= 1 ? 1 : 0);
+  const node = Object.values(s.nodes).filter(n => n.ownerId === employerId && n.amount > 0).sort((a, b) => here(tile(b.pos)) - here(tile(a.pos)) || b.amount - a.amount)[0];
   if (node) return { node };
-  for (const building of Object.values(s.buildings)) {
+  for (const building of Object.values(s.buildings).sort((a, b) => here(footprint(s.rules, b)) - here(footprint(s.rules, a)))) {
     if (building.ownerId !== employerId || !usable(s, building)) continue;
     const recipe = Object.keys(s.rules.recipes).find(r => canMake(s, employerId, building.kind, r));
     if (recipe) return { building, recipe };
@@ -193,7 +194,7 @@ export const workFor: ActionKind<'work_for'> = {
   reach: (s, ch, a) => {
     if (a.employerId === 'treasury') return buildingReach(s, worstPublicBuilding(s)?.id ?? null);
     if (!agreement(s, ch.id, a.employerId)) return personReach(s, a.employerId, 3);
-    const w = workplace(s, a.employerId);
+    const w = workplace(s, a.employerId, ch.pos);
     return !w ? null : 'node' in w ? { rect: tile(w.node.pos), range: 1 } : buildingReach(s, w.building.id);
   },
   check: (s, ch, a) => {
@@ -201,7 +202,7 @@ export const workFor: ActionKind<'work_for'> = {
       if (!worstPublicBuilding(s)) return 'bad_target';
       return s.treasury >= num(s.rules, 'work.public_wage') ? null : 'no_coins';
     }
-    if (!own(s.characters, a.employerId) || a.employerId === ch.id || !workplace(s, a.employerId)) return 'bad_target';
+    if (!own(s.characters, a.employerId) || a.employerId === ch.id || !workplace(s, a.employerId, ch.pos)) return 'bad_target';
     return isWhole(a.wage) ? null : 'invalid';
   },
   baseTicks: (s, ch, a) => (a.employerId === 'treasury' || agreement(s, ch.id, a.employerId) ? WORK_TICKS : 10),
@@ -219,7 +220,7 @@ export const workFor: ActionKind<'work_for'> = {
       const id = propose(s, 'work', ch.id, a.employerId, none, { ...none, coins: a.wage });
       return note({ ...c, targetId: a.employerId }, 'work_proposed', { proposal: id, wage: a.wage });
     }
-    const w = workplace(s, a.employerId)!, boss = { kind: 'character' as const, id: a.employerId };
+    const w = workplace(s, a.employerId, ch.pos)!, boss = { kind: 'character' as const, id: a.employerId };
     if ('node' in w) {
       const item = own(s.rules.nodes, w.node.kind)?.item, qty = Math.min(HIRED_YIELD, w.node.amount);
       w.node.amount -= qty;

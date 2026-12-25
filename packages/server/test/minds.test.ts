@@ -87,6 +87,12 @@ test('the key is found in the environment first, then .env, then .deepseek-key, 
   expect(key({ DEEPSEEK_API_KEY: 'mine' })).toBe('mine'); expect(key({ DEEPSEEK_API_KEY: ' ' })).toBe('from-env-file');
   expect(key({ METAVILLE_KEY_FILES: 'off' })).toBeUndefined();
 });
+test('the billing file named in .env is the one the town uses', async () => {
+  fake.reply({ text: answer }); const dir = folder(), path = join(dir, 'mine.db'); writeFileSync(join(dir, '.env'), `DEEPSEEK_API_KEY=${KEY}\nMETAVILLE_DEEPSEEK_URL=${fake.url}\nMETAVILLE_BILLING_DB=${path}\n`);
+  const minds = mindsFrom(settings({}, dir, () => {}))!; expect(minds.billing).toBe(path);
+  open.push(await startServer({ port: 0, dbPath: join(dir, 'world.db'), seed: 1, residents: 10, minds })); await until(() => fake.bodies.length === 10);
+  expect(new BillingStore(path).spent('town', new Date().toISOString().slice(0, 10))).toBeGreaterThan(0);
+});
 test('a key others can read is warned about, without showing it', () => {
   const dir = folder(), said: string[] = []; writeFileSync(join(dir, '.deepseek-key'), KEY); chmodSync(join(dir, '.deepseek-key'), 0o644);
   settings({}, dir, l => said.push(l)); expect(said).toHaveLength(1); expect(said[0]).toContain('chmod 600'); expect(said[0]).not.toContain(KEY);

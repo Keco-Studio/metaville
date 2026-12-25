@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { Budget, paid, utcDay, worstCost, type Answer, type Ask, type Message } from '../src/index';
+import { Budget, paid, utcDay, worstCost, type Answer, type Ask, type Message, type Reservation } from '../src/index';
 import { testStore } from './memoryStore';
 
 const NOON = Date.parse('2026-12-26T12:00:00Z');
@@ -48,7 +48,7 @@ test('thinking slows at 80% and stops at 100%', () => {
 });
 test('a new UTC day starts from zero, and a call that spans midnight is counted on the day it was reserved', () => {
   const store = testStore(); let now = Date.parse('2026-12-26T23:59:59Z');
-  const b = new Budget(store, 1, () => now), r = b.reserve(1)!;
+  const b = new Budget(store, 1, () => now), r = b.reserve(1) as Reservation;
   now += 2000; expect(b.pace()).toBe('full');
   r.settle(0.4);
   expect([store.spent('town', '2026-12-26'), store.spent('town', utcDay(now))]).toEqual([0.4, 0]);

@@ -24,7 +24,7 @@ for (const c of Object.values(s.characters).slice(0, CALLS)) {
   const messages = thoughtPrompt(s, c.id, recall(store, s, c.id), 'You are free to decide.'), from = Date.now();
   const a = await ask(messages, 500, { characterId: c.id, tick: s.tick, kind: 'thought' });
   console.log(`\n${c.name}: ${messages.reduce((n, m) => n + m.content.length, 0)} characters sent, ${((Date.now() - from) / 1000).toFixed(1)} s`);
-  if (!a.ok && (a.failure === 'budget' || a.failure === 'off')) { console.log('Not asked: it did not fit under the limit.'); break; }
+  if (!a.ok && (a.failure === 'budget' || a.failure === 'run' || a.failure === 'off')) { console.log('Not asked: it did not fit under the limit.'); break; }
   if (a.usage) console.log(`Tokens: ${a.usage.hit} cached + ${a.usage.miss} new in, ${a.usage.out} out`);
   if (!a.ok) { console.log(`No answer: ${a.failure}`); if (['key', 'balance', 'request'].includes(a.failure)) break; continue; }
   done++;

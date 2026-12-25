@@ -14,8 +14,8 @@ export type Reservation = { id: string; settle(actual: number | null): void };
 export interface Billing {
   /** Dollars spent or set aside on a UTC day. */
   spent(scope: string, day: string): number;
-  /** Sets the amount aside, for good, before anything is sent. Null if it would pass the day's cap or the run's. */
-  tryReserve(scope: string, day: string, cap: number, worst: number, runId?: string): Reservation | null;
+  /** Sets the amount aside, for good, before anything is sent. Or names the limit it would pass: the day's, or the run's. */
+  tryReserve(scope: string, day: string, cap: number, worst: number, runId?: string): Reservation | 'day' | 'run';
   logCall(c: CallRecord): void;
   /** The answer arrived but made no sense. */
   unusable(reservationId: string): void;
@@ -40,16 +40,16 @@ export class Budget {
   constructor(private readonly store: Billing, readonly cap: number, private readonly now: () => number, readonly scope = 'town', private readonly runId?: string) {
     if (!Number.isFinite(cap) || cap <= 0) throw new Error(`The daily cap must be more than 0 dollars, not ${cap}`);
   }
-  /** Null if it does not fit under today's cap. */
-  reserve(worst: number): Reservation | null { return this.store.tryReserve(this.scope, utcDay(this.now()), this.cap, worst, this.runId); }
+  /** Or the limit it does not fit under. */
+  reserve(worst: number): Reservation | 'day' | 'run' { return this.store.tryReserve(this.scope, utcDay(this.now()), this.cap, worst, this.runId); }
   pace(): 'full' | 'half' | 'stop' {
     const part = this.store.spent(this.scope, utcDay(this.now())) / this.cap;
     return part >= 1 ? 'stop' : part >= SLOW_AT ? 'half' : 'full';
   }
 }
 
-/** budget: no room under the cap. off: the prices turned out to be wrong, so nothing more is sent. */
-export type PaidAnswer = (Answer & { reservationId: string }) | { ok: false; failure: 'budget' | 'off'; usage: null };
+/** budget: no room under the day's cap. run: none under the run's. off: the prices turned out to be wrong, so nothing more is sent. */
+export type PaidAnswer = (Answer & { reservationId: string }) | { ok: false; failure: 'budget' | 'run' | 'off'; usage: null };
 export type Paid = (messages: Message[], maxTokens: number, about: { characterId: Id | null; tick: number; kind: Purpose }) => Promise<PaidAnswer>;
 
 /** The only way to spend money: set aside the worst case, ask, then settle for what it really cost. */
@@ -58,7 +58,7 @@ export function paid(o: { ask: Ask; budget: Budget; store: Billing; model: Model
   return async (messages, maxTokens, { characterId, tick, kind }) => {
     if (broken) return { ok: false, failure: 'off', usage: null };
     const worst = worstCost(messages, maxTokens, o.model), hold = o.budget.reserve(worst);
-    if (!hold) return { ok: false, failure: 'budget', usage: null };
+    if (typeof hold === 'string') return { ok: false, failure: hold === 'day' ? 'budget' : 'run', usage: null };
     const from = o.now(), a = await o.ask(messages, maxTokens), to = o.now();
     // A call across a change of price is counted at the higher one.
     const cost = a.usage && Math.max(costOf(a.usage, new Date(from), o.model), costOf(a.usage, new Date(to), o.model));

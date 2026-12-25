@@ -3,14 +3,17 @@ import type { Ask } from './deepseek';
 import type { Model } from './prices';
 
 const AT_ONCE = 10;
+/** One refused prompt is that resident's trouble. So many different ones in a row are everyone's. */
+const REFUSED_BEFORE_REST = 3;
 const RETRY_FROM = 2000, RETRY_MOST = 60_000, REFUSED = 600_000, NO_ROOM = 60_000;
 
-type Trouble = 'key' | 'balance' | 'request' | 'outage' | 'cap';
+type Trouble = 'key' | 'balance' | 'request' | 'outage' | 'cap' | 'run';
 const NEWS: Record<Trouble, (cap: number) => string> = {
   key: () => 'DeepSeek refused the key. The residents live by habit; the key is tried again every 10 minutes.',
   balance: () => 'The DeepSeek account has no money left. The residents live by habit; it is tried again every 10 minutes.',
-  request: () => 'DeepSeek did not accept a request, which is a fault in Metaville. The residents live by habit; it is tried again every 10 minutes.',
+  request: () => 'DeepSeek did not accept the requests of several residents, which may be a fault in Metaville. The residents live by habit; it is tried again every 10 minutes.',
   outage: () => 'DeepSeek is not answering. The residents live by habit until it does.',
+  run: () => 'The limit of this run, METAVILLE_RUN_LIMIT, is used up. The residents live by habit. To go on, start again without METAVILLE_RUN or with a new name for it.',
   cap: cap => `Today's limit of $${cap} is used up. The residents live by habit until the next day begins, at 00:00 UTC.`,
 };
 
@@ -22,6 +25,7 @@ export class Line {
   private capDay = '';
   private failures = 0;
   private lastFailure = -Infinity;
+  private readonly refused = new Set<string>();
   private readonly paid: Paid;
 
   constructor(private readonly o: { ask: Ask; budget: Budget; store: Billing; model: Model; now(): number; say(line: string): void }) { this.paid = paid(o); }
@@ -43,26 +47,34 @@ export class Line {
     const from = this.o.now();
     try {
       const a = await this.paid(...args);
-      this.learn(a, from);
+      this.learn(a, from, args[2].characterId ?? args[2].kind);
       return a;
     } finally { this.busy--; }
   }
 
-  private learn(a: PaidAnswer, from: number): void {
+  private learn(a: PaidAnswer, from: number, who: string): void {
     const now = this.o.now(), why = a.ok ? null : a.failure;
     switch (why) {
       case null: case 'blank': case 'cut':
+        this.refused.clear();
+        // An answer to something asked before the trouble began says nothing about now.
+        if (from < this.lastFailure) return;
         this.failures = 0; this.quietUntil = 0;
         // Under the cap a small question may still fit now and then; that does not make it a new day.
-        if (this.trouble && !(this.trouble === 'cap' && this.capDay === utcDay(now))) { this.trouble = null; this.say('DeepSeek answers again. The residents think for themselves.'); }
+        if (this.trouble && this.trouble !== 'run' && !(this.trouble === 'cap' && this.capDay === utcDay(now))) { this.trouble = null; this.say('DeepSeek answers again. The residents think for themselves.'); }
         return;
       case 'off': this.quietUntil = Infinity; return;
-      case 'budget':
+      case 'budget': case 'run':
         // The others under way may give back enough.
         if (this.busy > 1) return;
         this.quietUntil = now + NO_ROOM;
-        return this.enter('cap');
-      case 'key': case 'balance': case 'request': this.quietUntil = now + REFUSED; return this.enter(why);
+        return this.enter(why === 'run' ? 'run' : 'cap');
+      case 'request':
+        this.refused.add(who);
+        if (this.trouble !== 'request' && this.refused.size < REFUSED_BEFORE_REST) return;
+        this.lastFailure = now; this.quietUntil = now + REFUSED;
+        return this.enter(why);
+      case 'key': case 'balance': this.lastFailure = now; this.quietUntil = now + REFUSED; return this.enter(why);
       default:
         // Calls that fail together count as one failure.
         if (from >= this.lastFailure) { this.quietUntil = Math.max(this.quietUntil, now + Math.min(RETRY_MOST, RETRY_FROM * 2 ** this.failures++)); this.lastFailure = now; }

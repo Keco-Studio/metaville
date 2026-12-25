@@ -10,7 +10,7 @@ export function testStore(): MindStore & { calls: CallRecord[]; memories: Memory
     spent: (scope, day) => total.get(`${scope} ${day}`) ?? 0,
     tryReserve(scope, day, cap, worst) {
       const k = `${scope} ${day}`, had = total.get(k) ?? 0;
-      if (had + worst > cap + 1e-12) return null;
+      if (had + worst > cap + 1e-12) return 'day';
       total.set(k, had + worst);
       let open = true;
       return { id: `r${++n}`, settle(actual) { if (open && actual !== null) total.set(k, total.get(k)! - worst + actual); open = false; } };

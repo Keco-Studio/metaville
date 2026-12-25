@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
 import { InputSchema, type WorldState } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { readReply, readSummary } from '../src/index';
+import { quoted, readReply, readSummary } from '../src/index';
 import { field, marketWorld } from '../../sim/test/helpers';
 
 function world(): WorldState {
@@ -47,6 +47,11 @@ test.each([
   ['{"thought":"x","actions":[{"type":"petition","lawId":"l1","stance":"for","text":"x"}]}', 'actions.0 (petition): not allowed'],
 ])('%s is refused with a reason the AI can act on', (text, why) => {
   const r = read(text); expect(r.ok).toBe(false); expect(r).toMatchObject({ why: expect.stringContaining(why) });
+});
+test('text is cut between characters, never through one', () => {
+  const r = read({ thought: `${'a'.repeat(199)}🍞`, actions: [{ type: 'talk', targetId: 'c2', text: `${'b'.repeat(199)}🍞` }] });
+  expect(r).toMatchObject({ thought: 'a'.repeat(199), actions: [{ text: 'b'.repeat(199) }] });
+  expect(quoted(`${'c'.repeat(199)}🍞`)).toBe('c'.repeat(199)); expect(quoted('x\ud83dy 🍞')).toBe('xy 🍞');
 });
 test('a random answer never throws, and whatever passes is a plan the world takes', () => {
   const s = world(), word = fc.constantFrom('eat', 'talk', 'trade', 'build', 'craft', 'move', 'wait', 'c2', 'n1', 'b2', 'bread', 'constructor', '__proto__', 'treasury');

@@ -208,3 +208,10 @@ test('a job saved before agreements were tied to it starts again, once, and is p
   run(back, 1500); expect(back.characters.c1!.coins).toBe(105);
   expect(audit(back)).toEqual([]);
 });
+test('two workers hired by one farmer each do the job once', () => {
+  const s = marketWorld(); s.nodes.n1 = { ...field('n1', 2, 5, 10), ownerId: 'c1' }; s.nodes.n2 = { ...field('n2', 8, 5, 9), ownerId: 'c1' };
+  const from = s.tick, ev = applyTick(s, [plan('c2', { type: 'work_for', employerId: 'c1', wage: 5 }), plan('c3', { type: 'work_for', employerId: 'c1', wage: 5 })]); ev.push(...run(s, 20));
+  ev.push(...applyTick(s, [plan('c1', ...Object.keys(s.proposals).map(accept => ({ type: 'trade' as const, accept })))]), ...run(s, 1700));
+  const paid = ev.filter(e => e.type === 'worked'); expect(paid.map(e => e.actorId).sort()).toEqual(['c2', 'c3']);
+  expect(from).toBe(0); expect(s.nodes.n1.amount + s.nodes.n2.amount).toBe(13); expect(audit(s)).toEqual([]);
+});

@@ -9,6 +9,7 @@ import type { Message } from './prices';
 import { summaryPrompt, thoughtPrompt } from './prompt';
 import { readReply, readSummary } from './reply';
 
+const REFUSED_MS = 600_000;
 const EARN_MS = 120_000, SAVED = 3, GAP_MS = 20_000;
 const THOUGHT_TOKENS = 500, SUMMARY_TOKENS = 700;
 const LOW = 20, NEARBY = 8;
@@ -35,6 +36,9 @@ type Mind = {
   low: { fed: boolean; energy: boolean };
   /** The last day they wrote down, and whether they are writing now. */
   written: number;
+  /** DeepSeek would not take what they had just heard, so it is left out from here back, and they rest a while. */
+  forgotten: number;
+  restUntil: number;
   writing: boolean;
 };
 
@@ -78,7 +82,7 @@ export class Minds {
       } else if (free && c.driver === 'ai') idle.push(c);
       if (!free && c.driver === 'ai' && !m.moment) { m.since = null; continue; }
       m.since ??= now;
-      if (m.thoughts > 1 - 1e-9 && now - m.lastThought >= GAP_MS) ready.push(c);
+      if (m.thoughts > 1 - 1e-9 && now - m.lastThought >= GAP_MS && now >= m.restUntil) ready.push(c);
     }
     ready.sort((a, b) => this.mind(a).since! - this.mind(b).since!);
     for (const c of ready) { if (this.o.line.state() !== 'open') break; this.start(this.think(s, c)); }
@@ -92,7 +96,7 @@ export class Minds {
     let m = this.minds.get(c.id);
     if (!m) {
       const day = this.o.store.days(c.id, 1).at(-1);
-      m = { thoughts: 1, lastThought: -Infinity, thinking: false, moment: null, since: null, low: { fed: false, energy: false }, written: day ? dayOf(day.tick) : 0, writing: false };
+      m = { thoughts: 1, lastThought: -Infinity, thinking: false, moment: null, since: null, low: { fed: false, energy: false }, written: day ? dayOf(day.tick) : 0, writing: false, forgotten: 0, restUntil: 0 };
       this.minds.set(c.id, m);
     }
     return m;
@@ -131,7 +135,7 @@ export class Minds {
     m.thinking = true; m.thoughts--; m.lastThought = this.o.now(); m.moment = null; m.since = null;
     const wanted = (): boolean => !this.stopped && this.o.generation(id) === generation && eligible(s, id);
     try {
-      let messages: Message[] = thoughtPrompt(s, id, recall(store, s, id), why);
+      let messages: Message[] = thoughtPrompt(s, id, recall(store, s, id, m.forgotten), why);
       for (let tries = 0; tries < 2; tries++) {
         const a = await line.call(messages, THOUGHT_TOKENS, { characterId: id, tick: s.tick, kind: 'thought' });
         let wrong: string;
@@ -147,7 +151,11 @@ export class Minds {
           wrong = r.why;
         } else if (a.failure === 'cut') wrong = 'It was too long. Give fewer actions and shorter texts.';
         else if (a.failure === 'blank') wrong = 'It was empty.';
-        else { m.thoughts = Math.min(SAVED, m.thoughts + 1); return; }
+        else {
+          m.thoughts = Math.min(SAVED, m.thoughts + 1);
+          if (a.failure === 'request') { m.forgotten = s.tick; m.restUntil = this.o.now() + REFUSED_MS; }
+          return;
+        }
         if (!wanted() || line.state() !== 'open') return;
         messages = [...messages, ...(a.ok ? [{ role: 'assistant' as const, content: a.text.slice(0, 2000) }] : []),
           { role: 'user', content: `That answer could not be used. ${wrong} Answer again, in json, in the shape you were shown.` }];

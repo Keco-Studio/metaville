@@ -50,10 +50,11 @@ export function tellAll(s: WorldState, events: WorldEvent[], id: Id): string[] {
   return out.map(({ line, times }) => (times > 1 ? `${line} (${times} times)` : line));
 }
 
-export function recall(store: MemoryStore, s: WorldState, id: Id): Recall {
+/** `after` leaves out what happened up to then. */
+export function recall(store: MemoryStore, s: WorldState, id: Id, after = 0): Recall {
   return {
     days: store.days(id, DAYS), notes: store.notes(id),
-    recent: tellAll(s, store.eventsAbout(id, s.tick - TICKS_PER_DAY, LOOK_BACK), id).slice(-RECENT),
+    recent: tellAll(s, store.eventsAbout(id, Math.max(after, s.tick - TICKS_PER_DAY), LOOK_BACK), id).slice(-RECENT),
   };
 }
 

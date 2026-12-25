@@ -222,3 +222,18 @@ test('a fault in storage does not bring the town down', async () => {
   const t = town(ai(), () => say(wait)); t.store.logCall = () => { throw new Error('disk full'); };
   await t.run(20); expect(t.said.join()).toContain('disk full');
 });
+test('one resident whose prompt is refused does not stop the others, and leaves out what was said when trying again', async () => {
+  const s = ai(3), t = town(s, c => (c.messages[1]!.content.includes('forbidden words') ? bad('request') : say({ type: 'wait', ticks: 100 })));
+  t.store.events.push({ tick: 1, type: 'talked', actorId: 'c2', targetId: 'c1', data: { text: 'forbidden words' } }); s.tick = 1;
+  await t.run(2900); expect(t.thoughts('c1')).toHaveLength(1); expect(t.thoughts('c3').length).toBeGreaterThan(3); expect(t.said).toEqual([]);
+  await t.run(400); expect(t.thoughts('c1')).toHaveLength(2); expect(t.thoughts('c1')[1]!.messages[1]!.content).not.toContain('forbidden words'); expect(s.characters.c1!.driver).toBe('ai');
+});
+test('an older answer does not end the rest after a refusal', async () => {
+  const h = held(), t = town(ai(3), h.ask); await t.run(2); expect(h.waiting).toBe(3);
+  h.let(bad('balance')); await t.run(5); h.let(say(wait)); await t.run(5); h.let(say(wait)); await t.run(1500);
+  expect(t.said).toHaveLength(1); expect(t.calls).toHaveLength(3);
+});
+test('a run that has used up its own limit says so, not that the day is over', async () => {
+  const t = town(ai(), () => say(wait)); t.store.tryReserve = () => 'run';
+  await t.run(700); expect(t.said).toHaveLength(1); expect(t.said[0]).toContain('METAVILLE_RUN_LIMIT'); expect(t.said[0]).not.toContain('Today');
+});

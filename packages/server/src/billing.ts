@@ -51,22 +51,22 @@ export class BillingStore implements Billing {
 
   spent(scope: string, day: string): number { return ((this.sql.spent.get(scope, day) as number | undefined) ?? 0) / 1e9; }
 
-  tryReserve(scope: string, day: string, cap: number, worst: number, runId?: string): Reservation | null {
+  tryReserve(scope: string, day: string, cap: number, worst: number, runId?: string): Reservation | 'day' | 'run' {
     const amount = nano(worst), id = randomUUID();
     // Immediate: the check and the spending cannot be split by another program.
-    const ok = this.db.transaction(() => {
-      if (((this.sql.spent.get(scope, day) as number | undefined) ?? 0) + amount > nano(cap)) return false;
+    const no = this.db.transaction((): 'day' | 'run' | null => {
+      if (((this.sql.spent.get(scope, day) as number | undefined) ?? 0) + amount > nano(cap)) return 'day';
       if (runId !== undefined) {
         const run = this.sql.run.get(runId) as { cap: number; amount: number } | undefined;
         if (!run) throw new Error(`There is no run "${runId}"`);
-        if (run.amount + amount > run.cap) return false;
+        if (run.amount + amount > run.cap) return 'run';
         this.sql.spendRun.run(amount, runId);
       }
       this.sql.spend.run(scope, day, amount);
       this.sql.reserve.run(id, scope, day, runId ?? null, amount);
-      return true;
+      return null;
     }).immediate();
-    if (!ok) return null;
+    if (no) return no;
     return {
       id,
       settle: actual => {

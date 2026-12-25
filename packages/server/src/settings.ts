@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 import { checkModel } from '@metaville/minds';
+import { billingPath } from './billing';
 
 export type MindSettings = {
   key: string; url?: string; model?: string;
@@ -37,7 +38,7 @@ export function mindsFrom(env: NodeJS.ProcessEnv): MindSettings | undefined {
   const model = env.METAVILLE_MODEL?.trim() || 'deepseek-flash', url = env.METAVILLE_DEEPSEEK_URL?.trim(), run = env.METAVILLE_RUN?.trim();
   checkModel(model);
   return {
-    key, model, cap: env.METAVILLE_DAILY_CAP === undefined ? 10 : dollars('METAVILLE_DAILY_CAP', env.METAVILLE_DAILY_CAP),
+    key, model, billing: billingPath(env), cap: env.METAVILLE_DAILY_CAP === undefined ? 10 : dollars('METAVILLE_DAILY_CAP', env.METAVILLE_DAILY_CAP),
     ...(url ? { url } : {}), ...(run ? { run: { id: run, limit: dollars('METAVILLE_RUN_LIMIT', env.METAVILLE_RUN_LIMIT) } } : {}),
   };
 }
