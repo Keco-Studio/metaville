@@ -74,7 +74,8 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store): { clo
 }
 
 const landOf = (s: WorldState): string => `${s.ruleVersion} ${s.terrain.join()}`;
-const newsworthy = (e: WorldEvent): boolean => e.type !== 'action_failed';
+/** Thoughts travel with the character instead. */
+const newsworthy = (e: WorldEvent): boolean => e.type !== 'action_failed' && e.type !== 'thought';
 
 function wholeWorld(s: WorldState, store: Store): ServerMessage {
   const sizes = Object.fromEntries(Object.entries(s.rules.buildings).map(([k, b]) => [k, { name: b.name, w: b.w, h: b.h }]));

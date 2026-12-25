@@ -78,3 +78,23 @@ test('a world saved before residents remembered failures still runs', () => {
   expect(Object.values(back.characters).every(c => c.avoid)).toBe(true);
   for (let i = 0; i < 500; i++) applyTick(back, []);
 });
+test('the live world and the replayed one see the same input', () => {
+  const path = file(), s = createWorld(1, 10), loop = new WorldLoop(s, new Store(path)), id = Object.keys(s.characters)[0]!;
+  // Saving drops a field that is undefined. The strict action format refuses one that is there.
+  loop.submit({ kind: 'plan', characterId: id, actions: [{ type: 'wait', ticks: 40, extra: undefined } as never] });
+  for (let i = 0; i < 50; i++) loop.step();
+  expect(s.characters[id]!.lastError).toBeNull();
+  expect(hashState(new Store(path).restore()!)).toBe(hashState(s));
+});
+test('thoughts are saved but do not crowd out the news', () => {
+  const path = file(), store = new Store(path);
+  store.logEvents([{ tick: 1, type: 'item_sold', actorId: 'c1', targetId: 'c2', data: { qty: 1 } }]);
+  store.logEvents(Array.from({ length: 60 }, (_, i) => ({ tick: 2 + i, type: 'thought', actorId: 'c1', data: { text: `t${i}` } })));
+  expect(store.recentEvents(50).map(e => e.type)).toEqual(['item_sold']);
+});
+test('a world saved before residents had thoughts gets empty ones', () => {
+  const path = file(), old = createWorld(1, 10);
+  for (const c of Object.values(old.characters)) delete (c as { thought?: unknown }).thought;
+  new Store(path).saveSnapshot(old);
+  expect(Object.values(new Store(path).restore()!.characters).map(c => c.thought)).toEqual(Array(10).fill(''));
+});

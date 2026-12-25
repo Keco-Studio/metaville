@@ -17,6 +17,8 @@ export type Character = {
   look: { hair: string; shirt: string };
   personality: string;
   goals: string[];
+  /** What they last said to themselves, for everyone to read. Empty if nothing yet. */
+  thought: string;
   job: string;
   homeId: Id | null;
   pos: Pos;
@@ -36,7 +38,10 @@ export type Character = {
   /** What failed lately, and the tick from which habit may try it again. */
   avoid: Record<string, number>;
 };
-export type ActiveAction = { action: Action; path: Pos[]; phase: 'walking' | 'doing'; ticksLeft: number; repaths: number };
+export type ActiveAction = { action: Action; path: Pos[]; phase: 'walking' | 'doing'; ticksLeft: number; repaths: number;
+  /** The agreed job being done, for hired work. Set by the engine when the work begins. */
+  agreementId?: Id;
+};
 
 /** ownerId null means public. */
 export type Building = { id: Id; kind: string; pos: Pos; ownerId: Id | null; condition: number };

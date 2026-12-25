@@ -37,7 +37,7 @@ export const MAX_PLAN = 5;
 
 /** Everything that can reach the world from outside it. */
 export const InputSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('plan'), characterId: id, actions: z.array(ActionSchema).max(MAX_PLAN) }),
+  z.strictObject({ kind: z.literal('plan'), characterId: id, actions: z.array(ActionSchema).max(MAX_PLAN), thought: text.optional() }),
   z.strictObject({ kind: z.literal('set_driver'), characterId: id, driver: z.enum(['ai', 'human', 'routine']) }),
   z.strictObject({ kind: z.literal('set_rules'), rules: RuleSetSchema }),
 ]);

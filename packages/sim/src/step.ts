@@ -45,6 +45,10 @@ function applyInput(s: WorldState, events: WorldEvent[], input: Input): void {
     return;
   }
   ch.plan = actions.data;
+  if (input.thought) {
+    ch.thought = input.thought;
+    events.push({ tick: s.tick, type: 'thought', actorId: ch.id, data: { text: input.thought } });
+  }
 }
 
 function setRules(s: WorldState, events: WorldEvent[], json: unknown): void {

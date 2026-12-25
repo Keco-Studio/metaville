@@ -5,7 +5,7 @@ export const C = (id: Id): Holder & { kind: 'character' } => ({ kind: 'character
 
 export function person(id: Id, x: number, y: number): Character {
   return {
-    id, name: id, look: { hair: '#333333', shirt: '#aa3333' }, personality: '', goals: [], job: '', homeId: null,
+    id, name: id, look: { hair: '#333333', shirt: '#aa3333' }, personality: '', goals: [], thought: '', job: '', homeId: null,
     pos: { x, y }, facing: 'down', needs: { fed: 100, energy: 100, health: 100 }, items: [], coins: 100,
     asking: {}, skills: {}, relationships: {}, status: 'awake', driver: 'human', plan: [], current: null, lastError: null, avoid: {},
   };

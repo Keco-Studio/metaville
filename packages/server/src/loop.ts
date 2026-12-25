@@ -18,8 +18,8 @@ export class WorldLoop {
 
   constructor(readonly state: WorldState, private readonly store: Store) { store.saveSnapshot(state); }
 
-  /** Applied on the next tick. */
-  submit(input: Input): void { this.queue.push(input); }
+  /** Applied on the next tick, in the form it is saved in, so a replay sees exactly the same. */
+  submit(input: Input): void { this.queue.push(JSON.parse(JSON.stringify(input)) as Input); }
 
   onTick(fn: (s: WorldState, events: WorldEvent[]) => void): () => void {
     this.listeners.add(fn);

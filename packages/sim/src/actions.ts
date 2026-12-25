@@ -1,10 +1,10 @@
-import { TICKS_PER_DAY, own, type Action, type ActionError, type ActionName, type Character, type Cond, type Expr, type Pos, type WorldEvent, type WorldState } from '@metaville/shared';
+import { TICKS_PER_DAY, own, type Action, type ActionError, type ActionName, type Character, type Cond, type Expr, type Pos, type Proposal, type WorldEvent, type WorldState } from '@metaville/shared';
 import { befriend, helpFactor } from './creatures';
 import { clampNeed, emit, limitNote, note, relate, runEffects } from './effects';
 import { RULE_WORK, WorkLimit, evalCond, evalExpr, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, wearTool } from './inventory';
 import { buildingReach, holderOf, isWhole, personReach, usable, type ActionKind } from './kinds';
-import { postOffer, takeOffer, trade, workFor } from './market';
+import { agreement, closeProposal, postOffer, takeOffer, trade, workFor } from './market';
 import { distance, footprint, isWalkable, pathTo, tile, type Rect } from './path';
 
 // Every action goes: check it, walk into reach, do it for a while, check again, finish.
@@ -202,7 +202,14 @@ export function avoidKey(a: Action): string {
   return a.type === 'eat' ? `${a.type} ${a.item}` : a.type;
 }
 
+/** The funded job this action is for, if it is one. */
+const jobOf = (s: WorldState, ch: Character, a: Action): Proposal | undefined =>
+  a.type === 'work_for' && a.employerId !== 'treasury' ? agreement(s, ch.id, a.employerId) : undefined;
+
 export function fail(s: WorldState, events: WorldEvent[], ch: Character, error: ActionError, a?: Action): void {
+  // A job that cannot be done is called off, and the wage goes back at once.
+  const job = a && jobOf(s, ch, a);
+  if (job) closeProposal(s, job);
   for (const [k, until] of Object.entries(ch.avoid)) if (until <= s.tick) delete ch.avoid[k];
   if (a) ch.avoid[avoidKey(a)] = s.tick + AVOID_TICKS;
   ch.lastError = error;
@@ -275,7 +282,14 @@ function begin(s: WorldState, events: WorldEvent[], ch: Character, a: Action): v
   const c = context(s, events, ch, a), error = refusal(c, ch, a);
   if (error) return fail(s, events, ch, error, a);
   if (a.type === 'sleep') ch.status = 'asleep';
-  ch.current = { ...ch.current!, action: a, path: [], phase: 'doing', ticksLeft: Math.min(TICKS_PER_DAY, sleepScale(s, ch, a) * Math.max(1, Math.ceil(number(c, s.rules.actions[a.type].ticks)))) };
+  const ticksLeft = Math.min(TICKS_PER_DAY, sleepScale(s, ch, a) * Math.max(1, Math.ceil(number(c, s.rules.actions[a.type].ticks))));
+  ch.current = { ...ch.current!, action: a, path: [], phase: 'doing', ticksLeft };
+  const job = jobOf(s, ch, a);
+  if (job) {
+    ch.current.agreementId = job.id;
+    // However long the law makes the work, the wage is held until it is done.
+    job.expiresTick = Math.max(job.expiresTick, s.tick + ticksLeft + 1);
+  }
 }
 
 /** Sleeping away from home takes twice as long. */
@@ -291,6 +305,10 @@ function complete(s: WorldState, events: WorldEvent[], ch: Character, a: Action)
     if (ch.needs.energy < 100) return begin(s, events, ch, a);
     ch.status = 'awake';
   }
+  const job = jobOf(s, ch, a), bound = ch.current?.agreementId;
+  // Work counts only toward the agreement it was begun under.
+  if (bound && job?.id !== bound) return fail(s, events, ch, 'bad_target');
+  if (job && !bound) return approach(s, events, ch);
   const c = context(s, events, ch, a), kind = kindOf(a), error = refusal(c, ch, a);
   if (error) return fail(s, events, ch, error, a);
   const reach = kind.reach?.(s, ch, a);

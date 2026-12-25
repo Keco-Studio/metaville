@@ -1,6 +1,6 @@
 import { TICKS_PER_DAY, type WorldState } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { applyTick, audit, countItem, recentPrice } from '../src/index';
+import { applyTick, audit, countItem, deserialize, moveCoins, recentPrice, serialize } from '../src/index';
 import { C, field, give, marketWorld, plan, run } from './helpers';
 
 const sell = (s: WorldState, item: string, qty: number, unitPrice: number) => {
@@ -131,4 +131,80 @@ test('banning trade returns what was set aside', () => {
   expect(countItem(s, C('c1'), 'bread')).toBe(10);
   expect([countItem(s, C('c2'), 'fish'), s.characters.c2!.coins]).toEqual([1, 100]);
   expect(audit(s)).toEqual([]);
+});
+
+/** `worker` keeps asking `boss` for work; `boss` accepts the first request `wait` ticks after it arrives. */
+function hiring(worker: 'c1' | 'c2', boss: 'c1' | 'c2', wait: number) {
+  const s = marketWorld(), ask = { type: 'work_for' as const, employerId: boss, wage: 5 };
+  s.nodes.n1 = { ...field('n1', 2, 3, 5), ownerId: boss };
+  applyTick(s, [plan(worker, ask, ask, ask, ask, ask)]);
+  while (Object.keys(s.proposals).length === 0) run(s, 1);
+  const accept = Object.keys(s.proposals)[0]!;
+  run(s, wait);
+  const events = applyTick(s, [plan(boss, { type: 'trade', accept })]);
+  while (!events.some(e => e.type === 'hired')) events.push(...run(s, 1));
+  return s;
+}
+const ORDERS = [['c1', 'c2'], ['c2', 'c1']] as const;
+test.each(ORDERS)('%s, hired by %s while still asking for work, does the whole job before being paid', (worker, boss) => {
+  // Every way the acceptance can line up with the second request, including the very same tick.
+  for (let wait = 0; wait < 25; wait++) {
+    const s = hiring(worker, boss, wait);
+    run(s, 1500);
+    expect(s.characters[worker]!.coins, `accepted after ${wait}`).toBe(100);
+    run(s, 100);
+    expect([s.characters[worker]!.coins, s.characters[boss]!.coins], `accepted after ${wait}`).toEqual([105, 95]);
+    run(s, 400);
+    expect(s.proposals).toEqual({});
+    expect(s.characters[worker]!.coins).toBe(105);
+    expect(countItem(s, C(boss), 'grain')).toBe(3);
+    expect(audit(s)).toEqual([]);
+  }
+});
+test('an agreement that ran out cannot be paid by a later one', () => {
+  const s = hiring('c1', 'c2', 0);
+  run(s, 200);
+  const old = Object.values(s.proposals)[0]!;
+  expect(s.characters.c1!.current).toMatchObject({ phase: 'doing', agreementId: old.id });
+  // The first agreement ends half-way and another takes its place.
+  old.expiresTick = s.tick + 1; run(s, 2);
+  expect(s.proposals).toEqual({});
+  s.proposals.p900 = { ...old, id: 'p900', coins: 0, items: [], expiresTick: s.tick + 9000 };
+  moveCoins(s, C('c2'), { kind: 'proposal', id: 'p900' }, 5);
+  run(s, 1500);
+  expect(s.characters.c1!.coins).toBe(100);
+  expect(s.characters.c1!.lastError).toBe('bad_target');
+  expect(audit(s)).toEqual([]);
+});
+test('a law that changes how long work takes applies to hired workers', () => {
+  const quick = marketWorld(); quick.rules.actions.work_for.ticks = 50;
+  quick.nodes.n1 = { ...field('n1', 2, 3, 5), ownerId: 'c2' };
+  applyTick(quick, [plan('c1', { type: 'work_for', employerId: 'c2', wage: 5 })]); run(quick, 60);
+  applyTick(quick, [plan('c2', { type: 'trade', accept: Object.keys(quick.proposals)[0]! })]); run(quick, 112);
+  expect(quick.characters.c1!.coins).toBe(105);
+  const slow = marketWorld(); slow.rules.actions.work_for.ticks = { op: '*', a: { arg: 'base_ticks' }, b: 4 };
+  slow.nodes.n1 = { ...field('n1', 2, 3, 5), ownerId: 'c2' };
+  applyTick(slow, [plan('c1', { type: 'work_for', employerId: 'c2', wage: 5 })]); run(slow, 60);
+  applyTick(slow, [plan('c2', { type: 'trade', accept: Object.keys(slow.proposals)[0]! })]); run(slow, 6100);
+  expect(slow.characters.c1!.coins).toBe(105);
+});
+test('nobody can be hired twice at once, and a job that cannot be done gives the wage back', () => {
+  const s = marketWorld();
+  s.nodes.n1 = { ...field('n1', 2, 3, 5), ownerId: 'c2' }; s.nodes.n2 = { ...field('n2', 4, 3, 5), ownerId: 'c3' };
+  applyTick(s, [plan('c1', { type: 'work_for', employerId: 'c2', wage: 5 }, { type: 'work_for', employerId: 'c3', wage: 7 })]); run(s, 30);
+  const [first, second] = Object.values(s.proposals);
+  applyTick(s, [plan('c2', { type: 'trade', accept: first!.id }), plan('c3', { type: 'trade', accept: second!.id })]); run(s, 30);
+  expect(s.characters.c3).toMatchObject({ coins: 100, lastError: 'bad_target' });
+  s.nodes.n1.amount = 0; run(s, 1600);
+  expect([s.characters.c1!.coins, s.characters.c2!.coins, s.characters.c3!.coins]).toEqual([100, 100, 100]);
+  expect(s.proposals).toEqual({});
+  expect(audit(s)).toEqual([]);
+});
+test('a job saved before agreements were tied to it starts again, once, and is paid', () => {
+  const s = hiring('c1', 'c2', 0); run(s, 1000);
+  delete s.characters.c1!.current!.agreementId;
+  const back = deserialize(serialize(s));
+  run(back, 600); expect(back.characters.c1!.coins).toBe(100);
+  run(back, 1500); expect(back.characters.c1!.coins).toBe(105);
+  expect(audit(back)).toEqual([]);
 });

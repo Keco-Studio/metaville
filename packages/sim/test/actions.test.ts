@@ -1,5 +1,5 @@
 import * as fc from 'fast-check';
-import { ActionSchema, type Action } from '@metaville/shared';
+import { ActionSchema, type Action, type Input } from '@metaville/shared';
 import { expect, test } from 'vitest';
 import { applyTick, audit, cloneState, countItem, deserialize, findPath, hashState, newId, serialize } from '../src/index';
 import { C, field, give, plan, run, testWorld, wallAround } from './helpers';
@@ -166,4 +166,17 @@ test('a malformed step is refused before it is stored', () => {
   applyTick(s, [plan('c1', { type: 'wait', ticks: 2000 }, { type: 'move', to: { x: NaN, y: 1 } })]);
   expect(s.characters.c1).toMatchObject({ plan: [], current: null, lastError: 'invalid' });
   expect(deserialize(serialize(s))).toEqual(s);
+});
+
+test('a thought is kept, reported once, and replaced by the next', () => {
+  const s = testWorld(), think = (thought: string, id = 'c1'): Input => ({ kind: 'plan', characterId: id, actions: [{ type: 'wait', ticks: 5 }], thought });
+  const e = applyTick(s, [think('Rest first.')]);
+  expect(s.characters.c1!.thought).toBe('Rest first.');
+  expect(e.filter(x => x.type === 'thought')).toEqual([{ tick: 1, type: 'thought', actorId: 'c1', data: { text: 'Rest first.' } }]);
+  expect(run(s, 20).filter(x => x.type === 'thought')).toEqual([]);
+  applyTick(s, [think('Now to work.')]); expect(s.characters.c1!.thought).toBe('Now to work.');
+  applyTick(s, [plan('c1', { type: 'wait', ticks: 5 })]); expect(s.characters.c1!.thought).toBe('Now to work.');
+  s.characters.c2!.status = 'collapsed';
+  expect(applyTick(s, [think('Ouch.', 'c2')]).filter(x => x.type === 'thought')).toEqual([]);
+  expect(s.characters.c2!.thought).toBe('');
 });

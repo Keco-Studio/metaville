@@ -89,8 +89,9 @@ export class Store {
     return row.tick;
   }
 
+  /** The latest news. Thoughts are kept too, but are not news. */
   recentEvents(limit: number): WorldEvent[] {
-    const rows = this.db.prepare('SELECT body FROM events ORDER BY id DESC LIMIT ?').all(limit) as { body: string }[];
+    const rows = this.db.prepare("SELECT body FROM events WHERE type <> 'thought' ORDER BY id DESC LIMIT ?").all(limit) as { body: string }[];
     return rows.reverse().map(r => JSON.parse(r.body) as WorldEvent);
   }
 

@@ -5,7 +5,7 @@ export const serialize = (s: WorldState): string => JSON.stringify(s);
 /** Fields added since the first saved worlds are filled in here, so older saves keep working. */
 export function deserialize(text: string): WorldState {
   const s = JSON.parse(text) as WorldState;
-  for (const c of Object.values(s.characters)) c.avoid ??= {};
+  for (const c of Object.values(s.characters)) { c.avoid ??= {}; c.thought ??= ''; }
   return s;
 }
 

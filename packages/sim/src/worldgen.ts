@@ -83,7 +83,7 @@ function build(s: WorldState, kind: string, x: number, y: number): Id {
 function settle(s: WorldState, job: string, i: number, homeId: Id): Character {
   const id = newId(s, 'c');
   const p: Character = {
-    id, name: NAMES[i]!, look: { hair: pick(s.rng, HAIR), shirt: SHIRT[i % SHIRT.length]! }, personality: '', goals: [], job, homeId,
+    id, name: NAMES[i]!, look: { hair: pick(s.rng, HAIR), shirt: SHIRT[i % SHIRT.length]! }, personality: '', goals: [], thought: '', job, homeId,
     pos: { x: 47, y: 42 }, facing: 'down', needs: { fed: int(s.rng, 65, 95), energy: 100, health: 100 }, items: [],
     coins: START_COINS, asking: {}, skills: {}, relationships: {}, status: 'awake', driver: 'routine', plan: [], current: null, lastError: null, avoid: {},
   };

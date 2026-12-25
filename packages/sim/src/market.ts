@@ -1,6 +1,6 @@
 import { TICKS_PER_DAY, dayOf, own, type Building, type Bundle, type Character, type Id, type Offer, type Proposal, type ResourceNode, type WorldEvent, type WorldState } from '@metaville/shared';
 import { emit, note, relate } from './effects';
-import { num, type RuleContext } from './expr';
+import { RULE_WORK, WorkLimit, evalExpr, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, type Holder, type Purse } from './inventory';
 import { buildingReach, holderOf, isWhole, personReach, usable, type ActionKind, type Reach } from './kinds';
 import { distance, footprint, tile } from './path';
@@ -109,7 +109,7 @@ export const trade: ActionKind<'trade'> = {
   check: (s, ch, a) => {
     if ('accept' in a) {
       const p = own(s.proposals, a.accept);
-      if (!p || p.to !== ch.id || agreed(p)) return 'bad_target';
+      if (!p || p.to !== ch.id || agreed(p) || (p.kind === 'work' && hired(s, p.from))) return 'bad_target';
       return has(s, ch, p.want);
     }
     if (!own(s.characters, a.targetId) || a.targetId === ch.id) return 'bad_target';
@@ -128,9 +128,12 @@ export const trade: ActionKind<'trade'> = {
     const p = s.proposals[a.accept]!, from = s.characters[p.from]!, held = { kind: 'proposal' as const, id: p.id };
     if (p.kind === 'work') {
       moveCoins(s, holderOf(ch), held, p.want.coins);
-      p.expiresTick = s.tick + WORK_TICKS + WORK_GRACE;
-      if (from.current?.action.type === 'wait') from.current = null;
-      if (from.status !== 'collapsed') from.plan = [{ type: 'work_for', employerId: ch.id, wage: p.want.coins }];
+      const job = { type: 'work_for' as const, employerId: ch.id, wage: p.want.coins }, now = from.current?.action;
+      p.expiresTick = s.tick + workTicks(s, from.id, job) + WORK_GRACE;
+      // The answer has come, so any other request to the same employer is dropped, even one half spoken.
+      for (const x of Object.values(s.proposals)) if (x !== p && x.kind === 'work' && x.from === from.id && x.to === ch.id) closeProposal(s, x);
+      if (now?.type === 'wait' || (now?.type === 'work_for' && now.employerId === ch.id)) from.current = null;
+      if (from.status !== 'collapsed') from.plan = [job];
       return note({ ...c, targetId: from.id }, 'hired', { wage: p.want.coins });
     }
     hand(s, held, holderOf(ch), p.give);
@@ -152,8 +155,19 @@ function propose(s: WorldState, kind: Proposal['kind'], from: Id, to: Id, give: 
 
 /** A work proposal holds the wage once the employer has said yes. */
 const agreed = (p: Proposal): boolean => p.kind === 'work' && p.coins > 0;
-const agreement = (s: WorldState, workerId: Id, employerId: Id): Proposal | undefined =>
+export const agreement = (s: WorldState, workerId: Id, employerId: Id): Proposal | undefined =>
   Object.values(s.proposals).find(p => agreed(p) && p.from === workerId && p.to === employerId);
+
+/** The job this person has been hired for and not yet finished. */
+export const hired = (s: WorldState, workerId: Id): Proposal | undefined =>
+  Object.values(s.proposals).find(p => agreed(p) && p.from === workerId);
+
+function workTicks(s: WorldState, actorId: Id, a: { employerId: Id; wage: number }): number {
+  try {
+    const n = evalExpr({ state: s, events: [], actorId, args: { base_ticks: WORK_TICKS, employerId: a.employerId, wage: a.wage }, work: { left: RULE_WORK }, depth: 0 }, s.rules.actions.work_for.ticks);
+    return Math.min(TICKS_PER_DAY, Math.max(1, Math.ceil(n)));
+  } catch (e) { if (e instanceof WorkLimit) return 1; throw e; }
+}
 
 /** Where hired help is useful: a field with something left, or a workshop with ingredients to hand. */
 function workplace(s: WorldState, employerId: Id): { node: ResourceNode } | { building: Building; recipe: string } | null {

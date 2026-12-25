@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Building, Character, Creature, Pile, ResourceNode, Terrain, WorldEvent } from './world';
 
 /** What everyone can see of a character. */
-export type CharacterView = Pick<Character, 'id' | 'name' | 'look' | 'pos' | 'facing' | 'status' | 'driver' | 'job'> & { doing: string };
+export type CharacterView = Pick<Character, 'id' | 'name' | 'look' | 'pos' | 'facing' | 'status' | 'driver' | 'job' | 'thought'> & { doing: string };
 
 export type ServerMessage =
   /** Everything, on connecting. */

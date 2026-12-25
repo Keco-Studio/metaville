@@ -1,7 +1,7 @@
 import { own, type Action, type Character, type CharacterView, type WorldState } from '@metaville/shared';
 
 export function characterView(s: WorldState, c: Character): CharacterView {
-  return { id: c.id, name: c.name, look: c.look, pos: c.pos, facing: c.facing, status: c.status, driver: c.driver, job: c.job, doing: doing(s, c) };
+  return { id: c.id, name: c.name, look: c.look, pos: c.pos, facing: c.facing, status: c.status, driver: c.driver, job: c.job, thought: c.thought, doing: doing(s, c) };
 }
 
 function doing(s: WorldState, c: Character): string {
