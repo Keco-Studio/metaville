@@ -8,3 +8,4 @@ export * from './path';
 export * from './snapshot';
 export * from './step';
 export * from './market';
+export * from './upkeep';

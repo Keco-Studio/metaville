@@ -38,7 +38,8 @@ export type ActiveAction = { action: Action; path: Pos[]; phase: 'walking' | 'do
 export type Building = { id: Id; kind: string; pos: Pos; ownerId: Id | null; condition: number };
 export type ResourceNode = { id: Id; kind: string; pos: Pos; amount: number; ownerId: Id | null };
 export type Creature = { id: Id; species: string; pos: Pos; ownerId: Id | null };
-export type Pile = { id: Id; pos: Pos; items: Stack[] };
+/** `day` is when it was dropped. */
+export type Pile = { id: Id; pos: Pos; items: Stack[]; day: number };
 export type Offer = {
   id: Id; by: Id; side: 'sell' | 'buy'; item: string; qty: number; unitPrice: number;
   items: Stack[]; coins: number; expiresTick: number;

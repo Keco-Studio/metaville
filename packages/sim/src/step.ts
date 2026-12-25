@@ -2,6 +2,7 @@ import { ActionSchema, MAX_PLAN, own, parseRules, type Input, type WorldEvent, t
 import { advance, fail, interrupt } from './actions';
 import { checkRulesAgainstWorld } from './effects';
 import { expireOffers, releaseDisabled } from './market';
+import { runUpkeep } from './upkeep';
 
 /** Moves the world on by one tick. The only way the world changes. */
 export function applyTick(s: WorldState, inputs: Input[]): WorldEvent[] {
@@ -10,6 +11,7 @@ export function applyTick(s: WorldState, inputs: Input[]): WorldEvent[] {
   for (const input of inputs) applyInput(s, events, input);
   for (const ch of Object.values(s.characters)) advance(s, events, ch);
   expireOffers(s, events);
+  runUpkeep(s, events);
   return events;
 }
 

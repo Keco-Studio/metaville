@@ -1,4 +1,4 @@
-import { TICKS_PER_DAY, own, type Building, type Bundle, type Character, type Id, type Offer, type Proposal, type ResourceNode, type WorldEvent, type WorldState } from '@metaville/shared';
+import { TICKS_PER_DAY, dayOf, own, type Building, type Bundle, type Character, type Id, type Offer, type Proposal, type ResourceNode, type WorldEvent, type WorldState } from '@metaville/shared';
 import { emit, note, relate } from './effects';
 import { num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, type Holder, type Purse } from './inventory';
@@ -216,14 +216,14 @@ function refund(s: WorldState, held: (Offer | Proposal), kind: 'offer' | 'propos
   if (!owner && held.items.length > 0) {
     const market = Object.values(s.buildings).find(b => b.kind === 'market');
     to = { kind: 'pile', id: newId(s, 'g') };
-    s.piles[to.id] = { id: to.id, pos: { ...(market?.pos ?? { x: 0, y: 0 }) }, items: [] };
+    s.piles[to.id] = { id: to.id, pos: { ...(market?.pos ?? { x: 0, y: 0 }) }, items: [], day: dayOf(s.tick) };
   }
   for (const item of new Set(held.items.map(k => k.item))) moveItem(s, from, to, item, countItem(s, from, item));
   moveCoins(s, from, owner ? { kind: 'character', id: ownerId } : { kind: 'treasury' }, held.coins);
 }
-function closeOffer(s: WorldState, o: Offer): void { refund(s, o, 'offer', o.by); delete s.offers[o.id]; }
+export function closeOffer(s: WorldState, o: Offer): void { refund(s, o, 'offer', o.by); delete s.offers[o.id]; }
 /** A trade returns to whoever proposed it; a wage returns to the employer. */
-function closeProposal(s: WorldState, p: Proposal): void {
+export function closeProposal(s: WorldState, p: Proposal): void {
   refund(s, p, 'proposal', p.kind === 'work' ? p.to : p.from);
   delete s.proposals[p.id];
 }

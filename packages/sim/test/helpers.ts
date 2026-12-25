@@ -1,4 +1,4 @@
-import type { Action, Character, Id, Input, Pos, ResourceNode, WorldEvent, WorldState } from '@metaville/shared';
+import { TICKS_PER_HOUR, hourOf, type Action, type Character, type Id, type Input, type Pos, type ResourceNode, type WorldEvent, type WorldState } from '@metaville/shared';
 import { applyTick, createItem, defaultRules, type Holder, type RuleContext } from '../src/index';
 
 export const C = (id: Id): Holder & { kind: 'character' } => ({ kind: 'character', id });
@@ -49,4 +49,10 @@ export function marketWorld(): WorldState {
   s.buildings.b1 = { id: 'b1', kind: 'market', pos: { x: 6, y: 6 }, ownerId: null, condition: 100 };
   s.characters.c3 = person('c3', 4, 2); s.ledger.coins = 300;
   return s;
+}
+
+export function runToDawn(s: WorldState): WorldEvent[] {
+  const events: WorldEvent[] = [];
+  do events.push(...applyTick(s, [])); while (s.tick % TICKS_PER_HOUR !== 0 || hourOf(s.tick) !== 5);
+  return events;
 }
