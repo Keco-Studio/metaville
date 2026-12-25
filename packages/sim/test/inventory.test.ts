@@ -48,9 +48,9 @@ test('ids are never reused', () => {
   expect(newId(s, 'g')).not.toBe(newId(s, 'g'));
 });
 
-test('random transfers always add up', () => {
+test('random transfers always add up', async () => {
   const who = fc.constantFrom('c1', 'c2'), item = fc.constantFrom('grain', 'bread'), n = fc.integer({ min: -2, max: 60 });
-  fc.assert(fc.property(fc.array(fc.tuple(fc.nat(6), who, who, item, n), { maxLength: 200 }), calls => {
+  await fc.assert(fc.property(fc.array(fc.tuple(fc.nat(6), who, who, item, n), { maxLength: 200 }), calls => {
     const s = testWorld();
     for (const [op, a, b, it, q] of calls) {
       if (op === 0) createItem(s, C(a), it, q);

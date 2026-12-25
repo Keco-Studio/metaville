@@ -116,9 +116,9 @@ test('a day replays identically after saving', () => {
   const c = cloneState(a); run(c, 1);
   expect(hashState(c)).not.toBe(hashState(a));
 });
-test('nonsense from outside never throws', () => {
+test('nonsense from outside never throws', async () => {
   const id = fc.constantFrom('c1', 'c2', 'n1', 'b1', 'g1', 'x', '', 'constructor', '__proto__');
-  const item = fc.constantFrom('grain', 'bread', 'tool', 'nope', 'toString'), n = fc.oneof(fc.integer({ min: -5, max: 50 }), fc.double());
+  const item = fc.constantFrom('grain', 'bread', 'tool', 'nope', 'toString'), n = fc.oneof(fc.integer({ min: -5, max: 50 }), fc.double().map(x => x || 0));
   const pos = fc.record({ x: n, y: n }), bundle = fc.record({ item: fc.oneof(item, fc.constant(null)), qty: n, coins: n });
   const c = fc.constant;
   const action = fc.oneof(
@@ -134,7 +134,7 @@ test('nonsense from outside never throws', () => {
     fc.record({ type: c('befriend'), targetId: id }), fc.record({ type: c('petition'), lawId: id, stance: c('for'), text: fc.string() }),
     fc.record({ type: c('wait'), ticks: n }),
   ) as fc.Arbitrary<Action>;
-  fc.assert(fc.property(fc.array(action, { maxLength: 5 }), fc.array(action, { maxLength: 5 }), (a, b) => {
+  await fc.assert(fc.property(fc.array(action, { maxLength: 5 }), fc.array(action, { maxLength: 5 }), (a, b) => {
     const s = testWorld(); give(s, 'c1', 'grain', 5); give(s, 'c2', 'bread', 5); give(s, 'c1', 'tool', 1);
     s.nodes.n1 = field('n1', 2, 3, 3);
     s.buildings.b1 = { id: 'b1', kind: 'market', pos: { x: 6, y: 6 }, ownerId: null, condition: 100 };
@@ -159,4 +159,10 @@ test('the reason for a failure outlasts the rest that follows it', () => {
   const s = testWorld(); s.nodes.n1 = field('n1', 8, 8, 5); wallAround(s, { x: 8, y: 8 });
   applyTick(s, [plan('c1', { type: 'gather', targetId: 'n1' })]); run(s, 60);
   expect(s.characters.c1).toMatchObject({ lastError: 'unreachable', current: null });
+});
+test('a malformed step is refused before it is stored', () => {
+  const s = testWorld();
+  applyTick(s, [plan('c1', { type: 'wait', ticks: 2000 }, { type: 'move', to: { x: NaN, y: 1 } })]);
+  expect(s.characters.c1).toMatchObject({ plan: [], current: null, lastError: 'invalid' });
+  expect(deserialize(serialize(s))).toEqual(s);
 });

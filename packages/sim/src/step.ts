@@ -1,5 +1,5 @@
-import { MAX_PLAN, own, parseRules, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
-import { advance, interrupt } from './actions';
+import { ActionSchema, MAX_PLAN, own, parseRules, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
+import { advance, fail, interrupt } from './actions';
 import { checkRulesAgainstWorld } from './effects';
 import { releaseDisabled } from './market';
 
@@ -22,8 +22,14 @@ function applyInput(s: WorldState, events: WorldEvent[], input: Input): void {
     return;
   }
   if (ch.status === 'collapsed') return;
-  ch.plan = structuredClone(input.actions.slice(0, MAX_PLAN));
+  const actions = ActionSchema.array().max(MAX_PLAN).safeParse(input.actions);
   interrupt(ch);
+  if (!actions.success) {
+    ch.plan = [];
+    if (!ch.current) fail(s, events, ch, 'invalid');
+    return;
+  }
+  ch.plan = actions.data;
 }
 
 function setRules(s: WorldState, events: WorldEvent[], json: unknown): void {
