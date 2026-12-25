@@ -18,7 +18,7 @@ export function testWorld(): WorldState {
     terrain: Array.from({ length: 144 }, () => 'grass' as const),
     characters: { c1: person('c1', 2, 2), c2: person('c2', 3, 2) },
     buildings: {}, nodes: {}, creatures: {}, piles: {}, offers: {}, proposals: {}, laws: {}, sales: [],
-    treasury: 0, ledger: { coins: 200, items: {} }, rules: defaultRules(), ruleVersion: 1,
+    treasury: 0, ledger: { coins: 200, items: {} }, rules: defaultRules(), ruleVersion: 1, weather: { kind: 'clear', untilTick: 0 }, season: 'summer', disasters: {}, lastDisaster: null,
   };
 }
 

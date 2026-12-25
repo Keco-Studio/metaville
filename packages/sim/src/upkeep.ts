@@ -3,6 +3,7 @@ import { clampNeed, emit, note } from './effects';
 import { RULE_WORK, num, type RuleContext } from './expr';
 import { countItem, destroyItem, moveItem, newId, type Holder } from './inventory';
 import { closeOffer, closeProposal } from './market';
+import { growthFactor } from './nature';
 import { distance, footprint, isWalkable, type Rect } from './path';
 import { next } from './rng';
 
@@ -84,7 +85,7 @@ function spoil(s: WorldState, events: WorldEvent[]): void {
 }
 
 function regrow(s: WorldState): void {
-  const growth = num(s.rules, 'nature.growth');
+  const growth = num(s.rules, 'nature.growth') * growthFactor(s);
   for (const n of Object.values(s.nodes)) {
     const rule = own(s.rules.nodes, n.kind);
     if (!rule) continue;

@@ -5,6 +5,7 @@ import { RULE_WORK, WorkLimit, evalCond, evalExpr, num, type RuleContext } from 
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, wearTool } from './inventory';
 import { buildingReach, holderOf, isWhole, personReach, usable, type ActionKind } from './kinds';
 import { petition } from './laws';
+import { walkFactor } from './nature';
 import { agreement, closeProposal, postOffer, takeOffer, trade, workFor } from './market';
 import { distance, footprint, isWalkable, pathTo, tile, type Rect } from './path';
 
@@ -15,6 +16,7 @@ const UNREACHABLE_REST = 25;
 const MAX_REPATHS = 10;
 /** Five minutes before habit tries the same thing again. */
 const AVOID_TICKS = 1500;
+export const WALKING = 'walking';
 const REPAIR = 25;
 
 const learn = (ch: Character, skill: string): void => {
@@ -190,7 +192,8 @@ function refusal(c: RuleContext, ch: Character, a: Action): ActionError | null {
   if (!allowed(c, rule.requires)) return 'not_allowed';
   const error = kindOf(a).check(c.state, ch, a);
   if (error) return error;
-  return ch.coins >= price(c, a) + (kindOf(a).coins?.(c.state, ch, a) ?? 0) ? null : 'no_coins';
+  // Walking is paid for step by step instead.
+  return ch.coins >= (a.type === 'move' ? 0 : price(c, a)) + (kindOf(a).coins?.(c.state, ch, a) ?? 0) ? null : 'no_coins';
 }
 
 /** What to stay away from after this action fails: its target, or the whole kind if it has none. */
@@ -246,12 +249,39 @@ export function advance(s: WorldState, events: WorldEvent[], ch: Character): voi
   const next = cur.path[0];
   if (!next || !isWalkable(s, next)) return approach(s, events, ch);
   ch.facing = next.x > ch.pos.x ? 'right' : next.x < ch.pos.x ? 'left' : next.y > ch.pos.y ? 'down' : 'up';
-  ch.pos = next; cur.path.shift();
+  const no = step(s, events, ch, next);
+  if (no) {
+    // Every walk would end the same way, so habit gives up on walking for a while.
+    ch.avoid[WALKING] = s.tick + AVOID_TICKS;
+    return fail(s, events, ch, no, cur.action);
+  }
+  cur.path.shift();
   if (cur.path.length === 0) approach(s, events, ch);
   else cur.ticksLeft = stepTicks(s);
 }
 
-const stepTicks = (s: WorldState): number => Math.max(1, Math.round(num(s.rules, 'move.ticks_per_tile')));
+const stepTicks = (s: WorldState): number => Math.max(1, Math.round(num(s.rules, 'move.ticks_per_tile') * walkFactor(s)));
+
+/** Enters the next tile. Each step counts the same, whatever the walk is for: it must be allowed, and is paid for on arrival. */
+function step(s: WorldState, events: WorldEvent[], ch: Character, to: Pos): ActionError | null {
+  const rule = s.rules.actions.move, free = rule.requires === true && rule.coins === 0 && rule.effects.length === 0;
+  if (!rule.enabled) return 'not_enabled';
+  if (free) { ch.pos = to; return null; }
+  const a: Action = { type: 'move', to }, c = context(s, events, ch, a);
+  if (!allowed(c, rule.requires)) return 'not_allowed';
+  const cost = price(c, a);
+  if (ch.coins < cost) return 'no_coins';
+  ch.pos = to;
+  if (cost > 0) moveCoins(s, holderOf(ch), { kind: 'treasury' }, cost);
+  applyEffects(c, 'move');
+  return null;
+}
+function applyEffects(c: RuleContext, action: ActionName): void {
+  try { runEffects(c, c.state.rules.actions[action].effects); } catch (e) {
+    if (!(e instanceof WorkLimit)) throw e;
+    limitNote(c, action);
+  }
+}
 const needsRoom = (a: Action): a is Extract<Action, { at: Pos }> => a.type === 'build' && 'at' in a;
 
 /** Starts doing the action if close enough, or finds a way there. */
@@ -314,14 +344,12 @@ function complete(s: WorldState, events: WorldEvent[], ch: Character, a: Action)
   if (reach && distance(ch.pos, reach.rect) > reach.range) return approach(s, events, ch);
   ch.current = null;
   if (a.type !== 'wait') ch.lastError = null;
+  if (a.type === 'move') return;
   const cost = price(c, a);
   if (cost > 0) moveCoins(s, holderOf(ch), { kind: 'treasury' }, cost);
   c.args = {};
   const reported = kind.finish(c, ch, a) === 'reported';
-  try { runEffects(c, s.rules.actions[a.type].effects); } catch (e) {
-    if (!(e instanceof WorkLimit)) throw e;
-    limitNote(c, a.type);
-  }
+  applyEffects(c, a.type);
   const type = EVENTS[a.type];
   if (type && !reported) emit(c, type, c.args);
 }

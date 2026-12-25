@@ -1,5 +1,5 @@
 import { hourOf, own, type Action, type Building, type Character, type Id, type Offer, type Pos, type ResourceNode, type WorldState } from '@metaville/shared';
-import { avoidKey } from './actions';
+import { WALKING, avoidKey } from './actions';
 import { mayUse, num } from './expr';
 import { countItem } from './inventory';
 import { holderOf, usable } from './kinds';
@@ -26,6 +26,8 @@ const ENOUGH_STOCK = 16;
 const BATCH = 6;
 const OWN_FOOD = 3;
 const COMFORTABLE = 60;
+/** What can be done without taking a step. */
+const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!;
@@ -38,7 +40,7 @@ export function routinePlan(s: WorldState, id: Id): Action[] {
 
 /** Allowed at all, and not something that just went wrong. */
 const willing = (s: WorldState, ch: Character, a: Action): boolean =>
-  s.rules.actions[a.type].enabled && !((own(ch.avoid, avoidKey(a)) ?? 0) > s.tick);
+  s.rules.actions[a.type].enabled && ![avoidKey(a), ...(ON_THE_SPOT.has(a.type) ? [] : [WALKING])].some(k => (own(ch.avoid, k) ?? 0) > s.tick);
 
 const holds = (s: WorldState, ch: Character, item: string): number => countItem(s, holderOf(ch), item);
 const nearest = <T extends { pos: Pos }>(ch: Character, xs: T[]): T | undefined => {

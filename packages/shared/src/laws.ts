@@ -25,6 +25,15 @@ export type Law = {
   delayed: boolean;
 };
 
+export const WEATHERS = ['clear', 'rain', 'storm', 'drought', 'snow'] as const;
+export type Weather = { kind: (typeof WEATHERS)[number]; untilTick: number };
+export const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const;
+export type Season = (typeof SEASONS)[number];
+export const DISASTERS = ['blight', 'flood', 'wildfire', 'quake'] as const;
+export type Disaster = { id: Id; kind: (typeof DISASTERS)[number]; strikesTick: number };
+export const REGIONS = ['forest', 'meadow', 'hills', 'lake'] as const;
+export type Region = (typeof REGIONS)[number];
+
 const lawId = z.string().min(1).max(40), reason = z.string().min(1).max(300);
 const changes = z.array(RuleChangeSchema).min(1).max(10) as unknown as z.ZodType<RuleChange[]>;
 export const LAW_INPUTS = [
@@ -33,4 +42,13 @@ export const LAW_INPUTS = [
   z.strictObject({ kind: z.literal('withdraw_law'), lawId, reason }),
   z.strictObject({ kind: z.literal('delay_law'), lawId }),
   z.strictObject({ kind: z.literal('enact_law'), lawId }),
+] as const;
+
+export const NATURE_INPUTS = [
+  /** Hours are in-game hours. */
+  z.strictObject({ kind: z.literal('set_weather'), weather: z.enum(WEATHERS), hours: z.number().int().min(1).max(24) }),
+  z.strictObject({ kind: z.literal('set_season'), season: z.enum(SEASONS) }),
+  z.strictObject({ kind: z.literal('warn_disaster'), disaster: z.enum(DISASTERS), reason }),
+  z.strictObject({ kind: z.literal('open_region'), side: z.enum(['east', 'south']), region: z.enum(REGIONS) }),
+  z.strictObject({ kind: z.literal('place'), what: z.union([z.strictObject({ node: lawId }), z.strictObject({ species: lawId })]), count: z.number().int().min(1).max(8) }),
 ] as const;

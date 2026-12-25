@@ -1,4 +1,4 @@
-import type { Law } from './laws';
+import type { Disaster, Law, Season, Weather } from './laws';
 import type { Action, ActionError } from './actions';
 import type { RuleSet } from './rules';
 
@@ -86,6 +86,12 @@ export type WorldState = {
   ledger: { coins: number; items: Record<string, number> };
   rules: RuleSet;
   ruleVersion: number;
+  weather: Weather;
+  season: Season;
+  /** On their way. */
+  disasters: Record<Id, Disaster>;
+  /** When the last one struck. */
+  lastDisaster: number | null;
 };
 
 export type WorldEvent = {

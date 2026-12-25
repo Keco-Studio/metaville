@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
-import { ActionSchema, type Action, type Input } from '@metaville/shared';
+import { ActionSchema, TICKS_PER_DAY, type Action, type Input } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { applyTick, audit, cloneState, countItem, deserialize, findPath, hashState, newId, serialize } from '../src/index';
+import { applyTick, audit, cloneState, countItem, createWorld, deserialize, findPath, hashState, newId, serialize } from '../src/index';
 import { C, field, give, plan, run, testWorld, wallAround } from './helpers';
 
 test('walks to a field and gathers', () => {
@@ -153,7 +153,8 @@ test('the action format refuses bad shapes', () => {
 test('a law can charge for walking', () => {
   const s = testWorld(); s.rules.actions.move.coins = 7;
   applyTick(s, [plan('c1', { type: 'move', to: { x: 4, y: 2 } })]); run(s, 20);
-  expect([s.characters.c1!.coins, s.treasury]).toEqual([93, 7]);
+  // Two steps.
+  expect([s.characters.c1!.coins, s.treasury]).toEqual([86, 14]);
   expect(audit(s)).toEqual([]);
 });
 test('the reason for a failure outlasts the rest that follows it', () => {
@@ -179,4 +180,53 @@ test('a thought is kept, reported once, and replaced by the next', () => {
   s.characters.c2!.status = 'collapsed';
   expect(applyTick(s, [think('Ouch.', 'c2')]).filter(x => x.type === 'thought')).toEqual([]);
   expect(s.characters.c2!.thought).toBe('');
+});
+/** A world where each step costs coins and is counted in a value. */
+function tollWorld(coins: number) {
+  const s = testWorld(); s.rules.values.steps = 0;
+  s.rules.actions.move = { ...s.rules.actions.move, coins, effects: [{ do: 'set_value', key: 'steps', to: { op: '+', a: { val: 'steps' }, b: 1 } }] };
+  return s;
+}
+test('every way of walking costs the same', () => {
+  const to = (x: number): Action => ({ type: 'move', to: { x, y: 2 } });
+  const ways: ((s: ReturnType<typeof testWorld>) => Action[])[] = [
+    () => [to(7)], () => [to(4), to(5), to(6), to(7)],
+    s => { s.nodes.n1 = field('n1', 8, 2, 5); return [{ type: 'gather', targetId: 'n1' }]; },
+  ];
+  for (const way of ways) {
+    const s = tollWorld(5); s.characters.c1!.pos = { x: 3, y: 2 }; s.characters.c2!.pos = { x: 11, y: 11 };
+    applyTick(s, [plan('c1', ...way(s))]); run(s, 300);
+    expect(s.characters.c1!.pos).toEqual({ x: 7, y: 2 }); expect(s.treasury).toBe(20); expect(s.characters.c1!.coins).toBe(80);
+    expect(s.rules.values.steps).toBe(4); expect(audit(s)).toEqual([]);
+  }
+});
+test('someone with 15 coins stops before the fourth tile and keeps what they paid for', () => {
+  const s = tollWorld(5); s.characters.c1!.coins = 15; s.ledger.coins -= 85;
+  const ev = applyTick(s, [plan('c1', { type: 'move', to: { x: 2, y: 8 } })]); ev.push(...run(s, 60));
+  expect(s.characters.c1!).toMatchObject({ pos: { x: 2, y: 5 }, coins: 0, lastError: 'no_coins', current: null }); expect(s.treasury).toBe(15); expect(audit(s)).toEqual([]);
+  expect(ev.filter(e => e.type === 'action_failed')).toHaveLength(1);
+});
+test('standing still, being blocked and going nowhere are free', () => {
+  const s = tollWorld(5); wallAround(s, { x: 8, y: 8 });
+  applyTick(s, [plan('c1', { type: 'move', to: { x: 2, y: 2 } }, { type: 'wait', ticks: 5 }, { type: 'move', to: { x: 8, y: 8 } })]); run(s, 60);
+  expect(s.characters.c1!.coins).toBe(100); expect(s.rules.values.steps).toBe(0);
+});
+test('a price changed half-way applies from the next tile, also after a save and replay', () => {
+  const go = (save: boolean) => {
+    let s = tollWorld(1); applyTick(s, [plan('c1', { type: 'move', to: { x: 2, y: 8 } })]); while (s.characters.c1!.pos.y < 5) run(s, 1);
+    if (save) s = deserialize(serialize(s));
+    const rules = structuredClone(s.rules); rules.actions.move.coins = 10; applyTick(s, [{ kind: 'set_rules', rules }]); run(s, 60);
+    return s;
+  };
+  const s = go(false); expect(s.characters.c1!).toMatchObject({ pos: { x: 2, y: 8 }, coins: 100 - 3 - 30 }); expect(hashState(go(true))).toBe(hashState(s));
+});
+test('when walking is forbidden, people stop where they are', () => {
+  const s = testWorld(); s.nodes.n1 = field('n1', 9, 2, 5); applyTick(s, [plan('c1', { type: 'gather', targetId: 'n1' })]); run(s, 4);
+  const rules = structuredClone(s.rules); rules.actions.move.enabled = false; applyTick(s, [{ kind: 'set_rules', rules }]); const at = { ...s.characters.c1!.pos }; run(s, 30);
+  expect(s.characters.c1!.pos).toEqual(at); expect(s.characters.c1!.lastError).toBe('not_enabled');
+});
+test('with walking free, as today, a week of routine is unchanged', () => {
+  const s = createWorld(1, 10); for (let i = 0; i < 7 * TICKS_PER_DAY; i++) applyTick(s, []);
+  const { weather, season, disasters, lastDisaster, ...rest } = s; void [weather, season, disasters, lastDisaster];
+  expect(hashState(rest as typeof s)).toBe('16e95a0d3e64e8');
 });

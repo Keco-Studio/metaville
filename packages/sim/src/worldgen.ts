@@ -33,7 +33,7 @@ export function createWorld(seed: number, residents: 10 | 25): WorldState {
     terrain: Array.from({ length: SIZE * SIZE }, (): Terrain => 'grass'),
     characters: {}, buildings: {}, nodes: {}, creatures: {}, piles: {}, offers: {}, proposals: {}, laws: {}, sales: [],
     treasury: START_TREASURY, ledger: { coins: START_TREASURY + residents * START_COINS, items: {} },
-    rules: defaultRules(), ruleVersion: 1,
+    rules: defaultRules(), ruleVersion: 1, weather: { kind: 'clear', untilTick: 0 }, season: 'summer', disasters: {}, lastDisaster: null,
   };
   shapeLand(s);
   const jobs = [...JOBS, ...MORE_JOBS].slice(0, residents);
@@ -48,11 +48,11 @@ export function createWorld(seed: number, residents: 10 | 25): WorldState {
   return s;
 }
 
-const set = (s: WorldState, x: number, y: number, t: Terrain): void => { s.terrain[y * SIZE + x] = t; };
-const at = (s: WorldState, x: number, y: number): Terrain => s.terrain[y * SIZE + x]!;
+const set = (s: WorldState, x: number, y: number, t: Terrain): void => { s.terrain[y * s.width + x] = t; };
+const at = (s: WorldState, x: number, y: number): Terrain => s.terrain[y * s.width + x]!;
 
 /** Fills a rectangle whose edges wander by up to `rough` tiles. */
-function area(s: WorldState, x0: number, y0: number, x1: number, y1: number, t: Terrain, rough: number): void {
+export function area(s: WorldState, x0: number, y0: number, x1: number, y1: number, t: Terrain, rough: number): void {
   for (let y = y0; y <= y1; y++) {
     const a = x0 + int(s.rng, 0, rough), b = x1 - int(s.rng, 0, rough);
     for (let x = a; x <= b; x++) set(s, x, y, t);
@@ -96,23 +96,24 @@ function node(s: WorldState, kind: string, pos: Pos, ownerId: Id | null = null):
   s.nodes[id] = { id, kind, pos, amount: s.rules.nodes[kind]!.max, ownerId };
 }
 
+/** Tries a spot every `gap` tiles. With a gap of 3, solid nodes have open ground on all sides, so none can seal off another. */
+export function spread(s: WorldState, x0: number, y0: number, x1: number, y1: number, gap: number, on: Terrain, choose: () => string | null): void {
+  for (let y = y0; y <= y1; y += gap) for (let x = x0; x <= x1; x += gap) {
+    const kind = choose();
+    if (kind && at(s, x, y) === on) node(s, kind, { x, y });
+  }
+}
+export const chance = (s: WorldState, odds: [string, number][]) => (): string | null => {
+  let r = next(s.rng);
+  for (const [kind, p] of odds) if ((r -= p) < 0) return kind;
+  return null;
+};
+
 function plant(s: WorldState, farmers: Id[]): void {
-  // Every solid node has open ground on all sides, so none can seal off another.
-  const spread = (x0: number, y0: number, x1: number, y1: number, gap: number, on: Terrain, choose: () => string | null): void => {
-    for (let y = y0; y <= y1; y += gap) for (let x = x0; x <= x1; x += gap) {
-      const kind = choose();
-      if (kind && at(s, x, y) === on) node(s, kind, { x, y });
-    }
-  };
-  const chance = (odds: [string, number][]) => (): string | null => {
-    let r = next(s.rng);
-    for (const [kind, p] of odds) if ((r -= p) < 0) return kind;
-    return null;
-  };
-  spread(6, 24, 23, 74, 3, 'forest', chance([['tree', 0.65], ['berry_bush', 0.2]]));
-  spread(31, 5, 69, 19, 3, 'hill', chance([['rock', 0.25], ['ore_vein', 0.2], ['herb_patch', 0.2]]));
-  spread(70, 74, 88, 88, 3, 'tall_grass', chance([['berry_bush', 0.3], ['herb_patch', 0.2]]));
-  spread(8, 7, 21, 16, 3, 'tall_grass', chance([['berry_bush', 0.3], ['herb_patch', 0.2]]));
+  spread(s, 6, 24, 23, 74, 3, 'forest', chance(s, [['tree', 0.65], ['berry_bush', 0.2]]));
+  spread(s, 31, 5, 69, 19, 3, 'hill', chance(s, [['rock', 0.25], ['ore_vein', 0.2], ['herb_patch', 0.2]]));
+  spread(s, 70, 74, 88, 88, 3, 'tall_grass', chance(s, [['berry_bush', 0.3], ['herb_patch', 0.2]]));
+  spread(s, 8, 7, 21, 16, 3, 'tall_grass', chance(s, [['berry_bush', 0.3], ['herb_patch', 0.2]]));
   for (let y = 30; y <= 64; y += 3) {
     let x = 70;
     while (at(s, x, y) !== 'water') x++;

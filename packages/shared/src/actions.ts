@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LAW_INPUTS } from './laws';
+import { LAW_INPUTS, NATURE_INPUTS } from './laws';
 import { RuleSetSchema } from './rules';
 
 const id = z.string().min(1).max(40);
@@ -42,5 +42,6 @@ export const InputSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('set_driver'), characterId: id, driver: z.enum(['ai', 'human', 'routine']) }),
   z.strictObject({ kind: z.literal('set_rules'), rules: RuleSetSchema }),
   ...LAW_INPUTS,
+  ...NATURE_INPUTS,
 ]);
 export type Input = z.infer<typeof InputSchema>;

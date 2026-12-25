@@ -8,6 +8,7 @@ export function deserialize(text: string): WorldState {
   const s = JSON.parse(text) as WorldState;
   // Petitions came with laws.
   if (!(s.laws as unknown)) { s.laws = {}; s.rules.actions.petition.enabled = true; }
+  s.weather ??= { kind: 'clear', untilTick: 0 }; s.season ??= 'summer'; s.disasters ??= {}; s.lastDisaster ??= null;
   for (const c of Object.values(s.characters)) {
     c.avoid ??= {}; c.thought ??= '';
     const r = c.personality === '' ? RESIDENTS.find(x => x.name === c.name) : undefined;

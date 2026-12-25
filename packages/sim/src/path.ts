@@ -18,11 +18,13 @@ const solid = (t: Terrain): boolean => t === 'water' || t === 'wall';
 
 // Which tiles hold a building or a solid node. Kept outside the state because it can always be worked
 // out from it. Anything added takes a new id, so an unchanged nextId means an unchanged map.
-const grids = new WeakMap<WorldState, { nextId: number; ruleVersion: number; blocked: Uint8Array }>();
+// A world loaded over this one brings new tables, and new land a new size.
+type Grid = Pick<WorldState, 'nextId' | 'ruleVersion' | 'buildings' | 'nodes'> & { blocked: Uint8Array };
+const grids = new WeakMap<WorldState, Grid>();
 
 function obstacles(s: WorldState): Uint8Array {
   const hit = grids.get(s);
-  if (hit && hit.nextId === s.nextId && hit.ruleVersion === s.ruleVersion) return hit.blocked;
+  if (hit && hit.nextId === s.nextId && hit.ruleVersion === s.ruleVersion && hit.buildings === s.buildings && hit.nodes === s.nodes && hit.blocked.length === s.width * s.height) return hit.blocked;
   const blocked = new Uint8Array(s.width * s.height);
   for (const b of Object.values(s.buildings)) {
     const r = footprint(s.rules, b);
@@ -30,7 +32,7 @@ function obstacles(s: WorldState): Uint8Array {
   }
   // Nodes worked with a tool (trees, rocks, ore) are solid; fields and bushes can be walked over.
   for (const n of Object.values(s.nodes)) if (own(s.rules.nodes, n.kind)?.tool) blocked[n.pos.y * s.width + n.pos.x] = 1;
-  grids.set(s, { nextId: s.nextId, ruleVersion: s.ruleVersion, blocked });
+  grids.set(s, { nextId: s.nextId, ruleVersion: s.ruleVersion, buildings: s.buildings, nodes: s.nodes, blocked });
   return blocked;
 }
 
@@ -38,6 +40,18 @@ export const isWalkable = (s: WorldState, p: Pos): boolean =>
   inside(s, p.x, p.y) && !solid(s.terrain[p.y * s.width + p.x]!) && obstacles(s)[p.y * s.width + p.x] === 0;
 
 const STEPS = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
+
+/** Marks every tile that can be reached on foot from here. */
+export function flood(s: WorldState, from: Pos): Uint8Array {
+  const seen = new Uint8Array(s.width * s.height), next = [from];
+  seen[from.y * s.width + from.x] = 1;
+  for (let p = next.pop(); p; p = next.pop()) for (const [dx, dy] of STEPS) {
+    const q = { x: p.x + dx, y: p.y + dy };
+    if (!isWalkable(s, q) || seen[q.y * s.width + q.x]) continue;
+    seen[q.y * s.width + q.x] = 1; next.push(q);
+  }
+  return seen;
+}
 
 /** A* to the nearest tile within `range` of a block. Null when none can be reached. */
 export function pathTo(s: WorldState, from: Pos, goal: Rect, range: number): Pos[] | null {

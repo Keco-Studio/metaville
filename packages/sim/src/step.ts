@@ -4,6 +4,7 @@ import { runCreatures } from './creatures';
 import { checkRulesAgainstWorld } from './effects';
 import { applyLaw } from './laws';
 import { expireOffers, releaseDisabled } from './market';
+import { applyNature, runNature } from './nature';
 import { routinePlan } from './routine';
 import { runUpkeep } from './upkeep';
 
@@ -19,6 +20,7 @@ export function applyTick(s: WorldState, inputs: Input[]): WorldEvent[] {
     advance(s, events, ch);
   }
   expireOffers(s, events);
+  runNature(s, events);
   runUpkeep(s, events);
   runCreatures(s, events);
   return events;
@@ -30,7 +32,14 @@ const isTurn = (s: WorldState, ch: Character): boolean =>
 
 function applyInput(s: WorldState, events: WorldEvent[], input: Input): void {
   if (input.kind === 'set_rules') return setRules(s, events, input.rules);
-  if (!('characterId' in input)) return applyLaw(s, events, input);
+  if ('characterId' in input) return applyToCharacter(s, events, input);
+  switch (input.kind) {
+    case 'announce_law': case 'amend_law': case 'withdraw_law': case 'delay_law': case 'enact_law': return applyLaw(s, events, input);
+    default: return applyNature(s, events, input);
+  }
+}
+
+function applyToCharacter(s: WorldState, events: WorldEvent[], input: Extract<Input, { characterId: string }>): void {
   const ch = own(s.characters, input.characterId);
   if (!ch) return;
   if (input.kind === 'set_driver') {
