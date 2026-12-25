@@ -1,0 +1,65 @@
+import { TICKS_PER_DAY, own, type Id, type WorldEvent, type WorldState } from '@metaville/shared';
+import type { MemoryStore } from './budget';
+import { quoted, type Recall } from './observe';
+
+const RECENT = 12, DAYS = 3, LOOK_BACK = 200;
+
+/** The event as this character would tell it, or null if it is not theirs to tell or not worth it. */
+export function retell(s: WorldState, e: WorldEvent, id: Id): string | null {
+  const mine = e.actorId === id;
+  if (!mine && e.targetId !== id) return null;
+  const who = own(s.characters, mine ? e.targetId : e.actorId), them = who ? quoted(who.name, 30) : 'someone who left';
+  const d = e.data, thing = `${d.qty} ${d.item}`, text = `"${quoted(String(d.text))}"`;
+  switch (e.type) {
+    case 'item_sold': return mine ? `You sold ${thing} to ${them} for ${d.total} coins.` : `You bought ${thing} from ${them} for ${d.total} coins.`;
+    case 'talked': return mine ? `You said to ${them}: ${text}` : `${them} said to you: ${text}`;
+    case 'gave': return mine ? `You gave ${thing} to ${them}.` : `${them} gave you ${thing}.`;
+    case 'traded': return `You and ${them} made a swap.`;
+    case 'trade_proposed': return mine ? 'You proposed a trade.' : `${them} proposed a trade to you.`;
+    case 'work_proposed': return mine ? `You asked ${them} for work at ${d.wage} coins.` : `${them} asked you for work at ${d.wage} coins.`;
+    case 'hired': return mine ? `You hired ${them} for ${d.wage} coins.` : `${them} hired you for ${d.wage} coins.`;
+    case 'worked': return mine ? `You finished the work for ${them} and were paid ${d.wage} coins.` : `${them} finished the work for you and was paid ${d.wage} coins.`;
+  }
+  if (!mine) return null;
+  switch (e.type) {
+    case 'public_work': return `You repaired the ${d.kind} for the town and were paid ${d.wage} coins.`;
+    case 'item_gathered': return `You gathered ${thing}.`;
+    case 'item_crafted': return `You made ${thing}.`;
+    case 'item_eaten': return `You ate ${d.item}.`;
+    case 'picked_up': return 'You picked up what lay on the ground.';
+    case 'offer_posted': return `You offered to ${d.side} ${thing} at ${d.unitPrice} each.`;
+    case 'offer_expired': return `Your offer of ${thing} ended without a buyer.`;
+    case 'building_built': return `You built a ${d.kind}.`;
+    case 'repaired': return `You repaired a ${d.kind}.`;
+    case 'befriended': return `You made friends with a ${d.species}.`;
+    case 'befriend_failed': return `A ${d.species} took your food and ran.`;
+    case 'character_collapsed': return 'You collapsed and lost what you carried.';
+    case 'recovered': return 'You woke at the healer.';
+    default: return null;
+  }
+}
+
+/** Events in words. The same thing done again and again is one line. */
+export function tellAll(s: WorldState, events: WorldEvent[], id: Id): string[] {
+  const out: { line: string; times: number }[] = [];
+  for (const e of events) {
+    const line = retell(s, e, id), last = out.at(-1);
+    if (line === null) continue;
+    if (last?.line === line) last.times++; else out.push({ line, times: 1 });
+  }
+  return out.map(({ line, times }) => (times > 1 ? `${line} (${times} times)` : line));
+}
+
+export function recall(store: MemoryStore, s: WorldState, id: Id): Recall {
+  return {
+    days: store.days(id, DAYS), notes: store.notes(id),
+    recent: tellAll(s, store.eventsAbout(id, s.tick - TICKS_PER_DAY, LOOK_BACK), id).slice(-RECENT),
+  };
+}
+
+/** A day in plain words, for when the AI cannot write one. The latest things are kept. */
+export function plainSummary(day: number, events: string[]): string {
+  let text = '';
+  for (const line of [...events].reverse()) { if (text.length + line.length > 370) break; text = `${line} ${text}`; }
+  return `Day ${day}. ${text || 'Nothing much happened.'}`.trim();
+}

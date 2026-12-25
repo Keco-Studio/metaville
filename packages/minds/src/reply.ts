@@ -1,0 +1,86 @@
+import { ACTION_NAMES, ActionSchema, MAX_PLAN, own, type Action, type ActionName, type Id, type WorldState } from '@metaville/shared';
+import { distance, mayUse, tile, usable } from '@metaville/sim';
+
+export type Reply = { ok: true; thought: string; actions: Action[] } | { ok: false; why: string };
+export type DaySummary = { summary: string; notes: { about: Id; text: string }[] };
+
+type Loose = Record<string, unknown>;
+const isObject = (x: unknown): x is Loose => typeof x === 'object' && x !== null && !Array.isArray(x);
+const oneLine = (x: unknown, max: number): string => (typeof x === 'string' ? x.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/gu, ' ').trim().slice(0, max).trim() : '');
+
+/** The object in an answer, even with a few words or a fence around it. */
+function readObject(text: string): Loose | null {
+  const from = text.indexOf('{'), to = text.lastIndexOf('}');
+  for (const t of [text, text.slice(from, to + 1)]) {
+    try { const x: unknown = JSON.parse(t); if (isObject(x)) return x; } catch { /* try the next */ }
+  }
+  return null;
+}
+
+/** Checks an answer against the rules of the game, mends small slips, and otherwise says what is wrong with it. */
+export function readReply(s: WorldState, id: Id, text: string): Reply {
+  const json = readObject(text);
+  if (!json) return { ok: false, why: 'That was not valid json.' };
+  if (!Array.isArray(json.actions) || json.actions.length === 0) return { ok: false, why: 'Give at least one action in "actions".' };
+  const actions: Action[] = [];
+  for (const [i, raw] of json.actions.slice(0, MAX_PLAN).entries()) {
+    const type = isObject(raw) ? raw.type : undefined;
+    if (!isObject(raw) || !ACTION_NAMES.includes(type as ActionName)) return { ok: false, why: `actions.${i}: there is no action ${JSON.stringify(type ?? raw)?.slice(0, 60)}.` };
+    const got = readAction(s, id, raw as Loose & { type: ActionName });
+    if (typeof got === 'string') return { ok: false, why: `actions.${i} (${type}): ${got}.` };
+    actions.push(got);
+  }
+  return { ok: true, thought: oneLine(json.thought, 200), actions };
+}
+
+const bundle = (x: unknown): unknown => (isObject(x) ? { item: x.item ?? null, qty: x.item == null ? 0 : x.qty ?? 1, coins: x.coins ?? 0 } : x);
+
+function readAction(s: WorldState, id: Id, raw: Loose & { type: ActionName }): Action | string {
+  if (!s.rules.actions[raw.type].enabled) return 'not allowed by the laws';
+  // Two actions come in two forms, told apart by one field.
+  const form = (['accept', 'repairId'] as const).find(k => Object.hasOwn(raw, k)), forms = ActionSchema.options.filter(o => o.shape.type.value === raw.type);
+  const schema = forms.find(o => form && form in o.shape) ?? forms[0]!;
+  const x: Loose = {};
+  for (const k of Object.keys(schema.shape)) if (Object.hasOwn(raw, k)) x[k] = raw[k];
+  if ('text' in x) x.text = oneLine(x.text, 200);
+  if (raw.type === 'trade' && !form) { x.give = bundle(x.give); x.want = bundle(x.want); }
+  if (raw.type === 'craft' && x.targetId === undefined) x.targetId = workshop(s, id, String(x.recipe));
+  const parsed = schema.safeParse(x);
+  if (!parsed.success) { const e = parsed.error.issues[0]!; return `${e.path.join('.') || 'form'}: ${e.message}`; }
+  const a = parsed.data as Action, missing = unknownName(s, a);
+  return missing === undefined ? a : `there is no "${missing}"`;
+}
+
+/** The nearest building where this recipe can be made. */
+function workshop(s: WorldState, id: Id, recipe: string): Id | null {
+  const kind = own(s.rules.recipes, recipe)?.building, me = tile(s.characters[id]!.pos);
+  return Object.values(s.buildings).filter(b => b.kind === kind && usable(s, b) && mayUse(s, id, b.id)).sort((a, b) => distance(a.pos, me) - distance(b.pos, me))[0]?.id ?? null;
+}
+
+/** The first thing an action names that is not there. */
+function unknownName(s: WorldState, a: Action): string | undefined {
+  const r = s.rules, lacks = (name: string | null, ...tables: Record<string, unknown>[]): string | undefined => (name === null || tables.some(t => own(t, name) !== undefined) ? undefined : name);
+  switch (a.type) {
+    case 'gather': return lacks(a.targetId, s.nodes, s.piles);
+    case 'craft': return lacks(a.recipe, r.recipes) ?? lacks(a.targetId, s.buildings);
+    case 'build': return 'repairId' in a ? lacks(a.repairId, s.buildings) : lacks(a.kind, r.buildings);
+    case 'eat': case 'post_offer': return lacks(a.item, r.items);
+    case 'give': return lacks(a.targetId, s.characters) ?? lacks(a.item, r.items);
+    case 'trade': return 'accept' in a ? lacks(a.accept, s.proposals) : lacks(a.targetId, s.characters) ?? lacks(a.give.item, r.items) ?? lacks(a.want.item, r.items);
+    case 'take_offer': return lacks(a.offerId, s.offers);
+    case 'talk': return lacks(a.targetId, s.characters);
+    case 'work_for': return a.employerId === 'treasury' ? undefined : lacks(a.employerId, s.characters);
+    case 'befriend': return lacks(a.targetId, s.creatures);
+    default: return undefined;
+  }
+}
+
+export function readSummary(s: WorldState, id: Id, text: string): DaySummary | null {
+  const json = readObject(text), summary = oneLine(json?.summary, 400);
+  if (!json || !summary) return null;
+  const notes = (Array.isArray(json.notes) ? json.notes : []).flatMap((n: unknown) => {
+    const about = isObject(n) ? n.about : null, note = isObject(n) ? oneLine(n.text, 160) : '';
+    return typeof about === 'string' && about !== id && own(s.characters, about) && note ? [{ about, text: note }] : [];
+  });
+  return { summary, notes: notes.slice(0, 5) };
+}
