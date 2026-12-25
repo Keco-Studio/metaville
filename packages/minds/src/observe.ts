@@ -1,0 +1,97 @@
+import { dayOf, hourOf, isNight, own, type Bundle, type Character, type Id, type Offer, type Pos, type WorldState } from '@metaville/shared';
+import { countItem, distance, hired, holderOf, mayUse, recentPrice, tile, usable } from '@metaville/sim';
+import type { Memory } from './budget';
+
+export type Recall = { days: Memory[]; notes: Memory[]; recent: string[] };
+
+const SIGHT = 12;
+const PEOPLE = 12, SELL = 12, BUY = 6, NOTES = 8, PILES = 5, CREATURES = 3, EACH = 2, REQUESTS = 6;
+
+/** Someone's words, made safe to put between quotation marks: one line, and no way out of the quotation. */
+export function quoted(text: string, max = 200): string {
+  return text.replace(/["“”„«»`]/g, "'").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/gu, ' ').trim().slice(0, max);
+}
+const nameOf = (s: WorldState, id: Id): string => { const c = own(s.characters, id); return c ? quoted(c.name, 30) : 'someone who left'; };
+const goods = (b: Bundle): string => [b.item && `${b.qty} ${b.item}`, b.coins > 0 && `${b.coins} coins`].filter(Boolean).join(' and ') || 'nothing';
+const feeling = (n: number): string => (n >= 30 ? 'a friend' : n >= 8 ? 'you like them' : n <= -30 ? 'an enemy' : n <= -8 ? 'you dislike them' : '');
+const level = (n: number, low: string, mid: string): string => `${Math.round(n)}/100${n < 25 ? ` (${low})` : n < 50 ? ` (${mid})` : ''}`;
+const section = (title: string, lines: (string | null | undefined | false)[]): string => {
+  const has = lines.filter(Boolean);
+  return has.length > 0 ? `## ${title}\n${has.join('\n')}` : '';
+};
+
+/** Everything a character can tell from where they stand, with the ids they need to act on it. */
+export function observe(s: WorldState, id: Id, recall: Recall): string {
+  const me = s.characters[id]!, far = (p: Pos): number => distance(p, tile(me.pos));
+  const near = <T extends { pos: Pos }>(xs: Record<Id, T>): T[] => Object.values(xs).sort((a, b) => far(a.pos) - far(b.pos));
+  const have = (item: string): number => countItem(s, holderOf(me), item);
+  const people = near(s.characters).filter(c => c.id !== id), here = people.filter(c => far(c.pos) <= SIGHT).slice(0, PEOPLE);
+  const h = hourOf(s.tick);
+
+  const seen = new Set(here.map(c => c.id)), rank = (m: Memory): number => (seen.has(m.about ?? '') ? 0 : 1);
+  const notes = recall.notes.filter(m => own(s.characters, m.about)).sort((a, b) => rank(a) - rank(b) || b.tick - a.tick).slice(0, NOTES);
+
+  const items = [...new Set(me.items.map(k => k.item))].map(i => `${have(i)} ${i}`).join(', ');
+  const home = own(s.buildings, me.homeId), job = hired(s, id);
+  const mine = Object.values(s.buildings).filter(b => b.ownerId === id);
+  const fields = Object.values(s.nodes).filter(n => n.ownerId === id);
+
+  return [
+    section('What you remember', [...recall.days.map(m => `Day ${dayOf(m.tick)}: ${quoted(m.text, 400)}`), ...notes.map(m => `About ${nameOf(s, m.about!)}: ${quoted(m.text, 160)}`)]),
+    section('What just happened', recall.recent),
+    section('You now', [
+      `Day ${dayOf(s.tick)}, ${String(h).padStart(2, '0')}:00${isNight(s.tick) ? ', night, when most people sleep' : ''}.`,
+      `Food ${level(me.needs.fed, 'very hungry', 'hungry')}, energy ${level(me.needs.energy, 'exhausted', 'tired')}, health ${level(me.needs.health, 'in danger', 'unwell')}.`,
+      `You have ${me.coins} coins and carry ${items || 'nothing'}.`,
+      home && `Home: ${home.id}, ${far(home.pos)} tiles away. You stand at x ${me.pos.x}, y ${me.pos.y}.`,
+      (mine.length > 0 || fields.length > 0) && `You own ${[...mine.map(b => `${b.kind} ${b.id}${b.condition < 60 ? ` (condition ${Math.round(b.condition)}, repair it)` : ''}`), ...fields.map(n => `${n.kind} ${n.id} (${n.amount} left)`)].slice(0, 12).join(', ')}.`,
+      job && `You are hired by ${nameOf(s, job.to)} for ${job.coins} coins, paid when the work is done: {"type":"work_for","employerId":"${job.to}","wage":${job.coins}}`,
+      me.lastError && `Your last action failed: ${me.lastError}.`,
+    ]),
+    section('Waiting for your answer', Object.values(s.proposals).filter(p => p.to === id && !(p.kind === 'work' && p.coins > 0)).slice(0, REQUESTS).map(p => {
+      const accept = `Accept: {"type":"trade","accept":"${p.id}"}`;
+      return p.kind === 'work' ? `${nameOf(s, p.from)} (${p.from}) wants to work for you for ${p.want.coins} coins. ${accept}`
+        : `${nameOf(s, p.from)} (${p.from}) offers ${goods(p.give)} for your ${goods(p.want)}. ${accept}`;
+    })),
+    section('People near you', here.map(c => [`${nameOf(s, c.id)} (${c.id}), ${quoted(c.job, 30)}, ${far(c.pos)} tiles away`, c.status !== 'awake' && c.status, feeling(own(me.relationships, c.id) ?? 0)].filter(Boolean).join(', '))),
+    section('Others in town', [people.filter(c => !seen.has(c.id)).slice(0, 24).map(c => `${nameOf(s, c.id)} (${c.id})`).join(', ')]),
+    market(s, me),
+    section('Within reach', [
+      ...Object.keys(s.rules.nodes).flatMap(kind => near(s.nodes).filter(n => n.kind === kind && n.amount > 0 && mayUse(s, id, n.id)).slice(0, EACH)
+        .map(n => ({ n, need: s.rules.nodes[kind]!.tool })).filter(x => !x.need || have(x.need) > 0)
+        .map(({ n }) => `${n.kind} ${n.id}: ${n.amount} ${s.rules.nodes[kind]!.item}, ${far(n.pos)} tiles`)),
+      ...near(s.piles).slice(0, PILES).map(p => `Left on the ground, ${p.id}: ${p.items.map(k => `${k.qty} ${k.item}`).slice(0, 5).join(', ')}, ${far(p.pos)} tiles`),
+      ...near(s.creatures).filter(a => a.ownerId === null && have(own(s.rules.species, a.species)?.eats ?? '') > 0).slice(0, CREATURES).map(a => `Wild ${a.species} ${a.id}, ${far(a.pos)} tiles`),
+    ]),
+    section('You can make now', Object.entries(s.rules.recipes).filter(([, r]) => Object.entries(r.in).every(([i, n]) => have(i) >= n)).flatMap(([name, r]) => {
+      if (!r.building) return [`${name}: {"type":"craft","recipe":"${name}","targetId":null}`];
+      const b = near(s.buildings).find(x => x.kind === r.building && usable(s, x) && mayUse(s, id, x.id));
+      return b ? [`${name}: {"type":"craft","recipe":"${name}","targetId":"${b.id}"}`] : [];
+    })),
+    townWork(s),
+  ].filter(Boolean).join('\n\n');
+}
+
+function market(s: WorldState, me: Character): string {
+  const all = Object.values(s.offers), others = all.filter(o => o.by !== me.id);
+  const line = (o: Offer): string => `${o.id}: ${o.qty} ${o.item} at ${o.unitPrice} each, from ${nameOf(s, o.by)}`;
+  // The best price for each thing first, then the rest.
+  const best = (xs: Offer[], sign: number): Offer[] => {
+    const sorted = xs.sort((a, b) => sign * (a.unitPrice - b.unitPrice)), first = new Map<string, Offer>();
+    for (const o of sorted) if (!first.has(o.item)) first.set(o.item, o);
+    return [...first.values(), ...sorted.filter(o => first.get(o.item) !== o)];
+  };
+  const prices = Object.keys(s.rules.items).flatMap(i => { const p = recentPrice(s, i); return p === null ? [] : [`${i} ${Math.round(p * 10) / 10}`]; });
+  const own = all.filter(o => o.by === me.id);
+  return section('Market', [
+    ...best(others.filter(o => o.side === 'sell'), 1).slice(0, SELL).map(o => `For sale, ${line(o)}`),
+    ...best(others.filter(o => o.side === 'buy'), -1).slice(0, BUY).map(o => `Wanted, ${line(o)}`),
+    own.length > 0 && `Yours: ${own.slice(0, 6).map(o => `${o.id} ${o.side === 'sell' ? 'selling' : 'buying'} ${o.qty} ${o.item} at ${o.unitPrice}`).join(', ')}`,
+    prices.length > 0 && `Sold lately for: ${prices.join(', ')}`,
+  ]);
+}
+
+function townWork(s: WorldState): string {
+  const worn = Object.values(s.buildings).filter(b => b.ownerId === null && b.condition < 100), wage = Number(s.rules.values['work.public_wage']);
+  return section('Town work', [worn.length > 0 && s.treasury >= wage && s.rules.actions.work_for.enabled && `Repair the ${worn[0]!.kind} for ${wage} coins: {"type":"work_for","employerId":"treasury","wage":${wage}}`]);
+}

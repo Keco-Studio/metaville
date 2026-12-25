@@ -13,3 +13,4 @@ export * from './creatures';
 export * from './worldgen';
 export * from './routine';
 export * from './residents';
+export { holderOf, usable } from './kinds';
