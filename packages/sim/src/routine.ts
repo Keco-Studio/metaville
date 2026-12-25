@@ -2,7 +2,7 @@ import { hourOf, own, type Action, type Building, type Character, type Id, type 
 import { mayUse, num } from './expr';
 import { countItem } from './inventory';
 import { holderOf, usable } from './kinds';
-import { distance, footprint, tile } from './path';
+import { distance, footprint, isWalkable, tile } from './path';
 import { int, pick } from './rng';
 import { beside } from './upkeep';
 
@@ -176,7 +176,10 @@ function helpTown(s: WorldState, ch: Character): Action[] | null {
 }
 
 function stroll(s: WorldState): Action[] {
-  const b: Building = pick(s.rng, Object.values(s.buildings)), to = beside(s, footprint(s.rules, b));
   const wait: Action = { type: 'wait', ticks: int(s.rng, 100, 300) };
-  return to ? [{ type: 'move', to }, wait] : [wait];
+  const buildings: Building[] = Object.values(s.buildings);
+  if (buildings.length === 0) return [wait];
+  const r = footprint(s.rules, pick(s.rng, buildings)), free: Pos[] = [];
+  for (let y = r.y - 2; y < r.y + r.h + 2; y++) for (let x = r.x - 2; x < r.x + r.w + 2; x++) if (isWalkable(s, { x, y })) free.push({ x, y });
+  return free.length > 0 ? [{ type: 'move', to: pick(s.rng, free) }, wait] : [wait];
 }

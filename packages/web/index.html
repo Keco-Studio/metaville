@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metaville</title>
+<style>
+  :root { --paper: #fbfbf2; --ink: #263238; --edge: #37505c; --inner: #a9c6cf; --accent: #b3402e; --panel: 330px; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; overflow: hidden; background: #20303a; color: var(--ink); font: 14px/1.45 ui-monospace, Menlo, Consolas, monospace; }
+  #app { display: grid; height: 100%; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+  body.with-panel #app { grid-template-columns: minmax(0, 1fr) var(--panel); }
+  #stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+  #game, #night { position: absolute; inset: 0; }
+  #game canvas { display: block; }
+  #night { pointer-events: none; background: #131a4a; opacity: 0; transition: opacity 2s linear; }
+  .box { background: var(--paper); border: 3px solid var(--edge); border-radius: 6px; box-shadow: inset 0 0 0 2px var(--inner); padding: 9px 12px; }
+  #top { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; gap: 8px; justify-content: space-between; align-items: flex-start; pointer-events: none; }
+  #top > * { pointer-events: auto; }
+  #caption { position: absolute; left: 10px; right: 10px; bottom: 10px; max-width: 640px; margin: auto; min-height: 48px; }
+  #caption b, h2 { color: var(--accent); }
+  #lost { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); }
+  [hidden] { display: none !important; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button.box { padding: 6px 12px; min-height: 40px; }
+  button.box:hover { background: #fff; }
+  button:focus-visible { outline: 3px solid #e09a2c; outline-offset: 2px; }
+  #panel { display: none; flex-direction: column; gap: 8px; padding: 8px; overflow-y: auto; min-width: 0; }
+  body.with-panel #panel { display: flex; }
+  h2 { font-size: 14px; margin: 0 0 4px; }
+  ol, ul { list-style: none; margin: 0; padding: 0; }
+  #news li { padding: 3px 0; border-bottom: 1px dashed #d5dccf; overflow-wrap: anywhere; }
+  #people { display: flex; flex-wrap: wrap; gap: 4px; }
+  #people button { background: none; border: 1px solid var(--inner); border-radius: 4px; padding: 4px 8px; }
+  #people button[aria-pressed="true"] { background: var(--edge); color: var(--paper); }
+  meter { width: 100%; height: 12px; }
+  .need { display: grid; grid-template-columns: 70px 1fr; align-items: center; }
+  #card p { margin: 4px 0; }
+  @media (max-width: 699px) {
+    body.with-panel #app { grid-template: minmax(0, 1fr) minmax(0, 46%) / minmax(0, 1fr); }
+  }
+</style>
+</head>
+<body data-status="reconnecting" data-view="close" data-tick="0" data-following="">
+<div id="app">
+  <main id="stage">
+    <div id="game"></div>
+    <div id="night"></div>
+    <div id="top">
+      <div id="clock" class="box">Metaville</div>
+      <button id="view" class="box" type="button">Whole town</button>
+    </div>
+    <div id="lost" class="box" role="status" hidden>Reconnecting</div>
+    <div id="caption" class="box"></div>
+  </main>
+  <aside id="panel">
+    <div id="detail"></div>
+    <section class="box"><h2 id="news-title">News</h2><ol id="news" aria-labelledby="news-title"></ol></section>
+    <section class="box"><h2>People</h2><ul id="people"></ul></section>
+  </aside>
+</div>
+<script type="module" src="/src/index.ts"></script>
+</body>
+</html>

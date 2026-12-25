@@ -1,1 +1,91 @@
-export {};
+import type { Character, CharacterView, Id, ServerMessage, WorldEvent } from '@metaville/shared';
+import Phaser from 'phaser';
+import { connect } from './net';
+import { $, addNews, markPerson, showCaption, showClock, showDetail, showPeople } from './panel';
+import { TownScene } from './TownScene';
+
+/** The camera stays with someone at least this long before moving to newer news. */
+const STAY_MS = 20_000;
+
+const people = new Map<Id, CharacterView>();
+const page = document.body.dataset;
+/** Chosen by the viewer. While null, the camera goes where the news is. */
+let pinned: Id | null = null;
+let watching: Id | null = null;
+let since = 0;
+let detail: Character | null = null;
+
+const name = (id: Id | undefined): string => (id && people.get(id)?.name) || 'Someone';
+const scene = new TownScene(start, id => pin(id));
+const game = new Phaser.Game({
+  type: Phaser.AUTO, parent: 'game', backgroundColor: '#20303a', pixelArt: true, scene, banner: false,
+  scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' }, audio: { noAudio: true },
+});
+let net: ReturnType<typeof connect> | undefined;
+
+function start(): void {
+  net = connect(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`, receive, status => {
+    page.status = status;
+    $('lost').hidden = status === 'live';
+  });
+}
+
+function receive(m: ServerMessage): void {
+  switch (m.t) {
+    case 'world':
+      people.clear();
+      m.characters.forEach(c => people.set(c.id, c));
+      scene.setWorld(m);
+      $('news').replaceChildren(); addNews(m.events, name);
+      showPeople(m.characters, id => pin(id));
+      if (pinned && !people.has(pinned)) pinned = null;
+      watch(pinned ?? (watching && people.has(watching) ? watching : null) ?? newest(m.events) ?? m.characters[0]?.id ?? null);
+      if (pinned) net?.send({ t: 'follow', id: pinned });
+      return setTick(m.tick);
+    case 'frame':
+      m.characters.forEach(c => people.set(c.id, c));
+      scene.move(m.characters, m.creatures);
+      showCaption(people.get(watching ?? ''));
+      return setTick(m.tick);
+    case 'things': return scene.setThings(m);
+    case 'events': {
+      addNews(m.events, name);
+      const id = newest(m.events);
+      if (!pinned && id && id !== watching && performance.now() - since > STAY_MS) watch(id);
+      return;
+    }
+    case 'detail': if (m.character.id === pinned) { detail = m.character; drawDetail(); }
+  }
+}
+
+/** Who the latest sale or conversation is about. */
+const newest = (events: WorldEvent[]): Id | undefined =>
+  events.findLast(e => (e.type === 'item_sold' || e.type === 'talked') && e.actorId && people.has(e.actorId))?.actorId;
+
+function setTick(t: number): void { page.tick = String(t); showClock(t); }
+function drawDetail(): void { showDetail(detail, detail ? people.get(detail.id)?.doing ?? '' : '', () => pin(null)); }
+
+function watch(id: Id | null): void {
+  watching = id; since = performance.now(); page.following = id ?? '';
+  scene.follow(id); markPerson(pinned); showCaption(people.get(id ?? ''));
+}
+
+function pin(id: Id | null): void {
+  pinned = id; detail = null; drawDetail();
+  net?.send({ t: 'follow', id });
+  watch(id ?? watching);
+  layout();
+}
+
+function layout(): void {
+  document.body.classList.toggle('with-panel', page.view === 'town' || pinned !== null);
+  $('caption').hidden = page.view === 'town';
+  $('view').textContent = page.view === 'town' ? 'Close up' : 'Whole town';
+  game.scale.refresh();
+}
+
+$('view').onclick = () => {
+  page.view = page.view === 'town' ? 'close' : 'town';
+  layout(); scene.setClose(page.view === 'close');
+};
+addEventListener('keydown', e => { if (e.key === 'Escape' && pinned) pin(null); });

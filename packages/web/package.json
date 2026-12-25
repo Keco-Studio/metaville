@@ -1,1 +1,5 @@
-{ "name": "@metaville/web", "version": "0.1.0", "private": true, "type": "module", "exports": "./src/index.ts", "dependencies": { "@metaville/shared": "0.1.0", "phaser": "4.3.0" } }
+{
+  "name": "@metaville/web", "version": "0.1.0", "private": true, "type": "module",
+  "scripts": { "build": "vite build" },
+  "dependencies": { "@metaville/shared": "0.1.0", "phaser": "4.3.0" }
+}

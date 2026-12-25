@@ -17,3 +17,9 @@ test('planning changes nothing but the dice', () => {
   before.rng = s.rng;
   expect(hashState(s)).toBe(hashState(before));
 });
+test('people out for a stroll do not all stand on one spot', () => {
+  const s = createWorld(1, 10), id = Object.keys(s.characters)[0]!, well = Object.values(s.buildings).find(b => b.kind === 'well')!;
+  s.buildings = { [well.id]: well }; s.characters[id]!.job = 'idle';
+  const spots = new Set(Array.from({ length: 40 }, () => JSON.stringify(routinePlan(s, id)[0])));
+  expect(spots.size).toBeGreaterThan(4);
+});

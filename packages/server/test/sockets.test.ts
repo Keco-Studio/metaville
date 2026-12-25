@@ -52,3 +52,7 @@ test('a restarted server carries on from where it stopped', async () => {
   expect(b.tick()).toBeGreaterThanOrEqual(stopped);
   expect(b.tick()).toBeLessThan(stopped + 20);
 });
+test('a port already in use is reported, not a crash', async () => {
+  const { server } = await connect();
+  await expect(startServer({ port: server.port, dbPath: join(mkdtempSync(join(tmpdir(), 'metaville-')), 'world.db'), seed: 1, residents: 10 })).rejects.toThrow('EADDRINUSE');
+});

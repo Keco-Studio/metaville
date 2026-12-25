@@ -12,6 +12,8 @@ const NEWS_ON_ARRIVAL = 50;
 /** Shows the world to browsers. Nothing they send can change it. */
 export function serveViewers(http: Server, loop: WorldLoop, store: Store): { close(): void } {
   const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 64 * 1024 });
+  // The web server's own errors are passed on here too; whoever started it deals with them.
+  wss.on('error', () => {});
   const following = new Map<WebSocket, Id | null>();
   const s = loop.state;
   // What everyone has already been sent, to send only what changed.
