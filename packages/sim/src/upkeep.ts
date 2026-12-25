@@ -25,12 +25,14 @@ export function runUpkeep(s: WorldState, events: WorldEvent[]): void {
 function tireAndHunger(s: WorldState, events: WorldEvent[], ch: Character): void {
   if (ch.status === 'collapsed') return;
   const part = NEEDS_EVERY / TICKS_PER_DAY, n = ch.needs;
+  // Checked before a good meal can heal it away.
+  if (n.health === 0) return collapse(s, events, ch);
   n.fed = clampNeed(n.fed - num(s.rules, 'needs.fed_per_day') * part);
   if (ch.status !== 'asleep') n.energy = clampNeed(n.energy - num(s.rules, 'needs.energy_per_day') * part);
   if (n.fed === 0) n.health = clampNeed(n.health - num(s.rules, 'needs.starve_per_day') * part);
   else if (n.fed > 50) n.health = clampNeed(n.health + HEALTH_PER_DAY * part);
   if (n.health === 0) return collapse(s, events, ch);
-  if (n.energy === 0 && ch.status === 'awake' && ch.current?.action.type !== 'sleep') {
+  if (n.energy === 0 && ch.status === 'awake' && ch.current?.action.type !== 'sleep' && s.rules.actions.sleep.enabled) {
     ch.current = null; ch.plan = [{ type: 'sleep' }];
   }
 }

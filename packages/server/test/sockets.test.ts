@@ -2,6 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ServerMessage } from '@metaville/shared';
+import { defaultRules } from '@metaville/sim';
 import { afterEach, expect, test } from 'vitest';
 import { WebSocket } from 'ws';
 import { startServer } from '../src/index';
@@ -55,4 +56,23 @@ test('a restarted server carries on from where it stopped', async () => {
 test('a port already in use is reported, not a crash', async () => {
   const { server } = await connect();
   await expect(startServer({ port: server.port, dbPath: join(mkdtempSync(join(tmpdir(), 'metaville-')), 'world.db'), seed: 1, residents: 10 })).rejects.toThrow('EADDRINUSE');
+});
+
+test('the same world cannot be run twice', async () => {
+  const o = { port: 0, dbPath: join(mkdtempSync(join(tmpdir(), 'metaville-')), 'world.db'), seed: 1, residents: 10 as const };
+  const a = await startServer(o);
+  await expect(startServer(o)).rejects.toThrow('already running');
+  await a.close();
+  open.push(await startServer(o));
+});
+test('viewers are sent the whole world again when the rules or the land change', async () => {
+  const { got, server } = await connect();
+  await new Promise(r => setTimeout(r, 300));
+  const worlds = () => got.filter(m => m.t === 'world');
+  expect(worlds()).toHaveLength(1);
+  const rules = defaultRules(); rules.buildings.well!.w = 2;
+  server.submit({ kind: 'set_rules', rules });
+  for (let i = 0; i < 40 && worlds().length < 2; i++) await new Promise(r => setTimeout(r, 50));
+  expect(worlds()).toHaveLength(2);
+  expect(worlds()[1]).toMatchObject({ sizes: { well: { w: 2 } } });
 });

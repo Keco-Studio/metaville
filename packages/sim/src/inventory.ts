@@ -6,6 +6,8 @@ import { dayOf, own, type Id, type Stack, type WorldState } from '@metaville/sha
 export type Holder = { kind: 'character' | 'pile' | 'offer' | 'proposal'; id: Id };
 export type Purse = { kind: 'character' | 'offer' | 'proposal'; id: Id } | { kind: 'treasury' };
 
+/** No amount of printing takes the world past this, so totals always stay exact. */
+const MOST = 1e12;
 const whole = (n: number): boolean => Number.isSafeInteger(n) && n > 0;
 
 function stacksOf(s: WorldState, h: Holder): Stack[] | undefined {
@@ -46,9 +48,11 @@ export const countItem = (s: WorldState, h: Holder, item: string): number => cou
 
 export function createItem(s: WorldState, h: Holder, item: string, qty: number): void {
   const to = stacksOf(s, h);
-  if (!to || !whole(qty)) return;
+  const there = own(s.ledger.items, item) ?? 0;
+  if (!to || !whole(qty) || there >= MOST) return;
+  qty = Math.min(qty, MOST - there);
   put(to, { item, qty, bornDay: dayOf(s.tick), wear: 0 });
-  s.ledger.items[item] = (own(s.ledger.items, item) ?? 0) + qty;
+  s.ledger.items[item] = there + qty;
 }
 
 export function destroyItem(s: WorldState, h: Holder, item: string, qty: number): boolean {
@@ -81,7 +85,8 @@ export function moveCoins(s: WorldState, from: Purse, to: Purse, amount: number)
 
 export function mintCoins(s: WorldState, to: Purse, amount: number): void {
   const p = purse(s, to);
-  if (!p || !whole(amount)) return;
+  if (!p || !whole(amount) || s.ledger.coins >= MOST) return;
+  amount = Math.min(amount, MOST - s.ledger.coins);
   p.add(amount); s.ledger.coins += amount;
 }
 

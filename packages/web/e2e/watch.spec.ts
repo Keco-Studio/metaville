@@ -62,3 +62,17 @@ test('comes back after the server restarts', async ({ page }, info) => {
     expect(await page.evaluate(() => (window as Marked).sameTab)).toBe(true);
   } finally { server.kill('SIGKILL'); }
 });
+
+test('notices a connection that has gone quiet', async ({ page }) => {
+  let connections = 0, quiet = false;
+  await page.routeWebSocket(/\/ws$/, ws => {
+    const first = ++connections === 1, server = ws.connectToServer();
+    server.onMessage(m => { if (!(first && quiet)) ws.send(m); });
+  });
+  await page.goto('/');
+  await expect(body(page)).toHaveAttribute('data-status', 'live');
+  quiet = true;
+  await expect(body(page)).toHaveAttribute('data-status', 'reconnecting', { timeout: 9000 });
+  await expect(body(page)).toHaveAttribute('data-status', 'live', { timeout: 9000 });
+  expect(connections).toBe(2);
+});

@@ -1,4 +1,5 @@
 import { hourOf, own, type Action, type Building, type Character, type Id, type Offer, type Pos, type ResourceNode, type WorldState } from '@metaville/shared';
+import { avoidKey } from './actions';
 import { mayUse, num } from './expr';
 import { countItem } from './inventory';
 import { holderOf, usable } from './kinds';
@@ -28,9 +29,16 @@ const COMFORTABLE = 60;
 
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!;
-  return heal(s, ch) ?? feed(s, ch) ?? rest(s, ch) ?? equip(s, ch) ?? sell(s, ch) ?? restock(s, ch)
-    ?? repair(s, ch) ?? work(s, ch) ?? helpTown(s, ch) ?? stroll(s);
+  for (const habit of [heal, feed, rest, equip, sell, restock, repair, work, helpTown, stroll]) {
+    const plan = habit(s, ch);
+    if (plan?.every(a => willing(s, ch, a))) return plan;
+  }
+  return willing(s, ch, { type: 'wait', ticks: 200 }) ? [{ type: 'wait', ticks: 200 }] : [];
 }
+
+/** Allowed at all, and not something that just went wrong. */
+const willing = (s: WorldState, ch: Character, a: Action): boolean =>
+  s.rules.actions[a.type].enabled && !((own(ch.avoid, avoidKey(a)) ?? 0) > s.tick);
 
 const holds = (s: WorldState, ch: Character, item: string): number => countItem(s, holderOf(ch), item);
 const nearest = <T extends { pos: Pos }>(ch: Character, xs: T[]): T | undefined => {
@@ -41,8 +49,9 @@ const nearest = <T extends { pos: Pos }>(ch: Character, xs: T[]): T | undefined 
 
 function cheapest(s: WorldState, ch: Character, item: string, value = 1): Offer | undefined {
   let best: Offer | undefined;
+  if (!s.rules.actions.take_offer.enabled) return undefined;
   for (const o of Object.values(s.offers))
-    if (o.side === 'sell' && o.item === item && o.by !== ch.id && o.unitPrice <= ch.coins && (!best || o.unitPrice / value < best.unitPrice / value)) best = o;
+    if (o.side === 'sell' && o.item === item && o.by !== ch.id && o.unitPrice <= ch.coins && willing(s, ch, { type: 'take_offer', offerId: o.id, qty: 1 }) && (!best || o.unitPrice / value < best.unitPrice / value)) best = o;
   return best;
 }
 const buy = (ch: Character, o: Offer, want: number): Action[] =>
@@ -76,7 +85,7 @@ function rest(s: WorldState, ch: Character): Action[] | null {
   const h = hourOf(s.tick), night = h >= 21 || h < 5;
   if (ch.needs.energy >= 20 && !(night && ch.needs.energy < 80)) return null;
   const home = own(s.buildings, ch.homeId), door = home && beside(s, footprint(s.rules, home));
-  return door ? [{ type: 'move', to: door }, { type: 'sleep' }] : [{ type: 'sleep' }];
+  return door && willing(s, ch, { type: 'move', to: door }) ? [{ type: 'move', to: door }, { type: 'sleep' }] : [{ type: 'sleep' }];
 }
 
 const jobOf = (ch: Character): Job => own(JOBS, ch.job) ?? {};
@@ -146,7 +155,7 @@ function repair(s: WorldState, ch: Character): Action[] | null {
 }
 
 const open = (s: WorldState, ch: Character, want: (n: ResourceNode) => boolean): ResourceNode | undefined =>
-  nearest(ch, Object.values(s.nodes).filter(n => n.amount > 0 && want(n) && mayUse(s, ch.id, n.id)));
+  nearest(ch, Object.values(s.nodes).filter(n => n.amount > 0 && want(n) && mayUse(s, ch.id, n.id) && willing(s, ch, { type: 'gather', targetId: n.id })));
 const gatherAt = (n: ResourceNode, times: number): Action[] =>
   Array.from({ length: Math.min(times, n.amount) }, () => ({ type: 'gather', targetId: n.id }));
 

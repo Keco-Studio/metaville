@@ -1,4 +1,4 @@
-import { ENGINE_VALUES, own, type Effect, type Expr, type Id, type ItemRef, type Pos, type RuleSet, type Who, type WorldEvent, type WorldState } from '@metaville/shared';
+import { ENGINE_VALUES, MAX_VALUE, own, type Effect, type Expr, type Id, type ItemRef, type Pos, type RuleSet, type Who, type WorldEvent, type WorldState } from '@metaville/shared';
 import { RULE_WORK, WorkLimit, evalCond, evalExpr, ownable, spend, whoCharacter, whoHolder, type RuleContext } from './expr';
 import { burnCoins, countItem, createItem, destroyItem, mintCoins, moveCoins, moveItem, type Purse } from './inventory';
 
@@ -53,13 +53,13 @@ function runEffect(c: RuleContext, f: Effect): void {
     }
     case 'mint_coins': {
       const to = purseOf(c, f.to), n = qtyOf(c, f.amount);
-      if (to && n > 0) { mintCoins(s, to, n); note(c, 'coins_minted', { amount: n }); }
+      if (to && n > 0) { mintCoins(s, to, n); ruleNote(c, 'coins_minted', { amount: n }); }
       return;
     }
     case 'burn_coins': {
       const from = purseOf(c, f.from), n = qtyOf(c, f.amount);
       const have = from ? Math.min(n, coinsOf(s, from)) : 0;
-      if (from && burnCoins(s, from, have)) note(c, 'coins_burned', { amount: have });
+      if (from && burnCoins(s, from, have)) ruleNote(c, 'coins_burned', { amount: have });
       return;
     }
     case 'change_need': {
@@ -98,10 +98,10 @@ function runEffect(c: RuleContext, f: Effect): void {
     case 'set_value': {
       const n = evalExpr(c, f.to), range = own(ENGINE_VALUES, f.key);
       if (typeof own(s.rules.values, f.key) === 'boolean') s.rules.values[f.key] = n !== 0;
-      else s.rules.values[f.key] = Array.isArray(range) ? Math.min(range[1], Math.max(range[0], n)) : n;
+      else s.rules.values[f.key] = Array.isArray(range) ? Math.min(range[1], Math.max(range[0], n)) : Math.min(MAX_VALUE, Math.max(-MAX_VALUE, n));
       return;
     }
-    case 'announce': note(c, 'announcement', { text: f.text }); return;
+    case 'announce': ruleNote(c, 'announcement', { text: f.text }); return;
   }
 }
 
@@ -118,19 +118,44 @@ export function note(c: RuleContext, type: string, data: WorldEvent['data'] = {}
   c.events.push(e);
 }
 
+/** What all the triggers of one tick may do together. Each tick has its own list of events, so that is the key. */
+const TICK_WORK = 50_000;
+const TICK_NOTES = 50;
+type Budget = { work: number; notes: number; warned: Set<string> };
+const budgets = new WeakMap<WorldEvent[], Budget>();
+function budgetOf(events: WorldEvent[]): Budget {
+  let b = budgets.get(events);
+  if (!b) budgets.set(events, b = { work: TICK_WORK, notes: TICK_NOTES, warned: new Set() });
+  return b;
+}
+/** An event made by a rule. Past the tick's limit they are dropped, so no rule can flood the log. */
+export function ruleNote(c: RuleContext, type: string, data: WorldEvent['data'] = {}): void {
+  if (budgetOf(c.events).notes-- > 0) note(c, type, data);
+}
+
+/** Says that a rule was cut short, once per rule per tick, however noisy the tick has been. */
+export function limitNote(c: RuleContext, rule: string): void {
+  const { warned } = budgetOf(c.events);
+  if (warned.has(rule)) return;
+  warned.add(rule);
+  note(c, 'rule_limit', { rule });
+}
+
 /** Records an event, then runs the triggers waiting for it. */
 export function emit(c: RuleContext, type: string, data: WorldEvent['data'] = {}): void {
   note(c, type, data);
   if (c.depth >= MAX_TRIGGER_DEPTH) return;
+  const budget = budgetOf(c.events);
   for (const t of c.state.rules.triggers) {
-    if (t.on !== type) continue;
+    if (t.on !== type || budget.work <= 0) continue;
     const inner: RuleContext = { ...c, args: data, work: { left: RULE_WORK }, depth: c.depth + 1 };
     try {
       if (evalCond(inner, t.when)) runEffects(inner, t.effects);
     } catch (e) {
       if (!(e instanceof WorkLimit)) throw e;
-      note(inner, 'rule_limit', { rule: t.id });
+      limitNote(inner, t.id);
     }
+    budget.work -= RULE_WORK - inner.work.left;
   }
 }
 

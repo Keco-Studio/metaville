@@ -12,9 +12,12 @@ export type ActionKind<T extends ActionName = ActionName> = {
   reach?(s: WorldState, ch: Character, a: Of<T>): Reach | null;
   /** The built-in reasons it cannot be done. */
   check(s: WorldState, ch: Character, a: Of<T>): ActionError | null;
+  /** Coins it will hand over, which must be there on top of any fee. */
+  coins?(s: WorldState, ch: Character, a: Of<T>): number;
   /** The time it takes, for rules that leave it to the node, recipe or building. */
   baseTicks?(s: WorldState, ch: Character, a: Of<T>): number;
-  finish(c: RuleContext, ch: Character, a: Of<T>): void;
+  /** Says 'reported' if it has announced itself and the usual event should be left out. */
+  finish(c: RuleContext, ch: Character, a: Of<T>): void | 'reported';
 };
 
 export const holderOf = (ch: Character): Holder & { kind: 'character' } => ({ kind: 'character', id: ch.id });

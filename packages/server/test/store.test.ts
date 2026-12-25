@@ -55,3 +55,18 @@ test('events are kept, but failures are not', () => {
   expect(store.recentEvents(10).map(e => e.type)).toEqual(['talked', 'gave']);
   expect(store.recentEvents(1).map(e => e.type)).toEqual(['gave']);
 });
+test('a world broken by a law can be taken back to before it', () => {
+  const path = file(), s = createWorld(1, 10), store = new Store(path), loop = new WorldLoop(s, store);
+  for (let i = 0; i < 20; i++) loop.step();
+  const good = s.tick, rules = structuredClone(s.rules); rules.values['nature.growth'] = 7;
+  loop.submit({ kind: 'set_rules', rules });
+  for (let i = 0; i < 3100; i++) loop.step();
+  store.logEvents([{ tick: s.tick, type: 'announcement', data: { text: 'late' } }]);
+  const out = store.recover(`${path}.backup`);
+  expect(out).toBe(good);
+  const back = store.restore()!;
+  expect([back.tick, back.rules.values['nature.growth']]).toEqual([good, 1]);
+  expect(store.recentEvents(500).every(e => e.tick <= good)).toBe(true);
+  expect(new Store(`${path}.backup`).restore()!.tick).toBe(s.tick);
+  expect(store.recover(`${path}.backup2`)).toBeNull();
+});

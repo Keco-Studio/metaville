@@ -1,6 +1,6 @@
-import { own, type Action, type ActionError, type ActionName, type Character, type Cond, type Expr, type Pos, type WorldEvent, type WorldState } from '@metaville/shared';
+import { TICKS_PER_DAY, own, type Action, type ActionError, type ActionName, type Character, type Cond, type Expr, type Pos, type WorldEvent, type WorldState } from '@metaville/shared';
 import { befriend, helpFactor } from './creatures';
-import { clampNeed, emit, note, relate, runEffects } from './effects';
+import { clampNeed, emit, limitNote, note, relate, runEffects } from './effects';
 import { RULE_WORK, WorkLimit, evalCond, evalExpr, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, wearTool } from './inventory';
 import { buildingReach, holderOf, isWhole, personReach, usable, type ActionKind } from './kinds';
@@ -12,6 +12,8 @@ import { distance, footprint, isWalkable, pathTo, tile, type Rect } from './path
 
 const UNREACHABLE_REST = 25;
 const MAX_REPATHS = 10;
+/** Five minutes before habit tries the same thing again. */
+const AVOID_TICKS = 1500;
 const REPAIR = 25;
 
 const learn = (ch: Character, skill: string): void => {
@@ -54,7 +56,8 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         for (const item of new Set(pile.items.map(k => k.item)))
           moveItem(s, { kind: 'pile', id: pile.id }, me, item, countItem(s, { kind: 'pile', id: pile.id }, item));
         delete s.piles[pile.id];
-        return note(c, 'picked_up');
+        note(c, 'picked_up');
+        return 'reported';
       }
       const n = s.nodes[a.targetId]!, rule = s.rules.nodes[n.kind]!;
       const qty = Math.min(n.amount, (own(ch.skills, rule.skill) ?? 0) >= 10 ? 2 : 1);
@@ -110,7 +113,8 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         destroyItem(s, holderOf(ch), 'plank', 1);
         const b = s.buildings[a.repairId]!;
         b.condition = Math.min(100, b.condition + REPAIR);
-        return note(c, 'repaired', { kind: b.kind });
+        note(c, 'repaired', { kind: b.kind });
+        return 'reported';
       }
       for (const [i, n] of Object.entries(s.rules.buildings[a.kind]!.cost)) destroyItem(s, holderOf(ch), i, n);
       const id = newId(s, 'b');
@@ -185,11 +189,22 @@ function refusal(c: RuleContext, ch: Character, a: Action): ActionError | null {
   const rule = c.state.rules.actions[a.type];
   if (!rule.enabled) return 'not_enabled';
   if (!allowed(c, rule.requires)) return 'not_allowed';
-  if (ch.coins < price(c, a)) return 'no_coins';
-  return kindOf(a).check(c.state, ch, a);
+  const error = kindOf(a).check(c.state, ch, a);
+  if (error) return error;
+  return ch.coins >= price(c, a) + (kindOf(a).coins?.(c.state, ch, a) ?? 0) ? null : 'no_coins';
 }
 
-export function fail(s: WorldState, events: WorldEvent[], ch: Character, error: ActionError): void {
+/** What to stay away from after this action fails: its target, or the whole kind if it has none. */
+export function avoidKey(a: Action): string {
+  if ('targetId' in a && a.targetId) return `${a.type} ${a.targetId}`;
+  if (a.type === 'take_offer') return `${a.type} ${a.offerId}`;
+  if (a.type === 'move') return `${a.type} ${a.to.x},${a.to.y}`;
+  return a.type === 'eat' ? `${a.type} ${a.item}` : a.type;
+}
+
+export function fail(s: WorldState, events: WorldEvent[], ch: Character, error: ActionError, a?: Action): void {
+  for (const [k, until] of Object.entries(ch.avoid)) if (until <= s.tick) delete ch.avoid[k];
+  if (a) ch.avoid[avoidKey(a)] = s.tick + AVOID_TICKS;
   ch.lastError = error;
   ch.plan = [];
   // A rest after a failed search, so nobody hunts for a way through a wall on every tick.
@@ -214,12 +229,12 @@ export function advance(s: WorldState, events: WorldEvent[], ch: Character): voi
     const action = ch.plan.shift();
     if (!action) return;
     const error = refusal(context(s, events, ch, action), ch, action);
-    if (error) return fail(s, events, ch, error);
+    if (error) return fail(s, events, ch, error, action);
     ch.current = { action, path: [], phase: 'walking', ticksLeft: 0, repaths: 0 };
     return approach(s, events, ch);
   }
   const cur = ch.current;
-  if (!s.rules.actions[cur.action.type].enabled) return fail(s, events, ch, 'not_enabled');
+  if (!s.rules.actions[cur.action.type].enabled) return fail(s, events, ch, 'not_enabled', cur.action);
   if (--cur.ticksLeft > 0) return;
   if (cur.phase === 'doing') return complete(s, events, ch, cur.action);
   const next = cur.path[0];
@@ -239,9 +254,9 @@ function approach(s: WorldState, events: WorldEvent[], ch: Character): void {
   const reach = kind.reach?.(s, ch, a) ?? null;
   const d = reach ? distance(ch.pos, reach.rect) : 0;
   if (!reach || (d <= reach.range && !(needsRoom(a) && d === 0))) return begin(s, events, ch, a);
-  if (cur.repaths++ >= MAX_REPATHS) return fail(s, events, ch, 'unreachable');
+  if (cur.repaths++ >= MAX_REPATHS) return fail(s, events, ch, 'unreachable', a);
   const path = needsRoom(a) && d === 0 ? stepOff(s, ch.pos, reach.rect) : pathTo(s, ch.pos, reach.rect, reach.range);
-  if (!path) return fail(s, events, ch, 'unreachable');
+  if (!path) return fail(s, events, ch, 'unreachable', a);
   cur.path = path; cur.phase = 'walking'; cur.ticksLeft = stepTicks(s);
 }
 
@@ -258,9 +273,9 @@ function stepOff(s: WorldState, from: Pos, r: Rect): Pos[] | null {
 function begin(s: WorldState, events: WorldEvent[], ch: Character, a: Action): void {
   if (a.type === 'move') return complete(s, events, ch, a);
   const c = context(s, events, ch, a), error = refusal(c, ch, a);
-  if (error) return fail(s, events, ch, error);
+  if (error) return fail(s, events, ch, error, a);
   if (a.type === 'sleep') ch.status = 'asleep';
-  ch.current = { ...ch.current!, action: a, path: [], phase: 'doing', ticksLeft: sleepScale(s, ch, a) * Math.max(1, Math.ceil(number(c, s.rules.actions[a.type].ticks))) };
+  ch.current = { ...ch.current!, action: a, path: [], phase: 'doing', ticksLeft: Math.min(TICKS_PER_DAY, sleepScale(s, ch, a) * Math.max(1, Math.ceil(number(c, s.rules.actions[a.type].ticks)))) };
 }
 
 /** Sleeping away from home takes twice as long. */
@@ -277,7 +292,7 @@ function complete(s: WorldState, events: WorldEvent[], ch: Character, a: Action)
     ch.status = 'awake';
   }
   const c = context(s, events, ch, a), kind = kindOf(a), error = refusal(c, ch, a);
-  if (error) return fail(s, events, ch, error);
+  if (error) return fail(s, events, ch, error, a);
   const reach = kind.reach?.(s, ch, a);
   if (reach && distance(ch.pos, reach.rect) > reach.range) return approach(s, events, ch);
   ch.current = null;
@@ -285,13 +300,11 @@ function complete(s: WorldState, events: WorldEvent[], ch: Character, a: Action)
   const cost = price(c, a);
   if (cost > 0) moveCoins(s, holderOf(ch), { kind: 'treasury' }, cost);
   c.args = {};
-  const before = events.length;
-  kind.finish(c, ch, a);
+  const reported = kind.finish(c, ch, a) === 'reported';
   try { runEffects(c, s.rules.actions[a.type].effects); } catch (e) {
     if (!(e instanceof WorkLimit)) throw e;
-    note(c, 'rule_limit', { rule: a.type });
+    limitNote(c, a.type);
   }
   const type = EVENTS[a.type];
-  // Picking up a pile and repairing report themselves.
-  if (type && events.length === before) emit(c, type, c.args);
+  if (type && !reported) emit(c, type, c.args);
 }

@@ -19,6 +19,9 @@ Open http://127.0.0.1:5173. Ctrl+C saves the world and stops it; the next start 
 
 To start a fresh world, stop the server and delete the `data` folder.
 
+If the server says the world has stopped and it happens again after a restart, `npm run recover` takes the
+world back to just before the last rule change. A full copy of the broken world is kept beside it.
+
 | Setting | Default | |
 |---|---|---|
 | `METAVILLE_RESIDENTS` | 10 | 10 or 25, for a new world |

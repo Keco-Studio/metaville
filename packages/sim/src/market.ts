@@ -53,6 +53,7 @@ export const postOffer: ActionKind<'post_offer'> = {
     if (a.side === 'sell') return countItem(s, holderOf(ch), a.item) >= a.qty ? null : 'no_item';
     return ch.coins >= a.qty * a.unitPrice ? null : 'no_coins';
   },
+  coins: (_s, _ch, a) => (a.side === 'buy' ? a.qty * a.unitPrice : 0),
   finish: (c, ch, a) => {
     const s = c.state, id = newId(s, 'o');
     s.offers[id] = {
@@ -74,6 +75,10 @@ export const takeOffer: ActionKind<'take_offer'> = {
     const qty = Math.min(a.qty, o.qty);
     if (o.side === 'sell') return ch.coins >= qty * o.unitPrice ? null : 'no_coins';
     return countItem(s, holderOf(ch), o.item) >= qty ? null : 'no_item';
+  },
+  coins: (s, _ch, a) => {
+    const o = own(s.offers, a.offerId);
+    return o?.side === 'sell' ? Math.min(a.qty, o.qty) * o.unitPrice : 0;
   },
   finish: (c, ch, a) => {
     const s = c.state, o = s.offers[a.offerId]!, qty = Math.min(a.qty, o.qty), total = qty * o.unitPrice;
@@ -112,6 +117,7 @@ export const trade: ActionKind<'trade'> = {
     if (a.give.item === null && a.want.item === null && a.give.coins + a.want.coins === 0) return 'invalid';
     return has(s, ch, a.give);
   },
+  coins: (s, _ch, a) => ('accept' in a ? own(s.proposals, a.accept)?.want.coins ?? 0 : a.give.coins),
   finish: (c, ch, a) => {
     const s = c.state;
     if (!('accept' in a)) {

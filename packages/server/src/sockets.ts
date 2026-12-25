@@ -18,7 +18,7 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store): { clo
   const s = loop.state;
   // What everyone has already been sent, to send only what changed.
   const sent = new Map<Id, string>();
-  let things = '';
+  let things = '', land = landOf(s);
 
   const send = (ws: WebSocket, text: string): void => {
     if (ws.readyState !== WebSocket.OPEN) return;
@@ -54,6 +54,11 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store): { clo
   });
 
   const off = loop.onTick((_, events) => {
+    // The map and building sizes only travel with the whole world, so a change to either sends it all again.
+    if (s.tick % TICKS_PER_SECOND === 0) {
+      const now = landOf(s);
+      if (now !== land) { land = now; all(wholeWorld(s, store)); }
+    }
     const characters = changed(Object.values(s.characters).map(c => characterView(s, c)));
     const creatures = changed(Object.values(s.creatures));
     if (characters.length > 0 || creatures.length > 0 || s.tick % TICKS_PER_SECOND === 0) all({ t: 'frame', tick: s.tick, characters, creatures });
@@ -68,6 +73,7 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store): { clo
   return { close: () => { off(); for (const ws of wss.clients) ws.terminate(); wss.close(); } };
 }
 
+const landOf = (s: WorldState): string => `${s.ruleVersion} ${s.terrain.join()}`;
 const newsworthy = (e: WorldEvent): boolean => e.type !== 'action_failed';
 
 function wholeWorld(s: WorldState, store: Store): ServerMessage {

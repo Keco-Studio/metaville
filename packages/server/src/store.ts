@@ -73,10 +73,38 @@ export class Store {
     return s;
   }
 
+  /**
+   * Takes the world back to just before the last rule change, for when a law has broken it past replaying.
+   * A full copy is written first. Returns the tick it went back to, or null if the rules have not changed.
+   */
+  recover(backupPath: string): number | null {
+    const row = this.db.prepare(`SELECT tick FROM snapshots WHERE tick <
+      (SELECT MAX(tick) FROM inputs WHERE json_extract(body, '$.kind') = 'set_rules') ORDER BY tick DESC LIMIT 1`).get() as { tick: number } | undefined;
+    if (!row) return null;
+    this.db.prepare('VACUUM INTO ?').run(backupPath);
+    this.transaction(() => {
+      for (const table of ['snapshots', 'inputs', 'events']) this.db.prepare(`DELETE FROM ${table} WHERE tick > ?`).run(row.tick);
+      this.setLastTick(row.tick);
+    });
+    return row.tick;
+  }
+
   recentEvents(limit: number): WorldEvent[] {
     const rows = this.db.prepare('SELECT body FROM events ORDER BY id DESC LIMIT ?').all(limit) as { body: string }[];
     return rows.reverse().map(r => JSON.parse(r.body) as WorldEvent);
   }
 
   close(): void { this.db.close(); }
+}
+
+/** Makes sure only one program runs a world. The lock goes away with the program, even if it is killed. */
+export function lockWorld(path: string): { release(): void } {
+  mkdirSync(dirname(path), { recursive: true });
+  const db = new Database(`${path}.lock`, { timeout: 0 });
+  try { db.exec('BEGIN EXCLUSIVE'); } catch (e) {
+    db.close();
+    if ((e as { code?: string }).code?.startsWith('SQLITE_BUSY')) throw new Error(`The world in ${path} is already running`);
+    throw e;
+  }
+  return { release: () => db.close() };
 }

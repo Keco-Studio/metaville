@@ -33,6 +33,8 @@ export type Character = {
   plan: Action[];
   current: ActiveAction | null;
   lastError: ActionError | null;
+  /** What failed lately, and the tick from which habit may try it again. */
+  avoid: Record<string, number>;
 };
 export type ActiveAction = { action: Action; path: Pos[]; phase: 'walking' | 'doing'; ticksLeft: number; repaths: number };
 

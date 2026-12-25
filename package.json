@@ -8,6 +8,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p packages/shared && tsc --noEmit -p packages/sim && tsc --noEmit -p packages/server && tsc --noEmit -p packages/web",
     "dev": "node scripts/dev.mjs",
+    "recover": "node --import tsx packages/server/src/recover.ts",
     "e2e": "playwright test"
   },
   "devDependencies": {

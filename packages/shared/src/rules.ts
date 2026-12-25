@@ -27,7 +27,9 @@ export type Cond =
   | boolean | { flag: string } | { cmp: '<' | '<=' | '=' | '>=' | '>'; a: Expr; b: Expr }
   | { all: Cond[] } | { any: Cond[] } | { not: Cond } | { may_use: 'target' };
 
-const num = z.number().min(-1_000_000).max(1_000_000);
+/** The largest number a rule may hold, either side of zero. */
+export const MAX_VALUE = 1_000_000;
+const num = z.number().min(-MAX_VALUE).max(MAX_VALUE);
 const count = z.number().int().min(0).max(1_000_000);
 const positive = z.number().int().min(1).max(1_000_000);
 const id = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/);
