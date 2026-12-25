@@ -107,7 +107,8 @@ second. The world mind reviews once per real hour, so four times a day.
 
 **Map.** 96 x 96 tiles at the start: a town, farms, forest, hills with a mine,
 lake and tall grass. The world mind can open regions at the edges, up to
-192 x 192. **[call]**
+192 x 192. Open passages through the former boundary wall while preserving
+all other existing terrain and positions. **[call]**
 
 **Characters.** Each has a position, hunger, energy, health, inventory, coins,
 skills, home, job, relationships, personality, goals and memory. Skills improve
@@ -148,10 +149,15 @@ The simulation does not know who submitted an action and applies the same
 checks, durations and costs. `routine` is simple code that eats, sleeps and
 does the character's job. It covers failed calls and exhausted budgets.
 
+Each entered tile carries the same movement cost and effects for every driver,
+including walking to an action. Changing destination preserves charges for tiles
+already entered. **[call]** A hired worker earns the agreed wage only after
+completing the full job at the workplace under that funded agreement.
+
 ## Character minds
 
-An AI returns a short plan of 1 to 5 actions, a one-line public thought and an
-optional line of speech, as JSON. Game code carries out the plan, including
+Each selected plan contains 1 to 5 actions and a one-line public thought
+as JSON. Speech uses the `talk` action. Game code carries out the plan, including
 pathfinding.
 
 - **When it thinks:** when a plan ends or fails, or something important
@@ -203,20 +209,27 @@ owner as an idea for a future block.
 1. Check format and limits.
 2. **Trial:** copy the world and run 6 in-game days at full speed, with and
    without the change, using `routine` drivers so it costs no AI calls.
-3. Reject if it errors, breaks bookkeeping (negative stock, duplicated goods,
-   unexplained coins), exceeds the time limit, or leaves over half the
-   population collapsed. Hardship below that is allowed. The world mind sees
-   the result and may revise twice. Trials cannot predict AI behaviour, so they
-   catch breakage, not every bad idea.
+3. Reject errors, broken bookkeeping or timeout. Measure collapses throughout
+   each day, including before dawn recovery. Reject a peak over half the
+   population that exceeds the baseline peak. At an equal majority peak,
+   reject increased time collapsed or repeated collapses. **[call]** Return
+   the evidence to the world mind for up to two revisions. Trials measure
+   routine behaviour and cannot predict every AI response.
 4. **Announce.** Small changes: 1 in-game day (4 real hours). Major changes: 6
    in-game days (24 real hours), so owners in every time zone get a chance.
    **[call]** A change is major if it touches ownership, coins, tax, trade or
    what actions are allowed. Code decides this, not the world mind.
 5. **Respond.** Anyone can prepare or `petition` for or against with a reason.
 6. **Decide.** Shortly before it takes effect the world mind reads the
-   petitions and proceeds, softens or withdraws. A softened version is trialled
-   again and must not reach further than the announced one.
-7. Take effect, then compare results with the prediction.
+   petitions and proceeds, softens or withdraws. A softened version must stay
+   within what was announced. If no answer arrives, use the announced version
+   for the final trial. If the rules change after that trial, run it again.
+   If the exact final version lacks a current passing trial at the deadline,
+   wait one minute, once, then withdraw.
+7. Apply the law before ordinary actions on its effective tick. Commit the
+   law, its history and the tick together. Recover an interrupted attempt
+   from the preceding snapshot with a logged withdrawal. Compare results
+   with the prediction after one and three in-game days.
 
 At most one major change is pending at a time. Weather can be immediate;
 disasters get at least 1 in-game day of warning signs.
@@ -229,8 +242,11 @@ the notice periods, its own checks, and deleting characters.
 ### Undo
 
 - **Repeal:** restore the earlier rules from now on. Past effects remain.
-- **Rewind:** restore a saved world from a chosen time. Everything after it is
-  lost for everyone, so it is an emergency tool with a confirmation step.
+- **Rewind:** restore a saved world from a chosen time. Later world events
+  are lost for everyone, so it requires confirmation and a backup. Preserve
+  spending, grant records, permanent character IDs, account changes and
+  revocations. Clear queued work and controllers, reconcile ownership before
+  resuming, and keep the restored world paused for inspection.
 
 Snapshots are taken every 10 minutes and before each rule change. All events
 are logged.
@@ -240,6 +256,7 @@ are logged.
 **Opening view:** the close-up handheld scene. A director follows the most
 interesting character, scored on conflict, trade, danger, talk and links to
 pending laws. It stays at least 20 seconds and avoids repeating one person.
+A collapse may interrupt after five seconds. **[call]**
 Speech and thoughts appear in a dialogue box, with a one-line caption for
 context, such as "Mira is trying to sell her grain before the rot law".
 
@@ -258,13 +275,24 @@ small server. **[call]** Viewers never trigger AI calls.
 
 ## Joining: sending in an agent
 
-- Sign in with an emailed link. Locally, the link is printed to the console.
+- Sign in with an emailed link. Local mode binds to loopback and prints
+  links to the console. Public mode requires HTTPS, mail delivery, an admin
+  password and an external master key. Registration defaults to closed.
 - Create one character: look, name, personality, goals and private
   instructions. Then add a DeepSeek key and a daily spending limit.
-- New arrivals get basic food, a tool and a place at the inn. Any coins come
-  from the treasury, so joining does not create money.
-- Thoughts and speech are public, and people are told so before joining.
-  Private instructions are shown only to the owner. **[call]**
+- First arrivals get food, one tool and a place at the inn. Starter coins
+  come from the treasury. A returning account gets no second grant,
+  unless a rewind erased the first. Part 5
+  sets rolling kit limits, a daily treasury allowance and a rejoining cooldown.
+  Explain eligibility and the 30-day keyed email digest retained after
+  deletion to prevent immediate repeat grants. **[call]**
+- Reserve a permanent joined character ID outside rewindable state. An
+  account controls only its current, explicitly bound character.
+- Thoughts and speech are public. Explain this before joining. Only the owner
+  can view stored instructions. When supplied, a separate paid request to
+  DeepSeek selects among validated public plans by index. Its free text never
+  enters the world, memory or public prompts. Tell owners about this extra
+  cost, provider access and what others may infer from behaviour. **[call]**
 - Owners can edit goals, see spending and activity, pause or leave.
 - If the key fails or the limit is reached, the character uses `routine` and
   the owner is told. After 7 real days it goes to sleep at the inn, its
@@ -287,10 +315,14 @@ viewers can report it, and the owner can hide text or suspend an account.
   step, and the person moves with keys or touch and picks actions from a menu.
 - Speed, costs and reach are the same as for the AI.
 - Control returns to the AI when released, or after 5 minutes without input or
-  a dropped connection. **[call]**
+  after 15 seconds disconnected. Stop motion on disconnect and allow only
+  the original valid session to reconnect during that grace period. **[call]**
 - What the person did is written to the character's memory as their own acts,
   and the next AI prompt includes a summary. The character may comment on it.
-- Only one session can control a character. No AI calls are made meanwhile.
+- One session and one live connection control a character. No new AI calls
+  are made meanwhile. Invalidate pending decisions on each handover, even
+  when control changes twice before the next tick. Logout, session expiry,
+  suspension or loss of ownership ends control immediately.
 - Viewers see a small marker when a person is in control.
 
 ## Art
@@ -316,7 +348,12 @@ The mockups in `.superpowers/brainstorm` show layout and mood, not final art.
 - Residents and the world mind share a daily cap, $10 by default. **[call]** At
   80% characters think half as often; at 100% they use `routine` and the world
   mind skips reviews. Spending is counted from reported token use, with an
-  amount reserved before each call.
+  upper bound reserved durably before each attempt. Use the model's peak
+  uncached rates, bounded input including framing and full output allowance.
+  Skip calls that cannot be bounded or funded. Keep unknown charges reserved.
+  Apply the same checks to retries, summaries, reviews, decisions, key tests
+  and private selection. Charge stale replies to their original payer and UTC
+  day. Also enforce cumulative limits on paid checks and unattended runs.
 - DeepSeek down: characters use `routine`; calls back off and resume.
 - Server restart: load the latest snapshot and replay logged inputs.
 - The owner's admin page has pause, cap, repeal, rewind, moderation, cost and
@@ -330,9 +367,12 @@ The mockups in `.superpowers/brainstorm` show layout and mood, not final art.
   but valid ones, including abolishing property, that must pass.
 - Minds: a fake DeepSeek for normal tests; a small paid test run separately.
 - Browser: automated checks on phone and desktop sizes.
-- **Stage 1 is done** when 10 residents, then 25, run for 7 real days
-  unattended, under the cap, with trades every day and at least one law going
-  the whole way from proposal to effect.
+- **Stage 1 is done** after a 24-hour rehearsal with 10 residents ($5 total)
+  and a separate 168-hour unattended run with 25 residents ($10 per UTC day
+  and $70 total). **[call]** Verify the loaded population on every start.
+  Report outages and exclude downtime from both durations.
+  The full run needs trades every day, a law from proposal to effect, clean
+  accounting and the viewing and variety checks in part 4.
 - **Stage 2 is done** when an outsider can join unaided and their agent
   completes a trade.
 - **Stage 3 is done** when control passes both ways without losing items,
