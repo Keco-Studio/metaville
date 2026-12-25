@@ -17,3 +17,5 @@ export * from './worldgen';
 export * from './routine';
 export * from './residents';
 export { holderOf, usable } from './kinds';
+export * from './measure';
+export * from './trial';

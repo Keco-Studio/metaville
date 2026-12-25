@@ -7,3 +7,4 @@ export * from './billing';
 export * from './mindStore';
 export * from './settings';
 export * from './thinking';
+export * from './trial';
