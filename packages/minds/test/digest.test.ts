@@ -1,14 +1,14 @@
 import type { Law, WorldState } from '@metaville/shared';
 import { applyTick, createWorld, measure } from '@metaville/sim';
 import { expect, test } from 'vitest';
-import { decisionPrompt, digestText, reviewPrompt, type Digest, type PastLaw } from '../src/index';
+import { EXAMPLES, decisionPrompt, digestText, reviewPrompt, rhythm, type Digest, type PastLaw } from '../src/index';
 import { person } from '../../sim/test/helpers';
 
 const law = (id: string, more: Partial<Law> = {}): Law => ({
   id, title: 'A lower fee', reason: 'Trade is slow.', prediction: 'More sales within a day.', changes: [{ in: 'values', key: 'tax.sale_percent', to: 2 }],
   announced: [{ in: 'values', key: 'tax.sale_percent', to: 2 }], major: true, announcedTick: 0, effectTick: 432_000, petitions: [], delayed: false, ...more,
 });
-const digest = (s: WorldState, more: Partial<Digest> = {}): Digest => ({ now: measure(s), dayAgo: null, threeDaysAgo: null, events: [], pending: [], past: [], lastReviews: [], ...more });
+const digest = (s: WorldState, more: Partial<Digest> = {}): Digest => ({ now: measure(s), dayAgo: null, threeDaysAgo: null, events: [], pending: [], past: [], lastReviews: [], rhythm: '', ...more });
 
 test('the digest fits, even for a town of 125 with a long history', () => {
   const s = createWorld(1, 25), long = 'very long words '.repeat(30);
@@ -46,4 +46,23 @@ test('with four long laws waiting, each has its petitions heard, above all in it
   const pending = [1, 2, 3, 4].map(n => law(`l${n}`, { reason: 'r'.repeat(300), prediction: 'p'.repeat(200), changes: [{ in: 'values', key: 'mood', to: 'x'.repeat(1500) }], petitions: petitions(n) })), d = digest(s, { pending });
   const text = digestText(s, d); for (const l of pending) expect(text).toContain(`(${l.id}), major`); expect(text.match(/in all 0 for and 25 against/g)).toHaveLength(4);
   const asked = decisionPrompt(s, pending[3]!, d).at(-1)!.content, own = asked.slice(asked.indexOf('Now decide only')); expect(own.match(/is against it: "4 w/g)).toHaveLength(8); expect(own).toContain('0 for and 25 against');
+});
+const DAY = 72_000, note = (tick: number, text: string) => ({ tick, text });
+test('it is told how long the town has been left alone, and what it has not tried', () => {
+  const s = createWorld(1, 10); s.tick = 10 * DAY;
+  expect(rhythm(s, [], [])).toMatch(/not changed anything yet.*time for something new/i);
+  // Neither looking on, nor failing, nor deciding about an old law is a change.
+  const quiet = rhythm(s, [note(5 * DAY, 'Sent rain for 8 hours: Dry.'), note(9 * DAY, 'Did nothing: Sent home happy.'), note(9 * DAY + 5, 'Changed nothing: no'), note(9 * DAY + 9, 'Kept "Fee": Fair.')], []);
+  expect(quiet).toContain('last change was 5 days ago'); expect(quiet).toMatch(/time for something new/i); expect(quiet).not.toMatch(/not tried lately:.*weather/i); expect(quiet).toMatch(/not tried lately:.*season.*disaster.*region.*law.*new things/i);
+  const fresh = rhythm(s, [note(10 * DAY - 18_000, 'Announced a blight: Grey spots.')], []); expect(fresh).toContain('6 hours ago'); expect(fresh).toMatch(/give it time/i); expect(fresh).not.toMatch(/time for something new/i); expect(fresh).not.toMatch(/not tried lately:.*disaster/i);
+});
+test('laws and new things count from the day they were announced, unless they were refused', () => {
+  const s = createWorld(1, 10); s.tick = 10 * DAY; const mushroom = [{ in: 'items' as const, key: 'mushroom', to: s.rules.items.bread! }];
+  const text = rhythm(s, [], [law('l1', { announcedTick: 8 * DAY }), law('l2', { announcedTick: 7 * DAY, changes: mushroom })]); expect(text).toContain('2 days ago'); expect(text).not.toMatch(/not tried lately:.*(a law|new things)/i);
+  expect(rhythm(s, [note(DAY, 'Turned the season to autumn: Time.')], [])).toMatch(/not tried lately:.*season/i);
+});
+test('the review ends with the rhythm of the town, the decision about a law does not', () => {
+  const s = createWorld(1, 10), d = digest(s, { rhythm: 'RHYTHM' }); expect(reviewPrompt(s, d)[1]!.content).toContain('RHYTHM'); expect(decisionPrompt(s, law('l1'), d)[1]!.content).not.toContain('RHYTHM');
+  // The manual is the same for everyone and always, so that DeepSeek can reuse it.
+  expect(reviewPrompt(s, d)[0]!.content).toBe(decisionPrompt(s, law('l1'), digest(s))[0]!.content); expect(EXAMPLES[0]!.do).not.toBe('nothing');
 });

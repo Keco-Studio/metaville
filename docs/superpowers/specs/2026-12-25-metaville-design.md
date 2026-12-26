@@ -178,7 +178,8 @@ stories from day one.
 
 At each review it receives a digest: population needs, stocks, prices, wealth
 spread, notable events, petitions, current rules, its past changes and their
-measured effects. It may do nothing, or propose one of:
+measured effects, and how long ago it last changed something. It aims for
+about one change per in-game day. It may do nothing, or propose one of:
 
 1. **Nature:** weather, season, growth, migration, disaster.
 2. **Content:** a creature, item, recipe, crop, building or region, from

@@ -8,7 +8,7 @@ const world = () => createWorld(1, 10), rules = defaultRules(), read = (x: unkno
 const why = (x: unknown): string => { const r = read(x); return r.ok ? `ok: ${JSON.stringify(r.proposal)}` : r.why; };
 const law = (...changes: unknown[]) => ({ do: 'law', title: 'T', reason: 'R', prediction: 'P', changes });
 const content = (...changes: unknown[]) => ({ ...law(...changes), do: 'content' });
-const empty = { now: measure(world()), dayAgo: null, threeDaysAgo: null, events: [], pending: [], past: [], lastReviews: [] };
+const empty = { now: measure(world()), dayAgo: null, threeDaysAgo: null, events: [], pending: [], past: [], lastReviews: [], rhythm: '' };
 const item = { name: 'Mushroom', tags: ['food'], feeds: 10, heals: 0, wearLimit: null };
 
 test.each(EXAMPLES.map(e => [`${e.do} ${e.do === 'nature' ? e.input.kind : ''}`, e] as const))('reads %s, as shown in the instructions', (_, e) => {

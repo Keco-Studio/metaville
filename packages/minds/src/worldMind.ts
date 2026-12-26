@@ -1,6 +1,6 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR, type Id, type Input, type Law, type RuleChange, type WorldEvent, type WorldState } from '@metaville/shared';
 import { lawRefusal, measure, same, type Measures, type TrialResult } from '@metaville/sim';
-import type { Digest, PastLaw } from './digest';
+import { rhythm, type Digest, type PastLaw } from './digest';
 import type { Line } from './line';
 import { townNews } from './news';
 import type { Message } from './prices';
@@ -28,7 +28,7 @@ const DECIDE_BEFORE = TICKS_PER_HOUR;
 /** A first answer and two revisions. */
 const TRIES = 3;
 const REVIEW_TOKENS = 3000, DECISION_TOKENS = 1500;
-const PAST = 40, REVIEWS = 12, EVENTS = 4000;
+const PAST = 40, REVIEWS = 12, /** Enough for eight days of the town. */ NOTES = 60, EVENTS = 4000;
 
 /** Looks at the town every real hour and may change one thing; and decides about each coming law in its last hour. */
 export class WorldMind {
@@ -64,9 +64,11 @@ export class WorldMind {
 
   private digest(s: WorldState): Digest {
     const { history } = this.o, at = (ago: number): Measures | null => history.stats(s.tick - ago - TICKS_PER_HOUR, s.tick - ago).at(-1) ?? null;
+    const pending = Object.values(s.laws), past = history.laws(PAST), notes = history.reviews(NOTES);
     return {
-      now: measure(s), dayAgo: at(TICKS_PER_DAY), threeDaysAgo: at(3 * TICKS_PER_DAY), pending: Object.values(s.laws), past: history.laws(PAST),
-      events: townNews(s, history.news(s.tick - REVIEW_EVERY, EVENTS)), lastReviews: history.reviews(REVIEWS).map(r => r.text),
+      now: measure(s), dayAgo: at(TICKS_PER_DAY), threeDaysAgo: at(3 * TICKS_PER_DAY), pending, past,
+      events: townNews(s, history.news(s.tick - REVIEW_EVERY, EVENTS)), lastReviews: notes.slice(-REVIEWS).map(r => r.text),
+      rhythm: rhythm(s, notes, [...pending, ...past.filter(p => p.outcome !== 'refused').map(p => p.law)]),
     };
   }
 

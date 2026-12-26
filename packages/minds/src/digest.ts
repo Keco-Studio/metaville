@@ -11,6 +11,8 @@ export type PastLaw = {
 export type Digest = {
   now: Measures; dayAgo: Measures | null; threeDaysAgo: Measures | null;
   events: string[]; pending: Law[]; past: PastLaw[]; lastReviews: string[];
+  /** How long the town has been left alone, and with what. Only for reviews. */
+  rhythm: string;
 };
 
 /** Letters for each part. Together with the titles they stay under 40,000. */
@@ -92,6 +94,26 @@ export function lawLines(s: WorldState, l: Law, room: number): string[] {
 }
 /** No single law may crowd out the others. */
 const pendingLines = (s: WorldState, laws: Law[]): string[] => laws.flatMap(l => lawLines(s, l, Math.floor(ROOM.pending / laws.length)));
+
+/** What it can do, and how its own notes about that begin. Laws and new things are known from the laws themselves. */
+const KINDS: [string, RegExp | null][] = [
+  ['weather', /^Sent /], ['the season', /^Turned the season /], ['a disaster', /^Announced an? [a-z]/], ['a new region', /^Opened /], ['more plants or creatures', /^Placed /], ['a law', null], ['new things to find, make or build', null],
+];
+const QUIET = TICKS_PER_DAY, LATELY = 8 * TICKS_PER_DAY;
+/** `laws` are those that were really announced. */
+export function rhythm(s: WorldState, reviews: { tick: number; text: string }[], laws: Law[]): string {
+  const isLaw = (l: Law): boolean => l.changes.some(c => c.in === 'values' || c.in === 'actions' || c.in === 'triggers');
+  const done = [
+    ...reviews.flatMap(r => { const k = KINDS.find(([, begins]) => begins?.test(r.text)); return k ? [{ kind: k[0], tick: r.tick }] : []; }),
+    ...laws.map(l => ({ kind: KINDS[isLaw(l) ? 5 : 6]![0], tick: l.announcedTick })),
+  ];
+  const last = Math.max(-1, ...done.map(x => x.tick)), ago = s.tick - last, untried = KINDS.map(([k]) => k).filter(k => !done.some(x => x.kind === k && s.tick - x.tick < LATELY));
+  return [
+    last < 0 ? 'You have not changed anything yet.' : `Your last change was ${span(ago)} ago.`,
+    last < 0 || ago >= QUIET ? 'The town has been left alone for long enough: it is time for something new, unless many are in trouble.' : 'Give it time to show what it does, unless something calls for you.',
+    ...(untried.length > 0 ? [`Not tried lately: ${untried.join('; ')}.`] : []),
+  ].join(' ');
+}
 
 /** Everything the world mind is told of the town, in at most 40,000 letters. What changes least comes first, so DeepSeek can reuse it. */
 export function digestText(s: WorldState, d: Digest): string {

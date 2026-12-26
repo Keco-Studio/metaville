@@ -103,3 +103,8 @@ test('a law that failed is remembered however many were refused since', async ()
   const t = town([law(tax(15))]), old = { law: { id: 'l1', title: 'Fee', reason: 'R', prediction: 'P', changes: tax(15), announced: tax(15), major: true, announcedTick: 0, effectTick: 0, petitions: [], delayed: false }, outcome: 'failed' as const, tick: 1, undo: [], before: null, after: { day1: null, day3: null } };
   t.h.record(old); for (let i = 0; i < 60; i++) t.h.record({ ...old, law: { ...old.law, id: `r${i}`, changes: tax(16 + i) }, outcome: 'refused' }); await t.hour(); expect(t.laws()).toEqual([]); expect(t.tried).toEqual([]); expect(t.asked(1)).toContain('already proposed exactly this');
 });
+
+test('each review hears how long nothing has changed, and what was refused does not count', async () => {
+  const t = town([law(tax(90)), { do: 'nothing', reason: 'Rest.' }, { do: 'nothing', reason: 'Rest.' }, { do: 'nature', reason: 'Dry.', input: { kind: 'set_weather', weather: 'rain', hours: 3 } }, { do: 'nothing', reason: 'Rest.' }], [no('worse')]);
+  await t.step(2); await t.hour(); expect(t.asked(2)).toMatch(/not changed anything yet/); await t.hour(); await t.hour(); expect(t.asked(4)).toContain('last change was 6 hours ago');
+});
