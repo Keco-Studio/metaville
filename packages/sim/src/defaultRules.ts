@@ -26,6 +26,7 @@ export function defaultRules(): RuleSet {
       'nature.growth': 1,
       'offer.days': 1,
       'work.public_wage': 4,
+      'town.spend_percent': 30,
     },
     items: {
       grain: raw('Grain'), berries: food('Berries', 8), fish: food('Fish', 12), wood: raw('Wood'),

@@ -6,9 +6,10 @@ import { closeOffer, closeProposal } from './market';
 import { growthFactor } from './nature';
 import { distance, footprint, isWalkable, type Rect } from './path';
 import { next } from './rng';
+import { townBuys } from './town';
 
 const NEEDS_EVERY = 50;
-const DAWN = 5;
+const DAWN = 5, TOWN_SHOPS = 9;
 const PILE_DAYS = 3;
 const HEALTH_PER_DAY = 20;
 /** A cold is a nuisance: it takes this much health a day, but never more than down to what it leaves. */
@@ -23,6 +24,7 @@ export function runUpkeep(s: WorldState, events: WorldEvent[]): void {
   if (s.tick % TICKS_PER_HOUR !== 0) return;
   emit(context(s, events), 'hour_start', { hour: hourOf(s.tick) });
   if (hourOf(s.tick) === DAWN) dawn(s, events);
+  if (hourOf(s.tick) === TOWN_SHOPS) townBuys(context(s, events));
 }
 
 function tireAndHunger(s: WorldState, events: WorldEvent[], ch: Character): void {

@@ -31,6 +31,7 @@ export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): s
     case 'gave': return `${a} gave ${b} ${some(d.qty, d.item)}`;
     case 'hired': return `${a} hired ${b} for ${coins(d.wage)}`;
     case 'worked': return `${a} finished work for ${b} and earned ${coins(d.wage)}`;
+    case 'town_bought': return `The town bought ${some(d.qty, d.item)} from ${a} for ${coins(d.total)}${d.use === 'repair' ? ', for repairs' : ` and gave ${Number(d.qty) === 1 ? 'it' : 'them'} to ${b}`}`;
     case 'public_work': return `${a} fixed up the town ${pretty(d.kind)} for ${coins(d.wage)}`;
     case 'building_built': return `${a} built a ${pretty(d.kind)}`;
     case 'first_made': return `${a} made the first ${pretty(d.item)}`;

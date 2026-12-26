@@ -24,6 +24,9 @@ const FIRST_PRICE: Record<string, number> = {
 const SPARE_TO_SELL = 4;
 const ENOUGH_STOCK = 16;
 const BATCH = 6;
+const MARGIN = 1.3;
+/** Coins for each point of food that are still worth paying: 18 for a hot meal, not quite 5 for a fish. */
+const FAIR_FOOD = 0.4;
 const OWN_FOOD = 3;
 const COMFORTABLE = 60;
 /** What can be done without taking a step. */
@@ -72,15 +75,17 @@ function feed(s: WorldState, ch: Character): Action[] | null {
   const foods = Object.entries(s.rules.items).filter(([, d]) => d.feeds > 0);
   const carried = foods.filter(([i]) => holds(s, ch, i) > 0).sort((a, b) => b[1].feeds - a[1].feeds)[0];
   // People with money to spare would rather buy a proper meal than live on what they gather.
+  const fair = (o: Offer | undefined): boolean => !!o && o.unitPrice <= FAIR_FOOD * (own(s.rules.items, o.item)?.feeds ?? 0);
   const treat = ch.coins >= COMFORTABLE && foods.filter(([i, d]) => d.feeds > (carried?.[1].feeds ?? 0) && !products(s, ch).includes(i))
-    .sort((a, b) => b[1].feeds - a[1].feeds).map(([i]) => cheapest(s, ch, i)).find(o => o);
+    .sort((a, b) => b[1].feeds - a[1].feeds).map(([i]) => cheapest(s, ch, i)).find(fair);
   if (treat) return buy(ch, treat, OWN_FOOD);
   if (carried) return [{ type: 'eat', item: carried[0] }];
   const offers = foods.flatMap(([i, d]) => { const o = cheapest(s, ch, i); return o ? [{ o, per: o.unitPrice / d.feeds }] : []; });
   offers.sort((a, b) => a.per - b.per);
-  if (offers[0]) return buy(ch, offers[0].o, OWN_FOOD);
+  if (offers[0] && fair(offers[0].o)) return buy(ch, offers[0].o, OWN_FOOD);
   const wild = open(s, ch, n => (own(s.rules.items, own(s.rules.nodes, n.kind)?.item)?.feeds ?? 0) > 0);
-  return wild ? gatherAt(wild, 3) : null;
+  if (wild) return gatherAt(wild, 3);
+  return offers[0] ? buy(ch, offers[0].o, OWN_FOOD) : null;
 }
 
 function rest(s: WorldState, ch: Character): Action[] | null {
@@ -137,11 +142,13 @@ function restock(s: WorldState, ch: Character): Action[] | null {
   for (const name of jobOf(ch).craft ?? []) {
     const r = own(s.rules.recipes, name);
     if (!r || (holds(s, ch, r.out) + listed(s, ch, r.out)) >= ENOUGH_STOCK) continue;
-    const income = askingPrice(ch, r.out) * r.qty;
+    // What all of it would cost together has to leave something to live on. What they carry was paid for too.
+    const cost = Object.entries(r.in).reduce((sum, [item, n]) => sum + n * (cheapest(s, ch, item)?.unitPrice ?? own(FIRST_PRICE, item) ?? 0), 0);
+    if (cost * MARGIN > askingPrice(ch, r.out) * r.qty) continue;
     for (const [item, n] of Object.entries(r.in)) {
       if (holds(s, ch, item) >= n || products(s, ch).includes(item)) continue;
       const o = cheapest(s, ch, item);
-      if (o && o.unitPrice * n < income) return buy(ch, o, BATCH * n);
+      if (o) return buy(ch, o, BATCH * n);
     }
   }
   return null;

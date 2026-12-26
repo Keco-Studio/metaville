@@ -4,7 +4,7 @@ import { quoted } from './observe';
 const TALK = 8;
 const WEATHER: Record<string, string> = { clear: 'The sky cleared.', rain: 'It began to rain.', storm: 'A storm broke.', drought: 'A drought began.', snow: 'It began to snow.' };
 /** What people do all day, told as totals. */
-const TOTALS: Record<string, string> = { item_gathered: 'Gathered', item_crafted: 'Made', item_eaten: 'Eaten', item_sold: 'Sold', offer_expired: 'Offered without a buyer' };
+const TOTALS: Record<string, string> = { item_gathered: 'Gathered', item_crafted: 'Made', item_eaten: 'Eaten', item_sold: 'Sold', town_bought: 'Bought by the town', offer_expired: 'Offered without a buyer' };
 
 /** What happened in town, in words, for the world mind. */
 export function townNews(s: WorldState, events: WorldEvent[]): string[] {

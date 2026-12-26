@@ -10,3 +10,8 @@ test('everything the world mind does is told in plain words', () => {
   expect(say('nature_refused', { what: 'place', reason: 'x' })).toBeNull(); expect(say('law_refused', law)).toBeNull();
 });
 test('time left is told roughly', () => { expect([432_000, 72_000, 71_000, 9000, 3000, 100, -5].map(until)).toEqual(['in 6 days', 'in 1 day', 'in 24 hours', 'in 3 hours', 'in 1 hour', 'within the hour', 'within the hour']); });
+test('the news says what the town bought, and for whom', () => {
+  const say = (data: object, targetId?: string) => sentence({ tick: 1, type: 'town_bought', actorId: 'c1', ...(targetId ? { targetId } : {}), data } as never, id => (id === 'c1' ? 'Fenn' : 'Wren'));
+  expect(say({ item: 'plank', qty: 3, total: 12, use: 'repair' })).toBe('The town bought 3 planks from Fenn for 12 coins, for repairs');
+  expect(say({ item: 'medicine', qty: 1, total: 7, use: 'sick' }, 'c2')).toBe('The town bought 1 medicine from Fenn for 7 coins and gave it to Wren');
+});

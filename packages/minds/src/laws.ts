@@ -5,7 +5,7 @@ const list = (r: Record<string, number>): string => Object.entries(r).map(([k, n
 const amount = (e: Expr): string => (typeof e === 'number' ? `${e} coins` : 'coins that depend on the case');
 /** Values explained in words below. Any other is one a law has added. */
 const TOLD = new Set(['property.enforced', 'property.min_condition', 'food.spoil_days', 'tax.sale_percent', 'needs.fed_per_day', 'needs.energy_per_day',
-  'needs.starve_per_day', 'health.cold_percent', 'move.ticks_per_tile', 'nature.growth', 'offer.days', 'work.public_wage']);
+  'needs.starve_per_day', 'health.cold_percent', 'move.ticks_per_tile', 'nature.growth', 'offer.days', 'work.public_wage', 'town.spend_percent']);
 
 /** The rules as they stand, in words. It says the same for everyone, so DeepSeek can reuse it. */
 export function lawsText(r: RuleSet): string {
@@ -16,6 +16,7 @@ export function lawsText(r: RuleSet): string {
   out.push(`Each day costs you about ${v['needs.fed_per_day']} food and ${v['needs.energy_per_day']} energy, out of 100. Starving costs health, and at 0 you collapse and drop all you carry.`);
   if (Number(v['health.cold_percent']) > 0) out.push('Sleeping away from home, and wet weather, can give you a cold. It lasts two days, costs health and makes work half as slow again. Medicine cures it at once.');
   out.push(`Offers stay on the market for ${v['offer.days']} day(s). The town pays ${v['work.public_wage']} coins for repair work while it has money.`);
+  if (Number(v['town.spend_percent']) > 0) out.push(`At nine each morning the town spends ${v['town.spend_percent']}% of what it can spare at the market, from the poorest sellers first: medicine for the ill, bread or meals for the poor, planks for repairs. It buys only what is on offer at a fair price.`);
   for (const [name, a] of Object.entries(r.actions)) if (a.enabled && a.coins !== 0) out.push(`"${name}" costs ${amount(a.coins)}.`);
   for (const [k, x] of Object.entries(v)) if (!TOLD.has(k)) out.push(`${k} is ${x}.`);
   for (const t of r.triggers) if (t.id !== 'sale_tax') out.push(`Law "${t.id}": when ${t.on}, ${JSON.stringify(t.effects).slice(0, 200)}`);

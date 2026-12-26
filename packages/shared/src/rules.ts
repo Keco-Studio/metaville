@@ -130,6 +130,7 @@ export const ENGINE_VALUES: Record<string, 'flag' | [min: number, max: number]> 
   'nature.growth': [0, 100],
   'offer.days': [0, 100],
   'work.public_wage': [0, 10_000],
+  'town.spend_percent': [0, 100],
 };
 
 export type ParsedRules = { ok: true; rules: RuleSet } | { ok: false; errors: string[] };

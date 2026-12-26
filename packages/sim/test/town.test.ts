@@ -1,0 +1,38 @@
+import { expect, test } from 'vitest';
+import { applyTick, audit, countItem, createItem, createWorld, deserialize, routinePlan, serialize } from '../src/index';
+
+const me = (id: string) => ({ kind: 'character' as const, id });
+/** Just before nine in the morning, with somebody selling at the market. */
+const morning = (treasury = 350) => {
+  const s = createWorld(1, 10), all = Object.values(s.characters), by = (job: string) => all.find(c => c.job === job)!; s.tick = 9 * 3000 - 1; s.ledger.coins += treasury - s.treasury; s.treasury = treasury;
+  for (const c of all) { c.driver = 'human'; c.plan = []; }
+  for (const b of Object.values(s.buildings)) b.condition = 100;
+  const sells = (job: string, item: string, qty: number, unitPrice: number) => { const id = `t${item}${job}`; s.offers[id] = { id, by: by(job).id, side: 'sell', item, qty, unitPrice, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 9000 }; createItem(s, { kind: 'offer', id }, item, qty); return id; };
+  return { s, by, sells, go: () => applyTick(s, []).filter(e => e.type === 'town_bought') };
+};
+test('the town buys planks from poor sellers and mends what everyone uses', () => {
+  const { s, by, sells, go } = morning(), well = Object.values(s.buildings).find(b => b.ownerId === null)!; well.condition = 70; by('carpenter').coins = 5; by('miller').coins = 40; s.ledger.coins -= 155; sells('miller', 'plank', 9, 2); sells('carpenter', 'plank', 9, 4);
+  const events = go(); expect(events).toMatchObject([{ actorId: by('carpenter').id, data: { item: 'plank', qty: 3, total: 12, use: 'repair' } }]);
+  expect(well.condition).toBe(100); expect(by('carpenter').coins).toBe(17); expect(s.treasury).toBe(338); expect(audit(s)).toEqual([]);
+});
+test('it buys medicine for the ill and a meal for the poor who carry no food, and hands them over', () => {
+  const { s, by, sells, go } = morning(), ill = by('fisher'), poor = by('miner'); ill.illUntil = s.tick + 9000; poor.coins = 3; by('healer').coins = by('cook').coins = 20; s.ledger.coins -= 257; poor.items = poor.items.filter(k => k.item !== 'bread'); s.ledger.items.bread! -= 2; sells('healer', 'medicine', 3, 7); sells('cook', 'meal', 3, 8);
+  expect(go().map(e => [e.data.use, e.targetId])).toEqual([['sick', ill.id], ['poor', poor.id]]); expect(countItem(s, me(ill.id), 'medicine')).toBe(1); expect(countItem(s, me(poor.id), 'meal')).toBe(1); expect(audit(s)).toEqual([]);
+});
+test('it keeps a reserve, spends a share a day, and buys nothing dear or from the rich', () => {
+  const low = morning(50); low.by('healer').coins = 20; low.by('fisher').illUntil = low.s.tick + 9000; low.sells('healer', 'medicine', 1, 7); expect(low.go()).toEqual([]);
+  const dear = morning(); dear.by('healer').coins = 20; dear.by('fisher').illUntil = dear.s.tick + 9000; dear.sells('healer', 'medicine', 1, 80); expect(dear.go()).toEqual([]);
+  const rich = morning(); rich.by('fisher').illUntil = rich.s.tick + 9000; rich.by('healer').coins = 500; rich.sells('healer', 'medicine', 1, 7); expect(rich.go()).toEqual([]);
+  const off = morning(); off.s.rules.values['town.spend_percent'] = 0; off.by('healer').coins = 20; off.by('fisher').illUntil = off.s.tick + 9000; off.sells('healer', 'medicine', 1, 7); expect(off.go()).toEqual([]);
+  const old = createWorld(1, 10); delete old.rules.values['town.spend_percent']; expect(deserialize(serialize(old)).rules.values['town.spend_percent']).toBe(30);
+});
+test('by habit, a cook counts all ingredients together and buys only at a gain', () => {
+  const { s, by, sells } = morning(), cook = by('cook'); cook.needs = { fed: 100, energy: 100, health: 100 }; cook.coins = 100; cook.asking.meal = 12;
+  sells('fisher', 'fish', 9, 8); sells('forager', 'berries', 9, 6); expect(routinePlan(s, cook.id)[0]).not.toMatchObject({ type: 'take_offer' });
+  s.offers.tfishfisher!.unitPrice = 4; s.offers.tberriesforager!.unitPrice = 3; expect(routinePlan(s, cook.id)[0]).toMatchObject({ type: 'take_offer' });
+});
+test('by habit, the hungry do not pay a silly price while there are berries to pick', () => {
+  const { s, by, sells } = morning(), c = by('miner'); c.needs.fed = 45; c.items = c.items.filter(k => k.item !== 'bread'); s.ledger.items.bread! -= 2; sells('fisher', 'fish', 9, 10);
+  expect(routinePlan(s, c.id)[0]).toMatchObject({ type: 'gather' }); s.offers.tfishfisher!.unitPrice = 4; expect(routinePlan(s, c.id)[0]).toMatchObject({ type: 'take_offer' });
+  s.offers.tfishfisher!.unitPrice = 10; for (const n of Object.values(s.nodes)) n.amount = 0; expect(routinePlan(s, c.id)[0]).toMatchObject({ type: 'take_offer' });
+});

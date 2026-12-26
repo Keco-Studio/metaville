@@ -13,6 +13,7 @@ export function retell(s: WorldState, e: WorldEvent, id: Id): string | null {
   switch (e.type) {
     case 'item_sold': return mine ? `You sold ${thing} to ${them} for ${d.total} coins.` : `You bought ${thing} from ${them} for ${d.total} coins.`;
     case 'talked': if (d.hidden) return `You talked with ${them}.`; return mine ? `You said to ${them}: ${text}` : `${them} said to you: ${text}`;
+    case 'town_bought': return mine ? `The town bought ${thing} from you for ${d.total} coins.` : `The town bought ${thing} and gave it to you.`;
     case 'gave': return mine ? `You gave ${thing} to ${them}.` : `${them} gave you ${thing}.`;
     case 'traded': return `You and ${them} made a swap.`;
     case 'trade_proposed': return mine ? 'You proposed a trade.' : `${them} proposed a trade to you.`;
@@ -77,12 +78,12 @@ export function actedMyself(s: WorldState, id: Id, from: number, to: number, eve
   const spoken: string[] = [], deals: string[] = [], chores = new Map<string, number>();
   for (const e of events) {
     if (e.tick < from || e.tick > to || e.data.hidden) continue;
-    if (e.actorId !== id && !(e.targetId === id && ['item_sold', 'traded', 'hired', 'worked'].includes(e.type))) continue;
+    if (e.actorId !== id && !(e.targetId === id && ['item_sold', 'traded', 'hired', 'worked', 'town_bought'].includes(e.type))) continue;
     const line = e.type === 'petitioned' ? 'You petitioned ' + e.data.stance + ' the law: "' + quoted(String(e.data.text)) + '".' : retell(s, e, id);
     if (!line) continue;
     if (e.type === 'talked' || e.type === 'petitioned') spoken.push(line);
     else if (['item_sold', 'gave', 'traded', 'trade_proposed', 'work_proposed', 'hired', 'worked', 'offer_posted'].includes(e.type)) deals.push(line);
-    else if (['item_gathered', 'item_crafted', 'item_eaten', 'picked_up', 'building_built', 'repaired', 'befriended', 'public_work'].includes(e.type))
+    else if (['item_gathered', 'item_crafted', 'item_eaten', 'picked_up', 'building_built', 'repaired', 'befriended', 'public_work', 'town_bought'].includes(e.type))
       chores.set(line, (chores.get(line) ?? 0) + 1);
   }
   // Each kind has room of its own first. What is left over goes to whatever did not fit.

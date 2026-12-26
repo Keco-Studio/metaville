@@ -9,7 +9,7 @@ export function deserialize(text: string): WorldState {
   // Petitions came with laws.
   if (!(s.laws as unknown)) { s.laws = {}; s.rules.actions.petition.enabled = true; }
   s.weather ??= { kind: 'clear', untilTick: 0 }; s.season ??= 'summer'; s.disasters ??= {}; s.lastDisaster ??= null;
-  s.rules.values['health.cold_percent'] ??= 20;
+  s.rules.values['health.cold_percent'] ??= 20; s.rules.values['town.spend_percent'] ??= 30;
   for (const c of Object.values(s.characters)) {
     c.avoid ??= {}; c.thought ??= ''; c.lodged ??= false; c.joined ??= false;
     const r = c.personality === '' ? RESIDENTS.find(x => x.name === c.name) : undefined;
