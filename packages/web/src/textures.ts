@@ -90,9 +90,9 @@ export class Pictures {
     return this.make(key, () => { const { sprite, shadow, ...rest } = building(kind, w, h, kind === 'house' ? seed % 20 : seed, look, this.season, trade); extras.set(key, rest); this.textures.addCanvas(`shadow-${key}`, canvas(shadow.w, shadow.h, shadow.d)); return sprite; });
   }
   /** The same building opened up, and where everything in it is. */
-  room(kind: string, w: number, h: number, seed: number, look?: Look, trade?: string, night = false): { name: string; room: Omit<Room, 'sprite'> } {
-    const home = kind === 'house', name = `room-${kind}-${w}x${h}-${home ? `${trade ?? ''}${seed % 20}` : 0}${tag(look)}${night ? '-night' : ''}`;
-    this.make(name, () => { const { sprite, ...rest } = room(kind, w, h, home ? seed % 20 : seed, trade, !!look, night); this.rooms.set(name, rest); return sprite; });
+  room(kind: string, w: number, h: number, seed: number, look?: Look, trade?: string, night = false, comfort = 0): { name: string; room: Omit<Room, 'sprite'> } {
+    const home = kind === 'house', name = `room-${kind}-${w}x${h}-${home ? `${trade ?? ''}${seed % 20}` : 0}${tag(look)}${night ? '-night' : ''}${comfort ? `-${comfort}` : ''}`;
+    this.make(name, () => { const { sprite, ...rest } = room(kind, w, h, home ? seed % 20 : seed, trade, !!look, night, comfort); this.rooms.set(name, rest); return sprite; });
     return { name, room: this.rooms.get(name)! };
   }
   wares(item: string, part: Part): string { return this.make(`wares-${item}-${part}`, () => wares(item, part)); }

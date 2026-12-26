@@ -6,6 +6,7 @@ import { holderOf, usable } from './kinds';
 import { distance, footprint, isWalkable, tile } from './path';
 import { int, pick } from './rng';
 import { beside } from './upkeep';
+import { FURNISH_PLANKS, PLENTY, plainHome } from './furnish';
 import { CURES, HANDY } from './trades';
 
 // Plain habits, used when no AI is driving. It looks after a character and does its job,
@@ -30,7 +31,7 @@ const enough = (item: string): number => own(SLOW, item) ?? ENOUGH_STOCK;
 const BATCH = 6;
 const MARGIN = 1.3;
 /** The most a tool is worth to someone who can do without. */
-const HANDY_WORTH = 25;
+const HANDY_WORTH = 25, PLANK_WORTH = 10;
 /** Coins for each point of food that are still worth paying: 18 for a hot meal, not quite 5 for a fish. */
 const FAIR_FOOD = 0.4;
 const OWN_FOOD = 3;
@@ -40,7 +41,7 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!;
-  for (const habit of [heal, feed, rest, equip, sell, restock, repair, work, helpTown, stroll]) {
+  for (const habit of [heal, feed, rest, equip, sell, restock, repair, furnish, work, helpTown, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
   }
@@ -166,6 +167,15 @@ function repair(s: WorldState, ch: Character): Action[] | null {
   if (holds(s, ch, 'plank') > 0) return [{ type: 'build', repairId: b.id }];
   const o = cheapest(s, ch, 'plank');
   return o ? buy(ch, o, 2) : null;
+}
+
+/** Whoever has plenty makes their home nicer, once their own work has its tools. */
+function furnish(s: WorldState, ch: Character): Action[] | null {
+  const home = plainHome(s, ch), have = holds(s, ch, 'plank');
+  if (!home || ch.coins < PLENTY && have < FURNISH_PLANKS) return null;
+  if (have >= FURNISH_PLANKS) return ch.coins >= PLENTY - 50 ? [{ type: 'build', furnishId: home.id }] : null;
+  const o = cheapest(s, ch, 'plank');
+  return o && o.unitPrice <= PLANK_WORTH ? buy(ch, o, FURNISH_PLANKS - have) : null;
 }
 
 const open = (s: WorldState, ch: Character, want: (n: ResourceNode) => boolean): ResourceNode | undefined =>

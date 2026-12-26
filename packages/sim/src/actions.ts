@@ -1,5 +1,6 @@
 import { TICKS_PER_DAY, isNight, own, type Action, type ActionError, type ActionName, type Character, type Cond, type Expr, type Pos, type Proposal, type WorldEvent, type WorldState } from '@metaville/shared';
 import { befriend, helpFactor } from './creatures';
+import { FURNISH_PLANKS, PIECES, plainHome, sleepShare } from './furnish';
 import { CURES, HANDIER, HANDY, trained, UNTRAINED } from './trades';
 import { clampNeed, emit, limitNote, note, relate, runEffects } from './effects';
 import { RULE_WORK, WorkLimit, evalCond, evalExpr, num, type RuleContext } from './expr';
@@ -93,13 +94,18 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     },
   },
   build: {
-    reach: (s, _ch, a) => ('repairId' in a ? buildingReach(s, a.repairId) : { rect: footprint(s.rules, { kind: a.kind, pos: a.at }), range: 1 }),
+    reach: (s, _ch, a) => ('repairId' in a ? buildingReach(s, a.repairId) : 'furnishId' in a ? buildingReach(s, a.furnishId) : { rect: footprint(s.rules, { kind: a.kind, pos: a.at }), range: 1 }),
     check: (s, ch, a) => {
       if ('repairId' in a) {
         const b = own(s.buildings, a.repairId);
         if (!b) return 'bad_target';
         if (b.condition >= 100) return 'invalid';
         return countItem(s, holderOf(ch), 'plank') > 0 ? null : 'no_item';
+      }
+      if ('furnishId' in a) {
+        if (a.furnishId !== ch.homeId || own(s.buildings, a.furnishId)?.ownerId !== ch.id) return 'bad_target';
+        if (!plainHome(s, ch)) return 'invalid';
+        return countItem(s, holderOf(ch), 'plank') >= FURNISH_PLANKS ? null : 'no_item';
       }
       const r = own(s.rules.buildings, a.kind);
       if (!r) return 'invalid';
@@ -109,7 +115,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       const others = { ...s, characters: Object.fromEntries(Object.entries(s.characters).filter(([id]) => id !== ch.id)) };
       return siteFree(others, site) ? null : 'bad_target';
     },
-    baseTicks: (_s, _ch, a) => ('repairId' in a ? 300 : 1500),
+    baseTicks: (_s, _ch, a) => ('repairId' in a ? 300 : 'furnishId' in a ? 600 : 1500),
     finish: (c, ch, a) => {
       const s = c.state;
       if ('repairId' in a) {
@@ -117,6 +123,13 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         const b = s.buildings[a.repairId]!;
         b.condition = Math.min(100, b.condition + REPAIR);
         note(c, 'repaired', { kind: b.kind });
+        return 'reported';
+      }
+      if ('furnishId' in a) {
+        destroyItem(s, holderOf(ch), 'plank', FURNISH_PLANKS);
+        const b = s.buildings[a.furnishId]!, had = b.comfort ?? 0;
+        b.comfort = had + 1;
+        note(c, 'furnished', { comfort: b.comfort, thing: PIECES[had]! });
         return 'reported';
       }
       for (const [i, n] of Object.entries(s.rules.buildings[a.kind]!.cost)) destroyItem(s, holderOf(ch), i, n);
@@ -179,7 +192,7 @@ const kindOf = (a: Action): ActionKind<any> => KINDS[a.type];
 function context(s: WorldState, events: WorldEvent[], ch: Character, a: Action): RuleContext {
   const args: Record<string, string | number> = { base_ticks: kindOf(a).baseTicks?.(s, ch, a) ?? 1 };
   for (const [k, v] of Object.entries(a)) if (typeof v === 'string' || typeof v === 'number') args[k] = v;
-  const targetId = 'targetId' in a ? a.targetId ?? undefined : 'repairId' in a ? a.repairId : undefined;
+  const targetId = 'targetId' in a ? a.targetId ?? undefined : 'repairId' in a ? a.repairId : 'furnishId' in a ? a.furnishId : undefined;
   return { state: s, events, actorId: ch.id, targetId, args, work: { left: RULE_WORK }, depth: 0 };
 }
 /** A requirement or price that runs out of work counts as refused or zero. */
@@ -363,7 +376,7 @@ const illScale = (ch: Character, a: Action): number => (ch.illUntil !== undefine
 function sleepScale(s: WorldState, ch: Character, a: Action): number {
   if (a.type !== 'sleep') return 1;
   const home = own(s.buildings, ch.homeId);
-  return home && distance(ch.pos, footprint(s.rules, home)) <= 1 ? 1 : 2;
+  return home && distance(ch.pos, footprint(s.rules, home)) <= 1 ? sleepShare(home.comfort) : 2;
 }
 
 function complete(s: WorldState, events: WorldEvent[], ch: Character, a: Action): void {

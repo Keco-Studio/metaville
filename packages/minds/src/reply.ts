@@ -77,8 +77,8 @@ const bundle = (x: unknown): unknown => (isObject(x) ? { item: x.item ?? null, q
 
 function readAction(s: WorldState, id: Id, raw: Loose & { type: ActionName }): Action | { missing: string } | string {
   if (!s.rules.actions[raw.type].enabled) return 'not allowed by the laws';
-  // Two actions come in two forms, told apart by one field.
-  const form = (['accept', 'repairId'] as const).find(k => Object.hasOwn(raw, k)), forms = ActionSchema.options.filter(o => o.shape.type.value === raw.type);
+  // Two actions come in more than one form, told apart by one field.
+  const form = (['accept', 'repairId', 'furnishId'] as const).find(k => Object.hasOwn(raw, k)), forms = ActionSchema.options.filter(o => o.shape.type.value === raw.type);
   const schema = forms.find(o => form && form in o.shape) ?? forms[0]!;
   const x: Loose = {};
   for (const k of Object.keys(schema.shape)) if (Object.hasOwn(raw, k)) x[k] = raw[k];
@@ -103,7 +103,7 @@ function unknownName(s: WorldState, a: Action): string | undefined {
   switch (a.type) {
     case 'gather': return lacks(a.targetId, s.nodes, s.piles);
     case 'craft': return lacks(a.recipe, r.recipes) ?? lacks(a.targetId, s.buildings);
-    case 'build': return 'repairId' in a ? lacks(a.repairId, s.buildings) : lacks(a.kind, r.buildings);
+    case 'build': return 'repairId' in a ? lacks(a.repairId, s.buildings) : 'furnishId' in a ? lacks(a.furnishId, s.buildings) : lacks(a.kind, r.buildings);
     case 'eat': case 'post_offer': return lacks(a.item, r.items);
     case 'give': return lacks(a.targetId, s.characters) ?? lacks(a.item, r.items);
     case 'trade': return 'accept' in a ? lacks(a.accept, s.proposals) : lacks(a.targetId, s.characters) ?? lacks(a.give.item, r.items) ?? lacks(a.want.item, r.items);

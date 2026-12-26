@@ -15,3 +15,4 @@ test('the news says what the town bought, and for whom', () => {
   expect(say({ item: 'plank', qty: 3, total: 12, use: 'repair' })).toBe('The town bought 3 planks from Fenn for 12 coins, for repairs');
   expect(say({ item: 'medicine', qty: 1, total: 7, use: 'sick' }, 'c2')).toBe('The town bought 1 medicine from Fenn for 7 coins and gave it to Wren');
 });
+test('the news says who made their home nicer', () => expect(sentence({ tick: 1, type: 'furnished', actorId: 'c1', data: { comfort: 2, thing: 'a bookcase' } } as never, () => 'Sela')).toBe('Sela put a bookcase in their home'));

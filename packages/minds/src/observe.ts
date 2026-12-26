@@ -1,5 +1,5 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Bundle, type Character, type Id, type Law, type Offer, type Pos, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { actionError, countItem, distance, HANDY, hired, holderOf, makerOf, recentPrice, tile, trained, usable } from '@metaville/sim';
+import { actionError, countItem, distance, FURNISH_PLANKS, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable } from '@metaville/sim';
 import type { Memory } from './budget';
 
 export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[] };
@@ -56,6 +56,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
       ...lacking(s, me),
       properFood(s, me),
       handyTool(s, me),
+      nicerHome(s, me),
       me.lastError && `Your last action failed: ${me.lastError}.`,
     ]),
     section('Waiting for your answer', Object.values(s.proposals).filter(p => p.to === id && !(p.kind === 'work' && p.coins > 0)).slice(0, REQUESTS).map(p => {
@@ -145,6 +146,15 @@ function properFood(s: WorldState, me: Character): string | false {
   return !!o && `You can well afford proper food, better than what you carry: ${o.item} from ${nameOf(s, o.by)} for ${o.unitPrice}: {"type":"take_offer","offerId":"${o.id}","qty":1}`;
 }
 
+/** For those with more coins than they need: something of their own to spend them on, which pays the carpenter. */
+function nicerHome(s: WorldState, me: Character): string | false {
+  const home = plainHome(s, me), have = countItem(s, holderOf(me), 'plank');
+  if (!home || !s.rules.actions.build.enabled || (me.coins < PLENTY && have < FURNISH_PLANKS)) return false;
+  const said = `You could furnish your home with ${FURNISH_PLANKS} planks: ${PIECES[home.comfort ?? 0]} would come next, and you would sleep faster and catch fewer colds.`;
+  if (have >= FURNISH_PLANKS) return `${said} You have them: {"type":"build","furnishId":"${home.id}"}`;
+  const o = Object.values(s.offers).filter(x => x.side === 'sell' && x.item === 'plank' && x.by !== me.id).sort((a, b) => a.unitPrice - b.unitPrice)[0];
+  return !!o && s.rules.actions.take_offer.enabled && `${said} ${nameOf(s, o.by)} sells planks for ${o.unitPrice}: {"type":"take_offer","offerId":"${o.id}","qty":${Math.min(o.qty, FURNISH_PLANKS - have)}}`;
+}
 const GATHERERS = new Set(['farmer', 'fisher', 'woodcutter', 'miner', 'forager']);
 /** A tool for sale, for those who live by gathering and can well afford it. */
 function handyTool(s: WorldState, me: Character): string | false {

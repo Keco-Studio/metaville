@@ -19,6 +19,7 @@ const LESSONS: [Action, string][] = [
   [{ type: 'work_for', employerId: 'c4', wage: 6 }, 'ask someone who owns a field or a workshop to hire you; or "treasury" for town work'],
   [{ type: 'build', kind: 'house', at: { x: 40, y: 60 } }, 'build on free ground'],
   [{ type: 'build', repairId: 'b5' }, 'repair a building, for 1 plank'],
+  [{ type: 'build', furnishId: 'b7' }, 'add a piece of furniture to your own home, for 8 planks: you sleep faster there and catch fewer colds'],
   [{ type: 'befriend', targetId: 'a3' }, 'offer a wild creature the food it likes'],
   [{ type: 'petition', lawId: 'l2', stance: 'against', text: 'It would ruin the bakers.' }, 'speak for or against a coming law'],
   [{ type: 'move', to: { x: 40, y: 50 } }, 'go somewhere; other actions walk there by themselves'],

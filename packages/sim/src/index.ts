@@ -14,6 +14,7 @@ export * from './changes';
 export * from './laws';
 export * from './nature';
 export * from './newcomers';
+export * from './furnish';
 export * from './town';
 export * from './trades';
 export * from './upkeep';

@@ -51,7 +51,7 @@ export type ActiveAction = { action: Action; path: Pos[]; phase: 'walking' | 'do
 };
 
 /** ownerId null means public. */
-export type Building = { id: Id; kind: string; pos: Pos; ownerId: Id | null; condition: number };
+export type Building = { id: Id; kind: string; pos: Pos; ownerId: Id | null; condition: number; /** Pieces of furniture beyond the plainest, in a home. */ comfort?: number };
 export type ResourceNode = { id: Id; kind: string; pos: Pos; amount: number; ownerId: Id | null };
 export type Creature = { id: Id; species: string; pos: Pos; ownerId: Id | null };
 /** `day` is when it was dropped. */

@@ -40,3 +40,6 @@ test('shelves fill up with what has been made', () => {
   expect(new Set(['meal', 'bread', 'flour', 'plank', 'tool', 'medicine', 'moon cake'].map(i => good(i).d.join())).size).toBe(7);
 });
 test('the inn has room for guests at its table', () => { const r = room('inn', 5, 3, 1); expect(r.seats).toHaveLength(3); for (const [x, y] of r.seats!) expect(r.sprite.on(x, y)).toBe(true); for (const a of r.seats!) for (const b of [...r.seats!, r.spots[0]!]) if (a !== b) expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeGreaterThan(30); expect(room('mill', 4, 3, 1).seats).toBeUndefined(); });
+test('a home fills up as it is furnished', () => {
+  const at = (n: number) => room('house', 4, 3, 1, 'fisher', false, false, n).sprite.d.join(); expect(new Set([0, 1, 2, 3].map(at)).size).toBe(4); expect(at(0)).toBe(room('house', 4, 3, 1, 'fisher').sprite.d.join());
+});

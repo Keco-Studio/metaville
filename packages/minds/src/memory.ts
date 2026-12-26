@@ -31,6 +31,7 @@ export function retell(s: WorldState, e: WorldEvent, id: Id): string | null {
     case 'offer_posted': return `You offered to ${d.side} ${thing} at ${d.unitPrice} each.`;
     case 'offer_expired': return `Your offer of ${thing} ended without a buyer.`;
     case 'building_built': return `You built a ${d.kind}.`;
+    case 'furnished': return `You put ${d.thing} in your home.`;
     case 'repaired': return `You repaired a ${d.kind}.`;
     case 'befriended': return `You made friends with a ${d.species}.`;
     case 'befriend_failed': return `A ${d.species} took your food and ran.`;
@@ -83,7 +84,7 @@ export function actedMyself(s: WorldState, id: Id, from: number, to: number, eve
     if (!line) continue;
     if (e.type === 'talked' || e.type === 'petitioned') spoken.push(line);
     else if (['item_sold', 'gave', 'traded', 'trade_proposed', 'work_proposed', 'hired', 'worked', 'offer_posted'].includes(e.type)) deals.push(line);
-    else if (['item_gathered', 'item_crafted', 'item_eaten', 'picked_up', 'building_built', 'repaired', 'befriended', 'public_work', 'town_bought'].includes(e.type))
+    else if (['item_gathered', 'item_crafted', 'item_eaten', 'picked_up', 'building_built', 'repaired', 'furnished', 'befriended', 'public_work', 'town_bought'].includes(e.type))
       chores.set(line, (chores.get(line) ?? 0) + 1);
   }
   // Each kind has room of its own first. What is left over goes to whatever did not fit.

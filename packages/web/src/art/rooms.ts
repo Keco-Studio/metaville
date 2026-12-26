@@ -76,7 +76,7 @@ function mouth(s: Sprite, to: To, x: number, y: number, z: number, w: number, h:
 }
 
 /** The inside of a building. Kinds invented later get a room with a plain work table. */
-export function room(kind: string, w: number, h: number, seed: number, trade?: string, invented = false, night = false): Room {
+export function room(kind: string, w: number, h: number, seed: number, trade?: string, invented = false, night = false, comfort = 0): Room {
   const { W, D } = insideOf(kind, w, h, seed, trade, invented), home = kind === 'house', look = own(WALLS, kind) ?? (home ? HOME[seed % HOME.length]! : { paint: P.plaster, low: P.wood, floor: P.wood });
   const cx = D + EDGE, cy = Math.ceil(W * RISE + D * FALL + HIGH + 12), s = new Sprite(W + D + EDGE * 2, cy + 16), to = place(cx, cy, D);
   const spotAt = (x: number, y: number): [number, number] => to(cl(x, 10, W - 8), cl(y, 8, D - 6), 0).map(Math.round) as [number, number];
@@ -104,6 +104,22 @@ export function room(kind: string, w: number, h: number, seed: number, trade?: s
     shelf(s, to, W * 0.68, 46, 30, [jar, plate, bottle][seed % 3]!);
     table(s, to, W * 0.12, D * 0.34, 26, 17, 18); loaf(s, ...to(W * 0.12 + 9, D * 0.34 + 8, 19)); jar(s, ...to(W * 0.12 + 19, D * 0.34 + 7, 19), 1);
     { const [X, Y] = to(7, D * 0.22, 0); barrel(s, X, Y, true, seed); }
+    if (comfort > 0) {
+      // A chair at the table, its back towards us.
+      const cx0 = W * 0.12 + 5, cy0 = D * 0.34 + 22; for (const [a, b] of [[0, 0], [11, 0], [0, 11], [11, 11]] as const) for (let z = 0; z < 9; z++) { const [X, Y] = to(cx0 + a, cy0 + b, z); s.rect(X, Y, 2, 1, P.wood[2]!); }
+      slab(s, to, cx0, cy0, 8, 13, 12, 2, P.wood); slab(s, to, cx0 + 1, cy0 + 1, 10, 11, 9, 2, P.red); slab(s, to, cx0, cy0 + 11, 10, 13, 2, 13, P.wood);
+    }
+    if (comfort > 1) {
+      // Drawers at the foot of the bed, with a lamp.
+      const dx = W - 21, dy = 67, long = Math.min(26, D - dy - 5); slab(s, to, dx, dy, 0, 19, long, 20, P.wood);
+      for (const z of [6, 13]) for (let i = 2; i < long - 1; i++) { const [X, Y] = to(dx, dy + i, z); s.px(X, Y, P.wood[0]!); } for (const z of [3, 9, 16]) { const [X, Y] = to(dx, dy + long / 2, z); s.rect(X - 1, Y, 2, 2, P.gold[4]!); }
+      { const [X, Y] = to(dx + 10, dy + long / 2, 20); s.rect(X - 1, Y - 6, 2, 6, P.gold[2]!); s.ball(X, Y - 9, 5, 4, P.gold, 0.95); }
+    }
+    if (comfort > 2) {
+      // Books over the bed.
+      slab(s, to, W - 8, 6, 38, 7, 30, 2, P.wood);
+      for (let n = 0; n < 9; n++) { const high = 9 + (n * 5) % 4; slab(s, to, W - 7, 7 + n * 3, 40, 5, 2, high, [P.red, P.blue, P.gold, P.green, P.violet][(n * 3) % 5]!); }
+    }
     out.work = to(W * 0.12 + 13, D * 0.34 + 12, 18);
   } else if (roomy) {
     if (kind === 'inn') {
