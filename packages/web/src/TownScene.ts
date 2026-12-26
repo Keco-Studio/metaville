@@ -473,7 +473,9 @@ export class TownScene extends Phaser.Scene {
       const who = (inside.get(id) ?? []).sort((a, b) => (a.view!.id < b.view!.id ? -1 : 1)), made = who.find(m => m.inside!.making)?.inside?.making;
       const lit = made ? evening * 0.8 : evening * 0.22, tint = part(16, lit) | part(8, lit) | part(0, lit), busy = !!made && !still;
       o.image.setTint(tint).setTexture(o.of.within!(evening > 0.5).name);
-      who.forEach((m, n) => { const at = m.view!.status === 'asleep' && o.room.bed ? o.room.bed : o.room.spots[n % o.room.spots.length]!; m.sprite.setData('spot', [o.x + at[0] + Math.floor(n / o.room.spots.length) * 9, o.y + at[1], o.image.depth + 0.02 + at[1] / 1e5]).setData('light', tint); });
+      // Makers stand at their work, guests keep to the table.
+      let guests = 0, makers = 0;
+      who.forEach(m => { const guest = !m.inside!.making && !!o.room.seats, places = guest ? o.room.seats! : o.room.spots, n = guest ? guests++ : makers++, at = m.view!.status === 'asleep' && o.room.bed ? o.room.bed : places[n % places.length]!; m.sprite.setData('spot', [o.x + at[0] + Math.floor(n / places.length) * 9, o.y + at[1], o.image.depth + 0.02 + at[1] / 1e5]).setData('light', tint); });
       o.ware?.setVisible(!!made).setTint(tint); if (made) o.ware?.setTexture(this.pics.wares(made.item, made.part)).setOrigin(0.5, 23 / 26);
       if (made) o.stock.forEach((g, n) => g.setVisible(n < stocked(made.stock)).setTexture(this.pics.good(made.item)).setTint(tint));
       o.stone?.setTint(tint).setTexture(this.pics.millstone(busy ? Math.floor(now / 90) % 8 : 0));
@@ -534,12 +536,12 @@ export class TownScene extends Phaser.Scene {
     m.drawn = [m.sprite.x, m.sprite.y]; if (room || m.from2) m.shade.setPosition(m.sprite.x + 3, m.sprite.y).setDepth(room ? room.image.depth + 0.004 : DEPTH.shadow + 0.5); else m.shade.setDepth(DEPTH.shadow + 0.5);
     const lx = lying ? x : m.sprite.x, ly = lying ? y : abed ? m.sprite.y - 12 : m.sprite.y;
     // Whoever eats holds the food, and lifts it to their mouth now and then.
-    const eats = v.status === 'awake' && k >= 1 && !room && v.doing.startsWith('eating ');
+    const eats = v.status === 'awake' && k >= 1 && v.doing.startsWith('eating ');
     if (eats) {
       m.food ??= this.add.image(0, 0, this.pics.bite('bread'));
       m.sprite.setTexture(this.pics.person(v, 'down', pose)).setFlipX(false);
       const up = !calm.matches && (now + m.seed % 1300) % 1300 < 420;
-      m.food.setTexture(this.pics.bite(v.doing.split(' ').at(-1)!)).setPosition(m.sprite.x, m.sprite.y - (up ? 30 : 21)).setDepth(m.sprite.depth + 0.01); this.shine(m.food);
+      m.food.setTexture(this.pics.bite(v.doing.split(' ').at(-1)!)).setPosition(m.sprite.x, m.sprite.y - (up ? 30 : 21)).setDepth(m.sprite.depth + (room ? 1e-6 : 0.01)); if (room) m.food.setTint(m.sprite.getData('light') as number); else this.shine(m.food);
     } else if (m.food) { m.food.destroy(); delete m.food; }
     if (v.driver === 'human') {
       m.feather ??= this.add.image(0, 0, this.pics.feather()).setDepth(DEPTH.label + 1);

@@ -66,14 +66,15 @@ function dawn(s: WorldState, events: WorldEvent[]): void {
   for (const ch of Object.values(s.characters)) emit(context(s, events, ch.id), 'character_day');
 }
 
-/** Sleeping rough brings colds, wet weather more of them. At home they are rare. */
+const AT_HOME = 0.25;
+/** Sleeping rough brings colds, wet weather more of them. At home they are fewer. */
 function catchColds(s: WorldState, events: WorldEvent[]): void {
   const percent = num(s.rules, 'health.cold_percent'), wet = ['rain', 'storm', 'snow'].includes(s.weather.kind);
   if (percent <= 0) return;
   for (const ch of Object.values(s.characters)) {
     if (ch.lodged || ch.illUntil !== undefined) continue;
     const home = own(s.buildings, ch.homeId), rough = ch.status === 'asleep' && !(home && distance(ch.pos, footprint(s.rules, home)) <= 1);
-    if (next(s.rng) * 100 >= percent * (rough ? 1 : 0.1) * (wet ? 2 : 1)) continue;
+    if (next(s.rng) * 100 >= percent * (rough ? 1 : AT_HOME) * (wet ? 2 : 1)) continue;
     ch.illUntil = s.tick + COLD_DAYS * TICKS_PER_DAY;
     note(context(s, events, ch.id), 'fell_ill', { rough: rough ? 1 : 0 });
   }

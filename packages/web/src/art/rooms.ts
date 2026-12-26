@@ -11,6 +11,8 @@ export type Room = {
   sprite: Sprite; base: [number, number];
   /** Where people stand. The first is at the work table, and looks at it. */
   spots: [number, number][];
+  /** Where guests sit. */
+  seats?: [number, number][];
   /** Where finished goods are kept. */
   stock: [number, number][];
   /** What is being made lies here. */
@@ -112,6 +114,7 @@ export function room(kind: string, w: number, h: number, seed: number, trade?: s
       // A corner for guests.
       table(s, to, 12, 10, 30, 18, 18); for (const n of [8, 22]) { const [X, Y] = to(12 + n, 19, 19); s.rect(X - 2, Y - 6, 5, 6, P.wood[4]!); s.rect(X - 2, Y - 7, 5, 2, P.plaster[4]!); s.px(X + 3, Y - 4, P.wood[2]!); }
       slab(s, to, 14, 33, 0, 26, 6, 9, P.wood);
+      out.seats = [spotAt(27, 42), spotAt(16, 88), spotAt(W - 22, D * 0.72)];
     } else if (kind === 'bakery') {
       shelf(s, to, W * 0.28, 48, 44, () => {}); keep(W * 0.28 + 5, 4, 49, 8.5); slab(s, to, W - 62, 0, 0, 44, 24, 30, P.red);
       for (let i = 0; i < 44; i++) for (let z = 0; z < 30; z++) if (z % 6 === 0 || (i + (fl(z / 6) & 1) * 5) % 10 === 0) { const [X, Y] = to(W - 62 + i, 24, z); s.px(X, Y, P.plaster[1]!); }

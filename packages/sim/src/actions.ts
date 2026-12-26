@@ -126,6 +126,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     },
   },
   eat: {
+    reach: table,
     check: (s, ch, a) => {
       const i = own(s.rules.items, a.item);
       if (!i || (i.feeds === 0 && i.heals === 0)) return 'invalid';
@@ -339,6 +340,13 @@ function begin(s: WorldState, events: WorldEvent[], ch: Character, a: Action): v
   }
 }
 
+/** A hot meal is eaten at the inn, if that is near and they are not starving. Anything else is eaten on the spot. */
+const NEAR_INN = 10, STARVING = 25;
+function table(s: WorldState, ch: Character, a: { item: string }): { rect: Rect; range: number } | null {
+  if (a.item !== 'meal' || ch.needs.fed < STARVING || ch.needs.energy === 0 || !s.rules.actions.move.enabled) return null;
+  const near = Object.values(s.buildings).filter(b => b.kind === 'inn' && usable(s, b)).map(b => footprint(s.rules, b)).sort((x, y) => distance(ch.pos, x) - distance(ch.pos, y))[0];
+  return near && distance(ch.pos, near) <= NEAR_INN ? { rect: near, range: 1 } : null;
+}
 /** In front of their own house. Whoever has none, or can go no further, sleeps where they are. */
 function bed(s: WorldState, ch: Character): { rect: Rect; range: number } | null {
   const home = own(s.buildings, ch.homeId), r = home && footprint(s.rules, home);

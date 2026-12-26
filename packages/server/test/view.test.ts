@@ -25,3 +25,10 @@ test('the page is told how much of it the maker has in stock, on the market or n
   const before = characterView(s, c).making!.stock; createItem(s, { kind: 'character', id: c.id }, 'meal', 4); expect(characterView(s, c).making!.stock).toBe(before + 4);
   s.offers.o1 = { id: 'o1', by: c.id, side: 'sell', item: 'meal', qty: 50, unitPrice: 9 } as never; expect(characterView(s, c).making!.stock).toBe(20);
 });
+
+test('whoever eats at the inn is shown inside it', () => {
+  const s = createWorld(1, 10), c = Object.values(s.characters)[0]!, inn = Object.values(s.buildings).find(b => b.kind === 'inn')!, r = footprint(s.rules, inn);
+  c.current = { action: { type: 'eat', item: 'meal' }, path: [], phase: 'doing', ticksLeft: 5, repaths: 0 };
+  c.pos = { x: r.x, y: r.y + r.h }; expect(characterView(s, c)).toMatchObject({ indoors: inn.id }); expect(characterView(s, c)).not.toHaveProperty('making');
+  c.pos = { x: r.x, y: r.y + r.h + 4 }; expect(characterView(s, c)).not.toHaveProperty('indoors');
+});

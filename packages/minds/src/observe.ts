@@ -141,7 +141,8 @@ function properFood(s: WorldState, me: Character): string | false {
 function inNeed(s: WorldState, id: Id): string {
   const others = Object.values(s.characters).filter(c => c.id !== id && !c.lodged), names = (xs: Character[]): string => xs.slice(0, PEOPLE).map(c => nameOf(s, c.id)).join(', ');
   const ill = others.filter(c => c.illUntil !== undefined || c.needs.health < 40), hungry = others.filter(c => c.needs.fed < 25);
-  return ill.length + hungry.length === 0 ? 'Nobody else in town is ill or going hungry.' : [ill.length > 0 ? `Ill: ${names(ill)}.` : 'Nobody else is ill.', hungry.length > 0 ? `Going hungry: ${names(hungry)}.` : 'Nobody else goes hungry.'].join(' ');
+  const n = others.length + 1, all = ` Only ${n} people live here, you among them. None of them has workers, family or guests besides these ${n}.`;
+  return (ill.length + hungry.length === 0 ? 'Nobody else in town is ill or going hungry. There is no fever or cough about.' : [ill.length > 0 ? `Ill: ${names(ill)}.` : 'Nobody else is ill.', hungry.length > 0 ? `Going hungry: ${names(hungry)}.` : 'Nobody else goes hungry.'].join(' ')) + all;
 }
 /** What people call a building. */
 export function placeName(s: WorldState, building: Id, by: Id): string {
