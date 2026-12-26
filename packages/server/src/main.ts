@@ -36,6 +36,8 @@ export type ServerOptions = {
   admin?: AdminSettings;
   /** What must be true of the saved world, or it is not started. A new world is marked with it. */
   expect?: { run: string; phase: string; residents: number };
+  /** Times faster than usual. */
+  speed?: number;
   /** For tests of many viewers, which all come from one computer. The real program never sets it. */
   addressOf?: (req: IncomingMessage) => string;
   /** For people who send in characters. Without it nobody new can come in. */
@@ -65,7 +67,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     const people = Object.keys(world.characters).length;
     if (o.expect && people !== o.expect.residents) throw new WrongWorld(`This world has ${people} people instead of ${o.expect.residents}`);
   } catch (e) { store.close(); lock.release(); throw e; }
-  const loop = new WorldLoop(world, store);
+  const loop = new WorldLoop(world, store, o.speed);
   const keeper = new LawKeeper({ history, trial: runTrial, submit: i => loop.submit(i) });
   loop.keep(keeper);
   const whence = o.addressOf ?? (o.trustProxy ? behindProxy : addressOf);

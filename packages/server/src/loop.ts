@@ -4,6 +4,7 @@ import { applyTick, audit } from '@metaville/sim';
 import type { Controls } from './controls';
 import type { LawKeeper } from './lawKeeper';
 import { clean } from './moderation';
+import { speedOf } from './night';
 import type { Store } from './store';
 
 const SNAPSHOT_EVERY = 3000;
@@ -44,7 +45,8 @@ export class WorldLoop {
   behindMs = 0;
   private loadListeners = new Set<() => void>();
 
-  constructor(readonly state: WorldState, private readonly store: Store) {
+  /** `speed` is how many times faster than usual the days go by, for a quick test. */
+  constructor(readonly state: WorldState, private readonly store: Store, readonly speed = 1) {
     store.saveSnapshot(state); this.paused = store.paused(); this.waiting = store.waiting();
     for (const x of this.waiting) this.inbox.submit(x);
   }
@@ -144,7 +146,7 @@ export class WorldLoop {
     this.timer = setInterval(() => {
       if (this.paused) { this.controls?.expire(); due = performance.now() + TICK_MS; this.behindMs = 0; return; }
       this.behindMs = Math.max(0, performance.now() - due);
-      for (let n = 0; n < MAX_CATCH_UP && performance.now() >= due && !this.failed; n++) { this.step(); due += TICK_MS; }
+      for (let n = 0; n < MAX_CATCH_UP && performance.now() >= due && !this.failed; n++) { this.step(); due += TICK_MS / speedOf(this.state, this.speed); }
       if (performance.now() >= due + MAX_CATCH_UP * TICK_MS) due = performance.now() + TICK_MS;
     }, TICK_MS / 4);
   }

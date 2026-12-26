@@ -11,7 +11,9 @@ import type { Entry } from './weekReport';
 // Keeps a town running by itself for a day or a week, starts it again if it stops, and writes down how it goes.
 
 export type { Manifest };
-export const PHASES = { rehearsal: { residents: 10, hours: 24, dailyCap: 5, limit: 5 }, full: { residents: 25, hours: 168, dailyCap: 10, limit: 70 } } as const;
+export const PHASES = { rehearsal: { residents: 10, hours: 24, dailyCap: 5, limit: 5 }, full: { residents: 25, hours: 168, dailyCap: 10, limit: 70 },
+  // Two days in town, ten times as fast: about three quarters of an hour.
+  quick: { residents: 10, hours: 8, dailyCap: 2, limit: 1, speed: 10 } } as const;
 const ROOT = 'data/week', TOWN = fileURLToPath(new URL('../src/run.ts', import.meta.url));
 /** Five stops within ten minutes, and it is not worth trying again. */
 const STOPS = 5, WITHIN_MS = 600_000;
@@ -37,7 +39,7 @@ export type End = 'finished' | 'gave up' | 'refused' | 'stopped';
 
 /** Runs a phase to its end, from wherever it had got to. */
 export async function supervise(dir: string, o: Options = {}): Promise<End> {
-  const { beatMs = 5000, waits = [1000, 5000, 30_000], lineMs = 3_600_000, say = console.log } = o, m = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) as Manifest;
+  const m = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) as Manifest, { beatMs = 5000, waits = [1000, 5000, 30_000], lineMs = 3_600_000 / (m.speed ?? 1), say = console.log } = o;
   let lock: { release(): void };
   try { lock = lockWorld(join(dir, 'supervisor')); } catch { throw new Error(`The run ${m.run} is already going`); }
   const heartAt = join(dir, 'heartbeat.json'), need = m.hours * 3_600_000, world = join(dir, 'world.db');
@@ -77,7 +79,7 @@ export async function supervise(dir: string, o: Options = {}): Promise<End> {
       if (b.people !== m.residents) { note({ kind: 'refused', population: b.people, why: `${b.people} people instead of ${m.residents}` }); return finish('refused'); }
       if (heart.at > 0 && since > beatMs * MISSED) { note({ kind: 'gap', from: new Date(heart.at).toISOString() }); say(`Nothing is known of the ${Math.round(since / 1000)} seconds before now; they do not count.`); }
       // Time counts only as far as the town has lived it.
-      else if (heart.at > 0 && beaten) heart.active += Math.max(0, Math.min(since, ((b.tick - heart.tick) * 1000) / TICKS_PER_SECOND));
+      else if (heart.at > 0 && beaten) heart.active += Math.max(0, Math.min(m.speed ? Infinity : since, ((b.tick - heart.tick) * 1000) / TICKS_PER_SECOND));
       if (heart.lineAt === 0) { heart.lineAt = now; heart.lineTick = b.tick; }
       beaten = true; heart.at = now; heart.tick = b.tick; last = b; keep();
       if (now - heart.lineAt >= lineMs) line();
@@ -91,7 +93,7 @@ export async function supervise(dir: string, o: Options = {}): Promise<End> {
   try {
     if (ended) { say(`The run ${m.run} has already finished.`); return ended; }
     note({ kind: 'started', active: heart.active / 3_600_000 });
-    say(`${m.run}: ${m.residents} residents for ${m.hours} hours, at most $${m.dailyCap} a day and $${m.limit} in all. Everything is kept in ${dir}`);
+    say(`${m.run}: ${m.residents} residents for ${m.hours} hours${m.speed ? `, ${m.speed} times as fast` : ''}, at most $${m.dailyCap} a day and $${m.limit} in all. Everything is kept in ${dir}`);
     while (!ended) {
       const { code, signal } = await once();
       if (ended) break;
@@ -137,7 +139,7 @@ export function runDir(run?: string, root = ROOT): string {
 
 async function main(): Promise<void> {
   const { values: v } = parseArgs({ options: { phase: { type: 'string' }, resume: { type: 'string' } } });
-  if ((v.phase === undefined) === (v.resume === undefined) || (v.phase !== undefined && !Object.hasOwn(PHASES, v.phase))) throw new Error('Say which: --phase rehearsal, --phase full, or --resume and the name of a run');
+  if ((v.phase === undefined) === (v.resume === undefined) || (v.phase !== undefined && !Object.hasOwn(PHASES, v.phase))) throw new Error('Say which: --phase quick, --phase rehearsal, --phase full, or --resume and the name of a run');
   const env = settings(process.env, process.cwd(), console.log);
   if (!mindsFrom(env)) throw new Error('There is no key. Put a DeepSeek API key in the file .deepseek-key and try again.');
   const dir = v.resume ? runDir(v.resume) : newRun(v.phase as keyof typeof PHASES).dir, stop = new AbortController();

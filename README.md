@@ -73,6 +73,7 @@ seconds disconnected. Walking stops when the connection drops.
 ## Leave it alone for a week
 
 ```
+npm run quick                       # a quick test: two days in town in about 45 minutes, at most $1
 npm run week -- --phase rehearsal   # 10 residents for 24 hours, at most $5
 npm run week -- --phase full        # 25 residents for 168 hours, at most $10 a day and $70 in all
 npm run week -- --resume <name>     # go on with one that was stopped

@@ -60,7 +60,9 @@ export function startThinking(loop: WorldLoop, store: Store, history: History, o
       generation: id => loop.generation(id), drop: id => loop.drop(id), submit: i => loop.submit(i), say, publicUrl: joined.publicUrl, now, ...(joined.url ? { url: joined.url } : {}),
     }) : null;
     const own: Mind | null = line && { line, account: null };
-    const town = new Minds({ mindOf: id => (loop.state.characters[id]?.joined ? players?.mindOf(id) ?? null : own), say, store: minds, now, generation: id => loop.generation(id), submit: (id, g, inputs) => loop.submitBatch(id, g, inputs), proper });
+    // In a town that runs faster people think as much faster, so that they get as much done in a day of theirs.
+    const begun = now(), quick = (): number => begun + (now() - begun) * loop.speed;
+    const town = new Minds({ mindOf: id => (loop.state.characters[id]?.joined ? players?.mindOf(id) ?? null : own), say, store: minds, now: quick, generation: id => loop.generation(id), submit: (id, g, inputs) => loop.submitBatch(id, g, inputs), proper });
     loop.onTick((s, events) => town.onTick(s, events));
     loop.onFail(() => town.stop());
     // Suspensions and pauses outlast a world that is taken back.

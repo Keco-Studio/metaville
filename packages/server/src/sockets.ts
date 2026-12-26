@@ -1,6 +1,7 @@
 import type { IncomingMessage, Server } from 'node:http';
 import { isIP, isIPv6 } from 'node:net';
 import { gunzipSync, gzipSync } from 'node:zlib';
+import { speedOf } from './night';
 import { ClientMessageSchema, TICKS_PER_DAY, TICKS_PER_SECOND, own, type Disaster, type Id, type Look, type ServerMessage, type WorldEvent, type WorldState } from '@metaville/shared';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
 import type { Controls } from './controls';
@@ -151,6 +152,8 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
     if (picture && s.tick - picture.tick >= TICKS_PER_SECOND) picture = null;
     const coming = lawsOf(s);
     if (coming !== laws) { laws = coming; for (const ws of following.keys()) send(ws, coming); }
+    // About once a second, however fast the night goes by.
+    if (s.tick % (TICKS_PER_SECOND * speedOf(s, loop.speed)) !== 0) return;
     lives.clear();
     for (const [ws, id] of following) detail(ws, id);
   });

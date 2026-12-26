@@ -1,4 +1,4 @@
-import { TICKS_PER_DAY, own, type Action, type ActionError, type ActionName, type Character, type Cond, type Expr, type Pos, type Proposal, type WorldEvent, type WorldState } from '@metaville/shared';
+import { TICKS_PER_DAY, isNight, own, type Action, type ActionError, type ActionName, type Character, type Cond, type Expr, type Pos, type Proposal, type WorldEvent, type WorldState } from '@metaville/shared';
 import { befriend, helpFactor } from './creatures';
 import { clampNeed, emit, limitNote, note, relate, runEffects } from './effects';
 import { RULE_WORK, WorkLimit, evalCond, evalExpr, num, type RuleContext } from './expr';
@@ -350,7 +350,9 @@ function sleepScale(s: WorldState, ch: Character, a: Action): number {
 function complete(s: WorldState, events: WorldEvent[], ch: Character, a: Action): void {
   if (a.type === 'sleep') {
     ch.needs.energy = clampNeed(ch.needs.energy + 1);
-    if (ch.needs.energy < 100) return begin(s, events, ch, a);
+    // Whoever is rested before dawn stays in bed at home, unless hunger wakes them.
+    const home = own(s.buildings, ch.homeId), abed = isNight(s.tick) && ch.needs.fed >= 25 && home && distance(ch.pos, footprint(s.rules, home)) <= 1;
+    if (ch.needs.energy < 100 || abed) return begin(s, events, ch, a);
     ch.status = 'awake';
   }
   const job = jobOf(s, ch, a), bound = ch.current?.agreementId;

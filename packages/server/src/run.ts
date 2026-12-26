@@ -4,7 +4,7 @@ import type { AdminSettings } from './admin';
 import { billingPath } from './billing';
 import { masterKey } from './accounts/vault';
 import { startServer } from './main';
-import { REFUSED, accountsFrom, adminFrom, mindsFrom, settings, type AccountSettings, type Manifest, type MindSettings } from './settings';
+import { FASTEST, REFUSED, accountsFrom, adminFrom, mindsFrom, settings, type AccountSettings, type Manifest, type MindSettings } from './settings';
 import { WrongWorld } from './store';
 
 const say = (line: string): void => console.log(line);
@@ -29,6 +29,7 @@ const server = await startServer({
   residents: env.METAVILLE_RESIDENTS === '25' ? 25 : 10,
   ...(minds ? { minds } : {}),
   ...(run ? { expect: run } : {}),
+  speed: Math.min(FASTEST, Math.max(1, run?.speed ?? (Number(env.METAVILLE_SPEED) || 1))),
   admin,
   ...(accounts ? { accounts, trustProxy: accounts.trustProxy ?? false } : {}),
   ...(env.METAVILLE_HOST ? { host: env.METAVILLE_HOST } : {}),

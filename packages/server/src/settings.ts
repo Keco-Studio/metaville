@@ -30,7 +30,8 @@ export function settings(env: NodeJS.ProcessEnv, folder: string, say: (line: str
 }
 
 /** What is true of one run of a day or a week, from its first moment to its last. */
-export type Manifest = { run: string; phase: 'rehearsal' | 'full'; seed: number; residents: 10 | 25; hours: number; start: string; dailyCap: number; limit: number };
+export type Manifest = { run: string; phase: 'rehearsal' | 'full' | 'quick'; seed: number; residents: 10 | 25; hours: number; start: string; dailyCap: number; limit: number; /** Times faster than usual, for a quick test. The hours are counted as if it were not. */ speed?: number };
+export const FASTEST = 10;
 /** With this the program that keeps a town running is told that it must not be started again as it is. */
 export const REFUSED = 78;
 

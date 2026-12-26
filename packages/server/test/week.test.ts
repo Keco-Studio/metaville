@@ -20,7 +20,7 @@ const lines = (dir: string): Entry[] => (existsSync(join(dir, 'week.log')) ? rea
 const quick = { beatMs: 300, waits: [100, 200], lineMs: 2500, say: () => {} };
 
 test('each phase has its own people, hours and limits, and every start of one is a new town', () => {
-  expect(PHASES).toEqual({ rehearsal: { residents: 10, hours: 24, dailyCap: 5, limit: 5 }, full: { residents: 25, hours: 168, dailyCap: 10, limit: 70 } });
+  expect(PHASES).toEqual({ rehearsal: { residents: 10, hours: 24, dailyCap: 5, limit: 5 }, full: { residents: 25, hours: 168, dailyCap: 10, limit: 70 }, quick: { residents: 10, hours: 8, dailyCap: 2, limit: 1, speed: 10 } });
   const a = newRun('full', root), b = newRun('full', root); expect(a.dir).not.toBe(b.dir); expect(a.m.run).not.toBe(b.m.run); expect(JSON.parse(readFileSync(join(a.dir, 'manifest.json'), 'utf8'))).toEqual(a.m); expect(a.m).toMatchObject({ phase: 'full', residents: 25 }); expect(existsSync(join(a.dir, 'world.db'))).toBe(false);
 });
 test('a killed town is started again and the run still gets all its time', async () => {

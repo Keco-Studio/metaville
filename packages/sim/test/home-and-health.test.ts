@@ -24,6 +24,10 @@ test('the exhausted drop where they are, even on the way home, and do not walk h
   const c = s.characters.c1!, at = { ...c.pos }; expect(c.status).toBe('asleep'); expect(fromHome(s)).toBeGreaterThan(1);
   c.needs.energy = 99.5; run(s, 2000); expect(c.status).toBe('awake'); expect(c.pos).toEqual(at);
 });
+test('whoever is rested early stays in bed at home until dawn', () => {
+  const s = withHome(); s.tick = 22 * TICKS_PER_HOUR; s.characters.c1!.needs.energy = 98; applyTick(s, [plan('c1', { type: 'sleep' })]);
+  run(s, 5 * TICKS_PER_HOUR); expect(s.characters.c1!.status).toBe('asleep'); run(s, 3 * TICKS_PER_HOUR); expect(s.characters.c1!.status).toBe('awake');
+});
 test('in a town living by habit, nearly everyone sleeps at home', () => {
   const s = createWorld(1, 25); run(s, 20 * TICKS_PER_HOUR);
   const asleep = Object.values(s.characters).filter(c => c.status === 'asleep'), home = asleep.filter(c => distance(c.pos, footprint(s.rules, s.buildings[c.homeId!]!)) <= 1);
