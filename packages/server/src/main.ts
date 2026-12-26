@@ -16,7 +16,8 @@ import { Sessions } from './accounts/sessions';
 import { Vault } from './accounts/vault';
 import { Admin, type AdminSettings } from './admin';
 import { Facts } from './facts';
-import { answer, guard } from './http';
+import { Controls } from './controls';
+import { answer, guard, fromHere, fromOurPage } from './http';
 import { History } from './history';
 import { LawKeeper, resume } from './lawKeeper';
 import { WorldLoop } from './loop';
@@ -78,7 +79,13 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const facts = new Facts(loop, store, history), http = createServer((req, res) => { guard(res, o.accounts?.mode === 'public'); if (!healthy(loop, req, res) && !admin.handle(req, res) && !routes?.handle(req, res) && !facts.handle(req, res)) serveFiles(req, res, o.site ?? SITE); });
   useWords(join(dirname(o.dbPath), 'filter.txt'));
   let moderation: Moderation | undefined, routes: Routes | undefined, sessions: Sessions | undefined;
-  const viewers = serveViewers(http, loop, store, whence);
+  let controls: Controls | undefined;
+  const viewers = serveViewers(http, loop, store, whence, (req, send) => {
+    if (!o.accounts || !controls || !sessions) return;
+    if (o.accounts.mode === 'local' ? !fromHere(req) || !fromOurPage(req) : !o.accounts.publicUrl || !fromOurPage(req, o.accounts.publicUrl)) return;
+    const session = sessions.sessionFor(req.headers.cookie);
+    return session ? controls.connect(session.sessionId, send) : undefined;
+  });
   try {
     await new Promise<void>((ok, no) => { http.once('error', no); http.listen(o.port, o.host ?? '127.0.0.1', ok); });
     // Its own address may only be known now.
@@ -88,6 +95,12 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     // Last, so that nothing is spent by a server that could not start.
     thinking = startThinking(loop, store, history, o.minds, say, o.accounts?.master && { door, sessions, vault: new Vault(store.db, o.accounts.master), mailer, publicUrl, ...(o.accounts.billing ? { billing: o.accounts.billing } : {}), ...(o.accounts.url ? { url: o.accounts.url } : {}) });
     const { players } = thinking, mine = players && new Mine({ store, loop, sessions, door, players, mailer, publicUrl, now: Date.now, addressOf: whence });
+    const auth = sessions;
+    controls = new Controls(loop, session => {
+      const who = auth.activeAccount(session);
+      return who && players ? players.controlledCharacter(who.id) : null;
+    }, id => !!players?.mindOf(id));
+    auth.onRevoked(session => controls?.revoke(session));
     routes = new Routes({ sessions, moderation, mine, open, characterOf: a => door.characterOf(a), mode, publicUrl, addressOf: whence });
     const page = `http://127.0.0.1:${(http.address() as AddressInfo).port}/admin.html`;
     o.say?.(o.admin?.password ? `The owner's page: ${page}` : `The owner's page: ${page}, password for this run: ${password}`);

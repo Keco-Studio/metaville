@@ -69,6 +69,10 @@ export class Players {
     const state = at.state === 'none' ? 'left' : at.state === 'waiting' ? 'waiting' : this.o.state.characters[at.characterId]?.lodged ? 'lodged' : r.paused !== null ? 'paused' : 'living';
     return { accountId: account, characterId: id, state, hasKey: this.o.vault.has(account), keyAdded: this.o.vault.addedAt(account), instructions: r.instructions, limit: r.cap, spentToday: this.spentToday(account), trouble: r.trouble, troubleSince: r.since };
   }
+  /** Check the live binding without loading private instructions, keys or spending. */
+  controlledCharacter(account: string): Id | null {
+    return this.row(account).paused === null ? this.o.door.characterOf(account) : null;
+  }
   forCharacter(id: Id): Player | null { const a = this.o.door.accountOf(id); return a ? this.forAccount(a) : null; }
 
   /** What a day may cost, choosing between plans and writing the diary included. */

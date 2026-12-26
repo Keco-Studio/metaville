@@ -6,6 +6,7 @@ import { applyLaw } from './laws';
 import { expireOffers, releaseDisabled } from './market';
 import { applyNature, runNature } from './nature';
 import { arrive, edit, leave, lodge } from './newcomers';
+import { isWalkable } from './path';
 import { routinePlan } from './routine';
 import { runUpkeep } from './upkeep';
 
@@ -57,6 +58,18 @@ function applyToCharacter(s: WorldState, events: WorldEvent[], input: Exclude<Ex
   }
   if (ch.status === 'collapsed' || ch.lodged) return;
   const actions = ActionSchema.array().max(MAX_PLAN).safeParse(input.actions);
+  // A continuation in the same direction keeps the time already spent on the next tile.
+  const next = actions.success && actions.data.length === 1 && actions.data[0], cur = ch.current;
+  if (next && next.type === 'move' && cur?.action.type === 'move' && cur.path.length) {
+    const first = cur.path[0]!, dx = first.x - ch.pos.x, dy = first.y - ch.pos.y;
+    const n = (next.to.x - ch.pos.x) * dx + (next.to.y - ch.pos.y) * dy;
+    if (n > 0 && n <= 3 && next.to.x === ch.pos.x + dx * n && next.to.y === ch.pos.y + dy * n) {
+      const path = Array.from({ length: n }, (_, i) => ({ x: ch.pos.x + dx * (i + 1), y: ch.pos.y + dy * (i + 1) }));
+      if (!input.thought && path.every(p => isWalkable(s, p))) {
+        cur.path = path; cur.action = next; ch.plan = []; return;
+      }
+    }
+  }
   interrupt(ch);
   if (!actions.success) {
     ch.plan = [];
@@ -64,6 +77,7 @@ function applyToCharacter(s: WorldState, events: WorldEvent[], input: Exclude<Ex
     return;
   }
   ch.plan = actions.data;
+  if (input.face && ch.plan.length === 0 && !ch.current) ch.facing = input.face;
   if (input.thought) {
     ch.thought = input.thought;
     events.push({ tick: s.tick, type: 'thought', actorId: ch.id, data: { text: input.thought } });

@@ -186,6 +186,11 @@ const number = (c: RuleContext, e: Expr): number => guarded(0, () => evalExpr({ 
 const allowed = (c: RuleContext, x: Cond): boolean => guarded(false, () => evalCond({ ...c, work: { left: RULE_WORK } }, x));
 const price = (c: RuleContext, a: Action): number => Math.max(0, Math.floor(number(c, c.state.rules.actions[a.type].coins)));
 
+export function actionError(s: WorldState, id: string, a: Action): ActionError | null {
+  const ch = own(s.characters, id);
+  return ch && !ch.lodged && ch.status !== 'collapsed' ? refusal(context(s, [], ch, a), ch, a) : 'bad_target';
+}
+
 function refusal(c: RuleContext, ch: Character, a: Action): ActionError | null {
   const rule = c.state.rules.actions[a.type];
   if (!rule.enabled) return 'not_enabled';

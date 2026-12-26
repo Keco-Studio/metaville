@@ -1,12 +1,78 @@
-import type { CharacterView, Detail, Disaster, Id, Scene, ServerMessage } from '@metaville/shared';
+import type { CharacterView, Detail, Direction, Disaster, Id, Scene, ServerMessage } from '@metaville/shared';
 import Phaser from 'phaser';
 import { away } from './away';
+import { Drive } from './drive';
+import { showHud } from './hud';
+import { ActionMenu } from './menu';
 import { Dialogue, type Line } from './dialogue';
 import { connect } from './net';
 import { $, addNews, dropNews, markPerson, showCaption, showClock, showComing, showDetail, showLine, showPeople } from './panel';
 import { tabs } from './tabs';
 import { TownScene } from './TownScene';
 import { climateText } from './weather';
+
+const takeButton = $<HTMLButtonElement>('take'), actionsButton = $<HTMLButtonElement>('actions');
+const hud = $('control-bar'), pad = $('pad'), notice = $('control-status');
+let controlled: Id | null = null, idleAt = 0, noticeTimer: ReturnType<typeof setTimeout>, tried = false, hasCharacter = false;
+const wanted = new URLSearchParams(location.search).has('play');
+const drive = new Drive(message => net?.send(message));
+const menu = new ActionMenu($<HTMLDialogElement>('control-menu'), actionsButton, action => net?.send({ t: 'act', action }));
+const storeLease = (on: boolean) => {
+  try { if (on) sessionStorage.setItem('playing', '1'); else sessionStorage.removeItem('playing'); } catch { /* Optional after a reload. */ }
+};
+const wantsResume = (): boolean => {
+  try { return sessionStorage.getItem('playing') === '1'; } catch { return false; }
+};
+takeButton.onclick = () => net?.send({ t: controlled ? 'release' : 'take' });
+actionsButton.onclick = () => { drive.stop(); menu.open(); };
+for (const button of pad.querySelectorAll<HTMLButtonElement>('button')) {
+  const dir = button.dataset.dir as Direction;
+  button.onpointerdown = e => { button.setPointerCapture(e.pointerId); drive.pad(dir); };
+  button.onpointerup = button.onpointercancel = button.onlostpointercapture = () => drive.pad(null);
+  button.onclick = e => {
+    // Enter and Space also activate the buttons without a pointer.
+    if (e.detail === 0 && controlled) {
+      drive.pad(dir); drive.pad(null);
+    }
+  };
+}
+addEventListener('blur', () => drive.stop());
+document.addEventListener('visibilitychange', () => { if (document.hidden) drive.stop(); });
+setInterval(() => {
+  if (!controlled) return;
+  if (!document.hidden) drive.heartbeat();
+  const left = Math.max(0, Math.ceil((idleAt - Date.now()) / 1000));
+  $('control-idle').textContent = left < 60 ? left + ' s until control returns' : '';
+}, 1000);
+
+function feedback(message: string): void {
+  clearTimeout(noticeTimer);
+  notice.textContent = message;
+  notice.hidden = !message;
+  noticeTimer = setTimeout(() => { notice.hidden = true; }, 4000);
+}
+
+function control(id: Id | null): void {
+  drive.stop();
+  controlled = id;
+  scene.controlled = !!id;
+  scene.walkTo = id ? tile => drive.tap(tile) : undefined;
+  takeButton.textContent = id ? 'Return control' : 'Take control';
+  takeButton.hidden = !id && !hasCharacter;
+  $('view').hidden = !!id;
+  hud.hidden = pad.hidden = !id;
+  if (id) {
+    $('stage').focus({ preventScroll: true });
+    page.controlling = id;
+    page.view = 'close';
+    scene.setClose(true);
+    pin(id);
+  } else {
+    delete page.controlling;
+    menu.reset();
+    layout();
+  }
+}
 
 const people = new Map<Id, CharacterView>();
 const page = document.body.dataset;
@@ -31,7 +97,9 @@ tabs(name);
 void fetch('/api/joining').then(r => r.json()).then((j: { open: boolean; signedIn: boolean; characterId: Id | null }) => {
   const a = $<HTMLAnchorElement>('join');
   a.hidden = !j.open && !j.signedIn;
-  if (j.characterId) { a.href = '/me.html'; a.textContent = 'Yours'; }
+  hasCharacter = !!j.characterId;
+  takeButton.hidden = !hasCharacter;
+  if (j.characterId) { takeButton.disabled = page.status !== 'live'; a.href = '/me.html'; a.textContent = 'Yours'; }
 }, () => {});
 const visits = away(() => Number(page.tick));
 let net: ReturnType<typeof connect> | undefined;
@@ -41,11 +109,29 @@ function start(): void {
     page.status = status;
     $('lost').textContent = 'Reconnecting';
     $('lost').hidden = status === 'live';
+    takeButton.disabled = status !== 'live';
+    if (status === 'reconnecting' && controlled) control(null);
+    if (status === 'live' && wantsResume() && !controlled) net?.send({ t: 'take', resume: true });
+    else if (status === 'live' && wanted && !tried) {
+      tried = true;
+      const url = new URL(location.href);
+      url.searchParams.delete('play');
+      history.replaceState(null, '', url);
+      net?.send({ t: 'take' });
+    }
   });
 }
 
 function receive(m: ServerMessage): void {
   switch (m.t) {
+    case 'control':
+      if (m.state === 'yours' && m.id) { idleAt = m.idleAt ?? 0; storeLease(true); control(m.id); feedback(''); }
+      else { storeLease(false); control(null); feedback(m.message ?? ''); }
+      return;
+    case 'options':
+      if (controlled) { idleAt = m.idleAt; showHud(m, hud); menu.update(m); }
+      return;
+    case 'feedback': return feedback(m.message);
     case 'world':
       dialogue.clear(); visits.arrive(m);
       people.clear();
@@ -129,7 +215,8 @@ function watch(id: Id | null): void {
 }
 
 function pin(id: Id | null): void {
-  pinned = id; detail = null; drawDetail();
+  pinned = controlled ?? id;
+  id = pinned; detail = null; drawDetail();
   net?.send({ t: 'follow', id });
   watch(id ?? onStage?.id ?? watching);
   layout();
@@ -147,7 +234,14 @@ $('view').onclick = () => {
   page.view = page.view === 'town' ? 'close' : 'town';
   layout(); scene.setClose(page.view === 'close');
 };
+addEventListener('keyup', e => { if (controlled && drive.key(e.code, false)) e.preventDefault(); });
 addEventListener('keydown', e => {
+  if (controlled) {
+    const target = e.target as HTMLElement;
+    if (target.closest('input, select, textarea, [contenteditable]') || $('control-menu').matches(':modal')) return;
+    if (drive.key(e.code, true)) { e.preventDefault(); return; }
+    if ((e.key === ' ' || e.key === 'Enter') && !target.closest('button, a')) { e.preventDefault(); drive.stop(); menu.open(); return; }
+  }
   if (e.key === 'Escape' && !visits.close() && pinned) pin(null);
   // On a button, Space presses the button.
   if (e.key === ' ' && !(e.target as HTMLElement).closest('button, input, a')) { e.preventDefault(); dialogue.tap(performance.now()); }

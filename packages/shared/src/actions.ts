@@ -39,7 +39,7 @@ export const MAX_PLAN = 5;
 const colour = z.string().regex(/^#[0-9a-f]{6}$/i), character = { personality: z.string().min(1).max(200), goals: z.array(z.string().min(1).max(100)).min(1).max(3) };
 /** Everything that can reach the world from outside it. */
 export const InputSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('plan'), characterId: id, actions: z.array(ActionSchema).max(MAX_PLAN), thought: text.optional() }),
+  z.strictObject({ kind: z.literal('plan'), characterId: id, actions: z.array(ActionSchema).max(MAX_PLAN), thought: text.optional(), face: z.enum(['up', 'down', 'left', 'right']).optional() }),
   z.strictObject({ kind: z.literal('set_driver'), characterId: id, driver: z.enum(['ai', 'human', 'routine']) }),
   z.strictObject({ kind: z.literal('set_rules'), rules: RuleSetSchema }),
   /** By the server only, which also chooses the ID and what is given. */

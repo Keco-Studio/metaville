@@ -55,7 +55,9 @@ export function tellAll(s: WorldState, events: WorldEvent[], id: Id): string[] {
 
 /** `after` leaves out what happened up to then. */
 export function recall(store: MemoryStore, s: WorldState, id: Id, after = 0): Recall {
+  const handover = store.handover?.(id);
   return {
+    ...(handover && handover.tick > after ? { handover: handover.text } : {}),
     days: store.days(id, DAYS), notes: store.notes(id),
     recent: tellAll(s, store.eventsAbout(id, Math.max(after, s.tick - TICKS_PER_DAY), LOOK_BACK), id).slice(-RECENT),
   };
@@ -66,4 +68,25 @@ export function plainSummary(day: number, events: string[]): string {
   let text = '';
   for (const line of [...events].reverse()) { if (text.length + line.length > 370) break; text = `${line} ${text}`; }
   return `Day ${day}. ${text || 'Nothing much happened.'}`.trim();
+}
+
+/** Keep the words and bargains that might matter tomorrow ahead of repeated chores. */
+export function actedMyself(s: WorldState, id: Id, from: number, to: number, events: WorldEvent[]): string {
+  const spoken: string[] = [], deals: string[] = [], chores = new Map<string, number>();
+  for (const e of events) {
+    if (e.tick < from || e.tick > to || e.data.hidden) continue;
+    if (e.actorId !== id && !(e.targetId === id && ['item_sold', 'traded', 'hired', 'worked'].includes(e.type))) continue;
+    const line = e.type === 'petitioned' ? 'You petitioned ' + e.data.stance + ' the law: "' + quoted(String(e.data.text)) + '".' : retell(s, e, id);
+    if (!line) continue;
+    if (e.type === 'talked' || e.type === 'petitioned') spoken.push(line);
+    else if (['item_sold', 'gave', 'traded', 'trade_proposed', 'work_proposed', 'hired', 'worked', 'offer_posted'].includes(e.type)) deals.push(line);
+    else if (['item_gathered', 'item_crafted', 'item_eaten', 'picked_up', 'building_built', 'repaired', 'befriended', 'public_work'].includes(e.type))
+      chores.set(line, (chores.get(line) ?? 0) + 1);
+  }
+  let text = '';
+  for (const line of [...spoken.reverse(), ...deals.reverse(), ...[...chores].map(([l, n]) => n === 1 ? l : l + ' (' + n + ' times)')]) {
+    const next = (text || 'You decided for yourself.') + ' ' + line;
+    if (next.length <= 600) text = next;
+  }
+  return text;
 }

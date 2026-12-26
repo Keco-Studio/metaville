@@ -300,3 +300,12 @@ function drawHat(t: Sprite, o: Outfit, cx: number, B: number, turn: boolean | 'q
     case 'flower': if (!up) { const x = side ? cx + 1 : half ? cx - 6 : cx + 6, y = 10 + B; for (const [a, b] of [[0, -2], [-2, 0], [2, 0], [0, 2]]) t.rect(x + a - 1, y + b - 1, 2, 2, '#fff4e2'); t.rect(x - 1, y - 1, 2, 2, P.gold[3]); }
   }
 }
+
+/** A small gold quill marks a character being played by a person. */
+export function controlFeather(): Sprite {
+  const s = new Sprite(13, 13);
+  const shape = ['       xxxx  ', '      xOOOxx ', '     xOyyOx  ', '    xOyyOx   ', '   xOyyOx    ', '  xOyyOx     ', '  xOyOx      ', ' xOOOx       ', ' xOOx        ', ' xOx         ', ' xx          ', 'x            '];
+  const colors: Record<string, RGB> = { x: P.bark[0]!, O: P.gold[2]!, y: P.gold[5]! };
+  shape.forEach((row, y) => [...row].forEach((c, x) => { if (colors[c]) s.px(x, y, colors[c]!); }));
+  return s;
+}

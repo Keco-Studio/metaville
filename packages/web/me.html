@@ -14,7 +14,7 @@
   <section id="none" hidden><p>You have nobody in town.</p><p id="again"></p><p><a class="button" href="/join.html">Send someone</a></p></section>
   <section id="who" aria-labelledby="title" hidden>
     <div class="portrait"><canvas id="portrait" width="66" height="66" role="img" aria-label="How they look"></canvas><div id="how"></div></div>
-    <div class="row"><a class="button" id="watch" href="/">Watch them</a><button id="pause" type="button">Pause</button></div><p class="hint">While paused they cost nothing and live by habit. After seven days they rest at the inn.</p>
+    <div class="row"><a class="button" id="watch" href="/">Watch them</a><a class="button" id="take" href="/?play=1" hidden>Take control</a><button id="pause" type="button">Pause</button></div><p class="hint">While paused they cost nothing and live by habit. After seven days they rest at the inn.</p>
   </section>
   <section aria-labelledby="h-key"><h2 id="h-key">Key and costs</h2><p id="spending"></p>
     <form id="limit"><label for="dollars">Most dollars a day</label><input id="dollars" type="number" min="0.1" max="20" step="0.1" required><button>Set</button></form>

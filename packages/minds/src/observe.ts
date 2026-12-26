@@ -1,8 +1,8 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Bundle, type Character, type Id, type Law, type Offer, type Pos, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { countItem, distance, hired, holderOf, mayUse, recentPrice, tile, usable } from '@metaville/sim';
+import { actionError, countItem, distance, hired, holderOf, recentPrice, tile, usable } from '@metaville/sim';
 import type { Memory } from './budget';
 
-export type Recall = { days: Memory[]; notes: Memory[]; recent: string[] };
+export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[] };
 
 const SIGHT = 12;
 const PEOPLE = 12, SELL = 12, BUY = 6, NOTES = 8, PILES = 5, CREATURES = 3, EACH = 2, REQUESTS = 6;
@@ -38,6 +38,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
   const fields = Object.values(s.nodes).filter(n => n.ownerId === id);
 
   return [
+    section('Your own recent decisions', [recall.handover && 'You may comment on this memory: "' + quoted(recall.handover, 600) + '"']),
     section('What you remember', [...recall.days.map(m => `Day ${dayOf(m.tick)}: ${quoted(m.text, 400)}`), ...notes.map(m => `About ${nameOf(s, m.about!)}: ${quoted(m.text, 160)}`)]),
     section('What just happened', recall.recent),
     section('Coming laws', Object.values(s.laws).map(l => comingLaw(s, l, id))),
@@ -60,15 +61,15 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
     section('Others in town', [people.filter(c => !seen.has(c.id)).slice(0, 24).map(c => `${nameOf(s, c.id)} (${c.id})`).join(', ')]),
     market(s, me),
     section('Within reach', [
-      ...Object.keys(s.rules.nodes).flatMap(kind => near(s.nodes).filter(n => n.kind === kind && n.amount > 0 && mayUse(s, id, n.id)).slice(0, EACH)
+      ...Object.keys(s.rules.nodes).flatMap(kind => near(s.nodes).filter(n => n.kind === kind && n.amount > 0 && !actionError(s, id, { type: 'gather', targetId: n.id })).slice(0, EACH)
         .map(n => ({ n, need: s.rules.nodes[kind]!.tool })).filter(x => !x.need || have(x.need) > 0)
         .map(({ n }) => `${n.kind} ${n.id}: ${n.amount} ${s.rules.nodes[kind]!.item}, ${far(n.pos)} tiles`)),
       ...near(s.piles).slice(0, PILES).map(p => `Left on the ground, ${p.id}: ${p.items.map(k => `${k.qty} ${k.item}`).slice(0, 5).join(', ')}, ${far(p.pos)} tiles`),
       ...near(s.creatures).filter(a => a.ownerId === null && have(own(s.rules.species, a.species)?.eats ?? '') > 0).slice(0, CREATURES).map(a => `Wild ${a.species} ${a.id}, ${far(a.pos)} tiles`),
     ]),
     section('You can make now', Object.entries(s.rules.recipes).filter(([, r]) => Object.entries(r.in).every(([i, n]) => have(i) >= n)).flatMap(([name, r]) => {
-      if (!r.building) return [`${name}: {"type":"craft","recipe":"${name}","targetId":null}`];
-      const b = near(s.buildings).find(x => x.kind === r.building && usable(s, x) && mayUse(s, id, x.id));
+      if (!r.building) return actionError(s, id, { type: 'craft', recipe: name, targetId: null }) ? [] : [`${name}: {"type":"craft","recipe":"${name}","targetId":null}`];
+      const b = near(s.buildings).find(x => x.kind === r.building && usable(s, x) && !actionError(s, id, { type: 'craft', recipe: name, targetId: x.id }));
       return b ? [`${name}: {"type":"craft","recipe":"${name}","targetId":"${b.id}"}`] : [];
     })),
     townWork(s),

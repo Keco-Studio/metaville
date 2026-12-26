@@ -75,7 +75,7 @@ export class Minds {
     const now = this.o.now(), past = Math.max(0, now - this.last), minds = new Map<Id, Mind | null>(), paces = new Map<Line, string>();
     this.last = now;
     for (const c of Object.values(s.characters)) {
-      const m = this.mind(c), mind = this.o.mindOf(c.id), pace = mind && (paces.get(mind.line) ?? mind.line.pace());
+      const m = this.mind(c), mind = c.driver === 'human' || c.lodged ? null : this.o.mindOf(c.id), pace = mind && (paces.get(mind.line) ?? mind.line.pace());
       minds.set(c.id, mind); if (mind) paces.set(mind.line, pace!);
       m.thoughts = Math.min(SAVED, m.thoughts + past / (pace === 'full' || !pace ? EARN_MS : 2 * EARN_MS));
     }
@@ -205,7 +205,7 @@ export class Minds {
     return { plan: { thought: this.proper(thought) ? thought : '', actions: kept }, changed: kept.length < actions.length };
   }
 
-  /** At ten in the evening everyone writes down their day, asleep or not. */
+  /** At ten in the evening everyone writes down their day. A human driver uses the plain summary. */
   private diary(s: WorldState, c: Character, line: Line | undefined): void {
     const m = this.mind(c), day = dayOf(s.tick);
     if (m.writing || m.written >= day) return;

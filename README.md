@@ -60,6 +60,16 @@ People sign in with a link sent to their email address, add a DeepSeek key of th
 `METAVILLE_SIGNUPS=open npm run dev` tries this out on your own computer: the links appear in the terminal instead of in
 a mail, and nobody else can reach that part. To put a town on the internet, see [docs/hosting.md](docs/hosting.md).
 
+## Take control of your character
+
+Open **Yours** and choose **Take control**. Use the arrow keys, WASD or the on-screen arrows to walk.
+Click or tap a tile to walk there. Open **Actions** with Space, Enter or the button to interact with nearby
+people and resources, use items or trade at the market.
+
+Choose **Return control** when you finish. Your character remembers what you did and resumes thinking
+with their own key when available. Control also returns after five minutes without input or fifteen
+seconds disconnected. Walking stops when the connection drops.
+
 ## Leave it alone for a week
 
 ```

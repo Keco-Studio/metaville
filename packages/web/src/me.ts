@@ -34,6 +34,7 @@ function show(m: Me): void {
     const key = JSON.stringify([c.name, c.job, c.look]); if (key !== drawn) { drawn = key; portrait($<HTMLCanvasElement>('portrait'), c); }
     $('how').replaceChildren(p(`${c.name}, ${c.job}`), p(`${STATE[m.state]}${m.state === 'living' ? m.thinking ? ', thinking for themselves' : ', by habit just now' : ''}`), p(`${c.coins} ${c.coins === 1 ? 'coin' : 'coins'}`));
     $<HTMLAnchorElement>('watch').href = `/?watch=${m.characterId}`;
+    $('take').hidden = m.state !== 'living';
     const paused = m.state === 'paused' || (m.state === 'lodged' && !m.trouble); $('pause').textContent = paused ? 'Go on' : 'Pause'; $('pause').onclick = () => void act('POST', paused ? 'resume' : 'pause', {}, paused ? 'They think for themselves again.' : 'Paused.');
     const lines = [...m.events].reverse().flatMap(e => { const x = sentence(e, id => (id && m.names[id]) || 'Someone'); return x ? [`${when(e.tick)}: ${x}`] : []; });
     $('events').replaceChildren(...(lines.length > 0 ? lines : ['Nothing to tell yet.']).map(l => { const li = document.createElement('li'); li.textContent = l; return li; }));

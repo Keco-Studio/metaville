@@ -3,6 +3,7 @@ import { isIP, isIPv6 } from 'node:net';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { ClientMessageSchema, TICKS_PER_DAY, TICKS_PER_SECOND, own, type Disaster, type Id, type Look, type ServerMessage, type WorldEvent, type WorldState } from '@metaville/shared';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
+import type { Controls } from './controls';
 import { Director } from './director';
 import type { WorldLoop } from './loop';
 import type { Store } from './store';
@@ -37,8 +38,8 @@ function home(from: string | undefined): string {
 /** The whole world travels compressed, as bytes. All else is text. */
 export const unpack = (raw: RawData, binary: boolean): ServerMessage => JSON.parse(binary ? gunzipSync(raw as Buffer).toString() : String(raw)) as ServerMessage;
 
-/** Shows the world to browsers. Nothing they send can change it. */
-export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence = addressOf): { close(): void; hide(m: Extract<ServerMessage, { t: 'hidden' }>): void } {
+/** Public viewing stays available even without an authenticated control connection. */
+export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence = addressOf, attach?: (req: IncomingMessage, send: (m: ServerMessage) => void) => ReturnType<Controls['connect']> | undefined): { close(): void; hide(m: Extract<ServerMessage, { t: 'hidden' }>): void } {
   const lines = new Map<string, number>();
   const wss = new WebSocketServer({
     server: http, path: '/ws', maxPayload: 64 * 1024,
@@ -86,6 +87,7 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
   const silent = new Set<WebSocket>();
   const ask = setInterval(() => { for (const ws of following.keys()) if (silent.has(ws)) ws.terminate(); else { silent.add(ws); ws.ping(); } }, ASK_MS);
   wss.on('connection', (ws, req) => {
+    const client = attach?.(req, m => send(ws, JSON.stringify(m)));
     const from = whence(req); lines.set(from, (lines.get(from) ?? 0) + 1);
     following.set(ws, null);
     const { bytes, since } = wholeNow();
@@ -94,7 +96,7 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
     send(ws, lawsOf(s));
     send(ws, sceneNow());
     if (loop.paused) send(ws, STILL);
-    ws.on('close', () => { following.delete(ws); silent.delete(ws); const n = lines.get(from)! - 1; if (n > 0) lines.set(from, n); else lines.delete(from); });
+    ws.on('close', () => { client?.drop(); following.delete(ws); silent.delete(ws); const n = lines.get(from)! - 1; if (n > 0) lines.set(from, n); else lines.delete(from); });
     ws.on('error', () => ws.terminate());
     ws.on('message', raw => {
       const text = String(raw);
@@ -103,6 +105,11 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
       try { json = JSON.parse(text); } catch { return; }
       const m = ClientMessageSchema.safeParse(json);
       if (!m.success) return;
+      if (m.data.t !== 'follow') {
+        if (client) client.receive(m.data);
+        else if (m.data.t === 'take') send(ws, JSON.stringify({ t: 'control', state: 'ended', message: 'Sign in to play.' }));
+        return;
+      }
       following.set(ws, m.data.id);
       detail(ws, m.data.id);
     });

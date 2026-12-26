@@ -13,7 +13,7 @@ type World = Extract<ServerMessage, { t: 'world' }>;
 type Things = Extract<ServerMessage, { t: 'things' }>;
 type Image = Phaser.GameObjects.Image;
 /** Something that glides from tile to tile. */
-type Mover = { sprite: Image; shade: Image; label?: Phaser.GameObjects.Text; at: Pos; from: Pos; to: Pos; start: number; ms: number; moved: number; seed: number; view?: CharacterView; species?: string };
+type Mover = { sprite: Image; shade: Image; label?: Phaser.GameObjects.Text; feather?: Image; at: Pos; from: Pos; to: Pos; start: number; ms: number; moved: number; seed: number; view?: CharacterView; species?: string };
 /** The ground a building covers, and how near the viewer it counts as being. */
 type Block = { x: number; y: number; w: number; h: number; depth: number };
 /** Something that stands still. `draw` gives its picture for the wind of the moment. */
@@ -68,6 +68,8 @@ export class TownScene extends Phaser.Scene {
   private followed: Id | null = null;
   private close = true;
   private dragged = false;
+  controlled = false;
+  walkTo?: (tile: Pos) => void;
 
   constructor(private readonly ready: () => void, private readonly picked: (id: Id) => void) { super('town'); }
 
@@ -78,6 +80,11 @@ export class TownScene extends Phaser.Scene {
       const cam = this.cameras.main;
       this.dragged = true;
       cam.scrollX -= (p.x - p.prevPosition.x) / cam.zoom; cam.scrollY -= (p.y - p.prevPosition.y) / cam.zoom;
+    });
+    this.input.on('pointerup', (p: Phaser.Input.Pointer, over: unknown[]) => {
+      if (!this.controlled || over.length || p.getDistance() >= DRAG) return;
+      const at = this.cameras.main.getWorldPoint(p.x, p.y);
+      this.walkTo?.({ x: Math.floor(at.x / TW), y: Math.floor(at.y / TH) });
     });
     this.input.on('gameobjectup', (p: Phaser.Input.Pointer, o: Phaser.GameObjects.GameObject) => {
       const id = o.getData('id') as Id | undefined;
@@ -324,7 +331,7 @@ export class TownScene extends Phaser.Scene {
   remove(id: Id): void {
     const m = this.movers.get(id);
     if (!m) return;
-    m.sprite.destroy(); m.shade.destroy(); m.label?.destroy();
+    m.sprite.destroy(); m.shade.destroy(); m.label?.destroy(); m.feather?.destroy();
     this.movers.delete(id);
   }
 
@@ -412,6 +419,10 @@ export class TownScene extends Phaser.Scene {
     m.sprite.setTexture(this.pics.person(v, view, pose)).setFlipX(flip)
       .setAlpha(v.status === 'awake' ? 1 : 0.8);
     this.shine(m.sprite, v.status === 'collapsed' ? 0x8888aa : 0xffffff);
+    if (v.driver === 'human') {
+      m.feather ??= this.add.image(0, 0, this.pics.feather()).setDepth(DEPTH.label + 1);
+      m.feather.setPosition(x, y - 72 - 31 / zoom).setScale(1.5 / zoom).setVisible(true);
+    } else if (m.feather) { m.feather.destroy(); delete m.feather; }
     if (!m.label) return;
     const text = v.status === 'asleep' ? `${v.name} z z` : v.name;
     if (m.label.text !== text) m.label.setText(text);

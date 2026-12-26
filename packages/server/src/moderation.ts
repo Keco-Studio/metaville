@@ -118,6 +118,7 @@ export class Moderation {
       same: db.prepare(`SELECT id AS event, tick, type FROM events WHERE json_extract(body, '$.actorId') = ? AND tick > ? AND type IN ('talked', 'petitioned', 'thought') AND json_extract(body, '$.data.text') = ? ORDER BY id DESC LIMIT 100`),
       open: db.prepare("SELECT r.*, (SELECT COUNT(*) FROM reported_by b WHERE b.event = r.event) AS times FROM reports r WHERE state = 'open' ORDER BY times DESC, event DESC LIMIT ?"), one: db.prepare('SELECT * FROM reports WHERE event = ?'), close: db.prepare('UPDATE reports SET state = ? WHERE event = ?'),
       blank: db.prepare(`UPDATE events SET body = json_set(body, '$.data.text', '', '$.data.hidden', json('true')) WHERE id = ?`), forget: db.prepare('DELETE FROM memories WHERE instr(text, ?) > 0'),
+      forgetHandover: db.prepare("DELETE FROM memories WHERE kind = 'own' AND character = ? AND tick >= ?"),
       later: db.prepare('DELETE FROM reports WHERE tick > ?'), orphans: db.prepare('DELETE FROM reported_by WHERE event NOT IN (SELECT event FROM reports)'), hidden: db.prepare("SELECT * FROM reports WHERE state = 'hidden' AND tick > ?"),
       suspend: db.prepare('INSERT OR REPLACE INTO suspensions VALUES (?, ?, ?, ?)'), lift: db.prepare('DELETE FROM suspensions WHERE account = ?'), suspended: db.prepare('SELECT * FROM suspensions ORDER BY at DESC'),
     };
@@ -153,6 +154,10 @@ export class Moderation {
     this.o.store.transaction(() => {
       this.sql.add.run(e.event, e.character, e.tick, e.text); this.sql.close.run('hidden', e.event); for (const x of all) { this.sql.blank.run(x.event); this.sql.close.run('hidden', x.event); }
       if (e.text.length >= SHORT) this.sql.forget.run(e.text);
+      if (e.type !== 'thought') {
+        // Handover memories quote a normalized or truncated version of the original.
+        this.sql.forgetHandover.run(e.character, Math.min(...all.map(x => x.tick)));
+      }
     });
     this.o.loop.command({ kind: 'hush', characterId: e.character, text: e.text });
     for (const x of all) this.o.hidden({ t: 'hidden', id: e.character, tick: x.tick, what: x.type });

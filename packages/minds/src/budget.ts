@@ -20,9 +20,10 @@ export interface Billing {
   /** The answer arrived but made no sense. */
   unusable(reservationId: string): void;
 }
-export type Memory = { characterId: Id; tick: number; kind: 'day' | 'note'; about: Id | null; text: string };
+export type Memory = { characterId: Id; tick: number; kind: 'day' | 'note' | 'own'; about: Id | null; text: string };
 export interface MemoryStore {
   /** The latest day summaries, newest last. */
+  handover?(id: Id): Memory | undefined;
   days(id: Id, limit: number): Memory[];
   /** The latest note about each person. */
   notes(id: Id): Memory[];

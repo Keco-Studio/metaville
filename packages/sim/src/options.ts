@@ -1,0 +1,91 @@
+import { own, type Action, type ActionError, type Bundle, type Id, type Option, type Pos, type WorldState } from '@metaville/shared';
+import { actionError } from './actions';
+import { distance, footprint, isWalkable, tile } from './path';
+import { hired } from './market';
+
+const reasons: Record<ActionError, string> = {
+  not_enabled: 'The law forbids this action.', not_allowed: 'You do not have permission.',
+  unreachable: 'There is no path there.', bad_target: 'That is no longer available.',
+  no_item: 'You do not have enough of the required goods.', no_coins: 'You do not have enough coins.',
+  no_tool: 'You need a tool.', empty: 'Nothing is left here.', invalid: 'Check the items and amounts.',
+};
+
+export function explain(error: ActionError, a?: Action): string {
+  if (error === 'bad_target' && a?.type === 'take_offer') return 'That offer has sold out or expired.';
+  if (error === 'bad_target' && a?.type === 'build') return 'You cannot build there.';
+  return reasons[error];
+}
+
+const goods = (b: Bundle): string => [b.item && b.qty + ' ' + b.item, b.coins && b.coins + ' coins'].filter(Boolean).join(' and ') || 'nothing';
+
+/** Generate ordinary actions. The same checks run again when a step starts and finishes. */
+export function optionsFor(s: WorldState, id: Id): Option[] {
+  const c = own(s.characters, id), out: Option[] = [];
+  if (!c || c.lodged || c.status === 'collapsed') return out;
+  const add = (group: Option['group'], label: string, action: Action, needs?: Option['needs']) => {
+    const no = actionError(s, id, action);
+    out.push({ group, label, action, needs, ...(no ? { why: explain(no, action) } : {}) });
+  };
+  const far = (p: Pos) => distance(c.pos, tile(p));
+  const nearby = <T extends { pos: Pos }>(xs: Record<Id, T>) => Object.values(xs).filter(x => far(x.pos) <= 6).sort((a, b) => far(a.pos) - far(b.pos));
+  const itemName = (i: string) => own(s.rules.items, i)?.name ?? i;
+  const buildings = Object.values(s.buildings).filter(b => distance(c.pos, footprint(s.rules, b)) <= 6);
+  const bag = [...new Set(c.items.map(k => k.item))];
+  for (const n of nearby(s.nodes)) {
+    const i = s.rules.nodes[n.kind]!.item;
+    add('here', 'Gather ' + itemName(i) + ' · ' + n.amount + ' left · ' + far(n.pos) + ' tiles', { type: 'gather', targetId: n.id });
+  }
+  for (const p of nearby(s.piles)) add('here', 'Pick up ' + p.items.map(k => k.qty + ' ' + itemName(k.item)).join(', '), { type: 'gather', targetId: p.id });
+  for (const a of nearby(s.creatures)) if (!a.ownerId) add('here', 'Befriend ' + s.rules.species[a.species]!.name, { type: 'befriend', targetId: a.id });
+  for (const [recipe, r] of Object.entries(s.rules.recipes)) {
+    for (const b of r.building ? buildings.filter(b => b.kind === r.building) : [null])
+      add('here', 'Make ' + r.qty + ' ' + itemName(r.out), { type: 'craft', recipe, targetId: b?.id ?? null });
+  }
+  for (const b of buildings) if (b.condition < 100) add('here', 'Repair ' + s.rules.buildings[b.kind]!.name, { type: 'build', repairId: b.id });
+  for (const p of Object.values(s.proposals)) if (p.to === id && !(p.kind === 'work' && p.coins)) {
+    const who = s.characters[p.from]?.name ?? 'someone';
+    add('people', p.kind === 'work' ? 'Hire ' + who + ' for ' + p.want.coins + ' coins' : 'Accept from ' + who + ' · receive ' + goods(p.give) + ', pay ' + goods(p.want), { type: 'trade', accept: p.id });
+  }
+  const job = hired(s, id);
+  if (job) add('people', 'Finish hired work', { type: 'work_for', employerId: job.to, wage: job.coins });
+  for (const p of nearby(s.characters)) if (p !== c) {
+    const targetId = p.id;
+    add('people', 'Talk to ' + p.name, { type: 'talk', targetId, text: 'Hello' }, 'text');
+    add('people', 'Trade with ' + p.name, { type: 'trade', targetId, give: { item: null, qty: 0, coins: 0 }, want: { item: null, qty: 0, coins: 1 } }, 'trade');
+    for (const item of bag) add('people', 'Give ' + itemName(item) + ' to ' + p.name, { type: 'give', targetId, item, qty: 1 }, 'qty');
+    if (!job) add('people', 'Ask ' + p.name + ' for work', { type: 'work_for', employerId: targetId, wage: 1 }, 'wage');
+  }
+  for (const item of bag) {
+    const r = own(s.rules.items, item);
+    if (r?.feeds || r?.heals) add('bag', (r.feeds ? 'Eat ' : 'Use ') + r.name, { type: 'eat', item });
+  }
+  const board = Object.values(s.buildings).find(b => b.kind === 'market');
+  if (board && distance(c.pos, footprint(s.rules, board)) > 1) {
+    const r = footprint(s.rules, board);
+    const edges: Pos[] = [];
+    for (let y = r.y - 1; y <= r.y + r.h; y++) for (let x = r.x - 1; x <= r.x + r.w; x++)
+      if (distance({ x, y }, r) === 1 && isWalkable(s, { x, y })) edges.push({ x, y });
+    const to = edges.sort((a, b) => far(a) - far(b))[0];
+    if (to) add('market', 'Walk to the market', { type: 'move', to });
+  } else if (board) {
+    for (const o of Object.values(s.offers)) if (o.by !== id)
+      add('market', (o.side === 'sell' ? 'Buy ' : 'Sell ') + itemName(o.item) + ' · ' + o.unitPrice + ' coins each · ' + o.qty + ' left', { type: 'take_offer', offerId: o.id, qty: 1 }, 'qty');
+    for (const side of ['sell', 'buy'] as const) for (const item of side === 'sell' ? bag : Object.keys(s.rules.items))
+      add('market', (side === 'sell' ? 'Offer to sell ' : 'Offer to buy ') + itemName(item), { type: 'post_offer', item, side, qty: 1, unitPrice: 1 }, 'price');
+  }
+  add('bag', 'Sleep', { type: 'sleep' });
+  add('bag', 'Wait 10 seconds', { type: 'wait', ticks: 50 });
+  add('town', 'Work for the town', { type: 'work_for', employerId: 'treasury', wage: 1 });
+  for (const l of Object.values(s.laws)) for (const stance of ['for', 'against'] as const)
+    add('town', 'Petition ' + stance + ' ' + l.title, { type: 'petition', lawId: l.id, stance, text: 'My view' }, 'text');
+  for (const [kind, b] of Object.entries(s.rules.buildings)) {
+    const a: Action = { type: 'build', kind, at: { ...c.pos } };
+    // Suggest the nearest valid footprint. The builder can adjust it before submitting.
+    search: for (let d = 0; d <= 6; d++) for (let dx = -d; dx <= d; dx++) for (const dy of [d - Math.abs(dx), Math.abs(dx) - d]) {
+      a.at = { x: c.pos.x + dx, y: c.pos.y + dy };
+      if (actionError(s, id, a) !== 'bad_target') break search;
+    }
+    add('town', 'Build ' + b.name, a, 'site');
+  }
+  return out;
+}

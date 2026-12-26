@@ -1,3 +1,4 @@
+import { actedMyself } from '@metaville/minds';
 import { randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -32,6 +33,7 @@ export class Store {
       CREATE INDEX IF NOT EXISTS events_type ON events (type, tick);
       CREATE INDEX IF NOT EXISTS events_actor ON events (json_extract(body, '$.actorId'), tick);
       CREATE INDEX IF NOT EXISTS events_target ON events (json_extract(body, '$.targetId'), tick);
+      CREATE TABLE IF NOT EXISTS control_intervals (character TEXT, tick INTEGER, cursor INTEGER, ended INTEGER, PRIMARY KEY(character, tick));
       CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY, character TEXT NOT NULL, tick INTEGER NOT NULL, kind TEXT NOT NULL, about TEXT, text TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS memories_character ON memories (character, kind, tick);
       CREATE TABLE IF NOT EXISTS stats (tick INTEGER PRIMARY KEY, body TEXT NOT NULL);
@@ -135,8 +137,26 @@ export class Store {
     try { copy.transaction(() => { for (const t of ACCOUNTS) copy.exec(`DROP TABLE IF EXISTS ${t}`); })(); copy.exec('VACUUM'); } finally { copy.close(); }
   }
 
+  /** Called inside the tick transaction before writing its events. No session data enters the world log. */
+  recordDrivers(s: WorldState, inputs: Input[], events: WorldEvent[]): void {
+    for (const input of inputs) {
+      if (input.kind !== 'set_driver') continue;
+      const id = input.characterId, c = s.characters[id];
+      if (!c?.joined) continue;
+      const row = this.db.prepare('SELECT tick, cursor FROM control_intervals WHERE character=? AND ended IS NULL').get(id) as { tick: number; cursor: number } | undefined;
+      if (c.driver === 'human') {
+        if (!row) this.db.prepare('INSERT INTO control_intervals SELECT ?, ?, COALESCE(MAX(id),0), NULL FROM events').run(id, s.tick);
+      } else if (row) {
+        this.db.prepare('UPDATE control_intervals SET ended=? WHERE character=? AND ended IS NULL').run(s.tick, id);
+        const records = this.db.prepare(`SELECT body FROM events WHERE id > ? AND (json_extract(body,'$.actorId') = ? OR json_extract(body,'$.targetId') = ?) ORDER BY id`).pluck().all(row.cursor, id, id) as string[];
+        const text = actedMyself(s, id, row.tick, s.tick, [...records.map(x => JSON.parse(x) as WorldEvent), ...events]);
+        if (text) this.db.prepare("INSERT INTO memories(character,tick,kind,text) VALUES (?,?,'own',?)").run(id, s.tick, text);
+      }
+    }
+  }
+
   /** What someone who is gone remembered. */
-  forgetMemories(id: Id): void { this.db.prepare('DELETE FROM memories WHERE character = ?').run(id); }
+  forgetMemories(id: Id): void { this.db.prepare('DELETE FROM control_intervals WHERE character = ?').run(id); this.db.prepare('DELETE FROM memories WHERE character = ?').run(id); }
   /** Now that it holds accounts, nobody else on this computer may read it. */
   keepPrivate(): void { for (const p of [this.db.name, `${this.db.name}-wal`, `${this.db.name}-shm`]) if (existsSync(p)) chmodSync(p, 0o600); }
   /** Empties the log of changes, so that what was deleted is not still in it. */
@@ -145,7 +165,8 @@ export class Store {
   private forgetAfter(tick: number): void {
     // What was given after that moment is not in the world any more, so it may be given once more.
     this.db.prepare('UPDATE grants SET erased = 1, left = NULL WHERE tick > ?').run(tick);
-    for (const table of ['snapshots', 'inputs', 'events', 'memories', 'stats', 'laws', 'ideas', 'reviews', 'decisions', 'verdicts']) this.db.prepare(`DELETE FROM ${table} WHERE tick > ?`).run(tick);
+    this.db.prepare('UPDATE control_intervals SET ended=NULL WHERE ended > ?').run(tick);
+    for (const table of ['control_intervals', 'snapshots', 'inputs', 'events', 'memories', 'stats', 'laws', 'ideas', 'reviews', 'decisions', 'verdicts']) this.db.prepare(`DELETE FROM ${table} WHERE tick > ?`).run(tick);
     this.setLastTick(tick);
     this.endAttempt();
     this.db.prepare("DELETE FROM meta WHERE key IN ('world_id', 'waiting')").run();

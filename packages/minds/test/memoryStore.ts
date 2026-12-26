@@ -18,6 +18,7 @@ export function testStore(): MindStore & { calls: CallRecord[]; memories: Memory
     logCall: c => { calls.push(c); },
     unusable: id => { const c = calls.find(x => x.reservationId === id); if (c) c.result = 'unusable'; },
     remember: m => { memories.push(m); },
+    handover: id => memories.filter(m => m.characterId === id && m.kind === 'own').at(-1),
     days: (id, limit) => memories.filter(m => m.characterId === id && m.kind === 'day').slice(-limit),
     notes: id => [...new Map(memories.filter(m => m.characterId === id && m.kind === 'note').map(m => [m.about, m])).values()],
     eventsAbout: (id, since, limit) => events.filter(e => e.tick > since && (e.actorId === id || e.targetId === id)).slice(-limit),

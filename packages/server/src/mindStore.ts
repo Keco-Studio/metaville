@@ -14,6 +14,9 @@ export class MemoryBook implements MemoryStore {
     const db = store.db;
     this.sql = {
       add: db.prepare('INSERT INTO memories (character, tick, kind, about, text) VALUES (?, ?, ?, ?, ?)'),
+      handover: db.prepare(`SELECT * FROM memories m WHERE character = ? AND kind = 'own'
+        AND tick > COALESCE((SELECT MAX(tick) FROM events WHERE json_extract(body, '$.actorId') = ? AND type = 'thought'), -1)
+        ORDER BY tick DESC LIMIT 1`),
       days: db.prepare("SELECT * FROM memories WHERE character = ? AND kind = 'day' ORDER BY tick DESC, id DESC LIMIT ?"),
       notes: db.prepare("SELECT * FROM memories WHERE id IN (SELECT MAX(id) FROM memories WHERE character = ? AND kind = 'note' GROUP BY about) ORDER BY id"),
       events: db.prepare(`SELECT id, body FROM events WHERE json_extract(body, '$.actorId') = @id AND tick > @since AND type <> 'thought'
@@ -23,6 +26,10 @@ export class MemoryBook implements MemoryStore {
   }
 
   remember(m: Memory): void { this.sql.add.run(m.characterId, m.tick, m.kind, m.about, m.text); }
+  handover(id: Id): Memory | undefined {
+    const row = this.sql.handover.get(id, id) as Row | undefined;
+    return row && toMemory(row);
+  }
   days(id: Id, limit: number): Memory[] { return (this.sql.days.all(id, limit) as Row[]).reverse().map(toMemory); }
   notes(id: Id): Memory[] { return (this.sql.notes.all(id) as Row[]).map(toMemory); }
   eventsAbout(id: Id, since: number, limit: number): WorldEvent[] {
@@ -39,6 +46,7 @@ export function mindStore(store: Store, billing: BillingStore): MindStore {
     logCall: c => billing.logCall(c),
     unusable: id => billing.unusable(id),
     remember: m => book.remember(m),
+    handover: id => book.handover(id),
     days: (id, limit) => book.days(id, limit),
     notes: id => book.notes(id),
     eventsAbout: (id, since, limit) => book.eventsAbout(id, since, limit),

@@ -4,7 +4,7 @@ import { SAIL_FRAMES, building, lamp, sack, sails, type Painted } from './art/bu
 import { CHUNK, waterSheet } from './art/ground';
 import { apples, boulder, bush, cat, chicken, creature, fishing, flowers, herbs, lean, lily, pine, reeds, slabs, stump, sunflowers, tree, wheat } from './art/nature';
 import { inventedCreature, inventedPlant } from './art/invented';
-import { outfit, person, type Outfit, type Pose, type View } from './art/people';
+import { controlFeather, outfit, person, type Outfit, type Pose, type View } from './art/people';
 import { P, hash, seedOf, type Halo, type Sprite } from './art/pixels';
 import { seasoned } from './art/season';
 import { FALL, fallOf, fallSheet, paintMark, splash } from './weather';
@@ -54,6 +54,7 @@ export class Pictures {
   }
   drop(key: string): void { if (this.textures.exists(key)) this.textures.remove(key); }
 
+  feather(): string { return this.make('control-feather', controlFeather); }
   chunk(key: string, data: () => Uint8ClampedArray): string { return this.raw(key + this.suffix, CHUNK, CHUNK, data); }
   water(top: boolean): string { return this.raw(`water-${top}`, 256, 256, () => waterSheet(top)); }
 

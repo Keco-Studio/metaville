@@ -170,7 +170,8 @@ test.each(['up', 'down'])('each day is remembered once, with the AI %s', async s
   await t.run(1500); expect(hourOf(s.tick)).toBe(22);
   const days = t.store.memories.filter(m => m.kind === 'day');
   expect(days.map(m => m.characterId).sort()).toEqual(['c1', 'c2', 'c3']);
-  for (const m of days) expect(m.text).toContain(state === 'up' ? 'I rested.' : 'Day 1');
+  expect(t.store.calls.filter(x => x.kind === 'summary' && x.characterId !== 'c1')).toHaveLength(0);
+  for (const m of days) expect(m.text).toContain(state === 'up' && m.characterId === 'c1' ? 'I rested.' : 'Day 1');
   if (state === 'up') expect(t.store.notes('c1')).toEqual([expect.objectContaining({ about: 'c2', text: 'Kind.' })]);
   await t.run(1000); expect(t.store.memories.filter(m => m.kind === 'day')).toHaveLength(3);
 });
@@ -238,6 +239,18 @@ test('a run that has used up its own limit says so, not that the day is over', a
   await t.run(700); expect(t.said).toHaveLength(1); expect(t.said[0]).toContain('METAVILLE_RUN_LIMIT'); expect(t.said[0]).not.toContain('Today');
 });
 test('a diary written before a reset is not kept', async () => {
-  const s = ai(), h = held(); s.tick = 22 * TICKS_PER_HOUR; s.characters.c1!.driver = 'human'; const t = town(s, h.ask); await t.run(1); expect(h.waiting).toBeGreaterThan(0);
+  const s = ai(3), h = held(); s.tick = 22 * TICKS_PER_HOUR; for (const c of Object.values(s.characters)) c.status = 'asleep'; const t = town(s, h.ask); await t.run(1); expect(h.waiting).toBeGreaterThan(0);
   t.minds.reset(); const n = h.waiting; for (let i = 0; i < n; i++) h.let({ ok: true, text: '{"summary":"I was there."}', usage }); await t.flush(); expect(t.store.memories).toEqual([]);
+});
+
+test('the next thought after handover includes the promise in character memory', async () => {
+  const s = ai(), t = town(s, () => say(wait));
+  s.tick = 20;
+  s.characters.c1!.driver = 'human';
+  t.store.remember({ characterId: 'c1', tick: 21, kind: 'own', about: null, text: 'You decided for yourself. You said to Bea: "I will bring bread."' });
+  await t.run(2);
+  expect(t.calls).toHaveLength(0);
+  t.inbox.submit({ kind: 'set_driver', characterId: 'c1', driver: 'ai' });
+  await t.run(2);
+  expect(t.thoughts('c1')[0]?.messages[1]?.content).toContain('I will bring bread.');
 });

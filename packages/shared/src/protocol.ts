@@ -1,3 +1,4 @@
+import { ActionSchema, type Action } from './actions';
 import { z } from 'zod';
 import type { Disaster, Law, Season, Weather } from './laws';
 import type { Look } from './rules';
@@ -22,7 +23,21 @@ export type Detail = {
 /** Whom the town's camera is on, and one line on why. */
 export type Scene = { id: Id; caption: string };
 
+export type Direction = Character['facing'];
+export type Option = {
+  group: 'here' | 'people' | 'market' | 'bag' | 'town';
+  label: string; action: Action; why?: string;
+  needs?: 'text' | 'qty' | 'price' | 'trade' | 'wage' | 'site';
+};
+export type ControlStatus = {
+  t: 'control'; state: 'yours' | 'ended' | 'elsewhere' | 'free'; id?: Id; idleAt?: number; message?: string;
+};
+export type Dashboard = {
+  t: 'options'; options: Option[]; items: string[]; bag: Record<string, number>; coins: number;
+  needs: Character['needs']; doing: string; remaining: number; idleAt: number;
+};
 export type ServerMessage =
+  | ControlStatus | Dashboard | { t: 'feedback'; message: string }
   /** Everything, on connecting. */
   | {
     t: 'world';
@@ -54,5 +69,11 @@ export type ServerMessage =
   /** Once a second for the character being followed. */
   | ({ t: 'detail' } & Detail);
 
-export const ClientMessageSchema = z.strictObject({ t: z.literal('follow'), id: z.string().min(1).max(40).nullable() });
+export const ClientMessageSchema = z.discriminatedUnion('t', [
+  z.strictObject({ t: z.literal('follow'), id: z.string().min(1).max(40).nullable() }),
+  z.strictObject({ t: z.literal('take'), resume: z.literal(true).optional() }),
+  z.strictObject({ t: z.literal('release') }),
+  z.strictObject({ t: z.literal('walk'), dir: z.enum(['up', 'down', 'left', 'right']).nullable() }),
+  z.strictObject({ t: z.literal('act'), action: ActionSchema }),
+]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;

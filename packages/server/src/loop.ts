@@ -1,6 +1,7 @@
 import { Inbox } from '@metaville/minds';
 import { TICKS_PER_SECOND, type Id, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
 import { applyTick, audit } from '@metaville/sim';
+import type { Controls } from './controls';
 import type { LawKeeper } from './lawKeeper';
 import { clean } from './moderation';
 import type { Store } from './store';
@@ -30,6 +31,7 @@ export class WorldLoop {
   private timer: NodeJS.Timeout | undefined;
   private failed = false;
   private keeper: LawKeeper | null = null;
+  private controls?: Controls;
   private door: Door | null = null;
 
   /** The owner has stopped the world. It stays stopped through a restart. */
@@ -75,15 +77,24 @@ export class WorldLoop {
   /** Whoever looks after the laws. */
   keep(keeper: LawKeeper): void { this.keeper = keeper; }
   welcome(door: Door): void { this.door = door; }
+  control(controls: Controls): void { this.controls = controls; }
   onFail(fn: (e: unknown) => void): void { this.failListeners.add(fn); }
 
   step(): void {
     if (this.failed || this.paused) return;
+    this.controls?.beforeTick();
     const s = this.state, tick = s.tick + 1, told = this.inbox.drain(s), dropped = new Set(told.flatMap(x => (x.kind === 'withdraw_law' ? [x.lawId] : [])));
     // A law withdrawn on its last tick does not take effect.
     const inputs = [...(this.door?.beforeTick(s, tick) ?? []), ...(this.keeper?.beforeTick(s, tick) ?? []).filter(x => x.kind !== 'enact_law' || !dropped.has(x.lawId)), ...told];
     const laws = inputs.flatMap(x => (x.kind === 'enact_law' ? [x.lawId] : []));
-    if (laws.length > 0 || inputs.some(x => x.kind === 'arrive' || x.kind === 'leave')) return this.whole(tick, inputs, laws);
+    const handover = inputs.some(input => {
+      if (input.kind !== 'set_driver') return false;
+      const character = s.characters[input.characterId];
+      return character?.joined && (input.driver === 'human' || character.driver === 'human');
+    });
+    if (laws.length > 0 || handover || inputs.some(x => x.kind === 'arrive' || x.kind === 'leave')) {
+      return this.whole(tick, inputs, laws);
+    }
     if (inputs.some(x => x.kind === 'set_rules' || x.kind === 'repeal_law')) this.store.saveSnapshot(s);
     if (inputs.length > 0) this.store.transaction(() => { this.store.logInputs(tick, inputs); this.taken(); });
     let events: WorldEvent[];
@@ -108,7 +119,7 @@ export class WorldLoop {
     this.done(tick, events);
   }
 
-  /** A tick in which a law takes effect or someone comes or goes. All of it is saved at once, or none, and the world can always start again from just before. */
+  /** A tick that changes laws, attendance or control. All of it is saved at once, or none, and the world can always start again from just before. */
   private whole(tick: number, inputs: Input[], laws: Id[]): void {
     const s = this.state;
     let events: WorldEvent[] = [];
@@ -119,6 +130,7 @@ export class WorldLoop {
         events = applyTick(s, inputs);
         const problems = audit(s);
         if (problems.length > 0) throw new Error(problems.slice(0, 3).join('; '));
+        this.store.recordDrivers(s, inputs, events);
         this.store.logEvents(events);
         this.keeper?.record(s, events);
         this.door?.record(s, events);
@@ -127,7 +139,7 @@ export class WorldLoop {
       });
     } catch (e) {
       this.door?.broke();
-      if (laws.length === 0) return this.fail(new Error(`tick ${tick} failed as someone came or went`, { cause: e }));
+      if (laws.length === 0) return this.fail(new Error(`tick ${tick} failed during an arrival, departure or handover`, { cause: e }));
       this.store.setAttempt({ lawIds: laws, reason: `The world stopped as it took effect: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300) });
       return this.fail(new Error(`tick ${tick} failed as a law took effect`, { cause: e }));
     }
@@ -151,7 +163,7 @@ export class WorldLoop {
     this.movedAt = performance.now();
     let due = performance.now() + TICK_MS;
     this.timer = setInterval(() => {
-      if (this.paused) { due = performance.now() + TICK_MS; this.behindMs = 0; return; }
+      if (this.paused) { this.controls?.expire(); due = performance.now() + TICK_MS; this.behindMs = 0; return; }
       this.behindMs = Math.max(0, performance.now() - due);
       for (let n = 0; n < MAX_CATCH_UP && performance.now() >= due && !this.failed; n++) { this.step(); due += TICK_MS; }
       if (performance.now() >= due + MAX_CATCH_UP * TICK_MS) due = performance.now() + TICK_MS;
