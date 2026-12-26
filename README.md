@@ -63,6 +63,10 @@ npm run e2e         # the page, in a real browser (first time: npx playwright in
 npx tsx packages/sim/scripts/economy.ts --seed 1 --days 6   # a day-by-day report on the economy
 ```
 
+`npx tsx packages/server/scripts/viewers.ts --count 200` sends a crowd to a town of its own on this computer. With 200
+viewers, a quarter of them following someone, the town kept its full pace, used 2% of one processor and 111 MB of
+memory, and sent each viewer about 11 kB a second. At most 20 can watch from one address, and 1,000 in all.
+
 ## Where things are
 
 - `packages/shared`: types, rules, actions and messages used on both sides

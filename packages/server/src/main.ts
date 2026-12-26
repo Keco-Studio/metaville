@@ -1,9 +1,10 @@
 import { randomBytes } from 'node:crypto';
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import type { Input } from '@metaville/shared';
 import { createWorld } from '@metaville/sim';
 import { Admin, type AdminSettings } from './admin';
@@ -23,6 +24,8 @@ export type ServerOptions = {
   minds?: MindSettings;
   /** For the owner's page. Without a password, one is made up and told at each start. */
   admin?: AdminSettings;
+  /** For tests of many viewers, which all come from one computer. The real program never sets it. */
+  addressOf?: (req: IncomingMessage) => string;
   /** Where to tell the owner things. */
   say?: (line: string) => void;
 };
@@ -40,7 +43,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const password = o.admin?.password ?? randomBytes(9).toString('base64url'), admin = new Admin(password, o.admin?.origin, { loop, store, history, keeper, thinking: () => thinking, path: o.dbPath });
   const say = (line: string): void => { admin.heard(line); o.say?.(line); };
   const facts = new Facts(loop, store, history), http = createServer((req, res) => { if (!admin.handle(req, res) && !facts.handle(req, res)) serveFiles(req, res); });
-  const viewers = serveViewers(http, loop, store);
+  const viewers = serveViewers(http, loop, store, o.addressOf);
   try {
     await new Promise<void>((ok, no) => { http.once('error', no); http.listen(o.port, o.host ?? '127.0.0.1', ok); });
     // Last, so that nothing is spent by a server that could not start.
@@ -71,8 +74,24 @@ function serveFiles(req: IncomingMessage, res: ServerResponse): void {
   const missing = (): void => { res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found'); };
   let path: string;
   try { path = decodeURIComponent(new URL(req.url ?? '/', 'http://localhost').pathname); } catch { return missing(); }
-  const file = normalize(join(SITE, path === '/' ? 'index.html' : path));
-  if (!file.startsWith(SITE + sep) || !existsSync(file) || !statSync(file).isFile()) return missing();
-  res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'x-content-type-options': 'nosniff' });
-  createReadStream(file).on('error', () => res.destroy()).pipe(res);
+  const file = normalize(join(SITE, path === '/' ? 'index.html' : path)), found = file.startsWith(SITE + sep) ? siteFile(file) : null;
+  if (!found) return missing();
+  // Names under assets change with what is in them, so those can be kept for good. All else is asked about each time.
+  const headers = { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'x-content-type-options': 'nosniff', etag: found.tag, vary: 'accept-encoding', 'cache-control': file.startsWith(join(SITE, 'assets') + sep) ? 'public, max-age=31536000, immutable' : 'no-cache' };
+  if (req.headers['if-none-match'] === found.tag) { res.writeHead(304, headers).end(); return; }
+  const small = found.small && /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? '')), body = small ? found.small! : found.body;
+  res.writeHead(200, { ...headers, 'content-length': body.length, ...(small ? { 'content-encoding': 'gzip' } : {}) }).end(body);
+}
+type SiteFile = { tag: string; body: Buffer; small: Buffer | null };
+const site = new Map<string, SiteFile>();
+/** A file of the site, read and compressed once for as long as it stays the same. */
+function siteFile(file: string): SiteFile | null {
+  try {
+    const at = statSync(file), tag = `"${at.size.toString(36)}-${Math.round(at.mtimeMs).toString(36)}"`, old = site.get(file);
+    if (!at.isFile()) return null;
+    if (old?.tag === tag) return old;
+    const body = readFileSync(file), made = { tag, body, small: /\.(html|js|css|svg|json)$/.test(file) ? gzipSync(body) : null };
+    site.set(file, made);
+    return made;
+  } catch { return null; }
 }

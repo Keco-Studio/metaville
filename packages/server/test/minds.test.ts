@@ -6,7 +6,7 @@ import Database from 'better-sqlite3';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { fakeDeepSeek, type Fake } from '../../minds/test/fake';
-import { BillingStore, Store, WorldLoop, mindsFrom, settings, startServer, type RunningServer } from '../src/index';
+import { BillingStore, Store, WorldLoop, mindsFrom, settings, startServer, type RunningServer, unpack } from '../src/index';
 
 const KEY = 'sk-very-secret-key';
 const folder = (): string => mkdtempSync(join(tmpdir(), 'metaville-'));
@@ -27,7 +27,7 @@ async function start(dir: string, minds = true, said: string[] = []) {
   open.push(s); return s;
 }
 async function watch(s: RunningServer) {
-  const ws = new WebSocket(`ws://127.0.0.1:${s.port}/ws`), got: string[] = []; ws.on('message', m => got.push(String(m)));
+  const ws = new WebSocket(`ws://127.0.0.1:${s.port}/ws`), got: string[] = []; ws.on('message', (m, b) => got.push(JSON.stringify(unpack(m, b))));
   await new Promise(r => ws.once('open', r)); return { ws, got };
 }
 const until = (ok: () => boolean) => vi.waitFor(() => { if (!ok()) throw new Error('not yet'); }, { timeout: 10_000, interval: 50 });

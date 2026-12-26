@@ -1,3 +1,4 @@
+import { gunzipSync } from 'node:zlib';
 import { expect, test, type Page } from '@playwright/test';
 import type { Law, ServerMessage } from '@metaville/shared';
 import { LAWS_PORT } from '../../../playwright.config';
@@ -20,7 +21,7 @@ test('a law with markup in its title shows it as plain text', async ({ page }) =
 });
 test('the picture survives new land and new creatures arriving while watching', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror', e => errors.push(String(e))); let first: Extract<ServerMessage, { t: 'world' }> | null = null, say: (m: ServerMessage) => void = () => {};
-  await page.routeWebSocket(/\/ws$/, ws => { say = m => ws.send(JSON.stringify(m)); ws.connectToServer().onMessage(m => { const x = JSON.parse(String(m)) as ServerMessage; if (x.t === 'world') first ??= x; ws.send(m); }); });
+  await page.routeWebSocket(/\/ws$/, ws => { say = m => ws.send(JSON.stringify(m)); ws.connectToServer().onMessage(m => { const x = JSON.parse(typeof m === 'string' ? m : gunzipSync(m).toString()) as ServerMessage; if (x.t === 'world') first ??= x; ws.send(m); }); });
   await town(page); const w = first!, wide = w.width + 48, me = w.characters[0]!;
   const terrain = Array.from({ length: wide * w.height }, (_, i) => (i % wide < w.width ? w.terrain[Math.floor(i / wide) * w.width + (i % wide)]! : 'tall_grass' as const)), at = (n: number) => ({ x: me.pos.x + n, y: me.pos.y });
   say({ ...w, width: wide, terrain, looks: { nodes: { glowcap: { shape: 'mushroom', colour: '#d04a3c', accent: '#ffe08a' } }, species: { drake: { shape: 'winged', colour: '#2c8288', accent: '#f1ab38' } } }, nodes: [...w.nodes, { id: 'n9001', kind: 'glowcap', pos: at(1), amount: 5, ownerId: null }], creatures: [{ id: 'a9001', species: 'drake', pos: at(-1), ownerId: null }, { id: 'a9002', species: 'nobody_knows', pos: at(2), ownerId: null }] });

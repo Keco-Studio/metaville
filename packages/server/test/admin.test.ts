@@ -6,7 +6,7 @@ import { createWorld, hashState } from '@metaville/sim';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { fakeDeepSeek, type Fake } from '../../minds/test/fake';
-import { BillingStore, History, Store, startServer, type RunningServer } from '../src/index';
+import { BillingStore, History, Store, startServer, type RunningServer, unpack } from '../src/index';
 
 const PASSWORD = 'correct horse', KEY = 'sk-very-secret-key';
 let fake: Fake, open: RunningServer[], sockets: WebSocket[];
@@ -24,7 +24,7 @@ async function start(o: { minds?: boolean; path?: string; cap?: number; said?: s
   };
   const post = (what: string, body: unknown = {}) => call('POST', what, body), login = () => post('login', { password: PASSWORD }), status = async () => (await call('GET', 'status')).json;
   const stop = async () => { await s.close(); open = open.filter(x => x !== s); };
-  const watch = async () => { const ws = new WebSocket(`ws://127.0.0.1:${s.port}/ws`), got: ServerMessage[] = []; sockets.push(ws); ws.on('message', m => got.push(JSON.parse(String(m)))); await new Promise(r => ws.once('open', r)); return { ws, got }; };
+  const watch = async () => { const ws = new WebSocket(`ws://127.0.0.1:${s.port}/ws`), got: ServerMessage[] = []; sockets.push(ws); ws.on('message', (m, b) => got.push(unpack(m, b))); await new Promise(r => ws.once('open', r)); return { ws, got }; };
   return { s, path, billing, base, call, post, login, status, stop, watch };
 }
 const announce = (title: string, changes: RuleChange[]): Input => ({ kind: 'announce_law', title, reason: 'R', prediction: 'P', changes });

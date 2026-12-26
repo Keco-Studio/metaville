@@ -1,3 +1,4 @@
+import { gunzipSync } from 'node:zlib';
 import type { Season, ServerMessage, Weather } from '@metaville/shared';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -9,7 +10,7 @@ async function under(page: Page, season: Season, weather: Weather['kind']) {
   await page.routeWebSocket(/\/ws$/, ws => {
     send = m => ws.send(JSON.stringify(m));
     ws.connectToServer().onMessage(text => {
-      const m = JSON.parse(String(text)) as ServerMessage;
+      const m = JSON.parse(typeof text === 'string' ? text : gunzipSync(text).toString()) as ServerMessage;
       if (m.t === 'laws') laws = m;
       send(m.t === 'laws' ? dress(m) : m.t === 'world' ? { ...m, season: now.season } : m);
     });

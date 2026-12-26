@@ -1,6 +1,8 @@
-import type { Server } from 'node:http';
+import type { IncomingMessage, Server } from 'node:http';
+import { isIPv6 } from 'node:net';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { ClientMessageSchema, TICKS_PER_DAY, TICKS_PER_SECOND, own, type Disaster, type Id, type Look, type ServerMessage, type WorldEvent, type WorldState } from '@metaville/shared';
-import { WebSocket, WebSocketServer } from 'ws';
+import { WebSocket, WebSocketServer, type RawData } from 'ws';
 import { Director } from './director';
 import type { WorldLoop } from './loop';
 import type { Store } from './store';
@@ -10,10 +12,32 @@ import { characterView, detailOf } from './view';
 const MAX_MESSAGE = 1024;
 const MAX_BEHIND = 1024 * 1024;
 const NEWS_ON_ARRIVAL = 50;
+/** Lines at once, from one address and in all. */
+const PER_ADDRESS = 20, IN_ALL = 1000;
+/** Everyone is asked this often whether they are still there. Whoever has not answered by the second time is let go. */
+const ASK_MS = 5000;
+
+/**
+ * Where a line comes from. A home has a whole block of the newer, longer addresses, so those count by their first half.
+ * Nothing the visitor says about themselves is believed.
+ */
+export function addressOf(req: IncomingMessage): string {
+  const a = req.socket.remoteAddress?.replace(/^::ffff:(?=\d+\.)/, '').replace(/%.*$/, '');
+  if (!a) return 'unknown';
+  if (!isIPv6(a)) return a;
+  const [head = '', tail] = a.split('::'), left = head ? head.split(':') : [], right = tail ? tail.split(':') : [];
+  return [...left, ...(tail === undefined ? [] : Array<string>(Math.max(0, 8 - left.length - right.length)).fill('0')), ...right].slice(0, 4).map(x => parseInt(x, 16).toString(16)).join(':');
+}
+/** The whole world travels compressed, as bytes. All else is text. */
+export const unpack = (raw: RawData, binary: boolean): ServerMessage => JSON.parse(binary ? gunzipSync(raw as Buffer).toString() : String(raw)) as ServerMessage;
 
 /** Shows the world to browsers. Nothing they send can change it. */
-export function serveViewers(http: Server, loop: WorldLoop, store: Store): { close(): void } {
-  const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 64 * 1024 });
+export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence = addressOf): { close(): void } {
+  const lines = new Map<string, number>();
+  const wss = new WebSocketServer({
+    server: http, path: '/ws', maxPayload: 64 * 1024,
+    verifyClient: ({ req }, ok) => (wss.clients.size >= IN_ALL ? ok(false, 503, 'Full') : (lines.get(whence(req)) ?? 0) >= PER_ADDRESS ? ok(false, 429, 'Too many from here') : ok(true)),
+  });
   // The web server's own errors are passed on here too; whoever started it deals with them.
   wss.on('error', () => {});
   const following = new Map<WebSocket, Id | null>();
@@ -24,11 +48,20 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store): { clo
   director.onTick(s, []);
   const sceneNow = (): string => (director.current ? JSON.stringify({ t: 'scene', scene: director.current } satisfies ServerMessage) : '');
 
-  const send = (ws: WebSocket, text: string): void => {
-    if (text === '' || ws.readyState !== WebSocket.OPEN) return;
-    if (ws.bufferedAmount > MAX_BEHIND) ws.terminate(); else ws.send(text);
+  const send = (ws: WebSocket, text: string | Buffer, binary = false): void => {
+    if (text.length === 0 || ws.readyState !== WebSocket.OPEN) return;
+    if (ws.bufferedAmount > MAX_BEHIND) ws.terminate(); else ws.send(text, { binary });
   };
-  const all = (m: ServerMessage): void => { const text = JSON.stringify(m); for (const ws of following.keys()) send(ws, text); };
+  // Newcomers share a picture of the world that is up to a second old, and get all that was sent since on top of it.
+  let picture: { tick: number; bytes: Buffer; since: Buffer[] } | null = null;
+  const wholeNow = (): { bytes: Buffer; since: Buffer[] } => {
+    if (!picture || s.tick - picture.tick >= TICKS_PER_SECOND) picture = { tick: s.tick, bytes: gzipSync(JSON.stringify(wholeWorld(s, store))), since: [] };
+    return picture;
+  };
+  const allText = (text: string): void => { const bytes = Buffer.from(text); picture?.since.push(bytes); for (const ws of following.keys()) send(ws, bytes); };
+  const all = (m: ServerMessage): void => allText(JSON.stringify(m));
+  /** For when everything has changed. */
+  const anew = (): void => { picture = null; const { bytes } = wholeNow(); for (const ws of following.keys()) send(ws, bytes, true); };
   const changed = <T extends { id: Id }>(xs: T[]): T[] => xs.filter(x => {
     const text = JSON.stringify(x);
     if (sent.get(x.id) === text) return false;
@@ -44,13 +77,18 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store): { clo
     send(ws, lives.get(character.id)!);
   };
 
-  wss.on('connection', ws => {
+  const silent = new Set<WebSocket>();
+  const ask = setInterval(() => { for (const ws of following.keys()) if (silent.has(ws)) ws.terminate(); else { silent.add(ws); ws.ping(); } }, ASK_MS);
+  wss.on('connection', (ws, req) => {
+    const from = whence(req); lines.set(from, (lines.get(from) ?? 0) + 1);
     following.set(ws, null);
-    send(ws, JSON.stringify(wholeWorld(s, store)));
+    const { bytes, since } = wholeNow();
+    send(ws, bytes, true); for (const b of since) send(ws, b);
+    ws.on('pong', () => silent.delete(ws));
     send(ws, lawsOf(s));
     send(ws, sceneNow());
     if (loop.paused) send(ws, STILL);
-    ws.on('close', () => following.delete(ws));
+    ws.on('close', () => { following.delete(ws); silent.delete(ws); const n = lines.get(from)! - 1; if (n > 0) lines.set(from, n); else lines.delete(from); });
     ws.on('error', () => ws.terminate());
     ws.on('message', raw => {
       const text = String(raw);
@@ -72,7 +110,7 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store): { clo
   }, 1000);
   loop.onLoad(() => {
     sent.clear(); lives.clear(); things = ''; land = landOf(s); laws = lawsOf(s); director = new Director(); director.onTick(s, []);
-    all(wholeWorld(s, store));
+    anew();
     for (const [ws, id] of following) { send(ws, laws); send(ws, sceneNow()); send(ws, STILL); detail(ws, id); }
   });
 
@@ -80,7 +118,7 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store): { clo
     // The map and building sizes only travel with the whole world, so a change to either sends it all again.
     if (s.tick % TICKS_PER_SECOND === 0) {
       const now = landOf(s);
-      if (now !== land) { land = now; all(wholeWorld(s, store)); }
+      if (now !== land) { land = now; anew(); }
     }
     const characters = changed(Object.values(s.characters).map(c => characterView(s, c)));
     const creatures = changed(Object.values(s.creatures));
@@ -91,14 +129,16 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store): { clo
     if (scene) all({ t: 'scene', scene });
     if (s.tick % TICKS_PER_SECOND !== 0) return;
     const now = JSON.stringify({ t: 'things', nodes: Object.values(s.nodes), buildings: Object.values(s.buildings), piles: Object.values(s.piles) } satisfies ServerMessage);
-    if (now !== things) { things = now; for (const ws of following.keys()) send(ws, now); }
+    if (now !== things) { things = now; allText(now); }
+    // Too old to be given to anyone, so there is nothing more to add to it.
+    if (picture && s.tick - picture.tick >= TICKS_PER_SECOND) picture = null;
     const coming = lawsOf(s);
     if (coming !== laws) { laws = coming; for (const ws of following.keys()) send(ws, coming); }
     lives.clear();
     for (const [ws, id] of following) detail(ws, id);
   });
 
-  return { close: () => { off(); clearInterval(beat); for (const ws of wss.clients) ws.terminate(); wss.close(); } };
+  return { close: () => { off(); clearInterval(beat); clearInterval(ask); for (const ws of wss.clients) ws.terminate(); wss.close(); } };
 }
 
 const STILL = JSON.stringify({ t: 'paused', paused: true } satisfies ServerMessage);

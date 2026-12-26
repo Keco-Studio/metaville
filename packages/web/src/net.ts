@@ -4,6 +4,8 @@ const RETRY_SECONDS = [1, 2, 4, 5];
 /** The server speaks at least once a second, so this long without a word means the line is dead. */
 const QUIET_MS = 5000;
 
+const unpack = (bytes: ArrayBuffer): Promise<string> => new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+
 /** Stays connected, trying again whenever the server goes away. */
 export function connect(
   url: string, onMessage: (m: ServerMessage) => void, onStatus: (s: 'live' | 'reconnecting') => void,
@@ -17,10 +19,19 @@ export function connect(
     setTimeout(open, RETRY_SECONDS[Math.min(tries++, RETRY_SECONDS.length - 1)]! * 1000);
   };
   const open = (): void => {
-    ws = new WebSocket(url); heard = performance.now();
+    const mine = ws = new WebSocket(url); heard = performance.now();
+    ws.binaryType = 'arraybuffer';
+    // The whole world comes compressed. What follows it waits until it is unpacked, so that all is told in order.
+    let before: Promise<void> | null = null;
     ws.onmessage = e => {
       heard = performance.now();
-      const m = JSON.parse(String(e.data)) as ServerMessage;
+      const data = e.data as string | ArrayBuffer;
+      if (typeof data === 'string' && !before) return tell(data);
+      const next = (before ?? Promise.resolve()).then(async () => { const text = typeof data === 'string' ? data : await unpack(data); if (ws === mine && mine.onmessage) tell(text); }).catch(() => { if (ws === mine && mine.onmessage) lost(); }).then(() => { if (before === next) before = null; });
+      before = next;
+    };
+    const tell = (text: string): void => {
+      const m = JSON.parse(text) as ServerMessage;
       onMessage(m);
       // Live means the world has been drawn, not just that a socket opened.
       if (m.t === 'world') { tries = 0; onStatus('live'); }
