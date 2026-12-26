@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'vitest';
 import type { ServerMessage } from '@metaville/shared';
-import { applyTick, audit, createWorld } from '@metaville/sim';
+import { applyTick, audit, createWorld, isWalkable } from '@metaville/sim';
 import { Store, WorldLoop } from '../src';
 import { Controls } from '../src/controls';
 
@@ -105,4 +105,14 @@ test('repeated handovers keep the stock and the replay in sync', () => {
   expect(c.driver).toBe('routine');
   expect(audit(s)).toEqual([]);
   expect(store.restore()).toEqual(s);
+});
+test('a quick tap is always one tile, wherever in the tick it falls', () => {
+  // Ticks that pass between pressing and letting go.
+  for (const held of [0, 1, 2]) {
+    const { loop, a, c, s } = setup(); a.receive({ t: 'take' }); loop.step();
+    const from = { ...c.pos }, dir = (['right', 'left', 'up', 'down'] as const).find(d => { const [x, y] = { right: [1, 0], left: [-1, 0], up: [0, -1], down: [0, 1] }[d] as [number, number]; return [1, 2, 3].every(n => isWalkable(s, { x: from.x + x * n, y: from.y + y * n })); })!;
+    a.receive({ t: 'walk', dir }); for (let n = 0; n < held; n++) loop.step();
+    a.receive({ t: 'walk', dir: null }); for (let n = 0; n < 12; n++) loop.step();
+    expect(Math.abs(c.pos.x - from.x) + Math.abs(c.pos.y - from.y), `held for ${held} ticks`).toBe(1); expect(c.current).toBeNull();
+  }
 });

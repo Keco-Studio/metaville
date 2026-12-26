@@ -1,4 +1,4 @@
-import { TICKS_PER_SECOND, type Action, type ActionError, type Character, type ClientMessage, type Direction, type Id, type ServerMessage, type WorldEvent } from '@metaville/shared';
+import { TICKS_PER_SECOND, type Action, type ActionError, type Character, type ClientMessage, type Direction, type Id, type Pos, type ServerMessage, type WorldEvent } from '@metaville/shared';
 import { actionError, explain, isWalkable, optionsFor } from '@metaville/sim';
 import type { WorldLoop } from './loop';
 import { clean } from './moderation';
@@ -11,7 +11,7 @@ type Client = { session: string; send: Send };
 type Command = Exclude<ClientMessage, { t: 'follow' }>;
 type Lease = {
   id: Id; client: Client; idleAt: number; lostAt?: number;
-  pending?: Action; last?: Action; dir?: Direction; heldUntil: number; stop?: boolean;
+  pending?: Action; last?: Action; dir?: Direction; /** Where they stood when the key went down. */ from?: Pos; heldUntil: number; stop?: boolean;
   nextUpdate: number; lastPanel?: string;
 };
 
@@ -98,13 +98,15 @@ export class Controls {
     if (m.t === 'walk') {
       if (!m.dir) {
         if (l.dir) {
-          // A tap shorter than a tick is still one step.
-          if (l.heldUntil > now + HOLD - 200 && c.current?.action.type !== 'move') l.pending = this.destination(c, l.dir, 1);
+          // However short the tap, it is one step.
+          if (l.from && l.from.x === c.pos.x && l.from.y === c.pos.y) l.pending = this.destination(c, l.dir, 1);
           l.dir = undefined; l.stop = !l.pending;
         }
         return;
       }
-      l.pending = undefined; l.dir = m.dir; l.heldUntil = now + HOLD; l.stop = false;
+      l.pending = undefined;
+      if (l.dir !== m.dir) l.from = { ...c.pos };
+      l.dir = m.dir; l.heldUntil = now + HOLD; l.stop = false;
     } else {
       if (clean({ kind: 'plan', characterId: id, actions: [m.action] }).removed.length) {
         client.send({ t: 'feedback', message: 'Please reword that before sharing it.' }); return;

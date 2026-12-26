@@ -30,3 +30,5 @@ on(ask, async () => {
   const no = await send('/api/session/link', { email: $<HTMLInputElement>('email').value });
   say(no ?? 'Look in your mail. If you can sign in, a link is there.', !!no);
 });
+// The link from the mail, opened in the tab that asked for it, only changes what is after the #, and the page would not notice.
+addEventListener('hashchange', () => { if (location.hash.length > 1) location.reload(); });

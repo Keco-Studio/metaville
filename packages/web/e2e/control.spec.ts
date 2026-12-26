@@ -41,6 +41,11 @@ test('an owner can take control, move, eat and hand back while someone watches',
     await expect(page.locator('body')).toHaveAttribute('data-controlling', 'j1');
     await expect(watcher.locator('#card')).toContainText('Played by a person');
 
+    // The town has the whole window, and nothing lies on top of what is to be pressed.
+    await expect(page.locator('#panel')).toBeHidden();
+    const stage = (await page.locator('#stage').boundingBox())!, size = page.viewportSize()!;
+    expect([stage.width, stage.height]).toEqual([size.width, size.height]);
+    for (const name of ['Return control', 'Actions', 'Walk north', 'Walk west', 'Walk south', 'Walk east']) await page.getByRole('button', { name, exact: true }).click({ trial: true, timeout: 3000 });
     await expect.poll(() => position).toBeDefined();
     const before = position;
     if (info.project.name === 'phone') await page.getByRole('button', { name: 'Walk east' }).tap();
@@ -54,9 +59,13 @@ test('an owner can take control, move, eat and hand back while someone watches',
     const menu = page.getByRole('dialog', { name: 'Actions' });
     await expect(menu).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: info.outputPath('menu.png') });
     await menu.getByLabel('Actions').selectOption('bag');
     await menu.getByRole('button', { name: 'Eat Bread' }).click();
-    await expect(page.locator('#control-bar')).toContainText('4 bread');
+    // Eating takes five seconds.
+    await expect(page.locator('#control-bar')).toContainText('4 bread', { timeout: 15_000 });
+    await page.screenshot({ path: info.outputPath('driving.png') });
+    await watcher.screenshot({ path: info.outputPath('watching.png') });
     await page.reload();
     await expect(page.getByRole('button', { name: 'Return control' })).toBeVisible();
     await page.getByRole('button', { name: 'Return control' }).click();
