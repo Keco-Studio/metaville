@@ -36,6 +36,8 @@ export class WorldLoop {
   paused: boolean;
   /** What the owner asked for and no tick has taken in yet. Saved, so that a restart does not lose it. */
   waiting: Input[];
+  /** When the world last moved, or was told to go on. By the clock of `performance`. */
+  movedAt = performance.now();
   /** How late the last tick was. */
   behindMs = 0;
   private loadListeners = new Set<() => void>();
@@ -46,7 +48,7 @@ export class WorldLoop {
   }
 
   pause(): void { this.paused = true; this.store.setPaused(true); }
-  resume(): void { this.paused = false; this.store.setPaused(false); }
+  resume(): void { this.paused = false; if (!this.failed) this.movedAt = performance.now(); this.store.setPaused(false); }
   /** Puts another world in place of this one, in the same object, so that everyone who holds it sees the new one. */
   load(s: WorldState): void {
     this.inbox.dropAll(); this.waiting = [];
@@ -139,12 +141,14 @@ export class WorldLoop {
 
   private done(tick: number, events: WorldEvent[]): void {
     const s = this.state;
+    this.movedAt = performance.now();
     if (tick % SNAPSHOT_EVERY === 0) this.store.saveSnapshot(s);
     this.keeper?.onTick(s);
     for (const fn of this.listeners) fn(s, events);
   }
 
   start(): void {
+    this.movedAt = performance.now();
     let due = performance.now() + TICK_MS;
     this.timer = setInterval(() => {
       if (this.paused) { due = performance.now() + TICK_MS; this.behindMs = 0; return; }
@@ -160,7 +164,7 @@ export class WorldLoop {
   }
 
   private fail(e: Error): void {
-    this.failed = true;
+    this.failed = true; this.movedAt = -Infinity;
     clearInterval(this.timer);
     for (const fn of this.failListeners) fn(e);
   }

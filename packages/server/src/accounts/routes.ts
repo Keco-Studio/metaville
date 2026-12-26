@@ -1,11 +1,10 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Moderation } from '../moderation';
 import { FormRefusal, Refusal, answer, fromHere, fromOurPage, readJson, sameSite } from '../http';
-import { addressOf } from '../sockets';
 import type { Mine } from './me';
 import type { Sessions } from './sessions';
 
-export type RouteOptions = { sessions: Sessions; moderation: Moderation; /** Without it nobody can send anyone in. */ mine: Mine | null; open: boolean; characterOf(account: string): string | null; mode: 'local' | 'public'; publicUrl: string; addressOf?: (req: IncomingMessage) => string };
+export type RouteOptions = { sessions: Sessions; moderation: Moderation; /** Without it nobody can send anyone in. */ mine: Mine | null; open: boolean; characterOf(account: string): string | null; mode: 'local' | 'public'; publicUrl: string; addressOf: (req: IncomingMessage) => string };
 type Handler = (req: IncomingMessage, res: ServerResponse) => Promise<void> | void;
 
 /** The way in for people with an account: signing in and out. */
@@ -50,7 +49,7 @@ export class Routes {
       POST: async (req, res) => {
         const { characterId, tick, text } = await readJson(req);
         if (typeof characterId !== 'string' || typeof tick !== 'number' || !Number.isSafeInteger(tick) || typeof text !== 'string' || text.length > 300) throw new Refusal(400, 'Say which line.');
-        this.o.moderation.report(this.o.sessions.accountFor(req.headers.cookie)?.id ?? (this.o.addressOf ?? addressOf)(req), { characterId, tick, text });
+        this.o.moderation.report(this.o.sessions.accountFor(req.headers.cookie)?.id ?? this.o.addressOf(req), { characterId, tick, text });
         answer(res, 200, {});
       },
     },
@@ -58,7 +57,7 @@ export class Routes {
       POST: async (req, res) => {
         const { email } = await readJson(req);
         if (typeof email !== 'string') throw new Refusal(400, 'Give an email address.');
-        await this.o.sessions.requestLink(email, (this.o.addressOf ?? addressOf)(req));
+        await this.o.sessions.requestLink(email, this.o.addressOf(req));
         answer(res, 200, {});
       },
     },

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { Id, Input, WorldEvent, WorldState } from '@metaville/shared';
 import { applyTick, deserialize, serialize } from '@metaville/sim';
@@ -137,6 +137,8 @@ export class Store {
 
   /** What someone who is gone remembered. */
   forgetMemories(id: Id): void { this.db.prepare('DELETE FROM memories WHERE character = ?').run(id); }
+  /** Now that it holds accounts, nobody else on this computer may read it. */
+  keepPrivate(): void { for (const p of [this.db.name, `${this.db.name}-wal`, `${this.db.name}-shm`]) if (existsSync(p)) chmodSync(p, 0o600); }
   /** Empties the log of changes, so that what was deleted is not still in it. */
   tidy(): void { this.db.pragma('wal_checkpoint(TRUNCATE)'); }
 

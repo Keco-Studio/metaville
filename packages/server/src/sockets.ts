@@ -1,5 +1,5 @@
 import type { IncomingMessage, Server } from 'node:http';
-import { isIPv6 } from 'node:net';
+import { isIP, isIPv6 } from 'node:net';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { ClientMessageSchema, TICKS_PER_DAY, TICKS_PER_SECOND, own, type Disaster, type Id, type Look, type ServerMessage, type WorldEvent, type WorldState } from '@metaville/shared';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
@@ -21,8 +21,14 @@ const ASK_MS = 5000;
  * Where a line comes from. A home has a whole block of the newer, longer addresses, so those count by their first half.
  * Nothing the visitor says about themselves is believed.
  */
-export function addressOf(req: IncomingMessage): string {
-  const a = req.socket.remoteAddress?.replace(/^::ffff:(?=\d+\.)/, '').replace(/%.*$/, '');
+export function addressOf(req: IncomingMessage): string { return home(req.socket.remoteAddress); }
+/** The same for a town behind a proxy of its own, which writes at the end of the list whom it is speaking for. All before that is the visitor's word. */
+export function behindProxy(req: IncomingMessage): string {
+  const told = String(req.headers['x-forwarded-for'] ?? '').split(',').at(-1)!.trim();
+  return isIP(told) ? home(told) : addressOf(req);
+}
+function home(from: string | undefined): string {
+  const a = from?.replace(/^::ffff:(?=\d+\.)/, '').replace(/%.*$/, '');
   if (!a) return 'unknown';
   if (!isIPv6(a)) return a;
   const [head = '', tail] = a.split('::'), left = head ? head.split(':') : [], right = tail ? tail.split(':') : [];

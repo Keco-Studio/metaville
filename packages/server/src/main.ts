@@ -16,12 +16,13 @@ import { Sessions } from './accounts/sessions';
 import { Vault } from './accounts/vault';
 import { Admin, type AdminSettings } from './admin';
 import { Facts } from './facts';
+import { answer, guard } from './http';
 import { History } from './history';
 import { LawKeeper, resume } from './lawKeeper';
 import { WorldLoop } from './loop';
 import type { AccountSettings, MindSettings } from './settings';
 import { Moderation, useWords } from './moderation';
-import { addressOf, serveViewers } from './sockets';
+import { addressOf, behindProxy, serveViewers } from './sockets';
 import { Store, WrongWorld, lockWorld } from './store';
 import { startThinking, type Thinking } from './thinking';
 import { runTrial, stopTrials } from './trial';
@@ -40,6 +41,8 @@ export type ServerOptions = {
   accounts?: AccountSettings;
   /** Where the built page is, if not in its usual place. */
   site?: string;
+  /** The town is behind a proxy of its own, which says where visitors come from. */
+  trustProxy?: boolean;
   /** Where to tell the owner things. */
   say?: (line: string) => void;
 };
@@ -64,16 +67,18 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const loop = new WorldLoop(world, store);
   const keeper = new LawKeeper({ history, trial: runTrial, submit: i => loop.submit(i) });
   loop.keep(keeper);
+  const whence = o.addressOf ?? (o.trustProxy ? behindProxy : addressOf);
+  if (o.accounts?.master) store.keepPrivate();
   const master = o.accounts?.master ?? randomBytes(32);
   const door = new Admissions({ store, state: loop.state, secret: createHmac('sha256', master).update('digests').digest(), now: Date.now });
   loop.welcome(door); loop.onLoad(() => door.reconcile());
   if (o.onFail) loop.onFail(o.onFail);
-  const password = o.admin?.password ?? randomBytes(9).toString('base64url'), admin = new Admin(password, o.admin?.origin, { loop, store, history, keeper, moderation: () => moderation, thinking: () => thinking, path: o.dbPath });
+  const password = o.admin?.password ?? randomBytes(9).toString('base64url'), admin = new Admin(password, o.admin?.origin, { loop, store, history, keeper, moderation: () => moderation, thinking: () => thinking, path: o.dbPath, whence });
   const say = (line: string): void => { admin.heard(line); o.say?.(line); };
-  const facts = new Facts(loop, store, history), http = createServer((req, res) => { if (!admin.handle(req, res) && !routes?.handle(req, res) && !facts.handle(req, res)) serveFiles(req, res, o.site ?? SITE); });
+  const facts = new Facts(loop, store, history), http = createServer((req, res) => { guard(res, o.accounts?.mode === 'public'); if (!healthy(loop, req, res) && !admin.handle(req, res) && !routes?.handle(req, res) && !facts.handle(req, res)) serveFiles(req, res, o.site ?? SITE); });
   useWords(join(dirname(o.dbPath), 'filter.txt'));
   let moderation: Moderation | undefined, routes: Routes | undefined, sessions: Sessions | undefined;
-  const viewers = serveViewers(http, loop, store, o.addressOf);
+  const viewers = serveViewers(http, loop, store, whence);
   try {
     await new Promise<void>((ok, no) => { http.once('error', no); http.listen(o.port, o.host ?? '127.0.0.1', ok); });
     // Its own address may only be known now.
@@ -82,8 +87,8 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     moderation = new Moderation({ store, loop, sessions, door, players: () => thinking?.players ?? null, mailer, now: Date.now, hidden: m => { facts.refresh(); viewers.hide(m); } });
     // Last, so that nothing is spent by a server that could not start.
     thinking = startThinking(loop, store, history, o.minds, say, o.accounts?.master && { door, sessions, vault: new Vault(store.db, o.accounts.master), mailer, publicUrl, ...(o.accounts.billing ? { billing: o.accounts.billing } : {}), ...(o.accounts.url ? { url: o.accounts.url } : {}) });
-    const { players } = thinking, mine = players && new Mine({ store, loop, sessions, door, players, mailer, publicUrl, now: Date.now, addressOf: o.addressOf ?? addressOf });
-    routes = new Routes({ sessions, moderation, mine, open, characterOf: a => door.characterOf(a), mode, publicUrl, ...(o.addressOf ? { addressOf: o.addressOf } : {}) });
+    const { players } = thinking, mine = players && new Mine({ store, loop, sessions, door, players, mailer, publicUrl, now: Date.now, addressOf: whence });
+    routes = new Routes({ sessions, moderation, mine, open, characterOf: a => door.characterOf(a), mode, publicUrl, addressOf: whence });
     const page = `http://127.0.0.1:${(http.address() as AddressInfo).port}/admin.html`;
     o.say?.(o.admin?.password ? `The owner's page: ${page}` : `The owner's page: ${page}, password for this run: ${password}`);
   } catch (e) { sessions?.close(); viewers.close(); http.close(); store.close(); lock.release(); throw e; }
@@ -101,6 +106,16 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       sessions?.close(); store.close(); lock.release();
     },
   };
+}
+
+const STILL_MS = 10_000;
+/** For whoever keeps the program running. A world that the owner stopped is well, since starting the program again would not help. */
+export const health = (loop: WorldLoop, now: number): { ok: boolean; tick: number; paused: boolean } => ({ ok: loop.paused || now - loop.movedAt < STILL_MS, tick: loop.state.tick, paused: loop.paused });
+function healthy(loop: WorldLoop, req: IncomingMessage, res: ServerResponse): boolean {
+  if (req.url?.split('?')[0] !== '/health') return false;
+  const h = health(loop, performance.now());
+  if (req.method === 'GET') answer(res, h.ok ? 200 : 503, h); else answer(res, 405, { error: 'Not like that.' });
+  return true;
 }
 
 const SITE = fileURLToPath(new URL('../../web/dist', import.meta.url));

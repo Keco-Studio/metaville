@@ -54,6 +54,12 @@ npm run minds:report -- --hours 24   # what was spent, and what it was spent on
 npm run world:check                  # six looks at a copy of the town by the world mind, for at most 50 cents
 ```
 
+## Let others send someone in
+
+People sign in with a link sent to their email address, add a DeepSeek key of their own and send in one character.
+`METAVILLE_SIGNUPS=open npm run dev` tries this out on your own computer: the links appear in the terminal instead of in
+a mail, and nobody else can reach that part. To put a town on the internet, see [docs/hosting.md](docs/hosting.md).
+
 ## Leave it alone for a week
 
 ```
@@ -72,6 +78,7 @@ again, and only the time it was really alive counts. Ctrl+C saves it. The comput
 ```
 npm test            # the simulation and server
 npm run typecheck
+npm run backup       # a copy of the world and of what was spent, in data/backups; the town may be running
 npm run e2e         # the page, in a real browser (first time: npx playwright install chromium)
 npx tsx packages/sim/scripts/economy.ts --seed 1 --days 6   # a day-by-day report on the economy
 ```

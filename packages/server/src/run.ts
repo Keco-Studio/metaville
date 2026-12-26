@@ -16,6 +16,7 @@ if (env.METAVILLE_MANIFEST) {
 }
 let minds: MindSettings | undefined, admin: AdminSettings = {}, accounts: AccountSettings | undefined;
 try { minds = mindsFrom(env); admin = adminFrom(env); accounts = accountsFrom(env); const file = join(dirname(env.METAVILLE_DB ?? 'data/world.db'), 'master.key'); if (accounts.open || accounts.mode === 'public' || env.METAVILLE_MASTER_KEY || existsSync(file)) { const url = env.METAVILLE_DEEPSEEK_URL?.trim(); accounts = { ...accounts, master: masterKey(env, file, say), billing: billingPath(env), ...(url ? { url } : {}) }; } } catch (e) { console.error((e as Error).message); process.exit(1); }
+if (accounts?.mode === 'public' && !accounts.trustProxy) say('METAVILLE_TRUST_PROXY is not set. Behind a proxy all visitors then look like one, and only 20 can watch.');
 const port = Number(env.METAVILLE_PORT ?? 8797);
 const dbPath = env.METAVILLE_DB ?? 'data/world.db';
 // Part of a run whose supervisor is gone already.
@@ -29,7 +30,7 @@ const server = await startServer({
   ...(minds ? { minds } : {}),
   ...(run ? { expect: run } : {}),
   admin,
-  ...(accounts ? { accounts } : {}),
+  ...(accounts ? { accounts, trustProxy: accounts.trustProxy ?? false } : {}),
   ...(env.METAVILLE_HOST ? { host: env.METAVILLE_HOST } : {}),
   say,
   onFail: e => {

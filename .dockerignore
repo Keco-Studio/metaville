@@ -1,0 +1,19 @@
+# Nothing goes in but what the town is built from. Keys, saved worlds, .env and history stay out, whatever they are called.
+*
+!package.json
+!package-lock.json
+!tsconfig.base.json
+!packages
+**/node_modules
+**/dist
+**/data
+**/test
+**/e2e
+**/test-results
+**/.env*
+**/.deepseek-key
+**/.git*
+**/*.db
+**/*.db-*
+**/*.key
+**/*.backup

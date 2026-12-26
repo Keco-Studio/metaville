@@ -77,6 +77,7 @@ async function look(): Promise<Me | null> {
   me = r.status === 200 ? r.json : null;
   if (r.status !== 200 && r.status !== 401 && r.status !== 404) say(r.error, true);
   if (me) {
+    $('email').textContent = me.email;
     $('has-key').hidden = !me.hasKey; $('has-key').textContent = 'You have added a key already. Leave this empty to keep it.';
     $('estimate').textContent = `A character ${draft.instructions ? 'with private wishes ' : ''}usually costs about ${usd(me.estimate.from === 'own' ? me.estimate.perDay : draft.instructions ? 0.35 : 0.17)} a day. At the limit they live by habit until the next day.`;
   }

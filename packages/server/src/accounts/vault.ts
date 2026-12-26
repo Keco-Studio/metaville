@@ -50,7 +50,7 @@ const read = (text: string): Buffer | null => { const t = text.trim(), b = Buffe
 export function masterKey(env: NodeJS.ProcessEnv, path: string, say: (line: string) => void = () => {}): Buffer {
   const given = env.METAVILLE_MASTER_KEY?.trim();
   if (given) { const k = read(given); if (!k) throw new Error('METAVILLE_MASTER_KEY must be 32 random bytes in base64. This makes one: openssl rand -base64 32'); return k; }
-  if (env.METAVILLE_MODE === 'public') throw new Error('METAVILLE_MODE=public also needs METAVILLE_MASTER_KEY, 32 random bytes in base64. This makes one: openssl rand -base64 32');
+  if (env.METAVILLE_MODE?.trim() === 'public') throw new Error('METAVILLE_MODE=public also needs METAVILLE_MASTER_KEY, 32 random bytes in base64. This makes one: openssl rand -base64 32');
   let text: string | null = null;
   try { text = readFileSync(path, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   if (text !== null) { const k = read(text); if (!k) throw new Error(`${path} does not hold a master key any more. Put back the one it had, or remove the file to start with a new one; then everyone has to add their key again.`); return k; }

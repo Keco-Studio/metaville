@@ -18,7 +18,7 @@ const digest = (s: string): Buffer => createHash('sha256').update(s).digest();
 
 export type AdminSettings = { password?: string; origin?: string };
 const whole = (x: unknown): number => { if (typeof x !== 'number' || !Number.isSafeInteger(x)) throw new Refusal(400, 'Say which line.'); return x; };
-type Parts = { moderation(): Moderation | undefined; loop: WorldLoop; store: Store; history: History; keeper: LawKeeper; thinking(): Thinking | undefined; path: string };
+type Parts = { moderation(): Moderation | undefined; loop: WorldLoop; store: Store; history: History; keeper: LawKeeper; thinking(): Thinking | undefined; path: string; /** Where a request comes from. */ whence(req: IncomingMessage): string };
 
 /** What the owner can see and do. Everything but logging in needs the session that logging in gives. */
 export class Admin {
@@ -62,7 +62,7 @@ export class Admin {
   }
 
   private async login(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const { password } = await readJson(req), now = Date.now(), from = req.socket.remoteAddress ?? '';
+    const { password } = await readJson(req), now = Date.now(), from = this.o.whence(req);
     if (typeof password !== 'string') throw new Refusal(400, 'Give a password.');
     for (const [k, at] of this.wrong) if (at.every(t => now - t >= WINDOW_MS)) this.wrong.delete(k);
     const tries = (this.wrong.get(from) ?? []).filter(t => now - t < WINDOW_MS);

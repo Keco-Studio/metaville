@@ -91,13 +91,15 @@ export type Report = { event: number; characterId: Id; name: string; tick: numbe
 export type Suspended = { account: string; name: string; reason: string; at: number };
 type Row = { event: number; character: Id; tick: number; text: string };
 
-const REPORTS_AN_HOUR = 30, HOUR = 3_600_000, LONG_AGO = 18_000, MOST_SHOWN = 50, SHORT = 8;
+const REPORTS_AN_HOUR = 30, TRIES_AN_HOUR = 60, HOUR = 3_600_000, LONG_AGO = 18_000, MOST_SHOWN = 50, SHORT = 8;
 
 /** What people object to, and what the owner does about it. */
 export class Moderation {
   private readonly sql;
   private readonly salt = randomBytes(16);
   private readonly lately = new Map<string, number[]>();
+  /** Every search costs time, also one that finds nothing. */
+  private readonly tries = new Map<string, number[]>();
 
   constructor(private readonly o: {
     store: Store; loop: WorldLoop; sessions: Sessions; door: Admissions; players(): Players | null; mailer: Mailer; now(): number;
@@ -129,12 +131,16 @@ export class Moderation {
 
   /** Someone objects to a line that was really said or thought. `by` is whatever tells one person from another. */
   report(by: string, { characterId, tick, text }: { characterId: Id; tick: number; text: string }): void {
+    const who = createHmac('sha256', this.salt).update(by).digest('base64url').slice(0, 22), now = this.o.now(), recent = (at: number[] | undefined): number[] => (at ?? []).filter(t => t > now - HOUR), enough = new Refusal(429, 'Thank you. That is enough reports for now.');
+    for (const m of [this.lately, this.tries]) for (const [k, at] of m) if (recent(at).length === 0) m.delete(k);
+    const tried = recent(this.tries.get(who)), lately = recent(this.lately.get(who));
+    if (tried.length >= TRIES_AN_HOUR) throw enough;
+    this.tries.set(who, [...tried, now]);
     const e = this.sql.find.get(characterId, tick - LONG_AGO, tick + 5, text) as { event: number; tick: number } | undefined;
     if (!e) throw new Refusal(404, 'That line cannot be found any more.');
-    const who = createHmac('sha256', this.salt).update(by).digest('base64url').slice(0, 22), now = this.o.now(), lately = (this.lately.get(who) ?? []).filter(t => t > now - HOUR);
-    if (lately.length >= REPORTS_AN_HOUR) throw new Refusal(429, 'Thank you. That is enough reports for now.');
+    if (lately.length >= REPORTS_AN_HOUR) throw enough;
     this.sql.add.run(e.event, characterId, e.tick, text);
-    if (this.sql.by.run(e.event, who).changes > 0) { for (const [k, at] of this.lately) if (at.every(t => t <= now - HOUR)) this.lately.delete(k); this.lately.set(who, [...lately, now]); }
+    if (this.sql.by.run(e.event, who).changes > 0) this.lately.set(who, [...lately, now]);
   }
   open(): Report[] {
     return (this.sql.open.all(MOST_SHOWN) as (Row & { times: number })[]).map(r => ({ event: r.event, characterId: r.character, name: own(this.o.loop.state.characters, r.character)?.name ?? 'someone who left', tick: r.tick, text: r.text, times: r.times, sentIn: this.o.door.accountOf(r.character) !== null }));

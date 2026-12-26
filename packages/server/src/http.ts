@@ -8,6 +8,13 @@ export class Refusal extends Error { constructor(readonly status: number, messag
 /** Something is wrong with what was filled in; says what, for each field. */
 export class FormRefusal extends Refusal { constructor(readonly fields: Record<string, string>) { super(400, 'Please look at what is marked.'); } }
 
+/** For every answer: only our own files may run in our pages, and no other site may show them. Styles may be in the page itself. */
+export function guard(res: ServerResponse, secure: boolean): void {
+  const rules = ["default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self'", "connect-src 'self'", "form-action 'self'", "frame-ancestors 'none'", "base-uri 'none'", "object-src 'none'"];
+  res.setHeader('content-security-policy', rules.join('; ')); res.setHeader('x-frame-options', 'DENY'); res.setHeader('referrer-policy', 'no-referrer'); res.setHeader('x-content-type-options', 'nosniff');
+  if (secure) res.setHeader('strict-transport-security', 'max-age=31536000');
+}
+
 export function answer(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
   res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers }).end(JSON.stringify(body));
 }
