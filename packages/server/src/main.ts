@@ -11,6 +11,7 @@ import { Admissions } from './accounts/admissions';
 import { consoleMailer } from './accounts/mail';
 import { Routes } from './accounts/routes';
 import { Sessions } from './accounts/sessions';
+import { Vault } from './accounts/vault';
 import { Admin, type AdminSettings } from './admin';
 import { Facts } from './facts';
 import { History } from './history';
@@ -74,7 +75,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     sessions = new Sessions(store.db, { mailer, publicUrl, open, now: Date.now });
     routes = new Routes({ sessions, mode, publicUrl, ...(o.addressOf ? { addressOf: o.addressOf } : {}) });
     // Last, so that nothing is spent by a server that could not start.
-    thinking = startThinking(loop, store, history, o.minds, say);
+    thinking = startThinking(loop, store, history, o.minds, say, o.accounts?.master && { door, sessions, vault: new Vault(store.db, o.accounts.master), mailer, publicUrl, ...(o.accounts.billing ? { billing: o.accounts.billing } : {}), ...(o.accounts.url ? { url: o.accounts.url } : {}) });
     const page = `http://127.0.0.1:${(http.address() as AddressInfo).port}/admin.html`;
     o.say?.(o.admin?.password ? `The owner's page: ${page}` : `The owner's page: ${page}, password for this run: ${password}`);
   } catch (e) { sessions?.close(); viewers.close(); http.close(); store.close(); lock.release(); throw e; }

@@ -6,17 +6,22 @@ import type { Line } from './line';
 import { plainSummary, recall, tellAll } from './memory';
 import { quoted } from './observe';
 import type { Message } from './prices';
-import { summaryPrompt, thoughtPrompt } from './prompt';
-import { readReply, readSummary } from './reply';
+import { plansPrompt, summaryPrompt, thoughtPrompt } from './prompt';
+import { readPlans, readReply, readSummary, type Plan } from './reply';
 
 const REFUSED_MS = 600_000;
 const EARN_MS = 120_000, SAVED = 3, GAP_MS = 20_000;
-const THOUGHT_TOKENS = 500, SUMMARY_TOKENS = 700;
+const THOUGHT_TOKENS = 500, PLANS_TOKENS = 1200, SUMMARY_TOKENS = 700;
 const LOW = 20, NEARBY = 8;
 const DIARY_HOUR = 22, DAY_EVENTS = 600, DAY_LINES = 60;
 
+/** Picks one of several plans, in private. Null if it could not, or may not any more. */
+export type SelectPlan = (choices: readonly Plan[], generation: number) => Promise<number | null>;
+export type Mind = { line: Line; select?: SelectPlan; /** Whose key it is. Null: the town's own. */ account: string | null };
 export type MindsOptions = {
-  line: Line; store: MindStore; now(): number;
+  /** Asked again before every call. Null: live by habit. */
+  mindOf(id: Id): Mind | null;
+  store: MindStore; now(): number; say(line: string): void;
   /** Moves on when something makes answers still on their way worthless. */
   generation(id: Id): number;
   /** All or nothing, and nothing if the generation has passed by the next tick. */
@@ -24,7 +29,7 @@ export type MindsOptions = {
 };
 
 type Moment = { why: string; urgent: boolean };
-type Mind = {
+type Head = {
   /** Thoughts they may still have; a part of one while it is being earned. */
   thoughts: number;
   lastThought: number;
@@ -44,7 +49,7 @@ type Mind = {
 
 /** Decides who thinks and when, and passes on what they decide. The world never waits for it. */
 export class Minds {
-  private readonly minds = new Map<Id, Mind>();
+  private readonly minds = new Map<Id, Head>();
   private readonly underWay = new Set<Promise<void>>();
   private stopped = false;
   private era = 0;
@@ -65,10 +70,13 @@ export class Minds {
   async idle(): Promise<void> { while (this.underWay.size > 0) await Promise.all(this.underWay); }
 
   private look(s: WorldState, events: WorldEvent[]): void {
-    const now = this.o.now(), pace = this.o.line.pace();
-    const earned = Math.max(0, now - this.last) / (pace === 'full' ? EARN_MS : 2 * EARN_MS);
+    const now = this.o.now(), past = Math.max(0, now - this.last), minds = new Map<Id, Mind | null>(), paces = new Map<Line, string>();
     this.last = now;
-    for (const c of Object.values(s.characters)) { const m = this.mind(c); m.thoughts = Math.min(SAVED, m.thoughts + earned); }
+    for (const c of Object.values(s.characters)) {
+      const m = this.mind(c), mind = this.o.mindOf(c.id), pace = mind && (paces.get(mind.line) ?? mind.line.pace());
+      minds.set(c.id, mind); if (mind) paces.set(mind.line, pace!);
+      m.thoughts = Math.min(SAVED, m.thoughts + past / (pace === 'full' || !pace ? EARN_MS : 2 * EARN_MS));
+    }
     for (const id of this.minds.keys()) if (!own(s.characters, id)) this.minds.delete(id);
     this.notice(s, events);
 
@@ -83,19 +91,26 @@ export class Minds {
         if (free) this.submit(c.id, [{ kind: 'plan', characterId: c.id, actions: [{ type: 'work_for', employerId: job.to, wage: job.coins }] }]);
         if (!m.moment?.urgent) continue;
       } else if (free && c.driver === 'ai') idle.push(c);
+      if (!minds.get(c.id)) { m.since = null; m.moment = null; continue; }
       if (!free && c.driver === 'ai' && !m.moment) { m.since = null; continue; }
       m.since ??= now;
       if (m.thoughts > 1 - 1e-9 && now - m.lastThought >= GAP_MS && now >= m.restUntil) ready.push(c);
     }
     ready.sort((a, b) => this.mind(a).since! - this.mind(b).since!);
-    for (const c of ready) { if (this.o.line.state() !== 'open') break; this.start(this.think(s, c)); }
+    // One line being full or shut is nothing to those on another.
+    const shut = new Set<Line>();
+    for (const c of ready) {
+      const mind = minds.get(c.id)!;
+      if (shut.has(mind.line)) continue;
+      if (mind.line.state() === 'open') this.start(this.think(s, c, mind)); else shut.add(mind.line);
+    }
     // Whoever has nothing to do and cannot think yet lives by habit until they can.
     for (const c of idle) if (!this.mind(c).thinking) this.submit(c.id, [{ kind: 'set_driver', characterId: c.id, driver: 'routine' }]);
 
-    if (hourOf(s.tick) >= DIARY_HOUR) for (const c of Object.values(s.characters)) this.diary(s, c);
+    if (hourOf(s.tick) >= DIARY_HOUR) for (const c of Object.values(s.characters)) if (!c.lodged) this.diary(s, c, minds.get(c.id)?.line);
   }
 
-  private mind(c: Character): Mind {
+  private mind(c: Character): Head {
     let m = this.minds.get(c.id);
     if (!m) {
       const day = this.o.store.days(c.id, 1).at(-1);
@@ -132,22 +147,26 @@ export class Minds {
     }
   }
 
-  private async think(s: WorldState, c: Character): Promise<void> {
-    const { line, store } = this.o, id = c.id, m = this.mind(c), generation = this.o.generation(id);
+  private async think(s: WorldState, c: Character, mind: Mind): Promise<void> {
+    const { store } = this.o, { line, select } = mind, id = c.id, m = this.mind(c), generation = this.o.generation(id);
     const why = m.moment?.why ?? (c.lastError ? 'Your plan stopped halfway.' : 'You are free to decide.');
     m.thinking = true; m.thoughts--; m.lastThought = this.o.now(); m.moment = null; m.since = null;
     const wanted = (): boolean => !this.stopped && this.o.generation(id) === generation && eligible(s, id);
+    /** The same, and the key they began with is still theirs to use. */
+    const allowed = (): boolean => wanted() && this.o.mindOf(id)?.line === line;
     try {
-      let messages: Message[] = thoughtPrompt(s, id, recall(store, s, id, m.forgotten), why);
+      let messages: Message[] = (select ? plansPrompt : thoughtPrompt)(s, id, recall(store, s, id, m.forgotten), why);
       for (let tries = 0; tries < 2; tries++) {
-        const a = await line.call(messages, THOUGHT_TOKENS, { characterId: id, tick: s.tick, kind: 'thought' });
+        const a = await line.call(messages, select ? PLANS_TOKENS : THOUGHT_TOKENS, { characterId: id, tick: s.tick, kind: 'thought' });
         let wrong: string;
         if (a.ok) {
           // Judged even if it is no longer wanted, so the report on how good the answers are stays true.
-          const r = own(s.characters, id) ? readReply(s, id, a.text) : { ok: false as const, why: '' };
+          const r = !own(s.characters, id) ? { ok: false as const, why: '' } : select ? readPlans(s, id, a.text) : readReply(s, id, a.text);
           if (r.ok) {
+            const plan = 'plans' in r ? await this.choose(r.plans, select!, generation, allowed) : r;
+            if (!plan || !own(s.characters, id)) return;
             const driver: Input[] = s.characters[id]!.driver === 'ai' ? [] : [{ kind: 'set_driver', characterId: id, driver: 'ai' }];
-            if (wanted()) this.o.submit(id, generation, [...driver, { kind: 'plan', characterId: id, actions: r.actions, ...(r.thought ? { thought: r.thought } : {}) }]);
+            if (wanted()) this.o.submit(id, generation, [...driver, { kind: 'plan', characterId: id, actions: plan.actions, ...(plan.thought ? { thought: plan.thought } : {}) }]);
             return;
           }
           store.unusable(a.reservationId);
@@ -159,26 +178,33 @@ export class Minds {
           if (a.failure === 'request') { m.forgotten = s.tick; m.restUntil = this.o.now() + REFUSED_MS; }
           return;
         }
-        if (!wanted() || line.state() !== 'open') return;
+        if (!allowed() || line.state() !== 'open') return;
         messages = [...messages, ...(a.ok ? [{ role: 'assistant' as const, content: a.text.slice(0, 2000) }] : []),
           { role: 'user', content: `That answer could not be used. ${wrong} Answer again, in json, in the shape you were shown.` }];
       }
     } finally { m.thinking = false; }
   }
 
+  /** Nothing that comes from the owner's private wishes gets further than which plan it is. */
+  private async choose(plans: Plan[], select: SelectPlan, generation: number, allowed: () => boolean): Promise<Plan | null> {
+    if (plans.length === 1) return plans[0]!;
+    if (!allowed()) return null;
+    try { const i = await select(plans, generation); return i === null ? null : plans[i] ?? null; } catch { return null; }
+  }
+
   /** At ten in the evening everyone writes down their day, asleep or not. */
-  private diary(s: WorldState, c: Character): void {
+  private diary(s: WorldState, c: Character, line: Line | undefined): void {
     const m = this.mind(c), day = dayOf(s.tick);
     if (m.writing || m.written >= day) return;
-    const state = this.o.line.state();
-    if (state !== 'full') this.start(this.write(s, c.id, m, day, state === 'open'));
+    const state = line?.state();
+    if (state !== 'full') this.start(this.write(s, c.id, m, day, state === 'open' ? line! : null));
   }
-  private async write(s: WorldState, id: Id, m: Mind, day: number, ask: boolean): Promise<void> {
-    const { line, store } = this.o, tick = s.tick, generation = this.o.generation(id), era = this.era;
+  private async write(s: WorldState, id: Id, m: Head, day: number, line: Line | null): Promise<void> {
+    const { store } = this.o, tick = s.tick, generation = this.o.generation(id), era = this.era;
     m.writing = true; m.written = day;
     try {
       const lines = tellAll(s, store.eventsAbout(id, (day - 1) * TICKS_PER_DAY, DAY_EVENTS), id).slice(-DAY_LINES);
-      const a = ask ? await line.call(summaryPrompt(s, id, day, lines, store.notes(id)), SUMMARY_TOKENS, { characterId: id, tick, kind: 'summary' }) : null;
+      const a = line ? await line.call(summaryPrompt(s, id, day, lines, store.notes(id)), SUMMARY_TOKENS, { characterId: id, tick, kind: 'summary' }) : null;
       const got = a?.ok && own(s.characters, id) ? readSummary(s, id, a.text) : null;
       if (a?.ok && !got) store.unusable(a.reservationId);
       if (this.stopped || era !== this.era || !own(s.characters, id)) return;
@@ -199,6 +225,6 @@ export class Minds {
     const text = e instanceof Error ? e.message : String(e);
     if (this.stopped || text === this.lastFault) return;
     this.lastFault = text;
-    this.o.line.say(`A resident could not think: ${text}`);
+    this.o.say(`Someone in town could not think: ${text}`);
   }
 }

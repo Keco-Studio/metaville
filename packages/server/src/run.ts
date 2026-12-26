@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { AdminSettings } from './admin';
+import { billingPath } from './billing';
 import { masterKey } from './accounts/vault';
 import { startServer } from './main';
 import { REFUSED, accountsFrom, adminFrom, mindsFrom, settings, type AccountSettings, type Manifest, type MindSettings } from './settings';
@@ -14,7 +15,7 @@ if (env.METAVILLE_MANIFEST) {
   env = { ...env, METAVILLE_DB: join(dirname(env.METAVILLE_MANIFEST), 'world.db'), METAVILLE_SEED: String(run.seed), METAVILLE_RESIDENTS: String(run.residents), METAVILLE_DAILY_CAP: String(run.dailyCap), METAVILLE_RUN: run.run, METAVILLE_RUN_LIMIT: String(run.limit), METAVILLE_WORLD_MIND: 'on' };
 }
 let minds: MindSettings | undefined, admin: AdminSettings = {}, accounts: AccountSettings | undefined;
-try { minds = mindsFrom(env); admin = adminFrom(env); accounts = accountsFrom(env); const file = join(dirname(env.METAVILLE_DB ?? 'data/world.db'), 'master.key'); if (accounts.open || accounts.mode === 'public' || env.METAVILLE_MASTER_KEY || existsSync(file)) accounts.master = masterKey(env, file, say); } catch (e) { console.error((e as Error).message); process.exit(1); }
+try { minds = mindsFrom(env); admin = adminFrom(env); accounts = accountsFrom(env); const file = join(dirname(env.METAVILLE_DB ?? 'data/world.db'), 'master.key'); if (accounts.open || accounts.mode === 'public' || env.METAVILLE_MASTER_KEY || existsSync(file)) { const url = env.METAVILLE_DEEPSEEK_URL?.trim(); accounts = { ...accounts, master: masterKey(env, file, say), billing: billingPath(env), ...(url ? { url } : {}) }; } } catch (e) { console.error((e as Error).message); process.exit(1); }
 const port = Number(env.METAVILLE_PORT ?? 8797);
 const dbPath = env.METAVILLE_DB ?? 'data/world.db';
 // Part of a run whose supervisor is gone already.

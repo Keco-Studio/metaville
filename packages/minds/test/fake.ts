@@ -3,18 +3,18 @@ import type { AddressInfo } from 'node:net';
 import type { Usage } from '../src/index';
 
 export type FakeReply = { status?: number; text?: string; finish?: string; usage?: Usage | null; blankLines?: number; hang?: boolean; raw?: string };
-export type Fake = { url: string; bodies: any[]; auth: string[]; reply(r: FakeReply): void; close(): Promise<void> };
+export type Fake = { url: string; bodies: any[]; auth: string[]; reply(r: FakeReply): void; /** Answers by what is asked, instead of in order. */ by: ((body: any, key: string) => FakeReply) | null; most: number; close(): Promise<void> };
 
 /** Stands in for DeepSeek on this machine. Each reply is used once, in order; the last one repeats. */
 export async function fakeDeepSeek(): Promise<Fake> {
-  const replies: FakeReply[] = [], bodies: any[] = [], auth: string[] = [], open = new Set<ServerResponse>();
+  const replies: FakeReply[] = [], bodies: any[] = [], auth: string[] = [], open = new Set<ServerResponse>(), me: Pick<Fake, 'by' | 'most'> = { by: null, most: 0 };
   const http = createServer((req, res) => {
     let body = '';
     req.on('data', d => { body += d; });
     req.on('end', () => {
       bodies.push(JSON.parse(body)); auth.push(String(req.headers.authorization));
-      const r = (replies.length > 1 ? replies.shift() : replies[0]) ?? {};
-      open.add(res); res.on('close', () => open.delete(res));
+      const r = me.by?.(bodies.at(-1), auth.at(-1)!.replace('Bearer ', '')) ?? (replies.length > 1 ? replies.shift() : replies[0]) ?? {};
+      open.add(res); me.most = Math.max(me.most, open.size); res.on('close', () => open.delete(res));
       res.writeHead(r.status ?? 200, { 'content-type': 'application/json' });
       if (r.hang) { res.write('\n'); return; }
       if ((r.status ?? 200) !== 200) return void res.end(JSON.stringify({ error: { message: `refused ${req.headers.authorization}` } }));
@@ -28,9 +28,9 @@ export async function fakeDeepSeek(): Promise<Fake> {
     });
   });
   await new Promise<void>(ok => http.listen(0, '127.0.0.1', ok));
-  return {
+  return Object.assign(me, {
     url: `http://127.0.0.1:${(http.address() as AddressInfo).port}`, bodies, auth,
-    reply: r => { replies.push(r); },
-    close: () => new Promise(ok => { for (const r of open) r.destroy(); http.close(() => ok()); http.closeAllConnections(); }),
-  };
+    reply: (r: FakeReply) => { replies.push(r); },
+    close: () => new Promise<void>(ok => { for (const r of open) r.destroy(); http.close(() => ok()); http.closeAllConnections(); }),
+  }) as Fake;
 }

@@ -100,9 +100,13 @@ export class BillingStore implements Billing {
     return row?.setting === setting ? row.cap : setting;
   }
   setCap(scope: string, setting: number, cap: number): void { this.db.prepare('INSERT OR REPLACE INTO caps VALUES (?, ?, ?)').run(scope, setting, cap); }
-  /** Dollars since a moment, by what the calls were for. */
+  /** What the calls of one scope have come to since a moment, and when the first of them was. */
+  recent(scope: string, since: number): { cost: number; calls: number; from: number | null } {
+    return this.db.prepare("SELECT COALESCE(SUM(json_extract(c.body, '$.cost')), 0) AS cost, COUNT(*) AS calls, MIN(c.at) AS \"from\" FROM calls c JOIN reservations r ON r.id = c.reservation WHERE r.scope = ? AND c.at >= ?").get(scope, since) as { cost: number; calls: number; from: number | null };
+  }
+  /** Dollars of the town's own since a moment, by what the calls were for. */
   spentOn(since: number): Record<string, number> {
-    const rows = this.db.prepare("SELECT json_extract(body, '$.kind') AS kind, SUM(json_extract(body, '$.cost')) AS cost FROM calls WHERE at >= ? GROUP BY kind").all(since) as { kind: string; cost: number }[];
+    const rows = this.db.prepare("SELECT json_extract(body, '$.kind') AS kind, SUM(json_extract(body, '$.cost')) AS cost FROM calls JOIN reservations ON id = reservation WHERE at >= ? AND scope = 'town' GROUP BY kind").all(since) as { kind: string; cost: number }[];
     return Object.fromEntries(rows.map(r => [r.kind, r.cost]));
   }
 

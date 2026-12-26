@@ -1,8 +1,10 @@
 import { ACTION_NAMES, ActionSchema, MAX_PLAN, own, type Action, type ActionName, type Id, type WorldState } from '@metaville/shared';
 import { distance, mayUse, tile, usable } from '@metaville/sim';
 import { oneLine } from './observe';
+import { MOST_PLANS } from './prompt';
 
-export type Reply = { ok: true; thought: string; actions: Action[] } | { ok: false; why: string };
+export type Plan = { thought: string; actions: Action[] };
+export type Reply = ({ ok: true } & Plan) | { ok: false; why: string };
 export type DaySummary = { summary: string; notes: { about: Id; text: string }[] };
 
 type Loose = Record<string, unknown>;
@@ -21,7 +23,27 @@ export function readObject(text: string): Loose | null {
 /** Checks an answer against the rules of the game, mends small slips, and otherwise says what is wrong with it. */
 export function readReply(s: WorldState, id: Id, text: string): Reply {
   const json = readObject(text);
+  return json ? readPlan(s, id, json) : { ok: false, why: 'That was not valid json.' };
+}
+
+/** Each plan is judged on its own. One good one is enough. */
+export function readPlans(s: WorldState, id: Id, text: string): { ok: true; plans: Plan[] } | { ok: false; why: string } {
+  const json = readObject(text);
   if (!json) return { ok: false, why: 'That was not valid json.' };
+  const read = (Array.isArray(json.plans) ? json.plans.slice(0, MOST_PLANS) : [json]).map((p: unknown) => (isObject(p) ? readPlan(s, id, p) : { ok: false as const, why: 'A plan must be an object.' }));
+  const plans = read.flatMap(r => (r.ok ? [{ thought: r.thought, actions: r.actions }] : []));
+  return plans.length > 0 ? { ok: true, plans } : { ok: false, why: read.flatMap((r, i) => (r.ok ? [] : [`plans.${i}: ${r.why}`])).join(' ') || 'Give at least one plan in "plans".' };
+}
+
+/** Which plan was chosen, counted from 0. Anything but the bare number asked for is no choice. */
+export function readChoice(text: string, of: number): number | null {
+  let x: unknown;
+  try { x = JSON.parse(text); } catch { return null; }
+  const n = isObject(x) && Object.keys(x).length === 1 ? x.choice : null;
+  return typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= of ? n - 1 : null;
+}
+
+function readPlan(s: WorldState, id: Id, json: Loose): Reply {
   if (!Array.isArray(json.actions) || json.actions.length === 0) return { ok: false, why: 'Give at least one action in "actions".' };
   const actions: Action[] = [];
   for (const [i, raw] of json.actions.slice(0, MAX_PLAN).entries()) {

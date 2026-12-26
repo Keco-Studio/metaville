@@ -1,4 +1,9 @@
-import { Budget, Line, Minds, WorldMind, checkModel, deepseek, utcDay } from '@metaville/minds';
+import { Budget, Crowd, Line, Minds, WorldMind, checkModel, deepseek, utcDay, type Mind } from '@metaville/minds';
+import type { Admissions } from './accounts/admissions';
+import type { Mailer } from './accounts/mail';
+import { Players } from './accounts/players';
+import type { Sessions } from './accounts/sessions';
+import type { Vault } from './accounts/vault';
 import { BillingStore, billingPath } from './billing';
 import type { History } from './history';
 import type { WorldLoop } from './loop';
@@ -13,6 +18,8 @@ const usd = (n: number): string => `$${n.toFixed(n > 0 && n < 0.01 ? 4 : 2)}`;
 
 export type Spending = { cap: number; today: number; residents: number; world: number; run: { id: string; limit: number; spent: number } | null };
 export type Thinking = {
+  /** Null if nobody can be sent in. */
+  players: Players | null;
   close(): Promise<void>;
   /** Forgets everything thought about a world that has been replaced. */
   reset(): void;
@@ -21,44 +28,60 @@ export type Thinking = {
   setCap(dollars: number): void;
 };
 
-/** Connects the residents to DeepSeek, or puts them all on habit if there is no key. */
-export function startThinking(loop: WorldLoop, store: Store, history: History, o: MindSettings | undefined, say: (line: string) => void): Thinking {
+/** What the minds of those who were sent in need. */
+export type Joined = { door: Admissions; sessions: Sessions; vault: Vault; mailer: Mailer; publicUrl: string; billing?: string; url?: string; now?(): number };
+
+const ALL_AT_ONCE = 100, HOUR_MS = 3_600_000;
+/** The residents' ten and the world mind's one are kept free, so that a full town cannot keep them waiting. */
+const TOWN_AT_ONCE = 11;
+
+/** Connects the residents to DeepSeek, or puts them on habit if there is no key. Those sent in think with keys of their own. */
+export function startThinking(loop: WorldLoop, store: Store, history: History, o: MindSettings | undefined, say: (line: string) => void, joined?: Joined): Thinking {
   if (!o) {
     const habit = (): void => { for (const c of Object.values(loop.state.characters)) if (c.driver === 'ai') loop.submit({ kind: 'set_driver', characterId: c.id, driver: 'routine' }); };
     habit(); loop.onLoad(habit);
     say('Minds are off: the residents live by habit. To switch them on, put a DeepSeek API key in the file .deepseek-key and start again.');
-    return { close: async () => {}, reset: () => {}, spending: () => null, setCap: () => {} };
+    if (!joined) return { players: null, close: async () => {}, reset: () => {}, spending: () => null, setCap: () => {} };
   }
   // A run was agreed to at a price, so the owner's page can lower its cap but not raise it.
-  const { key, url, model = 'deepseek-flash', cap = 10, run } = o, now = Date.now;
+  const { model = 'deepseek-flash', cap = 10, run } = o ?? {}, now = joined?.now ?? Date.now;
   checkModel(model);
-  const billing = new BillingStore(o.billing ?? billingPath());
+  const billing = new BillingStore(o?.billing ?? joined?.billing ?? billingPath());
   // A cap set for a run is that run's own.
   const scope = run ? `run ${run.id}` : 'town';
+  let hourly: NodeJS.Timeout | undefined;
   try {
     if (run) billing.startRun(run.id, run.limit);
     const minds = mindStore(store, billing), budget = new Budget(minds, Math.min(run ? cap : Infinity, billing.cap(scope, cap)), now, 'town', run?.id);
-    const line = new Line({ ask: deepseek({ key, model, ...(url ? { url } : {}) }), budget, store: minds, model, now, say });
-    const town = new Minds({ line, store: minds, now, generation: id => loop.generation(id), submit: (id, g, inputs) => loop.submitBatch(id, g, inputs) });
+    const line = o ? new Line({ ask: deepseek({ key: o.key, model, ...(o.url ? { url: o.url } : {}) }), budget, store: minds, model, now, say }) : null;
+    const players = joined ? new Players({
+      store, state: loop.state, billing, minds, vault: joined.vault, door: joined.door, mailer: joined.mailer, account: id => joined.sessions.byId(id), crowd: new Crowd(ALL_AT_ONCE - (o ? TOWN_AT_ONCE : 0)),
+      generation: id => loop.generation(id), drop: id => loop.drop(id), submit: i => loop.submit(i), say, publicUrl: joined.publicUrl, now, ...(joined.url ? { url: joined.url } : {}),
+    }) : null;
+    const own: Mind | null = line && { line, account: null };
+    const town = new Minds({ mindOf: id => (loop.state.characters[id]?.joined ? players?.mindOf(id) ?? null : own), say, store: minds, now, generation: id => loop.generation(id), submit: (id, g, inputs) => loop.submitBatch(id, g, inputs) });
     loop.onTick((s, events) => town.onTick(s, events));
     loop.onFail(() => town.stop());
+    if (players) { players.everyHour(); hourly = setInterval(() => players.everyHour(), HOUR_MS); hourly.unref(); }
     // It spends from the same budget. The residents' line already tells the owner when DeepSeek is in trouble.
-    const worldLine = new Line({ ask: deepseek({ key, model: WORLD_MODEL, timeoutMs: WORLD_TIMEOUT_MS, ...(url ? { url } : {}) }), budget, store: minds, model: WORLD_MODEL, now, say, quiet: true });
-    const world = o.world === false ? null : new WorldMind({
+    const worldLine = o ? new Line({ ask: deepseek({ key: o.key, model: WORLD_MODEL, timeoutMs: WORLD_TIMEOUT_MS, ...(o.url ? { url: o.url } : {}) }), budget, store: minds, model: WORLD_MODEL, now, say, quiet: true }) : null;
+    const world = !worldLine || o?.world === false ? null : new WorldMind({
       line: worldLine,
       history, trial: runTrial, unusable: id => minds.unusable(id), submit: i => loop.submit(i), say,
     });
     if (world) { loop.onTick((s, events) => world.onTick(s, events)); loop.onFail(() => world.stop()); }
-    say(`Minds are on (${model}): ${usd(billing.spent('town', utcDay(now())))} of $${budget.cap} spent today.${run ? ` This run: ${usd(billing.runSpent(run.id))} of $${run.limit}.` : ''}`);
+    if (o) say(`Minds are on (${model}): ${usd(billing.spent('town', utcDay(now())))} of $${budget.cap} spent today.${run ? ` This run: ${usd(billing.runSpent(run.id))} of $${run.limit}.` : ''}`);
     return {
+      players,
       reset: () => { town.reset(); world?.reset(); },
       spending: () => {
+        if (!o) return null;
         const on = billing.spentOn(Date.parse(`${utcDay(now())}T00:00:00Z`)), mind = (on.review ?? 0) + (on.decision ?? 0);
         return { cap: budget.cap, today: billing.spent('town', utcDay(now())), residents: Object.values(on).reduce((a, b) => a + b, 0) - mind, world: mind, run: run ? { ...run, spent: billing.runSpent(run.id) } : null };
       },
-      setCap: asked => { const dollars = run ? Math.min(asked, cap) : asked; budget.cap = dollars; billing.setCap(scope, cap, dollars); line.moreMoney(); worldLine.moreMoney(); },
+      setCap: asked => { if (!o) return; const dollars = run ? Math.min(asked, cap) : asked; budget.cap = dollars; billing.setCap(scope, cap, dollars); line?.moreMoney(); worldLine?.moreMoney(); },
       close: async () => {
-        town.stop(); world?.stop();
+        clearInterval(hourly); town.stop(); world?.stop();
         // What a call under way costs is known only once it ends. After a moment, its full reservation stands.
         let timer: NodeJS.Timeout | undefined;
         await Promise.race([Promise.all([town.idle(), world?.idle()]), new Promise(r => { timer = setTimeout(r, LAST_ANSWERS_MS); })]);
@@ -66,5 +89,5 @@ export function startThinking(loop: WorldLoop, store: Store, history: History, o
         billing.close();
       },
     };
-  } catch (e) { billing.close(); throw e; }
+  } catch (e) { clearInterval(hourly); billing.close(); throw e; }
 }

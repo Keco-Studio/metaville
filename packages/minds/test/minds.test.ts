@@ -22,7 +22,7 @@ function town(s: WorldState, answer: (c: Call) => Answer | Promise<Answer>, cap 
       calls.push(c); return answer(c);
     },
   });
-  const minds = new Minds({ line, store, now, generation: id => inbox.generation(id), submit: (id, g, inputs) => inbox.submitBatch(id, g, inputs) });
+  const minds = new Minds({ mindOf: () => ({ line, account: null }), say: l => said.push(l), store, now, generation: id => inbox.generation(id), submit: (id, g, inputs) => inbox.submitBatch(id, g, inputs) });
   const step = (): WorldEvent[] => {
     clock.now += 200;
     const inputs = inbox.drain(s); logged.push(...inputs);

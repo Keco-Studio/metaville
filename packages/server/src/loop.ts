@@ -62,6 +62,8 @@ export class WorldLoop {
   /** From a mind: applied on the next tick, whole, unless something has made it out of date by then. */
   submitBatch(id: Id, generation: number, inputs: Input[]): void { this.inbox.submitBatch(id, generation, inputs); }
   generation(id: Id): number { return this.inbox.generation(id); }
+  /** Makes every answer still on its way for this character worthless. */
+  drop(id: Id): void { this.inbox.drop(id); }
 
   onTick(fn: (s: WorldState, events: WorldEvent[]) => void): () => void {
     this.listeners.add(fn);

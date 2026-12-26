@@ -51,6 +51,9 @@ export type AccountSettings = {
   mailer: Mailer;
   /** Locks the keys people add. Without it they are lost with the program. */
   master?: Buffer;
+  /** Where what they spend is written down, and where DeepSeek is found, if not in the usual places. */
+  billing?: string;
+  url?: string;
   /** Where the town is found, without a / at the end. Links in mails begin with it. */
   publicUrl?: string;
 };

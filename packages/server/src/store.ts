@@ -44,6 +44,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS arrivals (seq INTEGER PRIMARY KEY AUTOINCREMENT, account TEXT NOT NULL UNIQUE, who TEXT NOT NULL, address TEXT NOT NULL, character TEXT NOT NULL UNIQUE, form TEXT NOT NULL, broken INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS grants (who TEXT PRIMARY KEY, account TEXT, at INTEGER NOT NULL, tick INTEGER NOT NULL, world TEXT NOT NULL, coins INTEGER NOT NULL, address TEXT, left INTEGER, erased INTEGER NOT NULL, forget INTEGER);
       CREATE TABLE IF NOT EXISTS requests (id TEXT PRIMARY KEY, account TEXT NOT NULL, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS players (account TEXT PRIMARY KEY, instructions TEXT NOT NULL, cap REAL NOT NULL, paused INTEGER, trouble TEXT, since INTEGER, told TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);`);
     this.sql = {
       snapshot: this.db.prepare('INSERT OR REPLACE INTO snapshots VALUES (?, ?)'),
