@@ -31,6 +31,9 @@ export type ServerMessage =
     tick: number; width: number; height: number; terrain: Terrain[]; sizes: Record<string, { name: string; w: number; h: number; look?: Look }>;
     /** How to draw plants and creatures that were invented later. */
     looks: { nodes: Record<string, Look>; species: Record<string, Look> };
+    season: Season;
+    /** Disasters of the last day, whose traces can still be seen. */
+    scars: { kind: Disaster['kind']; tick: number }[];
     buildings: Building[]; nodes: ResourceNode[]; characters: CharacterView[]; creatures: Creature[]; piles: Pile[]; events: WorldEvent[];
   }
   /** Those that changed since the last frame. */

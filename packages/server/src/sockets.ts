@@ -1,5 +1,5 @@
 import type { Server } from 'node:http';
-import { ClientMessageSchema, TICKS_PER_SECOND, own, type Id, type Look, type ServerMessage, type WorldEvent, type WorldState } from '@metaville/shared';
+import { ClientMessageSchema, TICKS_PER_DAY, TICKS_PER_SECOND, own, type Disaster, type Id, type Look, type ServerMessage, type WorldEvent, type WorldState } from '@metaville/shared';
 import { WebSocket, WebSocketServer } from 'ws';
 import { Director } from './director';
 import type { WorldLoop } from './loop';
@@ -113,6 +113,7 @@ function wholeWorld(s: WorldState, store: Store): ServerMessage {
   const sizes = Object.fromEntries(Object.entries(s.rules.buildings).map(([k, b]) => [k, { name: b.name, w: b.w, h: b.h, ...(b.look ? { look: b.look } : {}) }]));
   return {
     t: 'world', world: store.worldId(), tick: s.tick, width: s.width, height: s.height, terrain: s.terrain, sizes, looks: { nodes: looksOf(s.rules.nodes), species: looksOf(s.rules.species) },
+    season: s.season, scars: store.since(s.tick - TICKS_PER_DAY, ['disaster_struck']).map(e => ({ kind: e.data.disaster as Disaster['kind'], tick: e.tick })),
     buildings: Object.values(s.buildings), nodes: Object.values(s.nodes), piles: Object.values(s.piles),
     characters: Object.values(s.characters).map(c => characterView(s, c)), creatures: Object.values(s.creatures),
     events: store.recentEvents(NEWS_ON_ARRIVAL),

@@ -1,13 +1,14 @@
-import { own, type Look } from '@metaville/shared';
+import { own, type Look, type Season } from '@metaville/shared';
 import { FALL, RISE, plan } from './angle';
 import { P, Sprite, at, cells, cl, fbm, fl, foliage, hash, noise, rgb, tones, type Ramp } from './pixels';
+import { seasoned, snowed } from './season';
 import { blossom } from './nature';
 
 /** Room around the edge of a picture for eaves and plants. */
 const EDGE = 24;
 const FLOWERS = [['#fbb0c0', '#fff1c0'], ['#fffaf0', '#f7bd3e'], ['#f2787a', '#ffe08a']];
 
-type Style = { roof: Ramp; paint: Ramp; stone?: boolean; storeys?: 1 | 2; sign?: 'bread' | 'cross' | 'bed' | 'hammer' | 'wheat'; vines?: Ramp; open?: boolean };
+type Style = { roof: Ramp; paint: Ramp; stone?: boolean; storeys?: 1 | 2; sign?: 'bread' | 'cross' | 'bed' | 'hammer' | 'wheat'; vines?: Ramp; open?: boolean; snow?: boolean };
 
 const STYLES: Record<string, Style> = {
   bakery: { roof: P.gold.slice(0, 5), paint: P.red, sign: 'bread', open: true, vines: P.leaf },
@@ -35,13 +36,20 @@ function styled({ shape: s, colour, accent }: Look): Style {
   return s === 'tower' ? { ...o, storeys: 2, stone: true } : s === 'hall' ? { ...o, stone: true } : { ...o, vines: P.leaf };
 }
 /** Any kind at any size: kinds invented later get a plain cottage. */
-export function building(kind: string, w: number, h: number, seed: number, look?: Look): Painted {
+export function building(kind: string, w: number, h: number, seed: number, look?: Look, season: Season = 'summer'): Painted {
+  const made = raise(kind, w, h, seed, look, season === 'winter');
+  // What climbs the walls and stands in tubs turns with the season too.
+  seasoned(made.sprite, season, seed);
+  return made;
+}
+function raise(kind: string, w: number, h: number, seed: number, look: Look | undefined, snow: boolean): Painted {
+  const roofed = (o: Style): Style => (snow ? { ...o, roof: snowed(o.roof), snow } : o);
   const { front, side } = plan(w, h);
-  if (kind === 'well') { const sprite = well(), at = place(24 - front / 2 + side / 2, sprite.h - 10 + (front * RISE + side * FALL) / 2, side); return { sprite, base: [24, sprite.h - 10], shadow: cast(sprite, at, front, side, 34, 0) }; }
-  if (kind === 'market') return market(front, side);
-  if (look?.shape === 'stall') return market(front, side, [tones(look.colour), tones(look.accent)]);
-  if (look) return cottage(styled(look), kind, h, front, side, seed);
-  return cottage(own(STYLES, kind) ?? HOUSES[seed % HOUSES.length], kind, h, front, side, seed);
+  if (kind === 'well') { const sprite = well(snow), at = place(24 - front / 2 + side / 2, sprite.h - 10 + (front * RISE + side * FALL) / 2, side); return { sprite, base: [24, sprite.h - 10], shadow: cast(sprite, at, front, side, 34, 0) }; }
+  if (kind === 'market') return market(front, side, undefined, snow);
+  if (look?.shape === 'stall') return market(front, side, [tones(look.colour), tones(look.accent)], snow);
+  if (look) return cottage(roofed(styled(look)), kind, h, front, side, seed);
+  return cottage(roofed(own(STYLES, kind) ?? HOUSES[seed % HOUSES.length]!), kind, h, front, side, seed);
 }
 /** Lays a building out with its nearest corner at cx, cy. */
 const place = (cx: number, cy: number, D: number): To => (x, y, z) => [cx + x - (D - y), cy - x * RISE - (D - y) * FALL - z];
@@ -113,14 +121,14 @@ function door(s: Sprite, x: number, base: number, paint: Ramp, open: boolean): v
 }
 
 /** Rows of curved tiles, each with its own shade, going mossy in places. */
-function tiles(r: Ramp, seed: number, w: number, h: number, dim: number): Sprite {
+function tiles(r: Ramp, seed: number, w: number, h: number, dim: number, snow = false): Sprite {
   const s = new Sprite(Math.max(1, fl(w)), Math.max(1, fl(h)));
   for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
     const row = fl(y / 8), k = y % 8, q = x + (row & 1) * 4 + 400, u = q % 8, id = hash(fl(q / 8), row, seed);
     let t = 0.74 - dim + (id - 0.5) * 0.24 - Math.abs(u - 2.6) * 0.04 - (y / s.h) * 0.1 + (noise(x / 14, y / 10, seed) - 0.5) * 0.16;
     if (k === 0) t -= 0.22; if (k === 6) t += 0.1; if (k === 7) t -= 0.3; if (u === 7) t -= 0.12;
     const c = at(r, cl(t));
-    s.px(x, y, fbm(x / 17, y / 12, seed + 40) > 0.7 && id > 0.3 ? at(P.leaf, cl(t)).map((v, n) => v * 0.6 + c[n] * 0.4) : c);
+    s.px(x, y, !snow && fbm(x / 17, y / 12, seed + 40) > 0.7 && id > 0.3 ? at(P.leaf, cl(t)).map((v, n) => v * 0.6 + c[n] * 0.4) : c);
   }
   return s;
 }
@@ -206,14 +214,14 @@ function cottage(o: Style, kind: string, h: number, W: number, D: number, seed: 
   const long = W + over * 2, half = D / 2 + brow, steps = fl(half * (p + FALL) * 1.05), k = half / steps, roofAt = (y: number): number => eaves + ridge - Math.abs(y - D / 2) * p;
   // The far slope first, then both walls, then the near slope over the top of them.
   const [rx, ry] = to(-over, D / 2, eaves + ridge);
-  s.lay(tiles(o.roof, seed + 1, long, steps, 0.3), rx, ry, [1, -RISE], [-k, k * (p - FALL)]);
+  s.lay(tiles(o.roof, seed + 1, long, steps, o.snow ? 0.16 : 0.3, o.snow), rx, ry, [1, -RISE], [-k, k * (p - FALL)]);
   s.slant(side.s, cx - D, cy - D * FALL - side.s.h, FALL, 0.1);
   // Shade under the overhanging gable.
   for (let y = 0; y < D; y++) { const [X, Y] = to(0, y, roofAt(y)); for (let j = 0; j < 14; j++) if (s.on(X, Y + j)) s.px(X, Y + j, [48, 24, 72], j < 10 ? 0.3 : 0.14); }
   if (D >= 64) beside(s, o, to, D, feature, seed);
   s.slant(front.s, cx, cy - front.s.h, -RISE);
   // The ends of the rafters, under the eaves.
-  s.lay(tiles(o.roof, seed, long, steps, 0), rx, ry, [1, -RISE], [k, k * (p + FALL)]);
+  s.lay(tiles(o.roof, seed, long, steps, 0, o.snow), rx, ry, [1, -RISE], [k, k * (p + FALL)]);
   // Boards along the end of the roof, and a cap of tiles along the ridge.
   for (let i = 0; i <= half; i += 0.25) for (const n of [-1, 1]) {
     const [X, Y] = to(-over, D / 2 + n * i, eaves + ridge - i * p);
@@ -255,7 +263,7 @@ function beside(s: Sprite, o: Style, to: To, D: number, feature: number, seed: n
     const pile = new Sprite(long, 30); for (let row = 0; row < 4; row++) for (let i = 0; i < fl(long / 8) - (row & 1); i++) { const X = 4 + i * 8 + (row & 1) * 4, Y = 26 - row * 6.6; pile.ball(X, Y, 4, 3.8, P.wood, 0.4); pile.ball(X, Y, 3, 2.8, P.wood, 0.92); pile.px(X, Y, P.wood[2]); }
     const [X, Y] = to(-9, y0, 0); s.slant(pile, X, Y - 30, FALL);
     for (const y of [y0, y0 + long]) for (let z = 0; z < 34; z++) { const [U, V] = to(-out + 2, y, z); s.rect(U, V, 3, 1, P.wood[3]); s.px(U + 2, V, P.wood[1]); }
-    cover(tiles(o.roof, seed + 7, long + 5, out, 0.04), 45, 0.7);
+    cover(tiles(o.roof, seed + 7, long + 5, out, 0.04, o.snow), 45, 0.7);
     for (let i = 0; i < long + 5; i++) { const [U, V] = to(-out, y0 - 2 + i, 45 - out * 0.7); s.px(U, V, P.wood[4]); s.px(U, V + 1, P.wood[1]); }
   } else if (feature === 1) {
     const cloth = new Sprite(long + 2, 12); for (let y = 0; y < 12; y++) for (let x = 0; x < cloth.w; x++) if (y < 10 || x % 6 < 4) cloth.px(x, y, at(fl(x / 6) & 1 ? P.plaster : o.paint, cl(0.88 - y * 0.02)));
@@ -316,7 +324,8 @@ export function sails(frame: number): Sprite {
   return s;
 }
 
-function market(W: number, D: number, cloth: Ramp[] = [P.red, P.teal, P.blue]): Painted {
+function market(W: number, D: number, cloth: Ramp[] = [P.red, P.teal, P.blue], snow = false): Painted {
+  if (snow) cloth = cloth.map(snowed);
   const cx = D + EDGE, cy = Math.ceil(W * RISE + D * FALL + 98), s = new Sprite(W + D + EDGE * 2, cy + 14), to = place(cx, cy, D);
   const n = Math.max(1, Math.round(W / 64)), each = W / n, goods = [[P.red, P.gold, P.leaf], [P.hay, P.violet, P.pink], [P.gold, P.red, P.olive]], d0 = Math.min(4, D / 5), deep = D - d0 - 4;
   const post = (x: number, y: number, tall: number): void => { for (let z = 0; z < tall; z++) { const [X, Y] = to(x, y, z); for (let i = 0; i < 4; i++) s.px(X + i, Y, P.wood[4 - i]); } };
@@ -334,19 +343,20 @@ function market(W: number, D: number, cloth: Ramp[] = [P.red, P.teal, P.blue]): 
     post(x0, D - 5, 66); post(x0 + w - 2, D - 5, 66);
     // The awning slopes down toward the street.
     const run = D - d0 + 14, sheet = new Sprite(fl(each + 2), fl(run * 1.3)), v = run / sheet.h;
-    for (let y = 0; y < sheet.h; y++) for (let x = 0; x < sheet.w; x++) { const m = x % 9; if (y > sheet.h - 5 && Math.abs(m - 4) > (y > sheet.h - 3 ? 2 : 3)) continue; sheet.px(x, y, at(fl(x / 9) & 1 ? P.plaster : cloth[i % cloth.length], cl(0.95 - (y / sheet.h) * 0.3 - (m === 0 ? 0.1 : 0)))); }
+    for (let y = 0; y < sheet.h; y++) for (let x = 0; x < sheet.w; x++) { const m = x % 9; if (y > sheet.h - 5 && Math.abs(m - 4) > (y > sheet.h - 3 ? 2 : 3)) continue; sheet.px(x, y, at(fl(x / 9) & 1 ? (snow ? snowed(P.plaster) : P.plaster) : cloth[i % cloth.length], cl(0.95 - (y / sheet.h) * 0.3 - (m === 0 ? 0.1 : 0)))); }
     const [ax, ay] = to(x0 - 4, d0 - 6, 84); s.lay(sheet, ax, ay, [1, -RISE], [v, v * FALL + (20 * v) / run]);
     const [lx, ly] = to(x0 + w / 2, D + 5, 58); s.rect(lx, ly, 5, 7, '#ffd978'); s.rect(lx, ly - 1, 5, 1, P.iron[1]); s.light(fl(lx), fl(ly), 5, 7, '#ffe9a8');
   }
   return { sprite: s.outline(0.4), base: to(W / 2, D / 2, 0), shadow: cast(s, to, W, D, 48, 0) };
 }
 
-function well(): Sprite {
+function well(snow = false): Sprite {
+  const roof = snow ? snowed(P.red) : P.red;
   const s = new Sprite(48, 64);
   for (let y = 38; y < 60; y++) for (let x = -17; x < 17; x++) { const c = cells(x + 40, y, 9, 6, 6.5); if (y > 53 + Math.sqrt(Math.max(0, 1 - (x / 17) ** 2)) * 6) continue; s.px(24 + x, y, c.edge < 1.2 ? P.stone[1] : at(P.stone, cl(0.7 - (x / 17) * 0.24 - (c.dx + c.dy) * 0.4))); }
   s.ball(24, 38, 17, 7, P.stone, 0.9); s.ball(24, 38.5, 13, 5, P.water, 0.4);
   beam(s, 9, 14, 4, 26); beam(s, 35, 14, 4, 26); s.rect(11, 22, 26, 2, P.wood[3]); s.rect(23, 24, 1, 8, P.wood[5]); s.rect(20, 31, 7, 6, P.wood[2]); s.rect(20, 32, 7, 1, P.iron[3]);
-  s.lay(tiles(P.red, 5, 26, 14, 0.2), 22, 2, [0.86, 0.3], [-0.8, 0.95]); s.lay(tiles(P.red, 6, 26, 14, 0), 20, 1, [0.86, 0.3], [-0.95, 0.9]);
+  s.lay(tiles(roof, 5, 26, 14, 0.2, snow), 22, 2, [0.86, 0.3], [-0.8, 0.95]); s.lay(tiles(roof, 6, 26, 14, 0, snow), 20, 1, [0.86, 0.3], [-0.95, 0.9]);
   return s.outline(0.4);
 }
 

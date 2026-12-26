@@ -1,4 +1,4 @@
-import type { CharacterView, Detail, Id, Scene, ServerMessage } from '@metaville/shared';
+import type { CharacterView, Detail, Disaster, Id, Scene, ServerMessage } from '@metaville/shared';
 import Phaser from 'phaser';
 import { away } from './away';
 import { Dialogue } from './dialogue';
@@ -6,6 +6,7 @@ import { connect } from './net';
 import { $, addNews, markPerson, showCaption, showClock, showComing, showDetail, showLine, showPeople } from './panel';
 import { tabs } from './tabs';
 import { TownScene } from './TownScene';
+import { climateText } from './weather';
 
 const people = new Map<Id, CharacterView>();
 const page = document.body.dataset;
@@ -61,12 +62,13 @@ function receive(m: ServerMessage): void {
     case 'things': return scene.setThings(m);
     case 'events': {
       addNews(m.events, name);
+      for (const e of m.events) if (e.type === 'disaster_struck') scene.strike(e.data.disaster as Disaster['kind'], e.tick);
       for (const e of m.events) if (e.type === 'talked' && e.actorId) dialogue.say({ who: e.actorId, ...(e.targetId ? { to: e.targetId } : {}), text: String(e.data.text), kind: 'speech', tick: e.tick });
       return caption();
     }
     case 'scene': onStage = m.scene; if (!pinned && watching !== m.scene.id) watch(m.scene.id); else caption(); return;
     case 'paused': $('lost').textContent = 'Paused'; $('lost').hidden = !m.paused; return;
-    case 'laws': coming = m; return showComing(m, Number(page.tick), name);
+    case 'laws': coming = m; scene.setWeather(m.weather.kind); scene.setSeason(m.season); $('climate').textContent = climateText(m.weather.kind, m.season); return showComing(m, Number(page.tick), name);
     case 'detail': if (m.character.id === pinned) { detail = m; drawDetail(); }
   }
 }

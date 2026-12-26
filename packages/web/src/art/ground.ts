@@ -1,7 +1,8 @@
-import { TERRAINS, type Terrain } from '@metaville/shared';
+import { TERRAINS, type Season, type Terrain } from '@metaville/shared';
 import { TH, TW } from './angle';
 import { blossom } from './nature';
 import { P, at, blend, cells, cl, fl, hash, noise, rgb, type RGB, type Ramp } from './pixels';
+import { GREENS, SNOW } from './season';
 
 /** Borders between kinds of land are worked out on tiles this wide, then stretched to the view. */
 const T = 32;
@@ -29,29 +30,48 @@ function turf(r: Ramp, seed: number, count: number, tall: number, bright: number
   return c;
 }
 
-let cloths: Cloth[] | null = null;
-function materials(): Cloth[] {
-  if (cloths) return cloths;
-  const by = {} as Record<Terrain, Cloth>;
-  by.grass = turf(P.grass, 1, 3000, 5, 0.58);
-  by.tall_grass = turf([...P.grass.slice(1), rgb('#f4f49a')], 5, 5200, 9, 0.6);
-  by.forest = by.wall = turf(P.leaf, 9, 3600, 5, 0.5);
-  by.hill = turf(P.olive, 13, 2600, 4, 0.62);
-  for (let i = 0; i < 46; i++) { // stones showing through on the hills
-    const cx = hash(i, 1, 14) * N, cy = hash(i, 2, 14) * N, r = 3 + hash(i, 3, 14) * 7;
-    for (let y = -r; y < r; y++) for (let x = -r; x < r; x++) { const v = y / (r * 0.66), u = x / r; if (u * u + v * v < 1) by.hill.px(cx + x, cy + y, u * u + v * v > 0.8 && v > 0 ? P.olive[1] : at(P.stone, cl(0.76 - u * 0.2 - v * 0.34 + (hash(fl(x / 3), fl(y / 2), i) - 0.5) * 0.2))); }
+const cloths = new Map<string, Cloth>();
+/** How much snow lies on trodden and dug ground, thicker in places. */
+const dusted = (c: Cloth, seed: number): Cloth => { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const k = (y * N + x) * 3; c.px(x, y, blend([c.d[k]!, c.d[k + 1]!, c.d[k + 2]!], SNOW, 0.3 + cl((soft(x, y, seed) - 0.35) * 2.4) * 0.5)); } return c; };
+/** What one kind of ground looks like in a season, painted the first time it is needed. */
+function cloth(t: Terrain, season: Season): Cloth {
+  if (t === 'wall') t = 'forest';
+  const key = `${t} ${season}`, old = cloths.get(key);
+  if (old) return old;
+  const made = weave(t, season);
+  cloths.set(key, made);
+  return made;
+}
+/** Everything a season's ground is made of, in pieces small enough to paint between two frames. */
+export const groundJobs = (season: Season): (() => void)[] => TERRAINS.map(t => () => void cloth(t, season));
+function weave(t: Terrain, season: Season): Cloth {
+  const g = GREENS[season], winter = season === 'winter';
+  if (t === 'grass') return turf(g.grass, 1, 3000, 5, winter ? 0.7 : 0.58);
+  if (t === 'tall_grass') return turf([...g.grass.slice(1), rgb(winter ? '#ffffff' : '#f4f49a')], 5, 5200, 9, 0.6);
+  // The floor of the woods is under snow as well, not the color of the trees.
+  if (t === 'forest') return turf(winter ? g.grass : g.leaf, 9, 3600, 5, winter ? 0.56 : 0.5);
+  if (t === 'water') return new Cloth();
+  if (t === 'hill') {
+    const c = turf(g.olive, 13, 2600, 4, 0.62);
+    for (let i = 0; i < 46; i++) { // stones showing through on the hills
+      const cx = hash(i, 1, 14) * N, cy = hash(i, 2, 14) * N, r = 3 + hash(i, 3, 14) * 7;
+      for (let y = -r; y < r; y++) for (let x = -r; x < r; x++) { const v = y / (r * 0.66), u = x / r; if (u * u + v * v < 1) c.px(cx + x, cy + y, u * u + v * v > 0.8 && v > 0 ? g.olive[1]! : at(P.stone, cl(0.76 - u * 0.2 - v * 0.34 + (hash(fl(x / 3), fl(y / 2), i) - 0.5) * 0.2))); }
+    }
+    return c;
   }
-  by.path = new Cloth().fill((x, y) => at(P.dirt, cl(0.62 + (soft(x, y, 21) - 0.5) * 0.4 + (noise(x / 8, y / 2, 22, 32) - 0.5) * (y % 2 ? 0.34 : 0.2))));
-  for (let i = 0; i < 62; i++) { // flat stones trodden into the path
-    const cx = hash(i, 1, 23) * N, cy = hash(i, 2, 23) * N, r = 3 + hash(i, 3, 23) * 6;
-    for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) { const u = x / r, v = y / (r * 0.58), q = Math.abs(u) ** 2.6 + Math.abs(v) ** 2.6; if (q < 1) by.path.px(cx + x, cy + y, q > 0.72 && v > 0 ? P.dirt[0] : at(P.stone, cl(0.84 - u * 0.14 - v * 0.2))); }
+  if (t === 'path') {
+    const c = new Cloth().fill((x, y) => at(P.dirt, cl(0.62 + (soft(x, y, 21) - 0.5) * 0.4 + (noise(x / 8, y / 2, 22, 32) - 0.5) * (y % 2 ? 0.34 : 0.2))));
+    for (let i = 0; i < 62; i++) { // flat stones trodden into the path
+      const cx = hash(i, 1, 23) * N, cy = hash(i, 2, 23) * N, r = 3 + hash(i, 3, 23) * 6;
+      for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) { const u = x / r, v = y / (r * 0.58), q = Math.abs(u) ** 2.6 + Math.abs(v) ** 2.6; if (q < 1) c.px(cx + x, cy + y, q > 0.72 && v > 0 ? P.dirt[0] : at(P.stone, cl(0.84 - u * 0.14 - v * 0.2))); }
+    }
+    return winter ? dusted(c, 25) : c;
   }
-  by.soil = new Cloth().fill((x, y) => {
+  const dug = new Cloth().fill((x, y) => {
     const k = (y + (noise(x / 16, y / 16, 31, 16) - 0.5) * 4 + 16) % 16, c = cells(x, y, 4, 32, 4, 64);
     return at(P.soil, cl(0.72 - Math.abs(k - 6) * 0.036 - (c.dx + c.dy) * 0.24 + (c.id - 0.5) * 0.22 - (k > 13 ? 0.08 : 0)));
   });
-  by.water = new Cloth();
-  return (cloths = TERRAINS.map(t => by[t]));
+  return winter ? dusted(dug, 35) : dug;
 }
 
 /** Pushes the borders between kinds of land about, so none of them runs straight. */
@@ -87,8 +107,8 @@ export class Land {
   }
 
   /** One square of the map, as pixels. Water is left clear so that moving water shows from below. */
-  chunk(cx: number, cy: number): Uint8ClampedArray {
-    const mats = materials(), push = shove(), out = new Uint8ClampedArray(CHUNK * CHUNK * 4), X0 = cx * CHUNK, Y0 = cy * CHUNK;
+  chunk(cx: number, cy: number, season: Season = 'summer'): Uint8ClampedArray {
+    const { leaf, grass } = GREENS[season], glare = season === 'winter' ? SNOW : rgb('#fff2a0'), push = shove(), out = new Uint8ClampedArray(CHUNK * CHUNK * 4), X0 = cx * CHUNK, Y0 = cy * CHUNK;
     const kinds = new Uint8Array(SIZE * SIZE), far = new Float32Array(SIZE * SIZE);
     let wet = false;
     for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) { const k = this.kind(X0 + x - M, Y0 + y - M, push); kinds[y * SIZE + x] = k; if (k === ID.water) wet = true; }
@@ -109,31 +129,31 @@ export class Land {
         else if (d < 24) put(x, y, P.water[d < 9 + noise(wx / 6, wy / 6, 53) * 5 ? 5 : 4], fl(cl(0.62 - d / 40) * 255));
         continue;
       }
-      const m = ((wy & 255) * N + (wx & 255)) * 3, d = mats[id].d;
+      const m = ((wy & 255) * N + (wx & 255)) * 3, d = cloth(TERRAINS[id]!, season).d;
       let c: RGB = [d[m], d[m + 1], d[m + 2]];
       const broad = noise(wx / 150, wy / 120, 61) + (hash(wx, wy, 62) - 0.5) * 0.08;
-      if (broad < 0.36) c = blend(c, violet, 0.1); else if (broad > 0.66) c = blend(c, rgb('#fff2a0'), 0.1);
+      if (broad < 0.36) c = blend(c, violet, 0.1); else if (broad > 0.66) c = blend(c, glare, 0.1);
       const above = kinds[q - 4 * SIZE], below = kinds[q + 2 * SIZE];
       if (!LUSH.has(id)) { if (LUSH.has(above)) c = blend(c, violet, LUSH.has(kinds[q - 2 * SIZE]) ? 0.42 : 0.24); }
-      else if (!LUSH.has(below)) c = P.leaf[LUSH.has(kinds[q + SIZE]) ? 2 : 1];
-      else if (!LUSH.has(kinds[q + 6 * SIZE]) || !LUSH.has(kinds[q - 3 * SIZE])) c = blend(c, P.grass[5], hash(fl(wx / 2), fl(wy / 3), 63) * 0.6);
+      else if (!LUSH.has(below)) c = leaf[LUSH.has(kinds[q + SIZE]!) ? 2 : 1]!;
+      else if (!LUSH.has(kinds[q + 6 * SIZE]) || !LUSH.has(kinds[q - 3 * SIZE])) c = blend(c, grass[5]!, hash(fl(wx / 2), fl(wy / 3), 63) * 0.6);
       put(x, y, c);
     }
-    this.scatter(cx, cy, push, (x, y, c) => { const i = fl(x) - X0, j = fl(y) - Y0; if (i >= 0 && j >= 0 && i < CHUNK && j < CHUNK && LUSH.has(kinds[(j + M) * SIZE + i + M])) put(i, j, c); });
+    this.scatter(cx, cy, push, season, (x, y, c) => { const i = fl(x) - X0, j = fl(y) - Y0; if (i >= 0 && j >= 0 && i < CHUNK && j < CHUNK && LUSH.has(kinds[(j + M) * SIZE + i + M])) put(i, j, c); });
     return out;
   }
 
   /** Small flowers in drifts, pebbles, and toadstools under the trees. */
-  private scatter(cx: number, cy: number, push: Int8Array, px: (x: number, y: number, c: RGB) => void): void {
-    const per = CHUNK / T;
+  private scatter(cx: number, cy: number, push: Int8Array, season: Season, px: (x: number, y: number, c: RGB) => void): void {
+    const per = CHUNK / T, { leaf } = GREENS[season], petals = season === 'autumn' ? FALLEN : PETALS, more = season === 'spring' ? 0.12 : 0;
     for (let j = cy * per - 1; j <= (cy + 1) * per; j++) for (let i = cx * per - 1; i <= (cx + 1) * per; i++) {
       const id = this.kind(i * T + 16, j * T + 16, push);
       if (!LUSH.has(id)) continue;
-      const drift = noise(i / 4.2, j / 3.6, 71), n = id === ID.forest || id === ID.wall ? 1 : id === ID.hill ? 1 : drift > 0.6 ? 6 : drift > 0.5 ? 2 : 0;
+      const drift = noise(i / 4.2, j / 3.6, 71), n = season === 'winter' ? 0 : id === ID.forest || id === ID.wall ? 1 : id === ID.hill ? 1 : drift > 0.6 - more ? 6 : drift > 0.5 - more ? 2 : 0;
       for (let k = 0; k < n; k++) {
-        const x = i * T + hash(i * 31 + k, j, 72) * T, y = j * T + hash(i * 31 + k, j, 73) * T, f = PETALS[fl(noise(i / 7, j / 6, 74) * 5 + hash(i, j * 9 + k, 75) * 1.5) % 5];
-        px(x, y + 2, P.leaf[1]); px(x, y + 3, P.leaf[1]); px(x + 1, y + 3, P.leaf[1]);
-        if (hash(i + k, j, 76) < 0.4) blossom({ px }, x, y, f); else { const c = rgb(f[0]); for (const [a, b] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) px(x + a, y + b, c); px(x, y, rgb(f[1])); }
+        const x = i * T + hash(i * 31 + k, j, 72) * T, y = j * T + hash(i * 31 + k, j, 73) * T, f = petals[fl(noise(i / 7, j / 6, 74) * 5 + hash(i, j * 9 + k, 75) * 1.5) % 5];
+        if (season !== 'autumn') { px(x, y + 2, leaf[1]!); px(x, y + 3, leaf[1]!); px(x + 1, y + 3, leaf[1]!); }
+        if (season !== 'autumn' && hash(i + k, j, 76) < 0.4) blossom({ px }, x, y, f); else { const c = rgb(f[0]); for (const [a, b] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) px(x + a, y + b, c); px(x, y, rgb(f[1])); }
       }
       if (hash(i, j, 77) < 0.1) {
         const x = i * T + 16, y = j * T + 16;
@@ -144,6 +164,9 @@ export class Land {
   }
 }
 const PETALS = [['#fffaf0', '#f7bd3e'], ['#fbb0c0', '#fff1c0'], ['#b9b6fa', '#fff6d6'], ['#ffe264', '#e08a34'], ['#f2787a', '#ffe08a']];
+
+/** Leaves on the ground. */
+const FALLEN = [['#d9742c', '#7a3030'], ['#f0a03a', '#b04a2c'], ['#b04a2c', '#7a3030'], ['#fcd468', '#d9742c'], ['#d05a40', '#7c2a3c']];
 
 /** Two sheets of water that slide over each other. */
 export function waterSheet(top: boolean): Uint8ClampedArray {

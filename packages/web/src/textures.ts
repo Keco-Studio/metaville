@@ -1,11 +1,13 @@
-import type { CharacterView, Look } from '@metaville/shared';
+import type { CharacterView, Disaster, Look, Season } from '@metaville/shared';
 import type Phaser from 'phaser';
 import { SAIL_FRAMES, building, lamp, sack, sails, type Painted } from './art/buildings';
 import { CHUNK, waterSheet } from './art/ground';
 import { apples, boulder, bush, cat, chicken, creature, fishing, flowers, herbs, lean, lily, pine, reeds, slabs, stump, sunflowers, tree, wheat } from './art/nature';
 import { inventedCreature, inventedPlant } from './art/invented';
 import { outfit, person, type Outfit, type Pose, type View } from './art/people';
-import { P, hash, type Halo, type Sprite } from './art/pixels';
+import { P, hash, seedOf, type Halo, type Sprite } from './art/pixels';
+import { seasoned } from './art/season';
+import { FALL, fallOf, fallSheet, paintMark, splash } from './weather';
 
 // Turns painted pictures into textures, each made once, the first time it is needed.
 
@@ -31,6 +33,14 @@ export class Pictures {
   private readonly outfits = new Map<string, Outfit>();
   constructor(private readonly textures: Phaser.Textures.TextureManager) {}
 
+  /** The season pictures are painted in. A name ends in it, except in summer. */
+  season: Season = 'summer';
+  /** Does something as if it were another season already. */
+  in<T>(season: Season, work: () => T): T { const now = this.season; this.season = season; try { return work(); } finally { this.season = now; } }
+  private get suffix(): string { return this.season === 'summer' ? '' : `~${this.season}`; }
+  /** Anything that grows or stands under the sky. Snow lies on it `cap` deep. */
+  private outdoors(key: string, paint: () => Sprite, cap = 2): string { return this.make(key + this.suffix, () => seasoned(paint(), this.season, seedOf(key), cap)); }
+
   private make(key: string, paint: () => Sprite): string {
     if (this.textures.exists(key)) return key;
     const s = paint();
@@ -44,7 +54,7 @@ export class Pictures {
   }
   drop(key: string): void { if (this.textures.exists(key)) this.textures.remove(key); }
 
-  chunk(key: string, data: () => Uint8ClampedArray): string { return this.raw(key, CHUNK, CHUNK, data); }
+  chunk(key: string, data: () => Uint8ClampedArray): string { return this.raw(key + this.suffix, CHUNK, CHUNK, data); }
   water(top: boolean): string { return this.raw(`water-${top}`, 256, 256, () => waterSheet(top)); }
 
   /** The shadow a picture throws, falling away from the sun. `foot` is how far its feet are above its lower edge. */
@@ -73,8 +83,8 @@ export class Pictures {
   puff(): string { return this.raw('puff', 16, 16, () => { const d = new Uint8ClampedArray(1024); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if ((x - 7.5) ** 2 + (y - 7.5) ** 2 < 58) d.set(x + y < 15 ? [255, 252, 244, 255] : [226, 214, 226, 255], (y * 16 + x) * 4); return d; }); }
 
   building(kind: string, w: number, h: number, seed: number, look?: Look): string {
-    const key = `building-${kind}-${w}x${h}-${kind === 'house' ? seed % 20 : 0}${tag(look)}`;
-    return this.make(key, () => { const { sprite, shadow, ...rest } = building(kind, w, h, kind === 'house' ? seed % 20 : seed, look); extras.set(key, rest); this.textures.addCanvas(`shadow-${key}`, canvas(shadow.w, shadow.h, shadow.d)); return sprite; });
+    const key = `building-${kind}-${w}x${h}-${kind === 'house' ? seed % 20 : 0}${tag(look)}${this.suffix}`;
+    return this.make(key, () => { const { sprite, shadow, ...rest } = building(kind, w, h, kind === 'house' ? seed % 20 : seed, look, this.season); extras.set(key, rest); this.textures.addCanvas(`shadow-${key}`, canvas(shadow.w, shadow.h, shadow.d)); return sprite; });
   }
   slabs(long: number): string { return this.make(`slabs-${long}`, () => slabs(long, long)); }
   sails(now: number): string { const f = Math.floor(now / 90) % SAIL_FRAMES; return this.make(`sails-${f}`, () => sails(f)); }
@@ -84,30 +94,33 @@ export class Pictures {
   /** `part` is how much is left, from 0 to 2. `wind` is -1, 0 or 1. */
   node(kind: string, part: number, seed: number, wind: number, look?: Look): string {
     const v = seed % 5, sway = (s: Sprite, still: number): Sprite => (wind ? lean(s, wind * 1.6, still) : s);
-    if (look) return this.make(`new-${kind}-${part}-${wind}${tag(look)}`, () => sway(inventedPlant(look, part), 0.3));
+    if (look) return this.outdoors(`new-${kind}-${part}-${wind}${tag(look)}`, () => sway(inventedPlant(look, part), 0.3));
     switch (kind) {
-      case 'field': return this.make(`field-${v}-${part}-${wind}`, () => sway(wheat(v, part), 0.3));
-      case 'tree': return part === 0 ? this.make('stump', stump) : this.make(`tree-${v}-${wind}`, () => { const t = tree(v + 3, [P.leaf, P.leaf, P.leaf2, P.olive, P.leaf][v], [1.1, 1, 0.9, 0.95, 1.18][v]); return sway(v === 1 ? apples(t, 5) : t, 0.35); });
-      case 'rock': return this.make(`rock-${v}-${part ? 1 : 0}`, () => boulder(v + 20, part ? 44 : 26, part ? 42 : 18));
-      case 'ore_vein': return this.make(`ore-${v}-${part}`, () => boulder(v + 30, 46, 46, part * 4, 0.1));
-      case 'berry_bush': return this.make(`berry-${v}-${part ? 1 : 0}`, () => bush(v + 5, P.leaf, part ? P.red : undefined));
-      case 'herb_patch': return this.make(`herb-${v}-${part ? 1 : 0}-${wind}`, () => sway(herbs(v, part > 0), 0.3));
-      case 'fishing_spot': return this.make(`fishing-${part ? 1 : 0}-${wind}`, () => fishing(part > 0, wind + 1));
-      default: return this.make(`odd-${v}-${part ? 1 : 0}`, () => bush(v + 15, P.violet, part ? P.gold : undefined));
+      case 'field': return this.outdoors(`field-${v}-${part}-${wind}`, () => sway(wheat(v, part), 0.3));
+      case 'tree': return part === 0 ? this.outdoors('stump', stump) : this.outdoors(`tree-${v}-${wind}`, () => { const t = tree(v + 3, [P.leaf, P.leaf, P.leaf2, P.olive, P.leaf][v], [1.1, 1, 0.9, 0.95, 1.18][v]); return sway(v === 1 ? apples(t, 5) : t, 0.35); });
+      case 'rock': return this.outdoors(`rock-${v}-${part ? 1 : 0}`, () => boulder(v + 20, part ? 44 : 26, part ? 42 : 18));
+      case 'ore_vein': return this.outdoors(`ore-${v}-${part}`, () => boulder(v + 30, 46, 46, part * 4, 0.1));
+      case 'berry_bush': return this.outdoors(`berry-${v}-${part ? 1 : 0}`, () => bush(v + 5, P.leaf, part ? P.red : undefined));
+      case 'herb_patch': return this.outdoors(`herb-${v}-${part ? 1 : 0}-${wind}`, () => sway(herbs(v, part > 0), 0.3));
+      case 'fishing_spot': return this.outdoors(`fishing-${part ? 1 : 0}-${wind}`, () => fishing(part > 0, wind + 1));
+      default: return this.outdoors(`odd-${v}-${part ? 1 : 0}`, () => bush(v + 15, P.violet, part ? P.gold : undefined));
     }
   }
   /** Things that are only there to be looked at. */
   decor(kind: string, v: number, wind: number): string {
     const sway = (s: Sprite, still: number): Sprite => (wind ? lean(s, wind * 1.4, still) : s);
     switch (kind) {
-      case 'edge': return this.make(`edge-${v}`, () => (v % 3 === 0 ? pine(v, 118 + (v % 2) * 14) : tree(v + 50, [P.leaf, P.leaf2, P.leaf, P.pink, P.leaf2, P.gold][Math.floor(hash(v, 1, 8) * 6)])));
-      case 'flowers': return this.make(`flowers-${v}-${wind}`, () => sway(flowers(v, v + 1), 0.3));
-      case 'sunflowers': return this.make(`sunflowers-${v}-${wind}`, () => sway(sunflowers(v), 0.3));
-      case 'reeds': return this.make(`reeds-${v}-${wind}`, () => sway(reeds(v), 0.2));
-      case 'shore': return this.make(`shore-${v}`, () => boulder(v + 60, 26 + (v % 4) * 7, 22 + (v % 3) * 7));
-      default: return this.make(`lily-${v}`, () => lily(v % 2 === 0));
+      case 'edge': return this.outdoors(`edge-${v}`, () => (v % 3 === 0 ? pine(v, 118 + (v % 2) * 14) : tree(v + 50, [P.leaf, P.leaf2, P.leaf, P.pink, P.leaf2, P.gold][Math.floor(hash(v, 1, 8) * 6)])));
+      case 'flowers': return this.outdoors(`flowers-${v}-${wind}`, () => sway(flowers(v, v + 1), 0.3));
+      case 'sunflowers': return this.outdoors(`sunflowers-${v}-${wind}`, () => sway(sunflowers(v), 0.3));
+      case 'reeds': return this.outdoors(`reeds-${v}-${wind}`, () => sway(reeds(v), 0.2));
+      case 'shore': return this.outdoors(`shore-${v}`, () => boulder(v + 60, 26 + (v % 4) * 7, 22 + (v % 3) * 7));
+      default: return this.outdoors(`lily-${v}`, () => lily(v % 2 === 0));
     }
   }
+  mark(kind: Disaster['kind'], v: number): string { return this.make(`mark-${kind}-${v}`, () => paintMark(kind, v)); }
+  splash(): string { return this.make('splash', splash); }
+  fall(kind: Parameters<typeof fallOf>[0]): string { return this.raw(`fall-${kind}`, FALL, FALL, () => fallSheet(fallOf(kind, false))); }
   person(c: CharacterView, view: View, pose: Pose): string {
     const who = `${c.id}-${c.name}-${c.job}-${c.look.hair}-${c.look.shirt}`, act = pose.kind === 'work' ? `${pose.tool}${pose.frame}` : pose.kind === 'walk' ? `walk${pose.frame}` : pose.kind;
     return this.make(`person-${who}-${view}-${act}`, () => {

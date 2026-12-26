@@ -16,7 +16,8 @@ test('the thought of the person on screen is shown, and fits', async ({ page }) 
 });
 test('a thought gives way to what is going on, until something is said', async ({ page }) => {
   let say: (m: ServerMessage) => void = () => {};
-  await page.routeWebSocket(/\/ws$/, ws => { ws.connectToServer(); say = m => ws.send(JSON.stringify(m)); });
+  // The camera stays on one person: turning to the next would bring up what that one thinks.
+  let scenes = 0; await page.routeWebSocket(/\/ws$/, ws => { ws.connectToServer().onMessage(m => { if (!String(m).startsWith('{"t":"scene"') || scenes++ === 0) ws.send(m); }); say = m => ws.send(JSON.stringify(m)); });
   await page.goto('/');
   await expect(page.locator('#line.thought')).toBeVisible(); await expect(page.locator('#line')).toBeHidden({ timeout: 12_000 }); await expect(page.locator('#doing')).toContainText(/\w+ is /);
   const me = (await page.locator('body').getAttribute('data-following'))!;

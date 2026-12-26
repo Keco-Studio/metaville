@@ -1,12 +1,13 @@
-import { own, type CharacterView, type Creature, type Id, type Look, type Pile, type Pos, type ServerMessage } from '@metaville/shared';
+import { TICKS_PER_DAY, own, type CharacterView, type Creature, type Disaster, type Id, type Look, type Pile, type Pos, type Season, type ServerMessage, type Weather } from '@metaville/shared';
 import Phaser from 'phaser';
 import { TH, TW, inFront, spot } from './art/angle';
-import { CHUNK, Land } from './art/ground';
+import { CHUNK, Land, groundJobs } from './art/ground';
 import { FOOT, turned, type Pose, type Tool } from './art/people';
 import { hash, seedOf } from './art/pixels';
 import { decorate } from './decor';
 import { hoursOf, lightAt } from './light';
 import { Pictures, extraOf, lights } from './textures';
+import { cloudOf, fallOf, hazeOf, marksOf } from './weather';
 
 type World = Extract<ServerMessage, { t: 'world' }>;
 type Things = Extract<ServerMessage, { t: 'things' }>;
@@ -16,7 +17,7 @@ type Mover = { sprite: Image; shade: Image; label?: Phaser.GameObjects.Text; at:
 /** The ground a building covers, and how near the viewer it counts as being. */
 type Block = { x: number; y: number; w: number; h: number; depth: number };
 /** Something that stands still. `draw` gives its picture for the wind of the moment. */
-type Standing = { glow?: Image; key: string; image: Image; parts: Phaser.GameObjects.GameObject[]; draw?: (wind: number) => string; tall: boolean };
+type Standing = { glow?: Image; key: string; image: Image; parts: Phaser.GameObjects.GameObject[]; draw: (wind: number) => string; moves: boolean; bare: boolean; tall: boolean };
 /** An animal of no importance to the world, there to make it feel lived in. */
 type Pet = { sprite: Image; at: Pos; home: Pos; to: Pos; wait: number };
 
@@ -28,7 +29,7 @@ const TURN_MS = 9000;
  * The evening sky lies over the ground only. Whatever stands on the ground is above it and takes the same color itself,
  * so that lit windows and lamps are hidden by whoever is in front of them.
  */
-const DEPTH = { water: -4, land: -2, shadow: -1, sky: 1, standing: 1000, glow: 91_000, label: 100_000 };
+const DEPTH = { water: -4, land: -2, shadow: -1, sky: 1, standing: 1000, glow: 91_000, fall: 92_000, label: 100_000 };
 const SHADOW = 0.34;
 const WIND = [0, 1, 0, -1];
 const TOOLS: Record<string, Tool> = { wood: 'axe', stone: 'pick', ore: 'pick', fish: 'rod', grain: 'sickle', planks: 'hammer', plank: 'hammer', tools: 'hammer', tool: 'hammer' };
@@ -40,6 +41,8 @@ export class TownScene extends Phaser.Scene {
   private land: Land | undefined;
   private landKey = '';
   private readonly chunks = new Map<string, Image>();
+  /** The names of all the land there is a picture of. */
+  private readonly painted = new Set<string>();
   private readonly movers = new Map<Id, Mover>();
   private readonly things = new Map<string, Standing>();
   private blocks: Block[] = [];
@@ -51,7 +54,16 @@ export class TownScene extends Phaser.Scene {
   private motes: { image: Image; x: number; y: number; n: number }[] = [];
   private waters: Phaser.GameObjects.TileSprite[] = [];
   private sky: Phaser.GameObjects.Rectangle | undefined;
+  private tick = 0;
+  private weather: Weather['kind'] = 'clear';
+  private fall: Phaser.GameObjects.TileSprite[] = [];
+  private drops: Image[] = [];
+  /** The season that is coming, and what is left to paint before it can be shown. */
+  private goal: Season = 'summer';
+  private jobs: (() => void)[] = [];
+  private scars: { kind: Disaster['kind']; tick: number }[] = [];
   private light = lightAt(12);
+  private last: Pick<Things, 'nodes' | 'buildings' | 'piles'> | null = null;
   private wind = 0;
   private followed: Id | null = null;
   private close = true;
@@ -77,31 +89,87 @@ export class TownScene extends Phaser.Scene {
 
   /** Draws everything again from scratch, apart from land that has not changed. */
   setWorld(w: World): void {
-    this.world = w;
+    if (!this.world) this.pics.season = this.goal = w.season;
+    this.world = w; this.scars = w.scars; this.tick = w.tick; this.jobs = []; this.fall = []; this.drops = [];
     this.children.removeAll(true);
     this.movers.clear(); this.things.clear(); this.chunks.clear(); this.shades.clear();
     this.lamps = []; this.turning = []; this.smoke = []; this.motes = []; this.pets = [];
     const key = `${w.width} ${w.terrain.join()}`, W = w.width * TW, H = w.height * TH;
     if (key !== this.landKey) {
-      for (let k = 0; k < 4096; k++) this.pics.drop(`land-${k % 64}-${Math.floor(k / 64)}`);
+      for (const k of this.painted) this.pics.drop(k);
+      this.painted.clear();
       this.land = new Land(w.terrain, w.width, w.height); this.landKey = key;
     }
     this.waters = [false, true].map(top => this.add.tileSprite(0, 0, W, H, this.pics.water(top)).setOrigin(0).setDepth(DEPTH.water + (top ? 1 : 0)));
     this.sky = this.add.rectangle(-W, -H, W * 3, H * 3, 0xffffff).setOrigin(0).setDepth(DEPTH.sky).setBlendMode(Phaser.BlendModes.MULTIPLY);
     this.cameras.main.setBounds(0, 0, W, H);
     this.placeBlocks(w);
-    decorate(w).forEach((d, i) => this.stand(`decor-${i}`, d.x, d.y, wind => (d.kind === 'lamp' ? this.pics.lamp() : this.pics.decor(d.kind, d.v, wind)), { flat: d.flat ?? false, moves: ['flowers', 'sunflowers', 'reeds'].includes(d.kind), tall: d.kind === 'edge', shade: d.kind !== 'edge' }));
+    decorate(w).forEach((d, i) => this.stand(`decor-${i}`, d.x, d.y, wind => (d.kind === 'lamp' ? this.pics.lamp() : this.pics.decor(d.kind, d.v, wind)), { flat: d.flat ?? false, moves: ['flowers', 'sunflowers', 'reeds'].includes(d.kind), tall: d.kind === 'edge', shade: d.kind !== 'edge', bare: ['flowers', 'sunflowers', 'lily'].includes(d.kind) }));
     this.setThings(w);
     this.addPets(w);
     for (let n = 0; n < 40; n++) this.motes.push({ image: this.add.image(0, 0, this.pics.dot()).setDepth(DEPTH.glow + 1), x: Math.random(), y: Math.random(), n });
     this.move(w.characters, w.creatures);
-    this.setTime(w.tick);
+    this.setWeather(this.weather);
     this.frameUp();
+    const next = w.season;
+    if (next !== this.pics.season) { this.goal = this.pics.season; this.setSeason(next); }
+  }
+
+  setWeather(kind: Weather['kind']): void {
+    this.weather = kind;
+    for (const f of [...this.fall, ...this.drops]) f.destroy();
+    this.fall = []; this.drops = [];
+    if (!this.world) return;
+    const { n, snow } = fallOf(kind, false);
+    if (n > 0) this.fall = [1, 0.7].map(k => this.add.tileSprite(0, 0, 8, 8, this.pics.fall(kind)).setOrigin(0).setDepth(DEPTH.fall).setAlpha(k * (snow ? 1 : 0.8)));
+    if (n > 0 && !snow) for (let i = 0; i < n / 4; i++) this.drops.push(this.add.image(0, 0, this.pics.splash()).setDepth(DEPTH.shadow + 0.6));
+    this.setTime(this.tick);
+  }
+
+  /** Paints the town in its new colors out of sight, a little between frames, and changes over once all is ready. */
+  setSeason(next: Season): void {
+    if (!this.world) { this.goal = next; return; }
+    if (next === this.goal) return;
+    this.goal = next;
+    this.jobs = next === this.pics.season ? [] : groundJobs(next);
+    if (this.jobs.length === 0) return;
+    const ahead = (work: () => void): (() => void) => () => this.pics.in(next, work);
+    this.jobs.push(...this.landInView().filter(([, x, y]) => this.chunks.has(`${x},${y}`)).map(([, x, y]) => ahead(() => void this.paintChunk(x, y))));
+    const v = this.cameras.main.worldView, far = (o: Standing): number => Math.abs(o.image.x - v.centerX) + Math.abs(o.image.y - v.centerY);
+    for (const o of [...this.things.values()].sort((a, b) => far(a) - far(b))) for (const wind of o.moves ? [0, 1, -1] : [0]) this.jobs.push(ahead(() => void o.draw(wind)));
+  }
+  private work(): void {
+    const until = performance.now() + 8;
+    do { const job = this.jobs.shift(); if (!job) return; job(); } while (this.jobs.length > 0 && performance.now() < until);
+    if (this.jobs.length > 0) return;
+    // Someone may have looked elsewhere meanwhile: the land they see now must be ready too.
+    const missing = this.landInView().filter(([away, x, y]) => away === 0 && !this.painted.has(this.landName(x, y, this.goal)));
+    if (missing.length > 0) this.jobs = missing.map(([, x, y]) => () => void this.pics.in(this.goal, () => this.paintChunk(x, y))); else this.changeOver();
+  }
+  private changeOver(): void {
+    this.pics.season = this.goal;
+    for (const [at, image] of this.chunks) {
+      const [x, y] = at.split(',').map(Number) as [number, number], name = this.landName(x, y, this.goal);
+      if (this.painted.has(name)) image.setTexture(name); else { image.destroy(); this.chunks.delete(at); }
+    }
+    for (const name of [...this.painted]) if ((name.split('~')[1] ?? 'summer') !== this.goal) { this.pics.drop(name); this.painted.delete(name); }
+    for (const o of this.things.values()) { o.image.setTexture(o.draw(this.wind)); this.dress(o); }
+    this.setTime(this.tick);
+  }
+  /** Flowers are gone in winter. */
+  private dress(o: Standing): void { if (o.bare) for (const i of [o.image, ...o.parts]) (i as Image).setVisible(this.pics.season !== 'winter'); }
+
+  /** Something has struck the town. Its traces stay for a day. */
+  strike(kind: Disaster['kind'], tick: number): void {
+    this.scars.push({ kind, tick });
+    if (kind === 'quake' && !calm.matches) this.cameras.main.shake(700, 0.004);
+    if (this.last) this.setThings(this.last);
   }
 
   setTime(tick: number): void {
     const before = this.light.sky;
-    this.light = lightAt(hoursOf(tick));
+    this.tick = tick;
+    this.light = lightAt(hoursOf(tick), hazeOf(this.weather, this.pics.season), cloudOf(this.weather));
     this.sky?.setFillStyle(this.light.sky);
     if (this.light.sky !== before) for (const i of [...[...this.things.values()].map(o => o.image), ...this.turning, ...this.pets.map(p => p.sprite)]) this.shine(i);
     for (const l of this.lamps) l.setAlpha(this.light.lamps * (l.getData('strength') as number)).setVisible(this.light.lamps > 0.01);
@@ -112,7 +180,13 @@ export class TownScene extends Phaser.Scene {
     const w = this.world;
     if (!w) return;
     const seen = new Set<string>();
+    this.last = t;
     this.placeBlocks(t);
+    this.scars = this.scars.filter(d => this.tick - d.tick < TICKS_PER_DAY);
+    for (const { kind } of this.scars) for (const m of marksOf(kind, { ...w, ...t })) {
+      const id = `mark-${kind}-${m.x}-${m.y}`; seen.add(id);
+      this.stand(id, m.x, m.y, () => this.pics.mark(kind, m.v), { flat: kind !== 'blight', shade: false })?.image.setAlpha(kind === 'blight' ? 1 : 0.8);
+    }
     for (const n of t.nodes) {
       const part = n.amount <= 0 ? 0 : n.amount < 4 ? 1 : 2, seed = seedOf(n.id), id = `node-${n.id}`;
       if (n.kind === 'field') {
@@ -175,8 +249,9 @@ export class TownScene extends Phaser.Scene {
    * Puts up a picture with its shadow and lights. Does nothing, and returns undefined, if it is there already.
    * `foot` is how far above its lower edge a picture meets the ground, or `base` gives the exact point.
    */
-  private stand(id: string, x: number, y: number, draw: (wind: number) => string, o: { flat?: boolean; moves?: boolean; tall?: boolean; note?: string; shade?: boolean; foot?: number; base?: [number, number]; depth?: number }): Standing | undefined {
-    const name = draw(0), key = `${name} ${x} ${y} ${o.note ?? ''}`, old = this.things.get(id);
+  private stand(id: string, x: number, y: number, draw: (wind: number) => string, o: { flat?: boolean; moves?: boolean; tall?: boolean; note?: string; shade?: boolean; foot?: number; base?: [number, number]; depth?: number; bare?: boolean }): Standing | undefined {
+    // The season is no reason to put something up anew: `changeOver` gives it its new picture.
+    const name = draw(0), key = `${name.replace(/~.*/, '')} ${x} ${y} ${o.note ?? ''}`, old = this.things.get(id);
     if (old?.key === key) return undefined;
     if (old) this.clear(old);
     const [sx, sy] = spot(x, y).map(Math.round), depth = o.depth ?? this.depthAt(x, y), foot = o.foot ?? 3, image = this.add.image(sx, sy, name).setOrigin(0.5, 1).setDepth(o.flat ? 0 : depth), parts: Phaser.GameObjects.GameObject[] = [];
@@ -194,7 +269,8 @@ export class TownScene extends Phaser.Scene {
       on(shine, 0.95); glow = shine;
       for (const [hx, hy, small] of halos) on(this.add.image(left + hx, top + hy + (lamp ? 14 : 4), this.pics.glow()).setDepth(DEPTH.glow).setBlendMode(Phaser.BlendModes.ADD).setScale(lamp ? 1.7 : small ? 0.8 : 0.7), lamp ? 0.8 : 0.42);
     }
-    const made: Standing = { key, image, parts, tall: !!o.tall, ...(glow ? { glow } : {}), ...(o.moves ? { draw } : {}) };
+    const made: Standing = { key, image, parts, tall: !!o.tall, draw, moves: !!o.moves, bare: !!o.bare, ...(glow ? { glow } : {}) };
+    this.dress(made);
     this.things.set(id, made);
     return made;
   }
@@ -255,23 +331,30 @@ export class TownScene extends Phaser.Scene {
     if (!this.followed && this.world) cam.centerOn(...spot(this.world.width / 2, this.world.height / 2));
   }
 
+  private landName(x: number, y: number, season: Season): string { return `land-${x}-${y}${season === 'summer' ? '' : `~${season}`}`; }
+  private paintChunk(x: number, y: number): string {
+    const name = this.pics.chunk(`land-${x}-${y}`, () => this.land!.chunk(x, y, this.pics.season));
+    this.painted.add(name);
+    return name;
+  }
+  /** The squares of land in view or close to it, nearest first, each with how far out of view it is. Land farther off waits until someone goes there. */
+  private landInView(): [away: number, x: number, y: number][] {
+    const w = this.world!, cam = this.cameras.main, W = cam.width / cam.zoom, H = cam.height / cam.zoom, mx = cam.scrollX + cam.width / 2, my = cam.scrollY + cam.height / 2, out: [number, number, number][] = [];
+    for (let y = 0; y < Math.ceil((w.height * TH) / CHUNK); y++) for (let x = 0; x < Math.ceil((w.width * TW) / CHUNK); x++) {
+      const away = Math.max(0, Math.abs((x + 0.5) * CHUNK - mx) - CHUNK / 2 - W / 2) + Math.max(0, Math.abs((y + 0.5) * CHUNK - my) - CHUNK / 2 - H / 2);
+      if (away < CHUNK * 1.5) out.push([away, x, y]);
+    }
+    return out.sort((a, b) => a[0] - b[0]);
+  }
   /** Paints the land in view first, then the rest a square at a time so that nothing stutters. */
   private paintLand(): void {
-    const w = this.world, land = this.land;
-    if (!w || !land) return;
-    const across = Math.ceil((w.width * TW) / CHUNK), down = Math.ceil((w.height * TH) / CHUNK);
-    if (this.chunks.size >= across * down) return;
-    const cam = this.cameras.main, W = cam.width / cam.zoom, H = cam.height / cam.zoom, mx = cam.scrollX + cam.width / 2, my = cam.scrollY + cam.height / 2, until = performance.now() + 14;
-    const todo: [number, number, number][] = [];
-    for (let y = 0; y < down; y++) for (let x = 0; x < across; x++) if (!this.chunks.has(`${x},${y}`)) {
-      const dx = Math.max(0, Math.abs((x + 0.5) * CHUNK - mx) - CHUNK / 2 - W / 2), dy = Math.max(0, Math.abs((y + 0.5) * CHUNK - my) - CHUNK / 2 - H / 2);
-      // Land far out of sight waits until someone goes there.
-      if (dx + dy < CHUNK * 1.5) todo.push([dx + dy, x, y]);
-    }
-    todo.sort((a, b) => a[0] - b[0]);
-    for (const [away, x, y] of todo) {
+    const w = this.world;
+    if (!w || this.chunks.size >= Math.ceil((w.width * TW) / CHUNK) * Math.ceil((w.height * TH) / CHUNK)) return;
+    const until = performance.now() + 14;
+    for (const [away, x, y] of this.landInView()) {
+      if (this.chunks.has(`${x},${y}`)) continue;
       if (away > 0 && performance.now() > until) break;
-      this.chunks.set(`${x},${y}`, this.add.image(x * CHUNK, y * CHUNK, this.pics.chunk(`land-${x}-${y}`, () => land.chunk(x, y))).setOrigin(0).setDepth(DEPTH.land));
+      this.chunks.set(`${x},${y}`, this.add.image(x * CHUNK, y * CHUNK, this.paintChunk(x, y)).setOrigin(0).setDepth(DEPTH.land));
       if (away > 0) break;
     }
   }
@@ -281,17 +364,19 @@ export class TownScene extends Phaser.Scene {
     for (const m of this.movers.values()) this.drawMover(m, now, zoom);
     const target = this.followed && !this.dragged ? this.movers.get(this.followed)?.sprite : undefined;
     if (target) cam.centerOn(Math.round(target.x), Math.round(target.y - 30));
+    this.work();
     this.paintLand();
     const v = cam.worldView, wind = still ? 0 : WIND[Math.floor(now / 520) % 4], gust = wind !== this.wind;
     this.wind = wind;
     for (const o of this.things.values()) {
       const i = o.image, near = i.x + i.width > v.x && i.x - i.width < v.right && i.y > v.y && i.y - i.height < v.bottom;
-      if (gust && o.draw && near) i.setTexture(o.draw(wind));
+      if (gust && o.moves && near) i.setTexture(o.draw(wind));
       // Whoever is being followed can always be seen, even behind a tree.
       if (!o.tall) continue;
       i.setAlpha(near && target && i.depth > target.depth && Math.abs(target.x - i.x) < i.width / 2 && target.y - 26 > i.y - i.height && target.y - 58 < i.y ? 0.42 : 1);
       o.glow?.setAlpha(i.alpha * this.light.lamps * 0.95);
     }
+    this.drawFall(now, v, zoom, still);
     if (still) return;
     this.waters.forEach((w, n) => w.setTilePosition(Math.floor(now / (n ? 260 : -420)), Math.floor(now / (n ? 700 : 900))));
     for (const s of this.turning) s.setTexture(this.pics.sails(now));
@@ -349,13 +434,26 @@ export class TownScene extends Phaser.Scene {
     }
   }
 
+  /** Rain or snow over whatever is in view, and drops landing. It hangs in the world, not on the glass. */
+  private drawFall(now: number, v: Phaser.Geom.Rectangle, zoom: number, still: boolean): void {
+    const f = fallOf(this.weather, still), t = now / 1000, big = Math.max(1, 1 / zoom);
+    this.fall.forEach((l, i) => {
+      const k = i ? 0.72 : 1, sway = f.snow ? Math.sin(t * 0.7 + i * 2) * 14 : 0, wrap = (a: number): number => Math.round(a / big) % 256;
+      l.setVisible(f.n > 0).setPosition(v.x, v.y).setSize(v.width, v.height).setTileScale(big).setTilePosition(wrap(v.x - t * f.aside * k + sway) + i * 97, wrap(v.y - t * f.down * k) + i * 61);
+    });
+    this.drops.forEach((d, i) => { const k = t * 2.6 + hash(i, 1, 171), turn = Math.floor(k); d.setVisible(f.n > 0).setPosition(Math.round(v.x + hash(turn, i, 172) * v.width), Math.round(v.y + hash(turn, i, 173) * v.height)).setAlpha((1 - (k - turn)) * 0.8).setScale(big * (0.6 + (k - turn) * 0.6)); });
+  }
+
   /** Petals drifting by day, fireflies after dark. */
   private drawMotes(now: number, v: Phaser.Geom.Rectangle): void {
-    const t = now / 1000, night = this.light.lamps > 0.6;
+    const t = now / 1000, night = this.light.lamps > 0.65, { season } = this.pics;
+    // Nothing drifts or glows in the rain, and in winter only the snow does.
+    const none = this.fall.length > 0 || season === 'winter';
     for (const m of this.motes) {
+      if (none) { m.image.setAlpha(0); continue; }
       const wrap = (a: number, from: number, size: number): number => from + ((((a - from) % size) + size) % size);
       if (night) m.image.setPosition(wrap(m.x * 3000 + Math.sin(t * 0.6 + m.n) * 24, v.x, v.width), wrap(m.y * 3000 + Math.cos(t * 0.8 + m.n * 2) * 15, v.y, v.height)).setTint(0xe6ff8a).setScale(2).setAlpha(Math.max(0, Math.sin(t * 1.7 + m.n * 1.9)));
-      else m.image.setPosition(wrap(m.x * 3000 + t * 14 + Math.sin(t * 1.3 + m.n) * 9, v.x, v.width), wrap(m.y * 3000 + t * (9 + (m.n % 5) * 2), v.y, v.height)).setTint(m.n % 3 ? 0xffd3dc : 0xfff6c0).setScale(2, Math.floor(t * 3 + m.n) % 2 ? 1 : 2).setAlpha(m.n < 24 ? 0.85 : 0);
+      else m.image.setPosition(wrap(m.x * 3000 + t * 14 + Math.sin(t * 1.3 + m.n) * 9, v.x, v.width), wrap(m.y * 3000 + t * (9 + (m.n % 5) * 2), v.y, v.height)).setTint(season === 'autumn' ? (m.n % 3 ? 0xe88a34 : 0xf6c04c) : m.n % 3 ? 0xffd3dc : 0xfff6c0).setScale(2, Math.floor(t * 3 + m.n) % 2 ? 1 : 2).setAlpha(m.n < 24 ? 0.85 : 0);
     }
   }
 }
