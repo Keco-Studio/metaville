@@ -314,6 +314,12 @@ function stepOff(s: WorldState, from: Pos, r: Rect): Pos[] | null {
   return null;
 }
 
+/** Turns to whatever the action is about. */
+function lookAt(ch: Character, r: Rect): void {
+  const dx = r.x + (r.w - 1) / 2 - ch.pos.x, dy = r.y + (r.h - 1) / 2 - ch.pos.y;
+  if (dx || dy) ch.facing = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
+}
+
 function begin(s: WorldState, events: WorldEvent[], ch: Character, a: Action): void {
   if (a.type === 'move') return complete(s, events, ch, a);
   const c = context(s, events, ch, a), error = refusal(c, ch, a);
@@ -321,6 +327,8 @@ function begin(s: WorldState, events: WorldEvent[], ch: Character, a: Action): v
   if (a.type === 'sleep') ch.status = 'asleep';
   const ticksLeft = Math.min(TICKS_PER_DAY, sleepScale(s, ch, a) * illScale(ch, a) * Math.max(1, Math.ceil(number(c, s.rules.actions[a.type].ticks))));
   ch.current = { ...ch.current!, action: a, path: [], phase: 'doing', ticksLeft };
+  const to = kindOf(a).reach?.(s, ch, a)?.rect;
+  if (to && a.type !== 'sleep') lookAt(ch, to);
   const job = jobOf(s, ch, a);
   if (job) {
     ch.current.agreementId = job.id;

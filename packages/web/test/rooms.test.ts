@@ -1,0 +1,32 @@
+import { expect, test } from 'vitest';
+import { building } from '../src/art/buildings';
+import { toward } from '../src/art/people';
+import { flames, millstone, room, wares, type Part } from '../src/art/rooms';
+import type { Sprite } from '../src/art/pixels';
+
+const painted = (s: Sprite): number => { let n = 0; for (let k = 3; k < s.d.length; k += 4) if (s.d[k]) n++; return n; };
+
+test('every building has a room at any size, as wide as the building itself, and people stand on its floor', () => {
+  for (const kind of ['house', 'mill', 'bakery', 'workshop', 'inn', 'healer', 'moon temple', 'constructor']) for (const [w, h] of [[1, 1], [2, 5], [4, 3], [5, 3], [12, 8]] as const) for (const seed of [1, 4, 9]) {
+    const r = room(kind, w, h, seed, 'fisher'), b = building(kind, w, h, seed, undefined, 'summer', 'fisher');
+    expect(r.sprite.w, `${kind} ${w}x${h}`).toBe(b.sprite.w); expect(r.base[0]).toBe(b.base[0]);
+    for (const [x, y] of [...r.spots, r.work]) expect(r.sprite.on(x, y - 1), `${kind} ${w}x${h} at ${x},${y}`).toBe(true);
+  }
+});
+test('each workplace has its own room, and a home has a bed', () => {
+  const all = ['mill', 'bakery', 'workshop', 'inn', 'healer'].map(k => room(k, 4, 3, 1)); expect(new Set(all.map(r => painted(r.sprite) + r.sprite.d.reduce((a, b) => (a * 31 + b) % 1e9, 7))).size).toBe(5);
+  for (const k of ['bakery', 'inn', 'healer', 'workshop'].entries()) expect(room(k[1], 4, 3, 1).fire).toBeDefined();
+  expect(room('mill', 4, 3, 1).stone).toBeDefined(); expect(room('house', 4, 3, 1).bed).toBeDefined(); expect(room('inn', 5, 3, 1).bed).toBeUndefined();
+});
+test('what is being made changes from start to end, even things invented later', () => {
+  for (const item of ['meal', 'bread', 'flour', 'plank', 'tool', 'medicine', 'moon cake']) { const [a, , c] = ([0, 1, 2] as Part[]).map(p => wares(item, p)); expect(painted(a!), item).toBeGreaterThan(40); expect(c!.d).not.toEqual(a!.d); }
+  expect(flames(0).d).not.toEqual(flames(1).d); expect(millstone(0).d).not.toEqual(millstone(3).d);
+});
+test('people look at whoever they talk to', () => {
+  expect(toward(3, 0)).toEqual({ view: 'side', flip: false }); expect(toward(-3, 0)).toEqual({ view: 'side', flip: true });
+  expect(toward(0, 2)).toEqual({ view: 'down', flip: false }); expect(toward(0, -2)).toEqual({ view: 'up', flip: false });
+  expect(toward(2, 2)).toEqual({ view: 'front', flip: false }); expect(toward(-2, -2)).toEqual({ view: 'back', flip: true });
+});
+test('it is dark outside the windows at night', () => {
+  const day = room('inn', 5, 3, 1).sprite, night = room('inn', 5, 3, 1, undefined, false, true).sprite; expect(night.w).toBe(day.w); expect(night.d).not.toEqual(day.d);
+});

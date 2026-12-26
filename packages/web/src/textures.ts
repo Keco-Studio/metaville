@@ -4,7 +4,8 @@ import { SAIL_FRAMES, building, lamp, sack, sails, type Painted } from './art/bu
 import { CHUNK, waterSheet } from './art/ground';
 import { apples, boulder, bridge, bush, cat, chicken, cobbles, creature, fishing, flowers, garden, herbs, lean, lily, pine, reeds, slabs, stump, sunflowers, tree, wheat } from './art/nature';
 import { inventedCreature, inventedPlant } from './art/invented';
-import { controlFeather, outfit, person, type Outfit, type Pose, type View } from './art/people';
+import { controlFeather, outfit, person, sleeper, type Outfit, type Pose, type View } from './art/people';
+import { flames, millstone, room, wares, type Part, type Room } from './art/rooms';
 import { P, hash, seedOf, type Halo, type Sprite } from './art/pixels';
 import { seasoned } from './art/season';
 import { FALL, fallOf, fallSheet, paintMark, splash } from './weather';
@@ -31,6 +32,7 @@ function canvas(w: number, h: number, data?: Uint8ClampedArray): HTMLCanvasEleme
 
 export class Pictures {
   private readonly outfits = new Map<string, Outfit>();
+  private readonly rooms = new Map<string, Omit<Room, 'sprite'>>();
   constructor(private readonly textures: Phaser.Textures.TextureManager) {}
 
   /** The season pictures are painted in. A name ends in it, except in summer. */
@@ -87,6 +89,15 @@ export class Pictures {
     const key = `building-${kind}-${w}x${h}-${kind === 'house' ? `${trade ?? ''}${seed % 20}` : 0}${tag(look)}${this.suffix}`;
     return this.make(key, () => { const { sprite, shadow, ...rest } = building(kind, w, h, kind === 'house' ? seed % 20 : seed, look, this.season, trade); extras.set(key, rest); this.textures.addCanvas(`shadow-${key}`, canvas(shadow.w, shadow.h, shadow.d)); return sprite; });
   }
+  /** The same building opened up, and where everything in it is. */
+  room(kind: string, w: number, h: number, seed: number, look?: Look, trade?: string, night = false): { name: string; room: Omit<Room, 'sprite'> } {
+    const home = kind === 'house', name = `room-${kind}-${w}x${h}-${home ? `${trade ?? ''}${seed % 20}` : 0}${tag(look)}${night ? '-night' : ''}`;
+    this.make(name, () => { const { sprite, ...rest } = room(kind, w, h, home ? seed % 20 : seed, trade, !!look, night); this.rooms.set(name, rest); return sprite; });
+    return { name, room: this.rooms.get(name)! };
+  }
+  wares(item: string, part: Part): string { return this.make(`wares-${item}-${part}`, () => wares(item, part)); }
+  flames(f: number): string { return this.make(`flames-${f}`, () => flames(f)); }
+  millstone(f: number): string { return this.make(`millstone-${f}`, () => millstone(f)); }
   slabs(long: number): string { return this.make(`slabs-${long}`, () => slabs(long, long)); }
   sails(now: number): string { const f = Math.floor(now / 90) % SAIL_FRAMES; return this.make(`sails-${f}`, () => sails(f)); }
   lamp(): string { return this.make('lamp', lamp); }
@@ -125,12 +136,12 @@ export class Pictures {
   mark(kind: Disaster['kind'], v: number): string { return this.make(`mark-${kind}-${v}`, () => paintMark(kind, v)); }
   splash(): string { return this.make('splash', splash); }
   fall(kind: Parameters<typeof fallOf>[0]): string { return this.raw(`fall-${kind}`, FALL, FALL, () => fallSheet(fallOf(kind, false))); }
-  person(c: CharacterView, view: View, pose: Pose): string {
+  person(c: CharacterView, view: View, pose: Pose | { kind: 'bed' }): string {
     const who = `${c.id}-${c.name}-${c.job}-${c.look.hair}-${c.look.shirt}`, act = pose.kind === 'work' ? `${pose.tool}${pose.frame}` : pose.kind === 'walk' ? `walk${pose.frame}` : pose.kind;
     return this.make(`person-${who}-${view}-${act}`, () => {
       let o = this.outfits.get(who);
       if (!o) this.outfits.set(who, o = outfit(c));
-      return person(o, view, pose);
+      return pose.kind === 'bed' ? sleeper(o) : person(o, view, pose);
     });
   }
   creature(species: string, f: number, look?: Look): string { return this.make(`creature-${species}-${f}${tag(look)}`, () => (look ? inventedCreature(look, f) : creature(species, f))); }

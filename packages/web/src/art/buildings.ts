@@ -5,7 +5,7 @@ import { seasoned, snowed } from './season';
 import { blossom } from './nature';
 
 /** Room around the edge of a picture for eaves and plants. */
-const EDGE = 24;
+export const EDGE = 24;
 const FLOWERS = [['#fbb0c0', '#fff1c0'], ['#fffaf0', '#f7bd3e'], ['#f2787a', '#ffe08a']];
 
 type Style = {
@@ -62,7 +62,7 @@ const ANY_HOUSE = Object.values(HOUSES).flat();
 const houseOf = (trade: string | undefined, seed: number): Style => { const all = own(HOUSES, trade) ?? ANY_HOUSE; return { ...all[seed % all.length]!, open: true }; };
 
 /** A place on a building: along the front wall, forward from the back wall, and up. */
-type To = (x: number, y: number, z: number) => [number, number];
+export type To = (x: number, y: number, z: number) => [number, number];
 /**
  * A building seen from above, turned so that its long front wall faces down and one end wall faces left. `base` is where
  * the middle of its ground lies in the picture, `shadow` lines up with the picture, and `door` is the foot of the door.
@@ -90,8 +90,13 @@ function raise(kind: string, w: number, h: number, seed: number, look: Look | un
   if (look) return cottage(roofed(styled(look)), kind, h, front, side, seed);
   return cottage(roofed(own(STYLES, kind) ?? houseOf(trade, seed)), kind, h, front, side, seed);
 }
+/** How long the front of a building is, and how deep it goes. Its room inside is the same size. */
+export function insideOf(kind: string, w: number, h: number, seed: number, trade?: string, invented = false): { W: number; D: number } {
+  const { front, side } = plan(w, h);
+  return { W: Math.round(front * (invented ? 1 : (own(STYLES, kind) ?? houseOf(trade, seed)).wide ?? 1)), D: side };
+}
 /** Lays a building out with its nearest corner at cx, cy. */
-const place = (cx: number, cy: number, D: number): To => (x, y, z) => [cx + x - (D - y), cy - x * RISE - (D - y) * FALL - z];
+export const place = (cx: number, cy: number, D: number): To => (x, y, z) => [cx + x - (D - y), cy - x * RISE - (D - y) * FALL - z];
 
 /** The shade a block throws on the ground, away from a sun high on the left. */
 function cast(of: Sprite, to: To, W: number, D: number, tall: number, ridge: number): Sprite {
@@ -119,7 +124,7 @@ function window_(s: Sprite, x: number, y: number, w: number, h: number, shut: Ra
   for (let i = 0; i < 6; i++) blossom(s, x - 4 + fl((i * (w + 8)) / 5), y + h - 1 + fl(hash(i, x, seed) * 4), FLOWERS[(seed + (i & 1)) % 3]);
 }
 
-function beam(s: Sprite, x: number, y: number, w: number, h: number): void {
+export function beam(s: Sprite, x: number, y: number, w: number, h: number): void {
   const up = h > w;
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) s.px(x + i, y + j, at(P.wood, cl(0.6 - (up ? i / w : j / h) * 0.4 + (noise(up ? i : i / 8, up ? j / 8 : j, x) - 0.5) * 0.36)));
 }
@@ -128,7 +133,7 @@ function brace(s: Sprite, x0: number, y0: number, x1: number, y1: number): void 
   for (let i = 0; i <= n; i++) { const x = x0 + ((x1 - x0) * i) / n, y = y0 + ((y1 - y0) * i) / n; s.rect(x, y, 2, 1, P.wood[3]); s.px(x + 2, y, P.wood[1]); s.px(x, y - 1, P.wood[4]); }
 }
 
-function masonry(s: Sprite, x0: number, y0: number, w: number, h: number, seed: number, size = 11): void {
+export function masonry(s: Sprite, x0: number, y0: number, w: number, h: number, seed: number, size = 11): void {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const c = cells(x, y, size, seed, size * 0.68);
     s.px(x0 + x, y0 + y, c.edge < 1.4 ? P.stone[1] : at(P.stone, cl(0.72 - (c.dx + c.dy) * 0.44 + (c.id - 0.5) * 0.3 - (x / w) * 0.12)));
@@ -197,7 +202,7 @@ function shingles(r: Ramp, seed: number, w: number, h: number, dim: number, snow
 }
 const covering = (o: Style, seed: number, w: number, h: number, dim: number): Sprite => (o.cover === 'thatch' ? thatch : o.cover === 'shingles' ? shingles : tiles)(o.roof, seed, w, h, dim, o.snow);
 
-function barrel(s: Sprite, x: number, base: number, plants: boolean, seed: number): void {
+export function barrel(s: Sprite, x: number, base: number, plants: boolean, seed: number): void {
   for (let y = 0; y < 17; y++) { const hw = 7 + Math.sin((y / 16) * 3.14) * 1.4; for (let i = -hw; i < hw; i++) s.px(x + i, base - 17 + y, y === 3 || y === 13 ? P.iron[i < -2 ? 4 : 2] : fl(i + 20) % 4 === 0 ? P.wood[1] : at(P.wood, cl(0.66 - (i / hw) * 0.34))); }
   if (!plants) { s.ball(x, base - 17, 7, 2.4, P.wood, 0.8); return; }
   foliage(s, [[x - 5, base - 19, 4], [x + 5, base - 19, 4], [x, base - 21, 5]], P.leaf, seed, 4);
@@ -401,7 +406,7 @@ function beside(s: Sprite, o: Style, to: To, D: number, feature: number, seed: n
 }
 
 /** A low block: a step, a counter or the cap of a chimney. */
-function slab(s: Sprite, to: To, x0: number, y0: number, z0: number, w: number, d: number, tall: number, r: Ramp): void {
+export function slab(s: Sprite, to: To, x0: number, y0: number, z0: number, w: number, d: number, tall: number, r: Ramp): void {
   const dot = (x: number, y: number, z: number, t: number): void => { const [X, Y] = to(x, y, z); s.px(X, Y, at(r, cl(t))); s.px(X + 1, Y, at(r, cl(t))); };
   for (let z = 0; z < tall; z++) { for (let i = 0; i < d; i++) dot(x0, y0 + i, z0 + z, 0.4); for (let i = 0; i < w; i++) dot(x0 + i, y0 + d, z0 + z, 0.62 - (i % 11 === 0 ? 0.25 : 0)); }
   for (let y = 0; y <= d; y += 0.5) for (let x = 0; x <= w; x += 0.5) dot(x0 + x, y0 + y, z0 + tall, y > d - 1 || x < 1 ? 0.99 : 0.82 + (hash(fl(x / 6), fl(y / 6), 3) - 0.5) * 0.14);

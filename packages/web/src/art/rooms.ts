@@ -1,0 +1,206 @@
+import { own } from '@metaville/shared';
+import { EDGE, barrel, beam, insideOf, masonry, place, slab, type To } from './buildings';
+import { FALL, RISE } from './angle';
+import { P, Sprite, at, cl, fl, foliage, hash, noise, type Ramp } from './pixels';
+
+/**
+ * A building with its roof and its two near walls taken away. `base` is the same point of the ground as in the picture of
+ * the building, so that one can take the place of the other. All points are places in the picture.
+ */
+export type Room = {
+  sprite: Sprite; base: [number, number];
+  /** Where people stand. The first is at the work table, and looks at it. */
+  spots: [number, number][];
+  /** What is being made lies here. */
+  work: [number, number];
+  /** Where fire burns, where steam or dust rises, where the millstone turns, and where a sleeper's feet and head go. */
+  fire?: [number, number]; steam?: [number, number]; stone?: [number, number]; bed?: [number, number];
+};
+const HIGH = 66;
+/** How far along the work is: things laid out, under way, or done. */
+export type Part = 0 | 1 | 2;
+
+type Walls = { paint: Ramp; low: Ramp; floor: Ramp; tiled?: boolean };
+const WALLS: Record<string, Walls> = {
+  inn: { paint: P.plaster, low: P.red, floor: P.wood }, bakery: { paint: P.gold, low: P.wood, floor: P.stone, tiled: true },
+  healer: { paint: P.green, low: P.plaster, floor: P.wood }, workshop: { paint: P.wood, low: P.wood, floor: P.dirt }, mill: { paint: P.stone, low: P.stone, floor: P.wood },
+};
+const HOME: Walls[] = [{ paint: P.plaster, low: P.blue, floor: P.wood }, { paint: P.pink, low: P.plaster, floor: P.wood }, { paint: P.hay, low: P.green, floor: P.wood }];
+
+/** One wall seen from inside, flat: paint above, panels below, and a window. */
+function inner(kind: string, w: number, k: Walls, windows: number[], seed: number, night: boolean): Sprite {
+  const s = new Sprite(w, HIGH);
+  if (kind === 'mill') masonry(s, 0, 0, w, HIGH, seed, 12);
+  else for (let y = 0; y < HIGH; y++) for (let x = 0; x < w; x++) {
+    const low = y > HIGH - 24, t = low ? 0.62 - (x % 8 === 0 ? 0.26 : 0) + (y === HIGH - 23 ? 0.24 : 0) : kind === 'workshop' ? 0.52 - (y % 9 === 0 ? 0.24 : 0) + (noise(x / 9, fl(y / 9), seed) - 0.5) * 0.2 : 0.82 + (noise(x / 7, y / 7, seed) - 0.5) * 0.12 - (kind !== 'house' ? 0 : fl(x / 6) & 1 ? 0.12 : 0);
+    s.px(x, y, at(low ? k.low : k.paint, cl(t)));
+  }
+  beam(s, 0, 0, w, 5); beam(s, 0, HIGH - 3, w, 3);
+  for (const x of windows) {
+    s.rect(x - 2, 12, 22, 24, P.wood[1]!); s.rect(x - 2, 12, 22, 1, P.wood[4]!);
+    for (let j = 0; j < 20; j++) for (let i = 0; i < 18; i++) s.px(x + i, 14 + j, night ? (hash(i, j, x) > 0.985 && j < 12 ? P.plaster[4]! : j > 13 ? P.leaf[0]! : P.blue[0]!) : j > 13 ? P.leaf[(i + j) % 5 < 2 ? 4 : 3]! : P.water[j < 7 ? 5 : 4]!);
+    s.rect(x + 8, 14, 2, 20, P.wood[3]!); s.rect(x, 23, 18, 1, P.wood[3]!);
+    for (const [a, r] of [[-3, k.low], [15, k.low]] as const) for (let j = 0; j < 20 - (a > 0 ? 0 : 1); j++) for (let i = 0; i < 6; i++) s.px(x + a + i, 12 + j, at(r === P.plaster ? P.red : r, cl(0.76 - (i % 3) * 0.12)));
+  }
+  return s;
+}
+
+/** A shelf on the back wall with things on it. */
+function shelf(s: Sprite, to: To, x: number, z: number, w: number, things: (s: Sprite, x: number, y: number, n: number) => void, each = 9): void {
+  slab(s, to, x, 0, z, w, 7, 2, P.wood);
+  for (let n = Math.floor((w - 6) / each); n >= 0; n--) { const [X, Y] = to(x + 5 + n * each, 4, z + 3); things(s, X, Y, n); }
+}
+const bottle = (s: Sprite, x: number, y: number, n: number): void => { const r = [P.green, P.violet, P.red, P.teal, P.gold][n % 5]!, tall = 6 + (n * 7) % 4; s.rect(x - 2, y - tall, 5, tall, r[2]!); s.rect(x - 1, y - tall + 1, 1, tall - 2, r[5] ?? r[4]!); s.rect(x - 1, y - tall - 3, 3, 3, P.plaster[3]!); };
+const jar = (s: Sprite, x: number, y: number, n: number): void => { s.ball(x, y - 4, 3.6, 4, [P.wood, P.blue, P.plaster][n % 3]!, 0.7); s.rect(x - 2, y - 9, 5, 2, P.red[2]!); };
+const loaf = (s: Sprite, x: number, y: number): void => { s.ball(x, y - 3, 5, 3.4, P.gold, 0.56); for (const i of [-2, 1]) s.rect(x + i, y - 5, 1, 3, P.gold[5]!); };
+const plate = (s: Sprite, x: number, y: number, n: number): void => { s.ball(x, y - 4, 4, 4.4, P.plaster, 0.86); s.ball(x, y - 4, 2.2, 2.6, n & 1 ? P.blue : P.red, 0.8); };
+function sackOf(s: Sprite, to: To, x: number, y: number, fill: Ramp): void {
+  const [X, Y] = to(x, y, 0); s.ball(X, Y - 7, 8, 8, P.plaster, 0.62); s.rect(X - 5, Y - 16, 10, 4, P.plaster[2]!); s.ball(X, Y - 16, 5, 2.4, fill, 0.8);
+}
+/** A table: a top on four legs, so that the floor shows beneath. */
+function table(s: Sprite, to: To, x: number, y: number, w: number, d: number, high: number, r: Ramp = P.wood): void {
+  for (const [a, b] of [[1, 1], [w - 3, 1], [1, d - 1], [w - 3, d - 1]] as const) for (let z = 0; z < high; z++) { const [X, Y] = to(x + a, y + b, z); s.rect(X, Y, 3, 1, r[2]!); s.px(X, Y, r[4]!); }
+  slab(s, to, x, y, high - 3, w, d, 3, r);
+}
+function rug(s: Sprite, to: To, x: number, y: number, w: number, d: number, r: Ramp): void {
+  for (let j = 0; j < d; j += 0.5) for (let i = 0; i < w; i += 0.5) { const edge = Math.min(i, j, w - i, d - j), [X, Y] = to(x + i, y + j, 0); s.px(X, Y, edge < 2 ? P.plaster[4]! : edge < 4 ? r[1]! : at(r, (fl(i / 6) + fl(j / 6)) & 1 ? 0.55 : 0.7)); }
+}
+/** A mouth of fire in the front of a stove, an oven or a hearth. */
+function mouth(s: Sprite, to: To, x: number, y: number, z: number, w: number, h: number): [number, number] {
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const arch = Math.hypot(i + 0.5 - w / 2, Math.max(0, j - h + w / 2)); if (arch > w / 2) continue; const [X, Y] = to(x + i, y, z + j); s.px(X, Y, arch > w / 2 - 1.5 ? P.slate[0]! : at(P.gold, cl(0.62 - (j / h) * 0.6))); }
+  return to(x + w / 2, y, z).map(fl) as [number, number];
+}
+
+/** The inside of a building. Kinds invented later get a room with a plain work table. */
+export function room(kind: string, w: number, h: number, seed: number, trade?: string, invented = false, night = false): Room {
+  const { W, D } = insideOf(kind, w, h, seed, trade, invented), home = kind === 'house', look = own(WALLS, kind) ?? (home ? HOME[seed % HOME.length]! : { paint: P.plaster, low: P.wood, floor: P.wood });
+  const cx = D + EDGE, cy = Math.ceil(W * RISE + D * FALL + HIGH + 12), s = new Sprite(W + D + EDGE * 2, cy + 16), to = place(cx, cy, D);
+  const spotAt = (x: number, y: number): [number, number] => to(cl(x, 10, W - 8), cl(y, 8, D - 6), 0).map(Math.round) as [number, number];
+  for (let y = 0; y < D; y += 0.5) for (let x = 0; x < W; x += 0.5) {
+    const [X, Y] = to(x, y, 0), row = fl(y / 8), id = hash(fl((x + row * 23) / 40), row, seed), shade = (y < 8 ? 0.16 : 0) + (x > W - 7 ? 0.12 : 0);
+    s.px(X, Y, look.tiled ? at(look.floor, cl(((fl(x / 11) + fl(y / 11)) & 1 ? 0.86 : 0.62) - shade)) : at(look.floor, cl(0.62 + (id - 0.5) * 0.2 - (y % 8 < 0.8 ? 0.26 : 0) - ((x + row * 23) % 40 < 0.8 ? 0.2 : 0) + (noise(x / 8, y, seed) - 0.5) * 0.14 - shade)));
+  }
+  const [bx, by] = to(0, 0, 0), [ex, ey] = to(W, 0, 0), left = Math.max(6, W * 0.12);
+  s.slant(inner(kind, W, look, kind === 'mill' ? [left] : [fl(kind === 'inn' ? W * 0.38 : left)], seed, night), fl(bx), fl(by) - HIGH, -RISE);
+  s.slant(inner(kind, D, look, D > 60 ? [fl(D * 0.5)] : [], seed + 3, night), fl(ex), fl(ey) - HIGH, FALL, 0.16);
+
+  const out: Room = { sprite: s, base: to(W / 2, D / 2, 0), spots: [spotAt(W - 92, D * 0.52), spotAt(W - 122, D * 0.86), spotAt(W - 46, D * 0.94)], work: [0, 0] };
+  // Too small a hut for furniture along the wall.
+  const roomy = W >= 100 && D >= 60, tx = W - 66, ty = D * 0.5, wide = 40, deep = 17, tall = 21;
+  if (home && roomy) {
+    rug(s, to, W * 0.3, D * 0.42, W * 0.42, D * 0.4, [P.red, P.teal, P.violet, P.blue][seed % 4]!);
+    // The hearth, then the bed along the far end wall, then the table by the door.
+    slab(s, to, W * 0.42, 0, 0, 26, 12, 34, P.stone); slab(s, to, W * 0.42 - 2, 0, 34, 30, 14, 3, P.wood); out.fire = mouth(s, to, W * 0.42 + 6, 12, 2, 14, 18);
+    jar(s, ...to(W * 0.42 + 6, 7, 37), seed); plate(s, ...to(W * 0.42 + 18, 7, 37), seed);
+    const x0 = W - 33, y0 = 5; slab(s, to, x0, y0, 0, 30, 56, 9, P.wood); slab(s, to, x0 + 1, y0 + 1, 9, 28, 54, 5, P.plaster);
+    slab(s, to, x0, y0 + 20, 11, 30, 35, 4, [P.blue, P.red, P.green, P.violet][(seed >> 2) % 4]!); slab(s, to, x0 + 5, y0 + 4, 14, 20, 11, 3, P.plaster); slab(s, to, x0, y0 - 3, 0, 30, 3, 27, P.wood);
+    out.bed = to(x0 + 15, y0 + 22, 14).map(Math.round) as [number, number];
+    shelf(s, to, W * 0.68, 46, 30, [jar, plate, bottle][seed % 3]!);
+    table(s, to, W * 0.12, D * 0.34, 26, 17, 18); loaf(s, ...to(W * 0.12 + 9, D * 0.34 + 8, 19)); jar(s, ...to(W * 0.12 + 19, D * 0.34 + 7, 19), 1);
+    { const [X, Y] = to(7, D * 0.22, 0); barrel(s, X, Y, true, seed); }
+    out.work = to(W * 0.12 + 13, D * 0.34 + 12, 18);
+  } else if (roomy) {
+    if (kind === 'inn') {
+      shelf(s, to, W * 0.62, 46, 46, plate); shelf(s, to, 8, 44, 40, bottle, 7);
+      slab(s, to, W - 60, 2, 0, 36, 20, 25, P.iron); out.fire = mouth(s, to, W - 54, 22, 3, 14, 13); out.steam = to(W - 36, 11, 40);
+      { const [X, Y] = to(W - 36, 11, 26); s.ball(X, Y - 6, 11, 8, P.slate, 0.62); s.ball(X, Y - 12, 10, 3, P.gold, 0.5); s.rect(X - 13, Y - 9, 3, 2, P.iron[3]!); s.rect(X + 11, Y - 9, 3, 2, P.iron[3]!); }
+      { const [X, Y] = to(W - 9, 14, 0); barrel(s, X, Y, false, seed); }
+      // A corner for guests.
+      table(s, to, 12, 10, 30, 18, 18); for (const n of [8, 22]) { const [X, Y] = to(12 + n, 19, 19); s.rect(X - 2, Y - 6, 5, 6, P.wood[4]!); s.rect(X - 2, Y - 7, 5, 2, P.plaster[4]!); s.px(X + 3, Y - 4, P.wood[2]!); }
+      slab(s, to, 14, 33, 0, 26, 6, 9, P.wood);
+    } else if (kind === 'bakery') {
+      shelf(s, to, W * 0.32, 48, 36, loaf, 12); slab(s, to, W - 62, 0, 0, 44, 24, 30, P.red);
+      for (let i = 0; i < 44; i++) for (let z = 0; z < 30; z++) if (z % 6 === 0 || (i + (fl(z / 6) & 1) * 5) % 10 === 0) { const [X, Y] = to(W - 62 + i, 24, z); s.px(X, Y, P.plaster[1]!); }
+      { const [X, Y] = to(W - 40, 13, 30); s.ball(X, Y, 23, 13, P.red, 0.66); } out.fire = mouth(s, to, W - 52, 24, 7, 24, 18); out.steam = to(W - 40, 12, 44);
+      sackOf(s, to, 14, 16, P.plaster); sackOf(s, to, 30, 14, P.plaster); sackOf(s, to, 19, 30, P.hay);
+    } else if (kind === 'mill') {
+      sackOf(s, to, 12, 14, P.hay); sackOf(s, to, 28, 12, P.hay); sackOf(s, to, 13, 32, P.plaster);
+      slab(s, to, W - 64, 4, 0, 42, 30, 15, P.wood);
+      { const [X, Y] = to(W - 43, 19, 15); s.ball(X, Y, 22, 11, P.stone, 0.5); for (let z = 0; z < 7; z++) s.ball(X, Y - z, 20, 10, P.stone, 0.45); out.stone = [fl(X), fl(Y) - 8]; for (let z = 0; z < 42; z++) s.rect(X - 2, Y - 14 - z, 5, 1, z % 9 === 0 ? P.iron[3]! : P.wood[3]!); s.rect(X - 12, Y - 34, 25, 3, P.wood[2]!); }
+      out.steam = to(W - 58, 30, 18);
+    } else if (kind === 'workshop') {
+      // Tools on the wall, and a forge.
+      for (const [i, n] of [[0, 0], [11, 1], [22, 2], [33, 1]] as const) { const [X, Y] = to(W * 0.32 + i, 1, 46); s.rect(X, Y, 2, 15, P.wood[5]!); if (n === 0) s.rect(X - 4, Y, 10, 4, P.iron[4]!); else if (n === 1) for (let j = 0; j < 7; j++) s.rect(X + 2, Y + j, 6 - j, 1, P.iron[4]!); else s.ball(X + 1, Y + 1, 4, 3, P.iron, 0.8); }
+      slab(s, to, W - 54, 0, 0, 34, 20, 22, P.stone); slab(s, to, W - 50, 2, 22, 26, 6, 34, P.stone); out.fire = to(W - 37, 13, 22).map(fl) as [number, number]; { const [X, Y] = to(W - 37, 13, 22); s.ball(X, Y, 11, 5, P.red, 0.5); }
+      for (let k = 0; k < 4; k++) slab(s, to, 8 + k, 6, k * 5, 44 - k * 4, 14, 4, P.wood);
+      { const [X, Y] = to(14, D * 0.72, 0); s.ball(X, Y - 2, 9, 3, P.hay, 0.7); s.ball(X + 6, Y + 1, 6, 2, P.hay, 0.8); }
+    } else if (kind === 'healer') {
+      shelf(s, to, W * 0.52, 48, 48, bottle, 7); shelf(s, to, W * 0.52, 34, 26, jar, 8);
+      for (let i = 0; i < 4; i++) { const [X, Y] = to(W * 0.34 + i * 7, 4, 60); foliage(s, [[X, Y + 5, 3], [X, Y + 9, 2.4]], i & 1 ? P.violet : P.leaf, seed + i, 3); }
+      { const [X, Y] = to(W - 24, 16, 0); s.rect(X - 9, Y - 4, 3, 5, P.iron[1]!); s.rect(X + 7, Y - 4, 3, 5, P.iron[1]!); s.ball(X, Y - 12, 13, 11, P.slate, 0.56); s.ball(X, Y - 20, 11, 3.6, P.green, 0.75); out.steam = [X, Y - 22]; out.fire = [fl(X), fl(Y)]; }
+      // A bed for the sick.
+      slab(s, to, 6, 5, 0, 46, 22, 9, P.wood); slab(s, to, 7, 6, 9, 44, 20, 4, P.plaster); slab(s, to, 20, 5, 11, 32, 22, 3, P.teal); slab(s, to, 8, 9, 13, 9, 14, 3, P.plaster);
+    } else { shelf(s, to, W * 0.5, 42, 40, jar); { const [X, Y] = to(16, 14, 0); barrel(s, X, Y, false, seed); } }
+    if (kind === 'inn') rug(s, to, W * 0.2, D * 0.62, 44, 22, P.red);
+    table(s, to, tx, ty, wide, deep, tall, kind === 'healer' ? P.plaster : P.wood);
+    out.work = to(tx + wide / 2, ty + deep / 2 + 3, tall);
+  } else out.work = to(W / 2, D / 2, 0);
+  out.work = out.work.map(Math.round) as [number, number];
+  // What is left of the near walls, with a gap for the door.
+  const cut = home ? P.plaster : kind === 'mill' ? P.stone : P.wood, gap = fl(W / 2) - 15;
+  slab(s, to, -3, 0, 0, 3, D, 6, cut); slab(s, to, gap + 30, D, 0, W - gap - 30, 3, 6, cut); slab(s, to, gap + 1, D, 0, 28, 5, 1, P.stone); slab(s, to, -3, D, 0, gap + 3, 3, 6, cut);
+  s.outline(0.4);
+  return out;
+}
+
+/** What lies on the table while `item` is being made. */
+export function wares(item: string, part: Part): Sprite {
+  const s = new Sprite(36, 26), B = 23, board = (): void => { s.rect(5, B - 2, 24, 3, P.wood[5]!); s.rect(5, B + 1, 24, 1, P.wood[2]!); };
+  const fish = (x: number, y: number): void => { s.ball(x, y, 6, 2.8, P.blue, 0.78); s.rect(x + 5, y - 3, 3, 6, P.blue[2]!); s.px(x - 4, y - 1, P.iron[0]!); };
+  const berries = (x: number, y: number): void => { for (const [a, b] of [[0, 0], [4, 0], [2, -3], [6, -2]] as const) s.ball(x + a, y + b, 2.2, 2.2, P.red, 0.74); };
+  switch (item) {
+    case 'meal':
+      if (part === 0) { board(); fish(13, B - 5); berries(22, B - 4); }
+      else if (part === 1) { board(); s.rect(7, B - 4, 4, 2, P.blue[4]!); s.rect(13, B - 4, 4, 2, P.blue[4]!); berries(20, B - 4); }
+      else { s.ball(17, B - 3, 14, 4.6, P.plaster, 0.95); s.ball(17, B - 5, 10, 3.6, P.gold, 0.6); fish(16, B - 8); berries(20, B - 6); }
+      break;
+    case 'bread':
+      if (part === 0) { board(); s.ball(17, B - 6, 9, 5, P.plaster, 0.86); s.rect(3, B, 3, 1, P.plaster[4]!); s.rect(28, B - 1, 4, 1, P.plaster[4]!); }
+      else if (part === 1) { board(); for (const x of [8, 24]) s.ball(x, B - 1, 4, 1.4, P.plaster, 0.95); }
+      else { board(); loaf(s, 10, B - 2); loaf(s, 23, B - 2); loaf(s, 17, B - 7); }
+      break;
+    case 'flour':
+      if (part === 0) { s.ball(17, B - 3, 13, 6, P.hay, 0.66); for (let i = 0; i < 9; i++) s.px(8 + i * 2, B - 4 - (i % 3), P.hay[1]!); }
+      else if (part === 1) { s.ball(12, B - 2, 8, 4, P.hay, 0.66); s.ball(24, B - 2, 7, 4, P.plaster, 0.95); }
+      else { s.ball(17, B - 7, 9, 8.5, P.plaster, 0.76); s.rect(12, B - 17, 10, 4, P.plaster[2]!); s.ball(17, B - 17, 5, 2.4, P.plaster, 1); }
+      break;
+    case 'plank':
+      if (part === 0) { s.rect(3, B - 8, 27, 8, P.wood[2]!); s.rect(3, B - 8, 27, 2, P.wood[3]!); s.ball(30, B - 4, 4, 4.2, P.wood, 0.96); s.ball(30, B - 4, 2, 2, P.wood, 0.6); }
+      else if (part === 1) { s.rect(3, B - 7, 14, 7, P.wood[2]!); s.rect(19, B - 7, 12, 3, P.wood[5]!); s.rect(19, B - 3, 12, 3, P.wood[5]!); for (let i = 0; i < 7; i++) s.px(12 + i * 2, B + (i & 1), P.hay[4]!); }
+      else for (let k = 0; k < 4; k++) { s.rect(3 + k, B - 2 - k * 3, 27, 3, P.wood[5]!); s.rect(3 + k, B - k * 3, 27, 1, P.wood[2]!); }
+      break;
+    case 'tool':
+      // An anvil, with the iron on it.
+      s.rect(9, B - 3, 17, 3, P.iron[1]!); s.rect(13, B - 7, 9, 4, P.iron[1]!); s.rect(6, B - 12, 23, 5, P.iron[2]!); s.rect(6, B - 12, 23, 1, P.iron[4]!);
+      if (part === 0) s.ball(17, B - 15, 6, 3.6, P.stone, 0.6); else if (part === 1) { s.rect(10, B - 14, 14, 2, P.gold[4]!); s.rect(12, B - 14, 6, 2, P.red[4]!); }
+      else { s.rect(7, B - 15, 18, 2, P.wood[4]!); s.rect(22, B - 19, 4, 8, P.iron[4]!); s.rect(22, B - 19, 1, 8, P.iron[5]!); }
+      break;
+    case 'medicine':
+      if (part === 0) { foliage(s, [[11, B - 5, 5], [18, B - 6, 5], [24, B - 4, 4]], P.leaf, 3, 3.5); s.rect(12, B - 9, 2, 2, P.violet[4]!); s.rect(20, B - 10, 2, 2, P.violet[4]!); }
+      else if (part === 1) { for (let y = 0; y < 9; y++) s.rect(10 + fl(y / 3), B - 9 + y, 16 - 2 * fl(y / 3), 1, P.stone[y < 1 ? 5 : 3]!); s.ball(18, B - 9, 7, 2, P.green, 0.7); for (let i = 0; i < 9; i++) s.rect(20 + fl(i / 2), B - 10 - i, 2, 1, P.plaster[4]!); }
+      else for (const [x, r] of [[10, P.red], [18, P.violet], [26, P.green]] as const) { s.ball(x, B - 4, 4, 4.4, r, 0.74); s.rect(x - 1, B - 11, 3, 4, P.water[5]!); s.rect(x - 1, B - 12, 3, 2, P.wood[4]!); }
+      break;
+    default:
+      if (part < 2) { board(); s.ball(13, B - 5, 5, 4, P.stone, 0.7); s.ball(22, B - 4, 4, 3, P.wood, 0.7); }
+      else { s.rect(8, B - 13, 19, 13, P.wood[3]!); s.rect(8, B - 13, 19, 2, P.wood[5]!); s.rect(16, B - 13, 3, 13, P.red[3]!); }
+  }
+  return s.outline(0.4);
+}
+
+/** Flames, on their lower edge. `f` runs from 0 to 3. */
+export function flames(f: number): Sprite {
+  const s = new Sprite(18, 18);
+  for (const [x, tall, n] of [[4, 8, 0], [9, 13, 1], [14, 9, 2]] as const) {
+    const top = tall + ((f + n) % 4 < 2 ? 2 : -1);
+    for (let y = 0; y < top; y++) { const half = (1 - y / top) * 4 + 0.4, sway = Math.sin(y / 3 + f * 1.6 + n) * (y / top) * 2; for (let i = -half; i <= half; i++) s.px(x + i + sway, 17 - y, Math.abs(i) < half * 0.45 && y < top * 0.6 ? P.hay[5]! : y < top * 0.7 ? P.gold[4]! : P.red[3]!); }
+  }
+  return s;
+}
+/** The upper millstone, at one of 8 points of its turn. */
+export function millstone(f: number): Sprite {
+  const s = new Sprite(44, 28);
+  for (let z = 5; z >= 0; z--) s.ball(22, 13 + z, 19, 9.5, P.stone, z ? 0.42 : 0.82);
+  for (let k = 0; k < 6; k++) { const a = ((k + f / 8) * Math.PI) / 3; for (let r = 5; r < 17; r++) s.px(22 + Math.cos(a) * r, 13 + Math.sin(a) * r * 0.5, P.stone[2]!); }
+  s.ball(22, 13, 3.4, 2, P.wood, 0.5);
+  return s.outline(0.4);
+}

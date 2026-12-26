@@ -20,7 +20,20 @@ export function turned(facing: CharacterView['facing'], doing: 'walk' | 'work' |
   const near = facing === 'down' ? 'front' : 'back';
   return doing === 'walk' ? facingTo(facing) : one([facingTo(facing), facingTo(near), facingTo(near, true)]);
 }
-export type Tool = 'hands' | 'axe' | 'pick' | 'rod' | 'sickle' | 'hammer';
+/** How to look at something that lies dx to the right and dy down. */
+export function toward(dx: number, dy: number): Angle {
+  const a = Math.abs(dx), b = Math.abs(dy), left = dx < 0;
+  return a > b * 2.4 ? facingTo('side', left) : b > a * 2.4 ? facingTo(dy < 0 ? 'up' : 'down') : facingTo(dy < 0 ? 'back' : 'front', left);
+}
+export type Tool = 'hands' | 'axe' | 'pick' | 'rod' | 'sickle' | 'hammer' | 'spoon' | 'peel' | 'saw';
+/** Someone tucked up in bed: only the head shows, without a hat. The rest of the picture is empty. */
+export function sleeper(o: Outfit): Sprite {
+  const s = person({ ...o, hat: null }, 'down', { kind: 'blink' }), out = new Sprite(s.w, s.h);
+  for (let y = 0; y < CHIN; y++) for (let x = 0; x < s.w; x++) if (s.on(x, y)) out.px(x, y, s.color(x, y));
+  return out;
+}
+/** How far down the picture of a person their head ends. */
+export const CHIN = 47;
 export type Pose = { kind: 'still' | 'blink' } | { kind: 'walk'; frame: number } | { kind: 'work'; frame: number; tool: Tool };
 
 type Style = 'long' | 'short' | 'bob' | 'braid' | 'bun';
@@ -271,9 +284,12 @@ function quarter(o: Outfit, view: View, pose: Pose): Sprite {
 }
 
 function drawTool(t: Sprite, tool: Tool, x: number, y: number, a: number, side: boolean): void {
-  const len = tool === 'rod' ? 24 : tool === 'sickle' ? 7 : tool === 'hammer' ? 10 : 16, c = Math.cos(a) * (side ? 1 : 0.25), n = Math.sin(a);
+  const len = tool === 'rod' ? 24 : tool === 'sickle' ? 7 : tool === 'hammer' ? 10 : tool === 'spoon' ? 12 : tool === 'saw' ? 3 : 16, c = Math.cos(a) * (side ? 1 : 0.25), n = Math.sin(a);
   for (let i = -3; i < len; i++) { const X = x + c * i, Y = y + n * i; t.px(X, Y, P.wood[4]); t.px(X, Y + 1, P.wood[2]); }
   const hx = x + c * len, hy = y + n * len;
+  if (tool === 'spoon') { t.ball(hx, hy, 2.6, 2.2, P.wood, 0.8); return; }
+  if (tool === 'peel') { for (let k = 0; k < 7; k++) for (let j = -3; j <= 3; j++) if (k + Math.abs(j) < 9) t.px(hx + c * k - n * j, hy + n * k + c * j, P.wood[j < -1 ? 5 : 4]); return; }
+  if (tool === 'saw') { for (let k = 0; k < 13; k++) for (let j = 0; j < 5 - k / 4; j++) t.px(hx + c * k - n * j, hy + n * k + c * j, P.iron[j > 3 - k / 4 && k & 1 ? 1 : j ? 4 : 5]); return; }
   if (tool === 'rod') { for (let i = 0; i < 16 && hy + i < AT.y; i++) t.px(hx, hy + i, P.iron[4]); return; }
   if (tool === 'sickle') { for (let q = 0; q < 14; q++) { const b = a - 1.4 + q * 0.2; t.px(hx + Math.cos(b) * 5, hy + Math.sin(b) * 5, P.iron[q & 1 ? 4 : 5]); t.px(hx + Math.cos(b) * 4, hy + Math.sin(b) * 4, P.iron[3]); } return; }
   // The head of the tool lies across the end of its handle.
