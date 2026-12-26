@@ -14,7 +14,7 @@ type World = Extract<ServerMessage, { t: 'world' }>;
 type Things = Extract<ServerMessage, { t: 'things' }>;
 type Image = Phaser.GameObjects.Image;
 /** Something that glides from tile to tile. */
-type Mover = { sprite: Image; shade: Image; label?: Phaser.GameObjects.Text; feather?: Image; at: Pos; from: Pos; to: Pos; start: number; ms: number; moved: number; seed: number; view?: CharacterView; species?: string;
+type Mover = { sprite: Image; shade: Image; label?: Phaser.GameObjects.Text; feather?: Image; food?: Image; at: Pos; from: Pos; to: Pos; start: number; ms: number; moved: number; seed: number; view?: CharacterView; species?: string;
   /** The building they are in, until when that holds, and what they make there. */
   inside?: { id: Id; until: number; making?: CharacterView['making'] };
   /** Whom they look at while they talk. */
@@ -355,7 +355,7 @@ export class TownScene extends Phaser.Scene {
   remove(id: Id): void {
     const m = this.movers.get(id);
     if (!m) return;
-    m.sprite.destroy(); m.shade.destroy(); m.label?.destroy(); m.feather?.destroy();
+    m.sprite.destroy(); m.shade.destroy(); m.label?.destroy(); m.feather?.destroy(); m.food?.destroy();
     this.movers.delete(id);
   }
 
@@ -433,8 +433,12 @@ export class TownScene extends Phaser.Scene {
   private hides(i: Image, who: Image): boolean {
     const x = Math.round(who.x - i.x + i.width * i.originX), y = Math.round(who.y - i.y + i.height * i.originY);
     if (x < -14 || y < 0 || x > i.width + 14 || y - 60 > i.height) return false;
+    // Reading a picture is slow, so it is done again only after one of them has moved.
+    const key = `${x} ${y} ${i.texture.key}`, old = i.getData('hides') as { key: string; is: boolean } | undefined;
+    if (old?.key === key) return old.is;
     let n = 0;
     for (const [a, b] of [[0, -54], [0, -38], [0, -16], [-11, -38], [11, -38]] as const) if (this.textures.getPixelAlpha(x + a, y + b, i.texture.key)) n++;
+    i.setData('hides', { key, is: n >= 2 });
     return n >= 2;
   }
 
@@ -524,6 +528,14 @@ export class TownScene extends Phaser.Scene {
     if (m.from2) { const t = (now - m.from2.at) / STEP_IN; if (t >= 1 || Math.hypot(m.sprite.x - m.from2.x, m.sprite.y - m.from2.y) > 400) delete m.from2; else m.sprite.setPosition(m.from2.x + (m.sprite.x - m.from2.x) * t, m.from2.y + (m.sprite.y - m.from2.y) * t); }
     m.drawn = [m.sprite.x, m.sprite.y]; if (room || m.from2) m.shade.setPosition(m.sprite.x + 3, m.sprite.y).setDepth(room ? room.image.depth + 0.004 : DEPTH.shadow + 0.5); else m.shade.setDepth(DEPTH.shadow + 0.5);
     const lx = lying ? x : m.sprite.x, ly = lying ? y : abed ? m.sprite.y - 12 : m.sprite.y;
+    // Whoever eats holds the food, and lifts it to their mouth now and then.
+    const eats = v.status === 'awake' && k >= 1 && !room && v.doing.startsWith('eating ');
+    if (eats) {
+      m.food ??= this.add.image(0, 0, this.pics.bite('bread'));
+      m.sprite.setTexture(this.pics.person(v, 'down', pose)).setFlipX(false);
+      const up = !calm.matches && (now + m.seed % 1300) % 1300 < 420;
+      m.food.setTexture(this.pics.bite(v.doing.split(' ').at(-1)!)).setPosition(m.sprite.x, m.sprite.y - (up ? 30 : 21)).setDepth(m.sprite.depth + 0.01); this.shine(m.food);
+    } else if (m.food) { m.food.destroy(); delete m.food; }
     if (v.driver === 'human') {
       m.feather ??= this.add.image(0, 0, this.pics.feather()).setDepth(DEPTH.label + 1);
       m.feather.setPosition(lx, ly - 72 - 31 / zoom).setScale(1.5 / zoom).setVisible(true);

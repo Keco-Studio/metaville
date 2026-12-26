@@ -187,6 +187,16 @@ export function wares(item: string, part: Part): Sprite {
   return s.outline(0.4);
 }
 
+/** Food small enough to hold, by the last word of its name. */
+export function bite(food: string): Sprite {
+  const s = new Sprite(16, 14);
+  if (food === 'meal') { s.ball(8, 9, 6.5, 4, P.plaster, 0.8); s.ball(8, 7, 5.5, 2, P.gold, 0.6); s.rect(6, 5, 2, 2, P.red[3]!); }
+  else if (food === 'bread') loaf(s, 8, 12);
+  else if (food === 'fish') { s.ball(7, 8, 5, 2.6, P.blue, 0.78); s.rect(11, 5, 3, 6, P.blue[2]!); s.px(4, 7, P.iron[0]!); }
+  else if (food === 'medicine') { s.ball(8, 9, 3.6, 3.8, P.violet, 0.74); s.rect(7, 2, 3, 4, P.water[5]!); s.rect(7, 1, 3, 2, P.wood[4]!); }
+  else for (const [a, b] of [[5, 9], [10, 9], [7, 6]] as const) s.ball(a, b, 2.6, 2.6, food === 'berries' ? P.red : P.gold, 0.74);
+  return s.outline(0.4);
+}
 /** Flames, on their lower edge. `f` runs from 0 to 3. */
 export function flames(f: number): Sprite {
   const s = new Sprite(18, 18);

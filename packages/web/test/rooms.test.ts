@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { building } from '../src/art/buildings';
 import { toward } from '../src/art/people';
-import { flames, millstone, room, wares, type Part } from '../src/art/rooms';
+import { bite, flames, millstone, room, wares, type Part } from '../src/art/rooms';
 import type { Sprite } from '../src/art/pixels';
 
 const painted = (s: Sprite): number => { let n = 0; for (let k = 3; k < s.d.length; k += 4) if (s.d[k]) n++; return n; };
@@ -29,4 +29,8 @@ test('people look at whoever they talk to', () => {
 });
 test('it is dark outside the windows at night', () => {
   const day = room('inn', 5, 3, 1).sprite, night = room('inn', 5, 3, 1, undefined, false, true).sprite; expect(night.w).toBe(day.w); expect(night.d).not.toEqual(day.d);
+});
+test('food in the hand looks like what it is', () => {
+  const all = ['meal', 'bread', 'fish', 'medicine', 'berries', 'moon cake'].map(bite); for (const b of all) expect(painted(b)).toBeGreaterThan(20);
+  expect(new Set(all.map(b => b.d.join())).size).toBe(6);
 });

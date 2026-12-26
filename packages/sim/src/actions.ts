@@ -221,7 +221,8 @@ export function fail(s: WorldState, events: WorldEvent[], ch: Character, error: 
   for (const [k, until] of Object.entries(ch.avoid)) if (until <= s.tick) delete ch.avoid[k];
   if (a) ch.avoid[avoidKey(a)] = s.tick + AVOID_TICKS;
   ch.lastError = error;
-  ch.plan = [];
+  // The rest of the plan may do without this step. Only the same step would fail the same way again.
+  ch.plan = a ? ch.plan.filter(x => avoidKey(x) !== avoidKey(a)) : [];
   // A rest after a failed search, so nobody hunts for a way through a wall on every tick.
   ch.current = error === 'unreachable'
     ? { action: { type: 'wait', ticks: UNREACHABLE_REST }, path: [], phase: 'doing', ticksLeft: UNREACHABLE_REST, repaths: 0 }

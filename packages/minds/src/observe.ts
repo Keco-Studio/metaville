@@ -51,10 +51,13 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
       home && `Home: your ${home.kind} ${home.id}, at x ${home.pos.x}, y ${home.pos.y}, ${far(home.pos)} tiles away. You stand at x ${me.pos.x}, y ${me.pos.y}.`,
       (mine.length > 0 || fields.length > 0) && `You own ${[...mine.map(b => `${b.kind} ${b.id}${b.condition < 60 ? ` (condition ${Math.round(b.condition)}, repair it)` : ''}`), ...fields.map(n => `${n.kind} ${n.id} (${n.amount} left)`)].slice(0, 12).join(', ')}.`,
       job && `You are hired by ${nameOf(s, job.to)} for ${job.coins} coins, paid when the work is done: {"type":"work_for","employerId":"${job.to}","wage":${job.coins}}`,
+      unsold(s, me),
+      properFood(s, me),
       me.lastError && `Your last action failed: ${me.lastError}.`,
     ]),
     section('Waiting for your answer', Object.values(s.proposals).filter(p => p.to === id && !(p.kind === 'work' && p.coins > 0)).slice(0, REQUESTS).map(p => {
-      const accept = `Accept: {"type":"trade","accept":"${p.id}"}`;
+      const goodsShort = p.want.item ? Math.max(0, p.want.qty - have(p.want.item)) : 0, coinsShort = Math.max(0, p.want.coins - me.coins);
+      const accept = goodsShort + coinsShort > 0 ? `You cannot accept: you are short of ${goods({ item: goodsShort ? p.want.item : null, qty: goodsShort, coins: coinsShort })}.` : `Accept: {"type":"trade","accept":"${p.id}"}`;
       return p.kind === 'work' ? `${nameOf(s, p.from)} (${p.from}) wants to work for you for ${p.want.coins} coins. ${accept}`
         : `${nameOf(s, p.from)} (${p.from}) offers ${goods(p.give)} for your ${goods(p.want)}. ${accept}`;
     })),
@@ -79,6 +82,21 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
     })),
     townWork(s),
   ].filter(Boolean).join('\n\n');
+}
+
+const PILE = 12, HUNGRY_ENOUGH = 70, WELL_OFF = 30;
+/** What they make and nobody buys. */
+function unsold(s: WorldState, me: Character): string | false {
+  const made = new Set(Object.values(s.rules.recipes).map(r => r.out)), mine = Object.values(s.offers).filter(o => o.by === me.id && o.side === 'sell');
+  const piles = [...made].map(item => ({ item, n: countItem(s, holderOf(me), item) + mine.reduce((n, o) => n + (o.item === item ? o.qty : 0), 0) })).filter(x => x.n >= PILE);
+  return piles.length > 0 && `You have ${piles.map(x => `${x.n} ${x.item}`).join(' and ')} unsold. More of it will not bring you coins now: ask less, offer it to somebody by name, or earn in another way.`;
+}
+/** The best food for sale, for those who can well afford it and have nothing as good with them. */
+function properFood(s: WorldState, me: Character): string | false {
+  if (me.needs.fed >= HUNGRY_ENOUGH || me.coins < WELL_OFF || !s.rules.actions.take_offer.enabled) return false;
+  const feeds = (item: string): number => own(s.rules.items, item)?.feeds ?? 0, carried = Math.max(0, ...me.items.map(k => feeds(k.item)));
+  const o = Object.values(s.offers).filter(x => x.side === 'sell' && x.by !== me.id && feeds(x.item) > carried && x.unitPrice * 3 <= me.coins).sort((a, b) => feeds(b.item) - feeds(a.item) || a.unitPrice - b.unitPrice)[0];
+  return !!o && `You can well afford proper food, better than what you carry: ${o.item} from ${nameOf(s, o.by)} for ${o.unitPrice}: {"type":"take_offer","offerId":"${o.id}","qty":1}`;
 }
 
 /** Who is really ill or hungry, so that nobody has to imagine it. */
