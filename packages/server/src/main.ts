@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import type { Input } from '@metaville/shared';
 import { createWorld } from '@metaville/sim';
 import { Admin, type AdminSettings } from './admin';
+import { Facts } from './facts';
 import { History } from './history';
 import { LawKeeper, resume } from './lawKeeper';
 import { WorldLoop } from './loop';
@@ -38,7 +39,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   if (o.onFail) loop.onFail(o.onFail);
   const password = o.admin?.password ?? randomBytes(9).toString('base64url'), admin = new Admin(password, o.admin?.origin, { loop, store, history, keeper, thinking: () => thinking, path: o.dbPath });
   const say = (line: string): void => { admin.heard(line); o.say?.(line); };
-  const http = createServer((req, res) => { if (!admin.handle(req, res)) serveFiles(req, res); });
+  const facts = new Facts(loop, store, history), http = createServer((req, res) => { if (!admin.handle(req, res) && !facts.handle(req, res)) serveFiles(req, res); });
   const viewers = serveViewers(http, loop, store);
   try {
     await new Promise<void>((ok, no) => { http.once('error', no); http.listen(o.port, o.host ?? '127.0.0.1', ok); });

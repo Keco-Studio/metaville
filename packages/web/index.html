@@ -34,6 +34,13 @@
   body.with-panel #panel { display: flex; }
   h2 { font-size: 14px; margin: 0 0 4px; }
   ol, ul { list-style: none; margin: 0; padding: 0; }
+  #tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; position: sticky; top: -8px; z-index: 1; background: #2b1f33; padding: 4px 0; }
+  #tabs button, #spans button { min-height: 40px; min-width: 0; padding: 4px; background: #e8cf9f; border: 2px solid var(--edge); border-radius: 6px; }
+  #tabs button[aria-selected="true"], #spans button[aria-pressed="true"] { background: var(--edge); color: var(--paper); }
+  #spans { display: flex; gap: 4px; margin-bottom: 6px; } #spans button { padding: 4px 10px; }
+  .sheet { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .fill p { margin: 2px 0; } .fill li { padding: 6px 0; overflow-wrap: anywhere; } .fill li + li { border-top: 1px dashed #dba965; } .fill .title { font-weight: bold; }
+  .chart { display: block; width: 100%; height: auto; } .chart polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; } .chart circle { fill: var(--accent); } .chart text { font-size: 9px; fill: var(--ink); } .chart .grid { stroke: #dba965; stroke-dasharray: 3 3; }
   #coming li { padding: 4px 0; overflow-wrap: anywhere; }
   #coming li + li { border-top: 1px dashed #dba965; }
   #coming p { margin: 2px 0 0; }
@@ -66,9 +73,15 @@
   </main>
   <aside id="panel">
     <div id="detail"></div>
+    <div id="tabs" role="tablist" aria-label="The town"><button id="tab-world" type="button" role="tab" aria-controls="sheet-world" aria-selected="true">World</button><button id="tab-prices" type="button" role="tab" aria-controls="sheet-prices" aria-selected="false" tabindex="-1">Prices</button><button id="tab-laws" type="button" role="tab" aria-controls="sheet-laws" aria-selected="false" tabindex="-1">Laws</button><button id="tab-history" type="button" role="tab" aria-controls="sheet-history" aria-selected="false" tabindex="-1">History</button></div>
+    <div id="sheet-world" class="sheet" role="tabpanel" aria-labelledby="tab-world">
     <section id="coming" class="box" aria-labelledby="coming-title" hidden><h2 id="coming-title">Coming changes</h2><ul></ul></section>
     <section class="box"><h2 id="news-title">News</h2><ol id="news" aria-labelledby="news-title"></ol></section>
     <section class="box"><h2>People</h2><ul id="people"></ul></section>
+    </div>
+    <div id="sheet-prices" class="sheet box" role="tabpanel" aria-labelledby="tab-prices" hidden><div id="spans"></div><div class="fill"></div></div>
+    <div id="sheet-laws" class="sheet box" role="tabpanel" aria-labelledby="tab-laws" hidden><div class="fill"></div></div>
+    <div id="sheet-history" class="sheet box" role="tabpanel" aria-labelledby="tab-history" hidden><div class="fill"></div></div>
   </aside>
 </div>
 <script type="module" src="/src/index.ts"></script>

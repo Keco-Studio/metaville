@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { Dialogue } from './dialogue';
 import { connect } from './net';
 import { $, addNews, markPerson, showCaption, showClock, showComing, showDetail, showLine, showPeople } from './panel';
+import { tabs } from './tabs';
 import { TownScene } from './TownScene';
 
 const people = new Map<Id, CharacterView>();
@@ -22,6 +23,7 @@ const game = new Phaser.Game({
   type: Phaser.AUTO, parent: 'game', backgroundColor: '#2b1f33', pixelArt: true, scene, banner: false,
   scale: { mode: Phaser.Scale.NONE, width: $('stage').clientWidth, height: $('stage').clientHeight }, audio: { noAudio: true },
 });
+tabs(name);
 let net: ReturnType<typeof connect> | undefined;
 
 function start(): void {

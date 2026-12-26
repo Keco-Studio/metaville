@@ -5,7 +5,7 @@ const NEWS = 20;
 export const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 /** Everything from the server goes in as text, never as HTML. */
-function el(tag: string, text = '', className = ''): HTMLElement {
+export function el(tag: string, text = '', className = ''): HTMLElement {
   const e = document.createElement(tag);
   e.textContent = text;
   if (className) e.className = className;
@@ -32,6 +32,7 @@ export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): s
     case 'worked': return `${a} finished work for ${b} and earned ${coins(d.wage)}`;
     case 'public_work': return `${a} fixed up the town ${pretty(d.kind)} for ${coins(d.wage)}`;
     case 'building_built': return `${a} built a ${pretty(d.kind)}`;
+    case 'first_made': return `${a} made the first ${pretty(d.item)}`;
     case 'repaired': return `${a} repaired a ${pretty(d.kind)}`;
     case 'befriended': return `${a} made friends with a ${pretty(d.species)}`;
     case 'character_collapsed': return `${a} collapsed`;
@@ -105,8 +106,9 @@ export function markPerson(id: Id | null): void {
   for (const b of $('people').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.id === id));
 }
 
+export const when = (tick: number): string => `Day ${dayOf(tick)}, ${String(hourOf(tick)).padStart(2, '0')}:00`;
 export function showClock(tick: number): void {
-  const h = hourOf(tick), text = `Day ${dayOf(tick)}, ${String(h).padStart(2, '0')}:00`;
+  const text = when(tick);
   if ($('clock').textContent !== text) $('clock').textContent = text;
 }
 

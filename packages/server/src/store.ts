@@ -6,6 +6,7 @@ import { applyTick, deserialize, serialize } from '@metaville/sim';
 import Database from 'better-sqlite3';
 
 const KEEP_SNAPSHOTS = 144;
+const MILESTONES = ['law_announced', 'law_amended', 'law_withdrawn', 'law_enacted', 'law_repealed', 'character_collapsed', 'building_built', 'befriended', 'disaster_warned', 'disaster_struck', 'region_opened', 'placed', 'season_changed'];
 export type Attempt = { lawIds: Id[]; reason: string };
 
 /** The saved world: snapshots, plus every input since, so any later moment can be worked out again. */
@@ -23,6 +24,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS inputs (tick INTEGER, seq INTEGER, body TEXT NOT NULL, PRIMARY KEY (tick, seq));
       CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, tick INTEGER NOT NULL, type TEXT NOT NULL, body TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS events_tick ON events (tick);
+      CREATE INDEX IF NOT EXISTS events_type ON events (type, tick);
       CREATE INDEX IF NOT EXISTS events_actor ON events (json_extract(body, '$.actorId'), tick);
       CREATE INDEX IF NOT EXISTS events_target ON events (json_extract(body, '$.targetId'), tick);
       CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY, character TEXT NOT NULL, tick INTEGER NOT NULL, kind TEXT NOT NULL, about TEXT, text TEXT NOT NULL);
@@ -159,6 +161,19 @@ export class Store {
   /** Whether the owner has stopped the world. */
   paused(): boolean { return this.db.prepare("SELECT 1 FROM meta WHERE key = 'paused'").get() !== undefined; }
   setPaused(yes: boolean): void { this.db.prepare(yes ? "INSERT OR REPLACE INTO meta VALUES ('paused', '1')" : "DELETE FROM meta WHERE key = 'paused'").run(); }
+
+  /** The mean price of each thing in each stretch of `each` ticks in which any was sold, oldest first. */
+  sales(from: number, each: number): { item: string; slot: number; price: number }[] {
+    return this.db.prepare(`SELECT json_extract(body, '$.data.item') AS item, tick / ? AS slot, SUM(json_extract(body, '$.data.total')) * 1.0 / SUM(json_extract(body, '$.data.qty')) AS price
+      FROM events WHERE type = 'item_sold' AND tick >= ? GROUP BY item, slot ORDER BY slot`).all(BigInt(each), from) as { item: string; slot: number; price: number }[];
+  }
+  /** What will still matter later, newest first: laws, disasters, collapses, buildings, and the first of each kind of thing made. `more` is where the next page begins. */
+  milestones(before: number, limit: number): { events: WorldEvent[]; more: number | null } {
+    const rows = this.db.prepare(`SELECT id, type, body FROM events WHERE id < ? AND (type IN (${MILESTONES.map(t => `'${t}'`).join()})
+      OR id IN (SELECT MIN(id) FROM events WHERE type = 'item_crafted' GROUP BY json_extract(body, '$.data.item'))) ORDER BY id DESC LIMIT ?`).all(before, limit + 1) as { id: number; type: string; body: string }[];
+    const page = rows.slice(0, limit);
+    return { events: page.map(r => ({ ...JSON.parse(r.body) as WorldEvent, ...(r.type === 'item_crafted' ? { type: 'first_made' } : {}) })), more: rows.length > limit ? page.at(-1)!.id : null };
+  }
 
   /** The latest news. Thoughts are kept too, but are not news. */
   recentEvents(limit: number): WorldEvent[] {

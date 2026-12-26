@@ -1,5 +1,6 @@
-import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf } from '@metaville/shared';
-import { until } from './panel';
+import { TICKS_PER_DAY, TICKS_PER_HOUR } from '@metaville/shared';
+import { until, when } from './panel';
+import { whatChanged } from './tabs';
 
 type Numbers = { collapsed: number; fed: number; sales: number; treasury: number };
 type Status = {
@@ -16,7 +17,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getEl
 const EVERY_MS = 3000;
 /** What came from the town goes in as text, never as HTML. */
 const p = (text: string, name = ''): HTMLElement => { const e = document.createElement('p'); e.textContent = text; e.className = name; return e; };
-const usd = (n: number): string => `$${n.toFixed(n > 0 && n < 0.01 ? 4 : 2)}`, when = (t: number): string => `Day ${dayOf(t)}, ${String(hourOf(t)).padStart(2, '0')}:00`;
+const usd = (n: number): string => `$${n.toFixed(n > 0 && n < 0.01 ? 4 : 2)}`;
 
 function complain(text: string): void { $('error').textContent = text; $('error').hidden = text === ''; }
 
@@ -67,9 +68,8 @@ function show(s: Status): void {
     lines: [l.title, `${l.major ? 'Major' : 'Small'}, takes effect ${until(l.effectTick - s.tick)}. ${l.reason}`, `Promise: ${l.prediction}`, `${l.petitions.filter(x => x.stance === 'for').length} for, ${l.petitions.filter(x => x.stance === 'against').length} against`, JSON.stringify(l.changes).slice(0, 400), ...(s.waiting.includes(l.id) ? ['Will be withdrawn when the world goes on.'] : [])],
     ...(s.waiting.includes(l.id) ? {} : { button: ['Withdraw', () => sure(`Withdraw "${l.title}"?`, 'withdraw', { lawId: l.id })] as [string, () => void] }),
   })));
-  const change = (a: Numbers, b: Numbers): string => `collapsed ${a.collapsed} → ${b.collapsed}, food ${Math.round(a.fed)} → ${Math.round(b.fed)}, sales a day ${a.sales} → ${b.sales}, treasury ${a.treasury} → ${b.treasury}`;
   list('past', s.past.map(l => ({
-    lines: [l.title, `${l.outcome}, ${when(l.tick)}. ${l.reason}`, `Promise: ${l.prediction}`, ...(l.before && l.after.day1 ? [`After a day: ${change(l.before, l.after.day1)}`] : []), ...(l.before && l.after.day3 ? [`After three days: ${change(l.before, l.after.day3)}`] : []), ...(s.waiting.includes(l.id) ? ['Will be repealed when the world goes on.'] : [])],
+    lines: [l.title, `${l.outcome}, ${when(l.tick)}. ${l.reason}`, `Promise: ${l.prediction}`, ...(l.before && l.after.day1 ? [`After a day: ${whatChanged(l.before, l.after.day1)}`] : []), ...(l.before && l.after.day3 ? [`After three days: ${whatChanged(l.before, l.after.day3)}`] : []), ...(s.waiting.includes(l.id) ? ['Will be repealed when the world goes on.'] : [])],
     ...(l.outcome === 'enacted' && !s.waiting.includes(l.id) ? { button: ['Repeal', () => sure(`Repeal "${l.title}"? The rules go back at once. What happened stays.`, 'repeal', { lawId: l.id })] as [string, () => void] } : {}),
   })));
   list('reviews', [...s.reviews].reverse().map(r => ({ lines: [`${when(r.tick)}: ${r.text}`] }))); list('ideas', [...s.ideas].reverse().map(r => ({ lines: [r.text] })));
