@@ -8,7 +8,7 @@ import type { Store } from './store';
 import { runTrial } from './trial';
 
 const LAST_ANSWERS_MS = 2000;
-const WORLD_MODEL = 'deepseek-v4-pro', WORLD_TIMEOUT_MS = 180_000;
+export const WORLD_MODEL = 'deepseek-v4-pro', WORLD_TIMEOUT_MS = 180_000;
 const usd = (n: number): string => `$${n.toFixed(n > 0 && n < 0.01 ? 4 : 2)}`;
 
 export type Spending = { cap: number; today: number; residents: number; world: number; run: { id: string; limit: number; spent: number } | null };

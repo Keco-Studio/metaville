@@ -11,6 +11,7 @@
     "recover": "node --import tsx packages/server/src/recover.ts",
     "minds:check": "node --import tsx packages/server/scripts/check.ts",
     "minds:report": "node --import tsx packages/server/scripts/report.ts",
+    "world:check": "node --import tsx packages/server/scripts/worldCheck.ts",
     "e2e": "playwright test"
   },
   "devDependencies": {

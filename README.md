@@ -50,6 +50,7 @@ by habit until the next day begins at 00:00 UTC. They do the same whenever DeepS
 ```
 npm run minds:check                  # three real thoughts, for less than one cent
 npm run minds:report -- --hours 24   # what was spent, and what it was spent on
+npm run world:check                  # six looks at a copy of the town by the world mind, for at most 50 cents
 ```
 
 ## Check it
