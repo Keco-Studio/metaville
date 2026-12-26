@@ -1,4 +1,5 @@
 import type { Expr, RuleSet } from '@metaville/shared';
+import { quoted } from './observe';
 
 const list = (r: Record<string, number>): string => Object.entries(r).map(([k, n]) => `${n} ${k}`).join(' + ');
 const amount = (e: Expr): string => (typeof e === 'number' ? `${e} coins` : 'coins that depend on the case');
@@ -24,8 +25,9 @@ export function lawsText(r: RuleSet): string {
   const recipes = Object.entries(r.recipes).map(([k, x]) => `${k}: ${list(x.in)} makes ${x.qty} ${x.out}${x.building ? ` at a ${x.building}` : ''}`);
   const builds = Object.entries(r.buildings).map(([k, b]) => `${k} (${b.w} by ${b.h}): ${list(b.cost)}`);
   const pets = Object.entries(r.species).map(([k, s]) => `${k} likes ${s.eats} and helps with ${s.helps}`);
+  const about = [r.items, r.nodes, r.buildings, r.species].flatMap(t => Object.entries(t).flatMap(([k, x]) => (x.about ? [`- ${k}: "${quoted(x.about, 160)}"`] : [])));
   return [
     ...out.map(x => `- ${x}`), `- Can be eaten: ${good.join(', ')}.`, `- To gather: ${nodes.join('; ')}.`,
-    `- To craft: ${recipes.join('; ')}.`, `- To build: ${builds.join('; ')}.`, `- Creatures: ${pets.join('; ')}.`,
+    `- To craft: ${recipes.join('; ')}.`, `- To build: ${builds.join('; ')}.`, `- Creatures: ${pets.join('; ')}.`, ...about,
   ].join('\n');
 }

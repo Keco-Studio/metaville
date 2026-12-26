@@ -59,6 +59,14 @@ const CondSchema: z.ZodType<Cond> = z.lazy(() => z.union([
 const itemRef = z.union([id, z.strictObject({ arg: key })]);
 export type ItemRef = z.infer<typeof itemRef>;
 
+/** The shapes a new thing can have on screen. Others are drawn as the first. */
+export const LOOKS = { species: ['round', 'long', 'tall', 'winged'], nodes: ['bush', 'stalk', 'mushroom', 'crystal'], buildings: ['cottage', 'hall', 'tower', 'stall'] } as const;
+const colour = z.string().regex(/^#[0-9a-f]{6}$/i);
+const LookSchema = z.strictObject({ shape: z.string().min(1).max(20), colour, accent: colour });
+export type Look = z.infer<typeof LookSchema>;
+/** For things invented after day one: what they are, and how to draw them. */
+const invented = { about: z.string().min(1).max(160).optional(), look: LookSchema.optional() };
+
 const EffectSchema = z.discriminatedUnion('do', [
   z.strictObject({ do: z.literal('transfer_item'), from: who, to: who, item: itemRef, qty: ExprSchema }),
   z.strictObject({ do: z.literal('transfer_coins'), from: who, to: who, amount: ExprSchema }),
@@ -89,18 +97,18 @@ const recordOf = <T extends z.ZodType>(k: z.ZodString, v: T) =>
 export const RuleSetSchema = z.strictObject({
   values: recordOf(key, z.union([num, z.boolean()])),
   items: recordOf(id, z.strictObject({
-    name: label, tags: z.array(id).max(10), feeds: count, heals: count, wearLimit: positive.nullable(),
+    name: label, tags: z.array(id).max(10), feeds: count, heals: count, wearLimit: positive.nullable(), ...invented,
   })),
   nodes: recordOf(id, z.strictObject({
-    item: id, max: positive, regrowPerDay: count, ticks: positive, skill: id, tool: id.nullable(),
+    item: id, max: positive, regrowPerDay: count, ticks: positive, skill: id, tool: id.nullable(), ...invented,
   })),
   recipes: recordOf(id, z.strictObject({
     in: z.record(id, positive), out: id, qty: positive, building: id.nullable(), ticks: positive, skill: id,
   })),
   buildings: recordOf(id, z.strictObject({
-    name: label, w: positive.max(8), h: positive.max(8), cost: z.record(id, positive), decayPerDay: num.min(0),
+    name: label, w: positive.max(8), h: positive.max(8), cost: z.record(id, positive), decayPerDay: num.min(0), ...invented,
   })),
-  species: recordOf(id, z.strictObject({ name: label, habitat: terrain, eats: id, drops: id, helps: id })),
+  species: recordOf(id, z.strictObject({ name: label, habitat: terrain, eats: id, drops: id, helps: id, ...invented })),
   actions,
   triggers: z.array(z.strictObject({
     id, on: z.enum(TRIGGER_EVENTS), when: CondSchema, effects: z.array(EffectSchema).max(500),

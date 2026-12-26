@@ -1,4 +1,4 @@
-import { ACTION_NAMES, DISASTERS, REGIONS, SEASONS, TERRAINS, TRIGGER_EVENTS, WEATHERS, type Law, type WorldState } from '@metaville/shared';
+import { ACTION_NAMES, DISASTERS, LOOKS, REGIONS, SEASONS, TERRAINS, TRIGGER_EVENTS, WEATHERS, type Law, type WorldState } from '@metaville/shared';
 import { digestText, type Digest } from './digest';
 import { quoted } from './observe';
 import type { Message } from './prices';
@@ -16,8 +16,8 @@ export const EXAMPLES: WorldProposal[] = [
   {
     do: 'content', title: 'Mushrooms after the rain', reason: 'Everyone eats the same three things.', prediction: 'Foragers sell mushrooms within two days.',
     changes: [
-      { in: 'items', key: 'mushroom', to: { name: 'Mushroom', tags: ['food'], feeds: 9, heals: 0, wearLimit: null } },
-      { in: 'nodes', key: 'mushroom_ring', to: { item: 'mushroom', max: 6, regrowPerDay: 3, ticks: 110, skill: 'foraging', tool: null } },
+      { in: 'items', key: 'mushroom', to: { name: 'Mushroom', tags: ['food'], feeds: 9, heals: 0, wearLimit: null, about: 'Tastes of earth and rain.' } },
+      { in: 'nodes', key: 'mushroom_ring', to: { item: 'mushroom', max: 6, regrowPerDay: 3, ticks: 110, skill: 'foraging', tool: null, about: 'Grows in rings where the grass is long.', look: { shape: 'mushroom', colour: '#c8553d', accent: '#fff0c8' } } },
       { in: 'recipes', key: 'mushroom_meal', to: { in: { mushroom: 2, flour: 1 }, out: 'meal', qty: 1, building: 'inn', ticks: 300, skill: 'cooking' } },
     ],
     place: { count: 5 },
@@ -55,6 +55,7 @@ Each change is {"in":section,"key":name,"to":the whole new entry}. "to":null rem
 - species: name, habitat (${TERRAINS.filter(t => t !== 'wall' && t !== 'water').join(', ')}), eats, drops, helps (a skill)
 - actions: only these exist: ${ACTION_NAMES.join(', ')}. Each has enabled, ticks, requires, coins, effects.
 - triggers: {"id":same as key,"on":event,"when":condition,"effects":[...]}. Events: ${TRIGGER_EVENTS.join(', ')}.
+New items, nodes, buildings and species should say what they are in "about" (at most 160 letters). New nodes, buildings and species also have a "look": {"shape":..,"colour":"#rrggbb","accent":"#rrggbb"}. Shapes of nodes: ${LOOKS.nodes.join(', ')}; of buildings: ${LOOKS.buildings.join(', ')}; of species: ${LOOKS.species.join(', ')}.
 In all at most 60 items, 40 recipes, 20 species and 20 kinds of building. 5 ticks are a second, 3000 an hour of the town, 72000 a day.
 
 Numbers can be worked out: 5, {"val":"tax.sale_percent"}, {"arg":"total"}, {"stat":"coins","of":who}, {"count":"bread","of":who}, {"op":"+","a":..,"b":..} with + - * / min max. Stats: coins, fed, energy, health. who: actor, target, target_owner, treasury. An event brings "arg"s: item_sold has qty, unitPrice and total; item_gathered and item_crafted have qty.

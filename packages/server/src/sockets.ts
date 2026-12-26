@@ -1,5 +1,5 @@
 import type { Server } from 'node:http';
-import { ClientMessageSchema, TICKS_PER_SECOND, own, type Id, type ServerMessage, type WorldEvent, type WorldState } from '@metaville/shared';
+import { ClientMessageSchema, TICKS_PER_SECOND, own, type Id, type Look, type ServerMessage, type WorldEvent, type WorldState } from '@metaville/shared';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { WorldLoop } from './loop';
 import type { Store } from './store';
@@ -18,7 +18,7 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store): { clo
   const s = loop.state;
   // What everyone has already been sent, to send only what changed.
   const sent = new Map<Id, string>();
-  let things = '', land = landOf(s);
+  let things = '', laws = lawsOf(s), land = landOf(s);
 
   const send = (ws: WebSocket, text: string): void => {
     if (ws.readyState !== WebSocket.OPEN) return;
@@ -39,6 +39,7 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store): { clo
   wss.on('connection', ws => {
     following.set(ws, null);
     send(ws, JSON.stringify(wholeWorld(s, store)));
+    send(ws, lawsOf(s));
     ws.on('close', () => following.delete(ws));
     ws.on('error', () => ws.terminate());
     ws.on('message', raw => {
@@ -67,6 +68,8 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store): { clo
     if (s.tick % TICKS_PER_SECOND !== 0) return;
     const now = JSON.stringify({ t: 'things', nodes: Object.values(s.nodes), buildings: Object.values(s.buildings), piles: Object.values(s.piles) } satisfies ServerMessage);
     if (now !== things) { things = now; for (const ws of following.keys()) send(ws, now); }
+    const coming = lawsOf(s);
+    if (coming !== laws) { laws = coming; for (const ws of following.keys()) send(ws, coming); }
     for (const [ws, id] of following) detail(ws, id);
   });
 
@@ -77,10 +80,13 @@ const landOf = (s: WorldState): string => `${s.ruleVersion} ${s.terrain.join()}`
 /** Thoughts travel with the character instead. */
 const newsworthy = (e: WorldEvent): boolean => e.type !== 'action_failed' && e.type !== 'thought';
 
+const looksOf = (kinds: Record<string, { look?: Look | undefined }>): Record<string, Look> => Object.fromEntries(Object.entries(kinds).flatMap(([k, x]) => (x.look ? [[k, x.look]] : [])));
+const lawsOf = (s: WorldState): string => JSON.stringify({ t: 'laws', laws: Object.values(s.laws), weather: s.weather, season: s.season, disasters: Object.values(s.disasters) } satisfies ServerMessage);
+
 function wholeWorld(s: WorldState, store: Store): ServerMessage {
-  const sizes = Object.fromEntries(Object.entries(s.rules.buildings).map(([k, b]) => [k, { name: b.name, w: b.w, h: b.h }]));
+  const sizes = Object.fromEntries(Object.entries(s.rules.buildings).map(([k, b]) => [k, { name: b.name, w: b.w, h: b.h, ...(b.look ? { look: b.look } : {}) }]));
   return {
-    t: 'world', tick: s.tick, width: s.width, height: s.height, terrain: s.terrain, sizes,
+    t: 'world', tick: s.tick, width: s.width, height: s.height, terrain: s.terrain, sizes, looks: { nodes: looksOf(s.rules.nodes), species: looksOf(s.rules.species) },
     buildings: Object.values(s.buildings), nodes: Object.values(s.nodes), piles: Object.values(s.piles),
     characters: Object.values(s.characters).map(c => characterView(s, c)), creatures: Object.values(s.creatures),
     events: store.recentEvents(NEWS_ON_ARRIVAL),

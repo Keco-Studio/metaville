@@ -4,6 +4,7 @@ import { defineConfig } from '@playwright/test';
 
 const PORT = 8795;
 export const MINDS_PORT = 8796;
+export const LAWS_PORT = 8794;
 const town = (port: number, command: string) => {
   const folder = join(tmpdir(), `metaville-e2e-${port}-${Date.now()}`);
   return {
@@ -21,5 +22,5 @@ export default defineConfig({
     { name: 'phone', use: { viewport: { width: 390, height: 844 }, hasTouch: true } },
   ],
   // Neither reads a key from this computer, and neither can reach DeepSeek.
-  webServer: [town(PORT, 'npm run build -w @metaville/web && node --import tsx packages/server/src/run.ts'), town(MINDS_PORT, 'node --import tsx packages/web/e2e/town-with-minds.ts')],
+  webServer: [town(PORT, 'npm run build -w @metaville/web && node --import tsx packages/server/src/run.ts'), town(MINDS_PORT, 'node --import tsx packages/web/e2e/town-with-minds.ts'), town(LAWS_PORT, 'node --import tsx packages/web/e2e/town-with-laws.ts')],
 });

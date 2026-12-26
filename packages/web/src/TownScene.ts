@@ -1,4 +1,4 @@
-import type { CharacterView, Creature, Id, Pile, Pos, ServerMessage } from '@metaville/shared';
+import { own, type CharacterView, type Creature, type Id, type Look, type Pile, type Pos, type ServerMessage } from '@metaville/shared';
 import Phaser from 'phaser';
 import { TH, TW, inFront, spot } from './art/angle';
 import { CHUNK, Land } from './art/ground';
@@ -123,13 +123,13 @@ export class TownScene extends Phaser.Scene {
       seen.add(id);
       // Trees and rocks stand a little off the middle of their tile, so that they never look planted in rows.
       const loose = n.kind !== 'fishing_spot', dx = loose ? (hash(n.pos.x, n.pos.y, 5) - 0.5) * 0.6 : 0, dy = loose ? (hash(n.pos.x, n.pos.y, 6) - 0.5) * 0.6 : 0;
-      this.stand(id, n.pos.x + 0.5 + dx, n.pos.y + 0.5 + dy, wind => this.pics.node(n.kind, part, seed, wind),
+      this.stand(id, n.pos.x + 0.5 + dx, n.pos.y + 0.5 + dy, wind => this.pics.node(n.kind, part, seed, wind, own(w.looks.nodes, n.kind)),
         { flat: n.kind === 'fishing_spot', moves: ['tree', 'herb_patch', 'fishing_spot'].includes(n.kind) && !(n.kind === 'tree' && part === 0), tall: n.kind === 'tree', note: String(part), foot: n.kind === 'rock' || n.kind === 'ore_vein' ? 7 : 3 });
     }
     for (const b of t.buildings) {
-      const d = w.sizes[b.kind] ?? { w: 1, h: 1 }, id = `building-${b.id}`, broken = b.condition <= 0, block = this.blocks.find(k => k.x === b.pos.x && k.y === b.pos.y)!;
+      const d = own(w.sizes, b.kind) ?? { w: 1, h: 1, look: undefined }, id = `building-${b.id}`, broken = b.condition <= 0, block = this.blocks.find(k => k.x === b.pos.x && k.y === b.pos.y)!;
       seen.add(id);
-      const draw = (): string => this.pics.building(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3), { base, smoke, sails, door } = (draw(), extraOf(draw()));
+      const draw = (): string => this.pics.building(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look), { base, smoke, sails, door } = (draw(), extraOf(draw()));
       const o = this.stand(id, b.pos.x + d.w / 2, b.pos.y + d.h / 2, draw, { tall: true, note: String(broken), base, depth: block.depth });
       if (!o) continue;
       if (broken) { this.shine(o.image, 0x8f86a0); continue; }
@@ -219,11 +219,13 @@ export class TownScene extends Phaser.Scene {
     for (const a of creatures) this.place(a.id, a.pos, undefined, a.species);
   }
 
+  private lookOf(species: string): Look | undefined { return this.world && own(this.world.looks.species, species); }
+
   private place(id: Id, pos: Pos, view?: CharacterView, species?: string): void {
     const now = this.time.now, to = { x: pos.x + 0.5, y: pos.y + 0.5 };
     let m = this.movers.get(id);
     if (!m) {
-      const sprite = this.add.image(0, 0, view ? this.pics.person(view, 'down', { kind: 'still' }) : this.pics.creature(species!, 0));
+      const sprite = this.add.image(0, 0, view ? this.pics.person(view, 'down', { kind: 'still' }) : this.pics.creature(species!, 0, this.lookOf(species!)));
       sprite.setOrigin(0.5, view ? FOOT.y / sprite.height : 0.95);
       const shade = this.add.image(0, 0, this.pics.blob()).setDepth(DEPTH.shadow + 0.5).setAlpha(SHADOW);
       m = { sprite, shade, at: to, from: to, to, start: now, ms: 1, moved: now, seed: seedOf(id), ...(species ? { species } : {}) };
@@ -306,7 +308,7 @@ export class TownScene extends Phaser.Scene {
     m.shade.setPosition(x + 3, y).setAlpha(SHADOW * this.light.shadows);
     if (!v) {
       const hop = k < 1 ? Math.floor(now / 140) % 2 : Math.floor((now + m.seed) / 700) % 2;
-      m.sprite.setTexture(this.pics.creature(m.species!, hop)).setFlipX(m.to.x < m.from.x);
+      m.sprite.setTexture(this.pics.creature(m.species!, hop, this.lookOf(m.species!))).setFlipX(m.to.x < m.from.x);
       this.shine(m.sprite);
       return;
     }

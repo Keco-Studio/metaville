@@ -1,7 +1,7 @@
 import type { Character, CharacterView, Id, ServerMessage, WorldEvent } from '@metaville/shared';
 import Phaser from 'phaser';
 import { connect } from './net';
-import { $, addNews, markPerson, showCaption, showClock, showDetail, showPeople } from './panel';
+import { $, addNews, markPerson, showCaption, showClock, showComing, showDetail, showPeople } from './panel';
 import { TownScene } from './TownScene';
 import { welcome } from './welcome';
 
@@ -17,6 +17,7 @@ let since = 0;
 let detail: Character | null = null;
 /** How long a line stays on screen. */
 const SPEECH_MS = 8000;
+let coming: Extract<ServerMessage, { t: 'laws' }> | null = null;
 let speech: { event: WorldEvent; until: number } | null = null;
 
 const name = (id: Id | undefined): string => (id && people.get(id)?.name) || 'Someone';
@@ -60,6 +61,7 @@ function receive(m: ServerMessage): void {
       if (!pinned && id && id !== watching && performance.now() - since > STAY_MS) watch(id); else caption();
       return;
     }
+    case 'laws': coming = m; return showComing(m, Number(page.tick), name);
     case 'detail': if (m.character.id === pinned) { detail = m.character; drawDetail(); }
   }
 }
@@ -74,7 +76,7 @@ function caption(): void {
   showCaption(people.get(watching ?? ''), now && `${name(now.actorId)}: "${now.data.text}"`);
 }
 
-function setTick(t: number): void { page.tick = String(t); showClock(t); scene.setTime(t); }
+function setTick(t: number): void { page.tick = String(t); showClock(t); if (coming) showComing(coming, t, name); scene.setTime(t); }
 function drawDetail(): void { showDetail(detail, detail ? people.get(detail.id)?.doing ?? '' : '', () => pin(null)); }
 
 function watch(id: Id | null): void {

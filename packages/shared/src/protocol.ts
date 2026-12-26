@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import type { Disaster, Law, Season, Weather } from './laws';
+import type { Look } from './rules';
 import type { Building, Character, Creature, Pile, ResourceNode, Terrain, WorldEvent } from './world';
 
 /** What everyone can see of a character. */
@@ -7,7 +9,9 @@ export type CharacterView = Pick<Character, 'id' | 'name' | 'look' | 'pos' | 'fa
 export type ServerMessage =
   /** Everything, on connecting. */
   | {
-    t: 'world'; tick: number; width: number; height: number; terrain: Terrain[]; sizes: Record<string, { name: string; w: number; h: number }>;
+    t: 'world'; tick: number; width: number; height: number; terrain: Terrain[]; sizes: Record<string, { name: string; w: number; h: number; look?: Look }>;
+    /** How to draw plants and creatures that were invented later. */
+    looks: { nodes: Record<string, Look>; species: Record<string, Look> };
     buildings: Building[]; nodes: ResourceNode[]; characters: CharacterView[]; creatures: Creature[]; piles: Pile[]; events: WorldEvent[];
   }
   /** Those that changed since the last frame. */
@@ -15,6 +19,8 @@ export type ServerMessage =
   /** Full lists, at most once a second. */
   | { t: 'things'; nodes: ResourceNode[]; buildings: Building[]; piles: Pile[] }
   | { t: 'events'; events: WorldEvent[] }
+  /** On connecting, and when any of it changes. */
+  | { t: 'laws'; laws: Law[]; weather: Weather; season: Season; disasters: Disaster[] }
   /** Once a second for the character being followed. */
   | { t: 'detail'; character: Character };
 

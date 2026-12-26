@@ -1,8 +1,9 @@
-import type { CharacterView } from '@metaville/shared';
+import type { CharacterView, Look } from '@metaville/shared';
 import type Phaser from 'phaser';
 import { SAIL_FRAMES, building, lamp, sack, sails, type Painted } from './art/buildings';
 import { CHUNK, waterSheet } from './art/ground';
 import { apples, boulder, bush, cat, chicken, creature, fishing, flowers, herbs, lean, lily, pine, reeds, slabs, stump, sunflowers, tree, wheat } from './art/nature';
+import { inventedCreature, inventedPlant } from './art/invented';
 import { outfit, person, type Outfit, type Pose, type View } from './art/people';
 import { P, hash, type Halo, type Sprite } from './art/pixels';
 
@@ -15,6 +16,9 @@ export const lights = new Map<string, Halo[]>();
 type Extras = Omit<Painted, 'sprite' | 'shadow'>;
 const extras = new Map<string, Extras>();
 export const extraOf = (key: string): Extras => extras.get(key) ?? { base: [0, 0] };
+
+/** Part of a picture's name, so that a changed look is painted anew. */
+const tag = (l?: Look): string => (l ? `-${l.shape}-${l.colour}-${l.accent}` : '');
 
 function canvas(w: number, h: number, data?: Uint8ClampedArray): HTMLCanvasElement {
   const c = document.createElement('canvas');
@@ -68,9 +72,9 @@ export class Pictures {
   dot(): string { return this.raw('dot', 1, 1, () => new Uint8ClampedArray([255, 255, 255, 255])); }
   puff(): string { return this.raw('puff', 16, 16, () => { const d = new Uint8ClampedArray(1024); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if ((x - 7.5) ** 2 + (y - 7.5) ** 2 < 58) d.set(x + y < 15 ? [255, 252, 244, 255] : [226, 214, 226, 255], (y * 16 + x) * 4); return d; }); }
 
-  building(kind: string, w: number, h: number, seed: number): string {
-    const key = `building-${kind}-${w}x${h}-${kind === 'house' ? seed % 20 : 0}`;
-    return this.make(key, () => { const { sprite, shadow, ...rest } = building(kind, w, h, kind === 'house' ? seed % 20 : seed); extras.set(key, rest); this.textures.addCanvas(`shadow-${key}`, canvas(shadow.w, shadow.h, shadow.d)); return sprite; });
+  building(kind: string, w: number, h: number, seed: number, look?: Look): string {
+    const key = `building-${kind}-${w}x${h}-${kind === 'house' ? seed % 20 : 0}${tag(look)}`;
+    return this.make(key, () => { const { sprite, shadow, ...rest } = building(kind, w, h, kind === 'house' ? seed % 20 : seed, look); extras.set(key, rest); this.textures.addCanvas(`shadow-${key}`, canvas(shadow.w, shadow.h, shadow.d)); return sprite; });
   }
   slabs(long: number): string { return this.make(`slabs-${long}`, () => slabs(long, long)); }
   sails(now: number): string { const f = Math.floor(now / 90) % SAIL_FRAMES; return this.make(`sails-${f}`, () => sails(f)); }
@@ -78,8 +82,9 @@ export class Pictures {
   pile(): string { return this.make('pile', sack); }
 
   /** `part` is how much is left, from 0 to 2. `wind` is -1, 0 or 1. */
-  node(kind: string, part: number, seed: number, wind: number): string {
+  node(kind: string, part: number, seed: number, wind: number, look?: Look): string {
     const v = seed % 5, sway = (s: Sprite, still: number): Sprite => (wind ? lean(s, wind * 1.6, still) : s);
+    if (look) return this.make(`new-${kind}-${part}-${wind}${tag(look)}`, () => sway(inventedPlant(look, part), 0.3));
     switch (kind) {
       case 'field': return this.make(`field-${v}-${part}-${wind}`, () => sway(wheat(v, part), 0.3));
       case 'tree': return part === 0 ? this.make('stump', stump) : this.make(`tree-${v}-${wind}`, () => { const t = tree(v + 3, [P.leaf, P.leaf, P.leaf2, P.olive, P.leaf][v], [1.1, 1, 0.9, 0.95, 1.18][v]); return sway(v === 1 ? apples(t, 5) : t, 0.35); });
@@ -111,7 +116,7 @@ export class Pictures {
       return person(o, view, pose);
     });
   }
-  creature(species: string, f: number): string { return this.make(`creature-${species}-${f}`, () => creature(species, f)); }
+  creature(species: string, f: number, look?: Look): string { return this.make(`creature-${species}-${f}${tag(look)}`, () => (look ? inventedCreature(look, f) : creature(species, f))); }
   chicken(f: number): string { return this.make(`chicken-${f}`, () => chicken(f)); }
   cat(f: number): string { return this.make(`cat-${f}`, () => cat(f)); }
 }

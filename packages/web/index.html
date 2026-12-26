@@ -29,6 +29,10 @@
   body.with-panel #panel { display: flex; }
   h2 { font-size: 14px; margin: 0 0 4px; }
   ol, ul { list-style: none; margin: 0; padding: 0; }
+  #coming li { padding: 4px 0; overflow-wrap: anywhere; }
+  #coming li + li { border-top: 1px dashed #dba965; }
+  #coming p { margin: 2px 0 0; }
+  #coming .title { font-weight: bold; }
   #news li { padding: 3px 0; border-bottom: 1px dashed #dba965; overflow-wrap: anywhere; }
   #people { display: flex; flex-wrap: wrap; gap: 4px; }
   #people button { background: none; border: 1px solid var(--inner); border-radius: 4px; padding: 4px 8px; }
@@ -54,6 +58,7 @@
   </main>
   <aside id="panel">
     <div id="detail"></div>
+    <section id="coming" class="box" aria-labelledby="coming-title" hidden><h2 id="coming-title">Coming changes</h2><ul></ul></section>
     <section class="box"><h2 id="news-title">News</h2><ol id="news" aria-labelledby="news-title"></ol></section>
     <section class="box"><h2>People</h2><ul id="people"></ul></section>
   </aside>

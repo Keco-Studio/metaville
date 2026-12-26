@@ -1,4 +1,4 @@
-import { dayOf, hourOf, isNight, own, type Bundle, type Character, type Id, type Offer, type Pos, type WorldState } from '@metaville/shared';
+import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Bundle, type Character, type Id, type Law, type Offer, type Pos, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
 import { countItem, distance, hired, holderOf, mayUse, recentPrice, tile, usable } from '@metaville/sim';
 import type { Memory } from './budget';
 
@@ -40,8 +40,10 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
   return [
     section('What you remember', [...recall.days.map(m => `Day ${dayOf(m.tick)}: ${quoted(m.text, 400)}`), ...notes.map(m => `About ${nameOf(s, m.about!)}: ${quoted(m.text, 160)}`)]),
     section('What just happened', recall.recent),
+    section('Coming laws', Object.values(s.laws).map(l => comingLaw(s, l, id))),
     section('You now', [
-      `Day ${dayOf(s.tick)}, ${String(h).padStart(2, '0')}:00${isNight(s.tick) ? ', night, when most people sleep' : ''}.`,
+      `Day ${dayOf(s.tick)}, ${String(h).padStart(2, '0')}:00${isNight(s.tick) ? ', night, when most people sleep' : ''}. It is ${s.season}, ${WEATHER[s.weather.kind]}.`,
+      ...Object.values(s.disasters).map(d => `A ${d.kind} is coming ${inTime(d.strikesTick - s.tick)}.`),
       `Food ${level(me.needs.fed, 'very hungry', 'hungry')}, energy ${level(me.needs.energy, 'exhausted', 'tired')}, health ${level(me.needs.health, 'in danger', 'unwell')}.`,
       `You have ${me.coins} coins and carry ${items || 'nothing'}.`,
       home && `Home: ${home.id}, ${far(home.pos)} tiles away. You stand at x ${me.pos.x}, y ${me.pos.y}.`,
@@ -71,6 +73,23 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
     })),
     townWork(s),
   ].filter(Boolean).join('\n\n');
+}
+
+const WEATHER: Record<Weather['kind'], string> = { clear: 'and the sky is clear', rain: 'and it rains, so things grow well and walking is slower', storm: 'and there is a storm, so walking is slow', drought: 'and there is a drought, so little grows', snow: 'and it snows, so little grows and walking is slow' };
+/** Roughly how long until something, as people say it. */
+export function inTime(ticks: number): string {
+  const days = ticks >= TICKS_PER_DAY ? Math.round(ticks / TICKS_PER_DAY) : 0, hours = Math.round(ticks / TICKS_PER_HOUR);
+  return days >= 1 ? `in ${days} day${days === 1 ? '' : 's'}` : hours >= 1 ? `in ${hours} hour${hours === 1 ? '' : 's'}` : 'within the hour';
+}
+/** A change to the rules, in as few words as will do. */
+function changeText(s: WorldState, c: RuleChange): string {
+  const was: unknown = c.in === 'triggers' ? s.rules.triggers.find(t => t.id === c.key) : own<unknown>(s.rules[c.in] as Record<string, unknown>, c.key), plain = (x: unknown): boolean => typeof x === 'number' || typeof x === 'boolean';
+  if (plain(was) && plain(c.to)) return `${c.key} from ${was} to ${c.to}`;
+  return c.to === null ? `no more ${c.key}` : `${was === undefined ? 'new' : 'changed'}: ${c.key} ${quoted(JSON.stringify(c.to).replaceAll('"', ''), 200)}`;
+}
+function comingLaw(s: WorldState, l: Law, id: Id): string {
+  const said = l.petitions.find(p => p.by === id);
+  return `"${quoted(l.title, 60)}" (${l.id}) ${inTime(l.effectTick - s.tick)}: ${l.changes.slice(0, 5).map(c => changeText(s, c)).join('; ')}. The reason given: "${quoted(l.reason, 300)}" ${said ? `You spoke ${said.stance} it.` : `If it matters to you, speak for or against it: {"type":"petition","lawId":"${l.id}","stance":"against","text":"..."}`}`;
 }
 
 function market(s: WorldState, me: Character): string {

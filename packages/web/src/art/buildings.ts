@@ -1,6 +1,6 @@
-import { own } from '@metaville/shared';
+import { own, type Look } from '@metaville/shared';
 import { FALL, RISE, plan } from './angle';
-import { P, Sprite, at, cells, cl, fbm, fl, foliage, hash, noise, rgb, type Ramp } from './pixels';
+import { P, Sprite, at, cells, cl, fbm, fl, foliage, hash, noise, rgb, tones, type Ramp } from './pixels';
 import { blossom } from './nature';
 
 /** Room around the edge of a picture for eaves and plants. */
@@ -29,11 +29,18 @@ type To = (x: number, y: number, z: number) => [number, number];
  */
 export type Painted = { sprite: Sprite; base: [number, number]; shadow: Sprite; smoke?: [number, number]; sails?: [number, number]; door?: [number, number] };
 
+/** How a building invented later is built, from its shape and its two colours. */
+function styled({ shape: s, colour, accent }: Look): Style {
+  const o: Style = { roof: tones(colour), paint: tones(accent), open: true };
+  return s === 'tower' ? { ...o, storeys: 2, stone: true } : s === 'hall' ? { ...o, stone: true } : { ...o, vines: P.leaf };
+}
 /** Any kind at any size: kinds invented later get a plain cottage. */
-export function building(kind: string, w: number, h: number, seed: number): Painted {
+export function building(kind: string, w: number, h: number, seed: number, look?: Look): Painted {
   const { front, side } = plan(w, h);
   if (kind === 'well') { const sprite = well(), at = place(24 - front / 2 + side / 2, sprite.h - 10 + (front * RISE + side * FALL) / 2, side); return { sprite, base: [24, sprite.h - 10], shadow: cast(sprite, at, front, side, 34, 0) }; }
   if (kind === 'market') return market(front, side);
+  if (look?.shape === 'stall') return market(front, side, [tones(look.colour), tones(look.accent)]);
+  if (look) return cottage(styled(look), kind, h, front, side, seed);
   return cottage(own(STYLES, kind) ?? HOUSES[seed % HOUSES.length], kind, h, front, side, seed);
 }
 /** Lays a building out with its nearest corner at cx, cy. */
@@ -141,8 +148,8 @@ function sign(s: Sprite, what: NonNullable<Style['sign']>, x: number, y: number)
 
 const BROW = 5;
 /** How high the walls and the roof of a building show in the picture, for a building `h` tiles deep. */
-export function shape(kind: string, h: number): { eaves: number; ridge: number; walls: number; roof: number } {
-  const D = plan(1, h).side, eaves = own(STYLES, kind)?.storeys === 2 ? 128 : kind === 'mill' ? 96 : 88, ridge = D * 0.42, p = ridge / (D / 2), hang = BROW * (p + FALL);
+export function shape(kind: string, h: number, storeys = own(STYLES, kind)?.storeys): { eaves: number; ridge: number; walls: number; roof: number } {
+  const D = plan(1, h).side, eaves = storeys === 2 ? 128 : kind === 'mill' ? 96 : 88, ridge = D * 0.42, p = ridge / (D / 2), hang = BROW * (p + FALL);
   return { eaves, ridge, walls: eaves - hang, roof: (D / 2) * (p + FALL) + hang };
 }
 
@@ -193,7 +200,7 @@ function wall(o: Style, w: number, eaves: number, peak: number, seed: number, fr
 }
 
 function cottage(o: Style, kind: string, h: number, W: number, D: number, seed: number): Painted {
-  const R = (n: number): number => hash(n, 5, seed), { eaves, ridge } = shape(kind, h), over = 8, brow = BROW, p = ridge / (D / 2);
+  const R = (n: number): number => hash(n, 5, seed), { eaves, ridge } = shape(kind, h, o.storeys), over = 8, brow = BROW, p = ridge / (D / 2);
   const cx = D + EDGE, cy = Math.ceil(W * RISE + D * FALL + eaves + ridge + 20), s = new Sprite(W + D + EDGE * 2, cy + 22), to = place(cx, cy, D);
   const front = wall(o, W, eaves, 0, seed, true), mill = kind === 'mill', feature = fl(seed / 2) % 3, side = wall(o, D, eaves, ridge, seed + 3, false, feature);
   const long = W + over * 2, half = D / 2 + brow, steps = fl(half * (p + FALL) * 1.05), k = half / steps, roofAt = (y: number): number => eaves + ridge - Math.abs(y - D / 2) * p;
@@ -309,9 +316,9 @@ export function sails(frame: number): Sprite {
   return s;
 }
 
-function market(W: number, D: number): Painted {
+function market(W: number, D: number, cloth: Ramp[] = [P.red, P.teal, P.blue]): Painted {
   const cx = D + EDGE, cy = Math.ceil(W * RISE + D * FALL + 98), s = new Sprite(W + D + EDGE * 2, cy + 14), to = place(cx, cy, D);
-  const n = Math.max(1, Math.round(W / 64)), each = W / n, goods = [[P.red, P.gold, P.leaf], [P.hay, P.violet, P.pink], [P.gold, P.red, P.olive]], cloth = [P.red, P.teal, P.blue], d0 = Math.min(4, D / 5), deep = D - d0 - 4;
+  const n = Math.max(1, Math.round(W / 64)), each = W / n, goods = [[P.red, P.gold, P.leaf], [P.hay, P.violet, P.pink], [P.gold, P.red, P.olive]], d0 = Math.min(4, D / 5), deep = D - d0 - 4;
   const post = (x: number, y: number, tall: number): void => { for (let z = 0; z < tall; z++) { const [X, Y] = to(x, y, z); for (let i = 0; i < 4; i++) s.px(X + i, Y, P.wood[4 - i]); } };
   for (let i = n - 1; i >= 0; i--) { // the far stall first
     const x0 = i * each + 4, w = each - 9;
@@ -327,7 +334,7 @@ function market(W: number, D: number): Painted {
     post(x0, D - 5, 66); post(x0 + w - 2, D - 5, 66);
     // The awning slopes down toward the street.
     const run = D - d0 + 14, sheet = new Sprite(fl(each + 2), fl(run * 1.3)), v = run / sheet.h;
-    for (let y = 0; y < sheet.h; y++) for (let x = 0; x < sheet.w; x++) { const m = x % 9; if (y > sheet.h - 5 && Math.abs(m - 4) > (y > sheet.h - 3 ? 2 : 3)) continue; sheet.px(x, y, at(fl(x / 9) & 1 ? P.plaster : cloth[i % 3], cl(0.95 - (y / sheet.h) * 0.3 - (m === 0 ? 0.1 : 0)))); }
+    for (let y = 0; y < sheet.h; y++) for (let x = 0; x < sheet.w; x++) { const m = x % 9; if (y > sheet.h - 5 && Math.abs(m - 4) > (y > sheet.h - 3 ? 2 : 3)) continue; sheet.px(x, y, at(fl(x / 9) & 1 ? P.plaster : cloth[i % cloth.length], cl(0.95 - (y / sheet.h) * 0.3 - (m === 0 ? 0.1 : 0)))); }
     const [ax, ay] = to(x0 - 4, d0 - 6, 84); s.lay(sheet, ax, ay, [1, -RISE], [v, v * FALL + (20 * v) / run]);
     const [lx, ly] = to(x0 + w / 2, D + 5, 58); s.rect(lx, ly, 5, 7, '#ffd978'); s.rect(lx, ly - 1, 5, 1, P.iron[1]); s.light(fl(lx), fl(ly), 5, 7, '#ffe9a8');
   }

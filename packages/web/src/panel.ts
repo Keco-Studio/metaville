@@ -1,4 +1,4 @@
-import { dayOf, hourOf, type Character, type CharacterView, type Id, type WorldEvent } from '@metaville/shared';
+import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, type Character, type CharacterView, type Id, type ServerMessage, type WorldEvent } from '@metaville/shared';
 
 const NEWS = 20;
 export const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -14,6 +14,9 @@ const pretty = (id: unknown): string => String(id ?? 'something').replaceAll('_'
 const COUNTED = new Set(['tool', 'meal', 'plank']);
 const some = (n: unknown, item: unknown): string => `${n} ${pretty(item)}${Number(n) !== 1 && COUNTED.has(String(item)) ? 's' : ''}`;
 const coins = (n: unknown): string => `${Math.round(Number(n))} ${Math.round(Number(n)) === 1 ? 'coin' : 'coins'}`;
+
+const WEATHER: Record<string, string> = { clear: 'The sky is clear again', rain: 'It starts to rain', storm: 'A storm breaks over the town', drought: 'A drought begins', snow: 'It starts to snow' };
+const LAND: Record<string, string> = { forest: 'a forest', meadow: 'a meadow', hills: 'hills', lake: 'a lake' };
 
 /** An event in plain words, or null if it is not worth reading. */
 export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): string | null {
@@ -36,6 +39,18 @@ export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): s
     case 'announcement': return String(d.text);
     case 'coins_minted': return `${coins(d.amount)} came into the world`;
     case 'coins_burned': return `${coins(d.amount)} left the world`;
+    case 'law_announced': return `A new law is coming in ${d.days} ${d.days === 1 ? 'day' : 'days'}: ${d.title}`;
+    case 'petitioned': return `${a} speaks ${d.stance} "${d.title}": "${d.text}"`;
+    case 'law_amended': return `The law "${d.title}" is softened. ${d.reason}`;
+    case 'law_delayed': return `The law "${d.title}" is put off by a minute`;
+    case 'law_withdrawn': return `The law "${d.title}" is dropped. ${d.reason}`;
+    case 'law_enacted': return `The law "${d.title}" is now in force`;
+    case 'weather_changed': return WEATHER[String(d.weather)] ?? 'The weather is changing';
+    case 'season_changed': return `It is ${d.season} now`;
+    case 'disaster_warned': return `A ${d.disaster} is coming in a day. ${d.reason}`;
+    case 'disaster_struck': return `A ${d.disaster} has struck the town`;
+    case 'region_opened': return `New land is open in the ${d.side}: ${LAND[String(d.region)] ?? d.region}`;
+    case 'placed': return `${d.count} new ${pretty(d.what)} ${d.count === 1 ? 'was' : 'were'} seen near town`;
     case 'rules_changed': return 'The rules of the world have changed';
     case 'day_start': return `Day ${d.day} begins`;
     default: return null;
@@ -45,12 +60,35 @@ export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): s
 export function addNews(events: WorldEvent[], name: (id: Id | undefined) => string): void {
   const list = $('news');
   list.querySelector('.none')?.remove();
+  const enacted = new Set(events.filter(e => e.type === 'law_enacted').map(e => e.tick));
   for (const e of events) {
-    const text = sentence(e, name);
+    // A law in force says more than that some rule has changed.
+    const text = e.type === 'rules_changed' && enacted.has(e.tick) ? null : sentence(e, name);
     if (text) list.prepend(el('li', text));
   }
   while (list.children.length > NEWS) list.lastChild!.remove();
   if (list.children.length === 0) list.append(el('li', 'Nothing yet. The day is just beginning.', 'none'));
+}
+
+/** Roughly how long until something. */
+export function until(ticks: number): string {
+  const days = ticks >= TICKS_PER_DAY ? Math.round(ticks / TICKS_PER_DAY) : 0, hours = Math.round(ticks / TICKS_PER_HOUR);
+  return days >= 1 ? `in ${days} ${days === 1 ? 'day' : 'days'}` : hours >= 1 ? `in ${hours} ${hours === 1 ? 'hour' : 'hours'}` : 'within the hour';
+}
+let shown = '';
+/** Laws and disasters on their way. Built again only when a word of it changes. */
+export function showComing(m: Extract<ServerMessage, { t: 'laws' }>, tick: number, name: (id: Id | undefined) => string): void {
+  const items = [
+    ...m.disasters.map(d => [`A ${d.kind}`, until(d.strikesTick - tick)]),
+    ...m.laws.map(l => {
+      const count = (stance: string): number => l.petitions.filter(p => p.stance === stance).length;
+      return [l.title, `${until(l.effectTick - tick)}. ${l.reason}`, ...(l.petitions.length > 0 ? [`${count('for')} for, ${count('against')} against`] : []), ...l.petitions.slice(-2).map(p => `${name(p.by)}, ${p.stance}: "${p.text}"`)];
+    }),
+  ], text = JSON.stringify(items);
+  if (text === shown) return;
+  shown = text;
+  $('coming').hidden = items.length === 0;
+  $('coming').querySelector('ul')!.replaceChildren(...items.map(([title, ...lines]) => { const li = el('li'); li.append(el('p', title, 'title'), ...lines.map(l => el('p', l))); return li; }));
 }
 
 export function showPeople(people: CharacterView[], pick: (id: Id) => void): void {

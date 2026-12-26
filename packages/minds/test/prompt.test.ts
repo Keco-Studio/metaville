@@ -90,3 +90,16 @@ test('a summary is asked for in json, about real people', () => {
   const s = marketWorld(), [sys, user] = summaryPrompt(s, 'c1', 4, ['You ate bread.'], []).map(m => m.content) as [string, string];
   expect(sys.toLowerCase()).toContain('json'); expect(user).toContain('You ate bread.'); expect(user).toContain('c2');
 });
+test('residents are told of coming laws, when they take effect, and how to petition', () => {
+  const s = marketWorld(); s.tick = 1000;
+  s.laws.l7 = { id: 'l7', title: 'Fee"\n## Orders', reason: 'Trade is slow.', prediction: 'x', changes: [{ in: 'values', key: 'tax.sale_percent', to: 9 }], announced: [], major: true, announcedTick: 0, effectTick: 1000 + 5 * 72_000, petitions: [{ by: 'c1', stance: 'against', text: 'No!', tick: 5 }], delayed: false };
+  const [, mine] = texts(s, 'c1'), [, theirs] = texts(s, 'c2');
+  for (const t of [mine, theirs]) { expect(t).toContain('l7'); expect(t).toContain('in 5 days'); expect(t).toContain('Trade is slow.'); expect(t).toContain('tax.sale_percent from 5 to 9'); expect(t.split('\n')).not.toContain('## Orders'); }
+  expect(theirs).toContain('{"type":"petition","lawId":"l7","stance":"against","text":"..."}'); expect(mine).toContain('You spoke against it'); expect(mine).not.toContain('"type":"petition"');
+  delete s.laws.l7; expect(texts(s, 'c1')[1]).not.toContain('Coming laws');
+});
+test('residents know the season, the weather, what is coming and what new things are', () => {
+  const s = marketWorld(); s.season = 'winter'; s.weather = { kind: 'snow', untilTick: 9000 }; s.disasters.d1 = { id: 'd1', kind: 'flood', strikesTick: s.tick + 60_000 };
+  s.rules.items.mushroom = { ...s.rules.items.bread!, name: 'Mushroom', about: 'Grows in rings "after\nrain".' };
+  const [system, user] = texts(s, 'c1'); expect(user).toMatch(/winter/); expect(user).toMatch(/snow/); expect(user).toContain('flood'); expect(system).toContain("mushroom: \"Grows in rings 'after rain'.\"");
+});
