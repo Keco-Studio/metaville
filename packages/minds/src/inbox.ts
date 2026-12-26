@@ -45,7 +45,7 @@ export class Inbox {
   seen(events: WorldEvent[]): void {
     for (const e of events) {
       if (e.type === 'hired' && e.targetId) this.drop(e.targetId);
-      if (e.type === 'character_collapsed' && e.actorId) this.drop(e.actorId);
+      if ((e.type === 'character_collapsed' || e.type === 'lodged' || e.type === 'left') && e.actorId) this.drop(e.actorId);
     }
   }
 }

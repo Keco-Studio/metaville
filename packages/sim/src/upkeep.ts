@@ -24,7 +24,7 @@ export function runUpkeep(s: WorldState, events: WorldEvent[]): void {
 }
 
 function tireAndHunger(s: WorldState, events: WorldEvent[], ch: Character): void {
-  if (ch.status === 'collapsed') return;
+  if (ch.status === 'collapsed' || ch.lodged) return;
   const part = NEEDS_EVERY / TICKS_PER_DAY, n = ch.needs;
   // Checked before a good meal can heal it away.
   if (n.health === 0) return collapse(s, events, ch);

@@ -10,6 +10,17 @@ const TICK_MS = 1000 / TICKS_PER_SECOND;
 /** Behind by more than this, the world slows down instead of rushing to catch up. */
 const MAX_CATCH_UP = 10;
 
+/** Whoever decides who comes and goes. All of it is saved together with the tick it belongs to. */
+export interface Door {
+  beforeTick(s: WorldState, tick: number): Input[];
+  /** Within the transaction of the tick. */
+  record(s: WorldState, events: WorldEvent[]): void;
+  /** After it. */
+  settled(): void;
+  /** Instead, if the tick failed. */
+  broke(): void;
+}
+
 /** Runs the world and records enough to bring it back. */
 export class WorldLoop {
   private readonly inbox = new Inbox();
@@ -18,6 +29,7 @@ export class WorldLoop {
   private timer: NodeJS.Timeout | undefined;
   private failed = false;
   private keeper: LawKeeper | null = null;
+  private door: Door | null = null;
 
   /** The owner has stopped the world. It stays stopped through a restart. */
   paused: boolean;
@@ -57,15 +69,16 @@ export class WorldLoop {
   }
   /** Whoever looks after the laws. */
   keep(keeper: LawKeeper): void { this.keeper = keeper; }
+  welcome(door: Door): void { this.door = door; }
   onFail(fn: (e: unknown) => void): void { this.failListeners.add(fn); }
 
   step(): void {
     if (this.failed || this.paused) return;
     const s = this.state, tick = s.tick + 1, told = this.inbox.drain(s), dropped = new Set(told.flatMap(x => (x.kind === 'withdraw_law' ? [x.lawId] : [])));
     // A law withdrawn on its last tick does not take effect.
-    const inputs = [...(this.keeper?.beforeTick(s, tick) ?? []).filter(x => x.kind !== 'enact_law' || !dropped.has(x.lawId)), ...told];
+    const inputs = [...(this.door?.beforeTick(s, tick) ?? []), ...(this.keeper?.beforeTick(s, tick) ?? []).filter(x => x.kind !== 'enact_law' || !dropped.has(x.lawId)), ...told];
     const laws = inputs.flatMap(x => (x.kind === 'enact_law' ? [x.lawId] : []));
-    if (laws.length > 0) return this.enact(tick, inputs, laws);
+    if (laws.length > 0 || inputs.some(x => x.kind === 'arrive' || x.kind === 'leave')) return this.whole(tick, inputs, laws);
     if (inputs.some(x => x.kind === 'set_rules' || x.kind === 'repeal_law')) this.store.saveSnapshot(s);
     if (inputs.length > 0) this.store.transaction(() => { this.store.logInputs(tick, inputs); this.taken(); });
     let events: WorldEvent[];
@@ -90,11 +103,11 @@ export class WorldLoop {
     this.done(tick, events);
   }
 
-  /** A tick in which a law takes effect. All of it is saved at once, or none, and the world can always start again from just before. */
-  private enact(tick: number, inputs: Input[], laws: Id[]): void {
+  /** A tick in which a law takes effect or someone comes or goes. All of it is saved at once, or none, and the world can always start again from just before. */
+  private whole(tick: number, inputs: Input[], laws: Id[]): void {
     const s = this.state;
     let events: WorldEvent[] = [];
-    this.store.beginAttempt(s, laws);
+    if (laws.length > 0) this.store.beginAttempt(s, laws); else if (inputs.some(x => x.kind === 'set_rules' || x.kind === 'repeal_law')) this.store.saveSnapshot(s);
     try {
       this.store.transaction(() => {
         this.store.logInputs(tick, inputs); this.taken();
@@ -103,14 +116,18 @@ export class WorldLoop {
         if (problems.length > 0) throw new Error(problems.slice(0, 3).join('; '));
         this.store.logEvents(events);
         this.keeper?.record(s, events);
+        this.door?.record(s, events);
         this.store.setLastTick(tick);
-        this.store.endAttempt();
+        if (laws.length > 0) this.store.endAttempt();
       });
     } catch (e) {
+      this.door?.broke();
+      if (laws.length === 0) return this.fail(new Error(`tick ${tick} failed as someone came or went`, { cause: e }));
       this.store.setAttempt({ lawIds: laws, reason: `The world stopped as it took effect: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300) });
       return this.fail(new Error(`tick ${tick} failed as a law took effect`, { cause: e }));
     }
     this.inbox.seen(events);
+    this.door?.settled();
     this.done(tick, events);
   }
 

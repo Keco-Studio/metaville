@@ -22,7 +22,8 @@ export function giniOf(xs: number[]): number {
 const round = (n: number): number => Math.round(n * 1000) / 1000;
 
 export function measure(s: WorldState): Measures {
-  const all = Object.values(s.characters), mean = (of: 'fed' | 'energy' | 'health'): number => (all.length ? round(all.reduce((n, c) => n + c.needs[of], 0) / all.length) : 0);
+  // Whoever is lodged cannot go hungry, and would make the town look better or worse off than it is.
+  const all = Object.values(s.characters), up = all.filter(c => !c.lodged), mean = (of: 'fed' | 'energy' | 'health'): number => (up.length ? round(up.reduce((n, c) => n + c.needs[of], 0) / up.length) : 0);
   const stocks: Record<string, number> = {}, prices: Record<string, number> = {};
   for (const h of [...all, ...Object.values(s.offers)]) for (const k of h.items) stocks[k.item] = (stocks[k.item] ?? 0) + k.qty;
   for (const item of Object.keys(s.rules.items)) { const p = recentPrice(s, item); if (p !== null) prices[item] = round(p); }

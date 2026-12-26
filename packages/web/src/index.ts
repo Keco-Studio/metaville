@@ -50,15 +50,25 @@ function receive(m: ServerMessage): void {
       watch(pinned ?? (watching && people.has(watching) ? watching : null));
       if (pinned) net?.send({ t: 'follow', id: pinned });
       return setTick(m.tick);
-    case 'frame':
+    case 'frame': {
+      const fresh = m.characters.some(c => !people.has(c.id));
       for (const c of m.characters) {
         const before = people.get(c.id)?.thought;
         people.set(c.id, c);
         if (c.id === watching && c.thought !== before) think(c, m.tick);
       }
+      if (fresh) { showPeople([...people.values()], id => pin(id)); markPerson(pinned); }
       scene.move(m.characters, m.creatures);
       caption();
       return setTick(m.tick);
+    }
+    case 'gone':
+      people.delete(m.id); scene.remove(m.id);
+      showPeople([...people.values()], id => pin(id)); markPerson(pinned);
+      if (onStage?.id === m.id) onStage = null;
+      if (pinned === m.id) pin(null);
+      if (watching === m.id) watch(onStage?.id ?? null);
+      return;
     case 'things': return scene.setThings(m);
     case 'events': {
       addNews(m.events, name);

@@ -73,6 +73,7 @@ export class Director {
     const thing = (kind: 'items' | 'buildings' | 'species', id: unknown): string => (own<{ name: string }>(s.rules[kind], String(id))?.name ?? 'something').toLowerCase();
     switch (e.type) {
       case 'character_collapsed': if (a) this.collapsed.set(a, s.tick); return this.add(s, a, 50);
+      case 'arrived': return this.add(s, a, 40, () => `${name(a)} has just come to town`);
       case 'recovered': if (a) this.collapsed.delete(a); return this.add(s, a, 15, () => `${name(a)} is back on their feet`);
       case 'petitioned': return this.add(s, a, 40, () => `${name(a)} speaks ${d.stance} "${d.title}"`, true);
       case 'law_announced': {

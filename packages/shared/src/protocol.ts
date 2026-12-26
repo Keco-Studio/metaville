@@ -38,6 +38,8 @@ export type ServerMessage =
   }
   /** Those that changed since the last frame. */
   | { t: 'frame'; tick: number; characters: CharacterView[]; creatures: Creature[] }
+  /** Someone has left town for good. */
+  | { t: 'gone'; id: Id }
   /** Full lists, at most once a second. */
   | { t: 'things'; nodes: ResourceNode[]; buildings: Building[]; piles: Pile[] }
   | { t: 'events'; events: WorldEvent[] }

@@ -109,7 +109,7 @@ export const trade: ActionKind<'trade'> = {
   check: (s, ch, a) => {
     if ('accept' in a) {
       const p = own(s.proposals, a.accept);
-      if (!p || p.to !== ch.id || agreed(p) || (p.kind === 'work' && hired(s, p.from))) return 'bad_target';
+      if (!p || p.to !== ch.id || agreed(p) || (p.kind === 'work' && (hired(s, p.from) || own(s.characters, p.from)?.lodged))) return 'bad_target';
       return has(s, ch, p.want);
     }
     if (!own(s.characters, a.targetId) || a.targetId === ch.id) return 'bad_target';

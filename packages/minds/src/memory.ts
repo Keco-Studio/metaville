@@ -34,6 +34,9 @@ export function retell(s: WorldState, e: WorldEvent, id: Id): string | null {
     case 'befriended': return `You made friends with a ${d.species}.`;
     case 'befriend_failed': return `A ${d.species} took your food and ran.`;
     case 'character_collapsed': return 'You collapsed and lost what you carried.';
+    case 'arrived': return `You came to live in this town${d.coins ? ` with ${d.coins} coins from its treasury` : ''}.`;
+    case 'lodged': return 'You went to rest at the inn for a while.';
+    case 'woke_up': return 'You woke at the inn.';
     case 'recovered': return 'You woke at the healer.';
     default: return null;
   }

@@ -48,7 +48,7 @@ export function liveDays(from: WorldState, count: number, prepare: (s: WorldStat
         collapsedCharacterTicks += down.size;
         if (s.tick % TICKS_PER_HOUR === 0 && hourOf(s.tick) === DAWN) check();
       }
-      days.push({ ...measure(s), peakCollapsed, peakTick, collapsedCharacterTicks, collapses, repeatCollapses, eligiblePopulation: Object.keys(s.characters).length });
+      days.push({ ...measure(s), peakCollapsed, peakTick, collapsedCharacterTicks, collapses, repeatCollapses, eligiblePopulation: Object.values(s.characters).filter(c => !c.lodged).length });
       if (stopAt(days)) break;
     }
     check();

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import type { Input, WorldState } from '@metaville/shared';
 import { createWorld } from '@metaville/sim';
+import { Admissions } from './accounts/admissions';
 import { consoleMailer } from './accounts/mail';
 import { Routes } from './accounts/routes';
 import { Sessions } from './accounts/sessions';
@@ -57,6 +58,8 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const loop = new WorldLoop(world, store);
   const keeper = new LawKeeper({ history, trial: runTrial, submit: i => loop.submit(i) });
   loop.keep(keeper);
+  const door = new Admissions({ store, state: loop.state, secret: store.secret('digests'), now: Date.now });
+  loop.welcome(door); loop.onLoad(() => door.reconcile());
   if (o.onFail) loop.onFail(o.onFail);
   const password = o.admin?.password ?? randomBytes(9).toString('base64url'), admin = new Admin(password, o.admin?.origin, { loop, store, history, keeper, thinking: () => thinking, path: o.dbPath });
   const say = (line: string): void => { admin.heard(line); o.say?.(line); };

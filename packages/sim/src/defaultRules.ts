@@ -34,7 +34,7 @@ export function defaultRules(): RuleSet {
     },
     nodes: {
       field: { item: 'grain', max: 12, regrowPerDay: 6, ticks: 150, skill: 'farming', tool: null },
-      berry_bush: { item: 'berries', max: 6, regrowPerDay: 3, ticks: 100, skill: 'foraging', tool: null },
+      berry_bush: { item: 'berries', max: 12, regrowPerDay: 10, ticks: 100, skill: 'foraging', tool: null },
       fishing_spot: { item: 'fish', max: 10, regrowPerDay: 5, ticks: 200, skill: 'fishing', tool: null },
       tree: { item: 'wood', max: 8, regrowPerDay: 1, ticks: 200, skill: 'woodcutting', tool: 'tool' },
       rock: { item: 'stone', max: 20, regrowPerDay: 1, ticks: 250, skill: 'mining', tool: 'tool' },

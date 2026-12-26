@@ -2,7 +2,7 @@ import type { Disaster, Law, Season, Weather } from './laws';
 import type { Action, ActionError } from './actions';
 import type { RuleSet } from './rules';
 
-/** Always prefixed: c1 character, b1 building, n1 node, a1 creature, o1 offer, p1 proposal, g1 pile. */
+/** Always prefixed: c1 resident, j1 someone who was sent in (never used twice), b1 building, n1 node, a1 creature, o1 offer, p1 proposal, g1 pile. */
 export type Id = string;
 export type Pos = { x: number; y: number };
 export type Driver = 'ai' | 'human' | 'routine';
@@ -38,6 +38,10 @@ export type Character = {
   lastError: ActionError | null;
   /** What failed lately, and the tick from which habit may try it again. */
   avoid: Record<string, number>;
+  /** Put to bed at the inn until their owner wakes them. They neither act nor go hungry. */
+  lodged: boolean;
+  /** Sent in by someone, rather than born here. */
+  joined: boolean;
 };
 export type ActiveAction = { action: Action; path: Pos[]; phase: 'walking' | 'doing'; ticksLeft: number; repaths: number;
   /** The agreed job being done, for hired work. Set by the engine when the work begins. */

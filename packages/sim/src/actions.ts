@@ -233,7 +233,7 @@ export function interrupt(ch: Character): void {
 }
 
 export function advance(s: WorldState, events: WorldEvent[], ch: Character): void {
-  if (ch.status === 'collapsed') return;
+  if (ch.status === 'collapsed' || ch.lodged) return;
   if (!ch.current) {
     const action = ch.plan.shift();
     if (!action) return;

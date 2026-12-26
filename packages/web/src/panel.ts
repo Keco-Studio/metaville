@@ -36,6 +36,10 @@ export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): s
     case 'repaired': return `${a} repaired a ${pretty(d.kind)}`;
     case 'befriended': return `${a} made friends with a ${pretty(d.species)}`;
     case 'character_collapsed': return `${a} collapsed`;
+    case 'arrived': return `${d.name} has come to live in town`;
+    case 'left': return `${d.name} has left town`;
+    case 'lodged': return `${a} has gone to rest at the inn`;
+    case 'woke_up': return `${a} is up and about again`;
     case 'recovered': return `${a} is back on their feet`;
     case 'food_spoiled': return `${d.qty} food went bad`;
     case 'announcement': return String(d.text);

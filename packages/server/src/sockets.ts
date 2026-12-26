@@ -121,6 +121,11 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
     if (characters.length > 0 || creatures.length > 0 || s.tick % TICKS_PER_SECOND === 0) all({ t: 'frame', tick: s.tick, characters, creatures });
     const news = events.filter(newsworthy);
     if (news.length > 0) all({ t: 'events', events: news });
+    for (const e of events) if (e.type === 'left' && e.actorId) {
+      const id = e.actorId;
+      sent.delete(id); lives.delete(id); all({ t: 'gone', id });
+      for (const [ws, who] of following) if (who === id) following.set(ws, null);
+    }
     const scene = director.onTick(s, events);
     if (scene) all({ t: 'scene', scene });
     if (s.tick % TICKS_PER_SECOND !== 0) return;
@@ -143,7 +148,7 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
 const STILL = JSON.stringify({ t: 'paused', paused: true } satisfies ServerMessage);
 const landOf = (s: WorldState): string => `${s.ruleVersion} ${s.terrain.join()}`;
 /** Thoughts travel with the character instead. */
-const newsworthy = (e: WorldEvent): boolean => e.type !== 'action_failed' && e.type !== 'thought';
+const newsworthy = (e: WorldEvent): boolean => e.type !== 'action_failed' && e.type !== 'thought' && e.type !== 'arrival_refused';
 
 const looksOf = (kinds: Record<string, { look?: Look | undefined }>): Record<string, Look> => Object.fromEntries(Object.entries(kinds).flatMap(([k, x]) => (x.look ? [[k, x.look]] : [])));
 const lawsOf = (s: WorldState): string => JSON.stringify({ t: 'laws', laws: Object.values(s.laws), weather: s.weather, season: s.season, disasters: Object.values(s.disasters) } satisfies ServerMessage);

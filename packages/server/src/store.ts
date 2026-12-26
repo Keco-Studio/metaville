@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { Id, Input, WorldEvent, WorldState } from '@metaville/shared';
@@ -6,7 +6,9 @@ import { applyTick, deserialize, serialize } from '@metaville/sim';
 import Database from 'better-sqlite3';
 
 const KEEP_SNAPSHOTS = 144;
-const MILESTONES = ['law_announced', 'law_amended', 'law_withdrawn', 'law_enacted', 'law_repealed', 'character_collapsed', 'building_built', 'befriended', 'disaster_warned', 'disaster_struck', 'region_opened', 'placed', 'season_changed'];
+const MILESTONES = ['law_announced', 'law_amended', 'law_withdrawn', 'law_enacted', 'law_repealed', 'character_collapsed', 'building_built', 'befriended', 'disaster_warned', 'disaster_struck', 'region_opened', 'placed', 'season_changed', 'arrived', 'left'];
+/** Not part of the world: what is known of the people who send characters in. Never in a copy of it, and never taken back with it. */
+const ACCOUNTS = ['accounts', 'links', 'link_asks', 'sessions', 'bindings', 'arrivals', 'grants', 'requests', 'vault', 'players'];
 export type Attempt = { lawIds: Id[]; reason: string };
 
 /** The saved world is not the one that was meant. */
@@ -38,6 +40,10 @@ export class Store {
       CREATE TABLE IF NOT EXISTS decisions (law TEXT PRIMARY KEY, tick INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS verdicts (law TEXT PRIMARY KEY, tick INTEGER NOT NULL, body TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS ideas (id INTEGER PRIMARY KEY, tick INTEGER NOT NULL, text TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS bindings (account TEXT PRIMARY KEY, character TEXT NOT NULL UNIQUE, kit INTEGER NOT NULL, coins INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS arrivals (seq INTEGER PRIMARY KEY AUTOINCREMENT, account TEXT NOT NULL UNIQUE, who TEXT NOT NULL, address TEXT NOT NULL, character TEXT NOT NULL UNIQUE, form TEXT NOT NULL, broken INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS grants (who TEXT PRIMARY KEY, account TEXT, at INTEGER NOT NULL, tick INTEGER NOT NULL, world TEXT NOT NULL, coins INTEGER NOT NULL, address TEXT, left INTEGER, erased INTEGER NOT NULL, forget INTEGER);
+      CREATE TABLE IF NOT EXISTS requests (id TEXT PRIMARY KEY, account TEXT NOT NULL, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);`);
     this.sql = {
       snapshot: this.db.prepare('INSERT OR REPLACE INTO snapshots VALUES (?, ?)'),
@@ -112,7 +118,7 @@ export class Store {
     if (!row) return null;
     const enacted = this.db.prepare("SELECT json_extract(body, '$.lawId') AS id FROM inputs WHERE tick = ? AND json_extract(body, '$.kind') = 'enact_law'").all(changed.tick) as { id: Id }[];
     const lawIds = [...enacted.map(x => x.id), ...(this.attempting()?.lawIds ?? [])];
-    this.db.prepare('VACUUM INTO ?').run(backupPath);
+    this.copyTo(backupPath);
     this.transaction(() => {
       this.forgetAfter(row.tick);
       // Those laws must not simply take effect again. The next start withdraws them.
@@ -121,7 +127,16 @@ export class Store {
     return row.tick;
   }
 
+  /** A copy of the world alone. */
+  copyTo(path: string): void {
+    this.db.prepare('VACUUM INTO ?').run(path);
+    const copy = new Database(path);
+    try { copy.transaction(() => { for (const t of ACCOUNTS) copy.exec(`DROP TABLE IF EXISTS ${t}`); })(); copy.exec('VACUUM'); } finally { copy.close(); }
+  }
+
   private forgetAfter(tick: number): void {
+    // What was given after that moment is not in the world any more, so it may be given once more.
+    this.db.prepare('UPDATE grants SET erased = 1, left = NULL WHERE tick > ?').run(tick);
     for (const table of ['snapshots', 'inputs', 'events', 'memories', 'stats', 'laws', 'ideas', 'reviews', 'decisions', 'verdicts']) this.db.prepare(`DELETE FROM ${table} WHERE tick > ?`).run(tick);
     this.setLastTick(tick);
     this.endAttempt();
@@ -134,7 +149,7 @@ export class Store {
   /** Takes the world back to a moment, and forgets all that came after. A full copy is written first. What was spent is kept elsewhere, and stays spent. */
   rewind(tick: number, backupPath: string): WorldState {
     if (tick < this.oldest()) throw new Error(`Nothing is known from before tick ${this.oldest()}`);
-    this.db.prepare('VACUUM INTO ?').run(backupPath);
+    this.copyTo(backupPath);
     let s!: WorldState;
     this.transaction(() => {
       this.forgetAfter(tick);
@@ -152,6 +167,13 @@ export class Store {
   setWaiting(xs: Input[]): void {
     if (xs.length > 0) this.db.prepare("INSERT OR REPLACE INTO meta VALUES ('waiting', ?)").run(JSON.stringify(xs));
     else this.db.prepare("DELETE FROM meta WHERE key = 'waiting'").run();
+  }
+
+  /** 32 random bytes that stay the same for as long as this world is kept. */
+  secret(name: string): Buffer {
+    const known = this.db.prepare('SELECT value FROM meta WHERE key = ?').pluck().get(`secret_${name}`) as string | undefined, value = known ?? randomBytes(32).toString('base64');
+    if (!known) this.db.prepare('INSERT INTO meta VALUES (?, ?)').run(`secret_${name}`, value);
+    return Buffer.from(value, 'base64');
   }
 
   /** Names this course of events. A world that was taken back gets a new one. */

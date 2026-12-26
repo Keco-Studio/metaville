@@ -320,6 +320,14 @@ export class TownScene extends Phaser.Scene {
     if (view) m.view = view;
   }
 
+  /** Takes someone who has left out of the picture. */
+  remove(id: Id): void {
+    const m = this.movers.get(id);
+    if (!m) return;
+    m.sprite.destroy(); m.shade.destroy(); m.label?.destroy();
+    this.movers.delete(id);
+  }
+
   follow(id: Id | null): void { this.followed = id; this.dragged = false; }
   setClose(close: boolean): void { this.close = close; this.dragged = false; this.frameUp(); }
 

@@ -11,6 +11,7 @@ export * from './market';
 export * from './changes';
 export * from './laws';
 export * from './nature';
+export * from './newcomers';
 export * from './upkeep';
 export * from './creatures';
 export * from './worldgen';

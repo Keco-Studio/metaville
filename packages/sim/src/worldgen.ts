@@ -1,7 +1,7 @@
 import { TICKS_PER_HOUR, type Character, type Id, type Pos, type Terrain, type WorldState } from '@metaville/shared';
 import { defaultRules } from './defaultRules';
 import { createItem, newId } from './inventory';
-import { footprint, isWalkable } from './path';
+import { distance, footprint, isWalkable } from './path';
 import { RESIDENTS } from './residents';
 import { int, next, pick } from './rng';
 import { beside } from './upkeep';
@@ -82,7 +82,7 @@ function settle(s: WorldState, job: string, i: number, homeId: Id): Character {
   const p: Character = {
     id, name: RESIDENTS[i]!.name, look: { hair: pick(s.rng, HAIR), shirt: SHIRT[i % SHIRT.length]! }, personality: RESIDENTS[i]!.personality, goals: [...RESIDENTS[i]!.goals], thought: '', job, homeId,
     pos: { x: 47, y: 42 }, facing: 'down', needs: { fed: int(s.rng, 65, 95), energy: 100, health: 100 }, items: [],
-    coins: START_COINS, asking: {}, skills: {}, relationships: {}, status: 'awake', driver: 'routine', plan: [], current: null, lastError: null, avoid: {},
+    coins: START_COINS, asking: {}, skills: {}, relationships: {}, status: 'awake', driver: 'routine', plan: [], current: null, lastError: null, avoid: {}, lodged: false, joined: false,
   };
   s.characters[id] = p;
   s.buildings[homeId]!.ownerId = id;
@@ -114,6 +114,7 @@ function plant(s: WorldState, farmers: Id[]): void {
   spread(s, 31, 5, 69, 19, 3, 'hill', chance(s, [['rock', 0.25], ['ore_vein', 0.2], ['herb_patch', 0.2]]));
   spread(s, 70, 74, 88, 88, 3, 'tall_grass', chance(s, [['berry_bush', 0.3], ['herb_patch', 0.2]]));
   spread(s, 8, 7, 21, 16, 3, 'tall_grass', chance(s, [['berry_bush', 0.3], ['herb_patch', 0.2]]));
+  hedges(s, 60);
   for (let y = 30; y <= 64; y += 3) {
     let x = 70;
     while (at(s, x, y) !== 'water') x++;
@@ -122,6 +123,16 @@ function plant(s: WorldState, farmers: Id[]): void {
   // Five strips of six fields; strips without a farmer are common land.
   for (let i = 0; i < 5; i++) for (let k = 0; k < 6; k++)
     node(s, 'field', { x: 34 + k * 5, y: 70 + i * 3 }, farmers[i] ?? null);
+}
+
+/** Berry bushes on the open grass, evenly over all of it, so that a town with many guests need not starve. Away from doors and streets. */
+function hedges(s: WorldState, count: number): void {
+  const open: Pos[] = [], taken = Object.values(s.nodes).map(n => n.pos), homes = Object.values(s.buildings).map(b => footprint(s.rules, b));
+  for (let y = 4; y < SIZE - 4; y += 4) for (let x = 4; x < SIZE - 4; x += 4) {
+    const near = [-2, -1, 0, 1, 2].some(d => at(s, x + d, y) === 'path' || at(s, x, y + d) === 'path');
+    if (at(s, x, y) === 'grass' && !near && homes.every(r => distance({ x, y }, r) > 2) && taken.every(p => Math.abs(p.x - x) + Math.abs(p.y - y) > 2)) open.push({ x, y });
+  }
+  for (let i = 0; i < Math.min(count, open.length); i++) node(s, 'berry_bush', open[Math.floor((i * open.length) / count)]!);
 }
 
 function release(s: WorldState, species: string): void {

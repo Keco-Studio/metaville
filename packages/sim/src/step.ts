@@ -5,6 +5,7 @@ import { checkRulesAgainstWorld } from './effects';
 import { applyLaw } from './laws';
 import { expireOffers, releaseDisabled } from './market';
 import { applyNature, runNature } from './nature';
+import { arrive, edit, leave, lodge } from './newcomers';
 import { routinePlan } from './routine';
 import { runUpkeep } from './upkeep';
 
@@ -32,6 +33,7 @@ const isTurn = (s: WorldState, ch: Character): boolean =>
 
 function applyInput(s: WorldState, events: WorldEvent[], input: Input): void {
   if (input.kind === 'set_rules') return setRules(s, events, input.rules);
+  if (input.kind === 'arrive') return arrive(s, events, input);
   if ('characterId' in input) return applyToCharacter(s, events, input);
   switch (input.kind) {
     case 'announce_law': case 'amend_law': case 'withdraw_law': case 'delay_law': case 'enact_law': case 'repeal_law': return applyLaw(s, events, input);
@@ -39,15 +41,20 @@ function applyInput(s: WorldState, events: WorldEvent[], input: Input): void {
   }
 }
 
-function applyToCharacter(s: WorldState, events: WorldEvent[], input: Extract<Input, { characterId: string }>): void {
+function applyToCharacter(s: WorldState, events: WorldEvent[], input: Exclude<Extract<Input, { characterId: string }>, { kind: 'arrive' }>): void {
   const ch = own(s.characters, input.characterId);
   if (!ch) return;
+  switch (input.kind) {
+    case 'lodge': return lodge(s, events, ch, input.on);
+    case 'edit_character': return edit(ch, input);
+    case 'leave': return leave(s, events, ch);
+  }
   if (input.kind === 'set_driver') {
     // The new driver starts fresh once the current step is over.
     ch.driver = input.driver; ch.plan = [];
     return;
   }
-  if (ch.status === 'collapsed') return;
+  if (ch.status === 'collapsed' || ch.lodged) return;
   const actions = ActionSchema.array().max(MAX_PLAN).safeParse(input.actions);
   interrupt(ch);
   if (!actions.success) {
