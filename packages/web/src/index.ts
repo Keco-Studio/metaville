@@ -1,5 +1,6 @@
 import type { CharacterView, Detail, Id, Scene, ServerMessage } from '@metaville/shared';
 import Phaser from 'phaser';
+import { away } from './away';
 import { Dialogue } from './dialogue';
 import { connect } from './net';
 import { $, addNews, markPerson, showCaption, showClock, showComing, showDetail, showLine, showPeople } from './panel';
@@ -24,6 +25,7 @@ const game = new Phaser.Game({
   scale: { mode: Phaser.Scale.NONE, width: $('stage').clientWidth, height: $('stage').clientHeight }, audio: { noAudio: true },
 });
 tabs(name);
+const visits = away(() => Number(page.tick));
 let net: ReturnType<typeof connect> | undefined;
 
 function start(): void {
@@ -37,7 +39,7 @@ function start(): void {
 function receive(m: ServerMessage): void {
   switch (m.t) {
     case 'world':
-      dialogue.clear();
+      dialogue.clear(); visits.arrive(m);
       people.clear();
       m.characters.forEach(c => people.set(c.id, c));
       scene.setWorld(m);
@@ -104,7 +106,7 @@ $('view').onclick = () => {
   layout(); scene.setClose(page.view === 'close');
 };
 addEventListener('keydown', e => {
-  if (e.key === 'Escape' && pinned) pin(null);
+  if (e.key === 'Escape' && !visits.close() && pinned) pin(null);
   // On a button, Space presses the button.
   if (e.key === ' ' && !(e.target as HTMLElement).closest('button, input, a')) { e.preventDefault(); dialogue.tap(performance.now()); }
 });

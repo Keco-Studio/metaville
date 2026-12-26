@@ -10,7 +10,7 @@ export type Verdict = { key: string; ok: boolean; reason: string };
 export class History implements WorldHistory {
   private readonly sql;
 
-  constructor(store: Store) {
+  constructor(readonly store: Store) {
     const db = store.db;
     this.sql = {
       addStats: db.prepare('INSERT OR REPLACE INTO stats VALUES (?, ?)'),

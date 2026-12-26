@@ -112,7 +112,7 @@ const lawsOf = (s: WorldState): string => JSON.stringify({ t: 'laws', laws: Obje
 function wholeWorld(s: WorldState, store: Store): ServerMessage {
   const sizes = Object.fromEntries(Object.entries(s.rules.buildings).map(([k, b]) => [k, { name: b.name, w: b.w, h: b.h, ...(b.look ? { look: b.look } : {}) }]));
   return {
-    t: 'world', tick: s.tick, width: s.width, height: s.height, terrain: s.terrain, sizes, looks: { nodes: looksOf(s.rules.nodes), species: looksOf(s.rules.species) },
+    t: 'world', world: store.worldId(), tick: s.tick, width: s.width, height: s.height, terrain: s.terrain, sizes, looks: { nodes: looksOf(s.rules.nodes), species: looksOf(s.rules.species) },
     buildings: Object.values(s.buildings), nodes: Object.values(s.nodes), piles: Object.values(s.piles),
     characters: Object.values(s.characters).map(c => characterView(s, c)), creatures: Object.values(s.creatures),
     events: store.recentEvents(NEWS_ON_ARRIVAL),

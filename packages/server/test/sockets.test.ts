@@ -32,7 +32,7 @@ async function connect() {
 test('a new viewer gets the world, then frames', async () => {
   const { got, until } = await connect();
   const world = await until('world');
-  expect(got[0]).toBe(world);
+  expect(got[0]).toBe(world); expect(world.world).toMatch(/^[0-9a-f-]{36}$/);
   expect(world.characters).toHaveLength(10);
   expect(world.terrain).toHaveLength(96 * 96);
   expect(JSON.stringify(world.characters)).not.toContain('personality');

@@ -11,7 +11,7 @@ const ev = (tick: number, type: string, data: WorldEvent['data'] = {}, actorId =
 async function town(events: WorldEvent[] = [], fill: (h: History, s: ReturnType<typeof createWorld>) => void = () => {}, tick = 300_000) {
   const path = join(mkdtempSync(join(tmpdir(), 'metaville-')), 'world.db'), st = new Store(path), s = createWorld(1, 10); s.tick = tick; st.saveSnapshot(s); st.logEvents(events); fill(new History(st), s); st.close();
   const server = await startServer({ port: 0, dbPath: path, seed: 1, residents: 10 }); open.push(server);
-  const get = async (what: string, headers = {}) => { const r = await fetch(`http://127.0.0.1:${server.port}/api/${what}`, { headers }); return { status: r.status, headers: r.headers, json: await r.json().catch(() => null) as any }; }; return { get, server };
+  const get = async (what: string, headers = {}) => { const r = await fetch(`http://127.0.0.1:${server.port}/api/${what}`, { headers }); return { status: r.status, headers: r.headers, json: await r.json().catch(() => null) as any }; }; const world = new Store(path).worldId(); return { get, server, world };
 }
 const sold = (tick: number, item: string, qty: number, total: number) => ev(tick, 'item_sold', { item, qty, total, unitPrice: total / qty });
 
@@ -37,4 +37,23 @@ test('history leaves out the routine and keeps what matters, a page at a time', 
   const { get } = await town([ev(1, 'item_crafted', { item: 'bread', qty: 1 }), ev(2, 'item_crafted', { item: 'bread', qty: 1 }), ev(3, 'item_gathered', { item: 'grain' }), ev(4, 'talked', { text: 'x' }), ...Array.from({ length: 70 }, (_, i) => ev(10 + i, 'character_collapsed')), ev(100, 'law_enacted', { title: 'Fee' }), ev(101, 'building_built', { kind: 'house' }), ev(102, 'disaster_struck', { disaster: 'flood' })]);
   const a = (await get('history')).json; expect(a.events).toHaveLength(50); expect(a.events.slice(0, 3).map((e: any) => e.type)).toEqual(['disaster_struck', 'building_built', 'law_enacted']); const b = (await get(`history?before=${a.more}`)).json; expect(b.events).toHaveLength(24); expect(b.more).toBeNull(); expect(b.events.at(-1)).toMatchObject({ type: 'first_made', tick: 1, data: { item: 'bread' } });
   expect([...a.events, ...b.events].filter((e: any) => ['talked', 'item_gathered', 'item_crafted'].includes(e.type))).toEqual([]);
+});
+
+/** What a visitor of this world is told, having last been here at a tick. */
+const since = async (t: Awaited<ReturnType<typeof town>>, tick: number | string, world?: string) => (await t.get(`since?world=${world ?? t.world}&tick=${tick}`));
+test('someone who comes back is told what mattered, best first, in at most 8 lines', async () => {
+  const t = await town([
+    ev(101_000, 'law_enacted', { title: 'The rot law' }), ev(102_000, 'disaster_struck', { disaster: 'flood' }), ...['c11', 'c12', 'c13', 'c13'].map((c, i) => ev(103_000 + i, 'character_collapsed', {}, c)), ev(104_000, 'building_built', { kind: 'house' }), ev(104_001, 'building_built', { kind: 'house' }), ev(104_002, 'placed', { what: 'glow_bug', count: 3 }),
+    sold(105_000, 'grain', 1, 4), sold(280_000, 'grain', 2, 18), sold(105_000, 'bread', 1, 9), sold(280_000, 'bread', 1, 5), ev(99_000, 'law_enacted', { title: 'Too old' }),
+  ], (h, s) => { const st = (h as unknown as { store: Store }).store; const old = structuredClone(s); old.tick = 99_000; old.characters.c11!.coins += 60; old.characters.c14!.coins -= 50; old.ledger.coins += 10; st.saveSnapshot(old); st.saveSnapshot(s); });
+  const { json } = await since(t, 100_000); expect(json).toMatchObject({ world: t.world, days: 3 }); expect(json.lines.length).toBeLessThanOrEqual(8); expect(json.lines[0]).toBe('The law "The rot law" took effect'); expect(json.lines[1]).toBe('A flood struck the town'); expect(json.lines[2]).toBe('3 people collapsed');
+  const all = json.lines.join('\n'); for (const x of ['2 buildings were built', 'biggest sale', '18 coins', 'Grain went from 4 to 9 coins', 'Bread fell from 9 to 5 coins']) expect(all).toContain(x); expect(all).not.toMatch(/Too old|undefined|_/);
+});
+test('someone who comes back hears who got richer and poorer', async () => {
+  const t = await town([], (h, s) => { const st = (h as unknown as { store: Store }).store, old = structuredClone(s); old.tick = 99_000; old.characters.c11!.coins += 60; old.characters.c14!.coins -= 50; old.ledger.coins += 10; st.saveSnapshot(old); st.saveSnapshot(s); });
+  expect((await since(t, 100_000)).json.lines).toEqual([expect.stringMatching(/^\w+ is 50 coins richer, and Mira 60 poorer$/)]);
+});
+test('nothing is told on a visit after a short time, of another world or from the future', async () => {
+  const t = await town([ev(299_000, 'law_enacted', { title: 'Fee' })]); expect((await since(t, 295_000)).json.lines).toEqual([]); expect((await since(t, 100_000, 'other')).json.lines).toEqual([]); expect((await since(t, 9_000_000)).json.lines).toEqual([]); expect((await since(t, 100_000)).json.lines).toHaveLength(1);
+  for (const q of ['since', 'since?tick=5', `since?world=${t.world}`, `since?world=${t.world}&tick=-1`, `since?world=${'x'.repeat(200)}&tick=5`]) expect((await t.get(q)).status, q).toBe(400);
 });

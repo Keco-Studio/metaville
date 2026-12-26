@@ -25,6 +25,8 @@
   .unseen { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
   #caption b, h2 { color: var(--accent); }
   #lost { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); }
+  #away { position: absolute; z-index: 2; inset: 0 10px; margin: auto; height: fit-content; max-height: calc(100% - 20px); max-width: 480px; overflow-y: auto; }
+  #away p { margin: 0 0 4px; } #away li { padding: 4px 0; overflow-wrap: anywhere; } #away li + li { border-top: 1px dashed #dba965; } #away button { margin-top: 8px; }
   [hidden] { display: none !important; }
   button { font: inherit; color: inherit; cursor: pointer; }
   button.box { padding: 6px 12px; min-height: 40px; }
@@ -69,6 +71,7 @@
       <button id="view" class="box" type="button">Whole town</button>
     </div>
     <div id="lost" class="box" role="status" hidden>Reconnecting</div>
+    <section id="away" class="box" role="dialog" aria-labelledby="away-title" hidden><h2 id="away-title">While you were away</h2><p id="away-time"></p><ul></ul><button class="box" type="button">Close</button></section>
     <div id="caption" class="box"><b id="plate" class="box" aria-hidden="true" hidden></b><p id="doing"></p><p id="line" aria-hidden="true" hidden><span></span><span class="rest"></span></p></div>
     <p id="heard" class="unseen" aria-live="polite"></p>
   </main>

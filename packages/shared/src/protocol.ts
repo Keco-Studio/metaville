@@ -25,7 +25,10 @@ export type Scene = { id: Id; caption: string };
 export type ServerMessage =
   /** Everything, on connecting. */
   | {
-    t: 'world'; tick: number; width: number; height: number; terrain: Terrain[]; sizes: Record<string, { name: string; w: number; h: number; look?: Look }>;
+    t: 'world';
+    /** Names this course of events. It changes when the world is taken back. */
+    world: string;
+    tick: number; width: number; height: number; terrain: Terrain[]; sizes: Record<string, { name: string; w: number; h: number; look?: Look }>;
     /** How to draw plants and creatures that were invented later. */
     looks: { nodes: Record<string, Look>; species: Record<string, Look> };
     buildings: Building[]; nodes: ResourceNode[]; characters: CharacterView[]; creatures: Creature[]; piles: Pile[]; events: WorldEvent[];

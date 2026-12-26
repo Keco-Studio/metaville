@@ -175,6 +175,16 @@ export class Store {
     return { events: page.map(r => ({ ...JSON.parse(r.body) as WorldEvent, ...(r.type === 'item_crafted' ? { type: 'first_made' } : {}) })), more: rows.length > limit ? page.at(-1)!.id : null };
   }
 
+  /** Events of these kinds since a tick, oldest first. */
+  since(tick: number, types: string[]): WorldEvent[] {
+    return (this.db.prepare(`SELECT body FROM events WHERE type IN (${types.map(() => '?').join()}) AND tick > ? ORDER BY id`).pluck().all(...types, tick) as string[]).map(b => JSON.parse(b) as WorldEvent);
+  }
+  /** How many coins everyone had at the last snapshot up to a tick, or null if it is too long ago. */
+  coinsAt(tick: number): Map<Id, number> | null {
+    const row = this.db.prepare('SELECT body FROM snapshots WHERE tick <= ? ORDER BY tick DESC LIMIT 1').get(tick) as { body: string } | undefined;
+    return row ? new Map(Object.values((JSON.parse(row.body) as WorldState).characters).map(c => [c.id, c.coins])) : null;
+  }
+
   /** The latest news. Thoughts are kept too, but are not news. */
   recentEvents(limit: number): WorldEvent[] {
     const rows = this.db.prepare("SELECT body FROM events WHERE type <> 'thought' ORDER BY id DESC LIMIT ?").all(limit) as { body: string }[];
