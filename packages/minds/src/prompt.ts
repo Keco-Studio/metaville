@@ -9,7 +9,7 @@ const LESSONS: [Action, string][] = [
   [{ type: 'gather', targetId: 'n12' }, 'take one unit from a field, tree, rock and so on, or pick up what lies on the ground (g7)'],
   [{ type: 'craft', recipe: 'bread', targetId: 'b5' }, 'make something from what you carry, at the right building; targetId is null if none is needed'],
   [{ type: 'eat', item: 'bread' }, 'eat or use medicine you carry'],
-  [{ type: 'sleep' }, 'go home and sleep until rested; it walks you there by itself'],
+  [{ type: 'sleep' }, 'go home and sleep until rested, at night, or when your energy is under 30; it walks you there by itself'],
   [{ type: 'take_offer', offerId: 'o31', qty: 2 }, 'buy from, or sell to, an offer on the market'],
   [{ type: 'post_offer', side: 'sell', item: 'grain', qty: 6, unitPrice: 3 }, 'put up an offer; side is "sell" or "buy"; the goods or coins are set aside'],
   [{ type: 'trade', targetId: 'c4', give: { item: 'fish', qty: 2, coins: 0 }, want: { item: null, qty: 0, coins: 9 } }, 'propose a swap to someone, who has five minutes to accept'],

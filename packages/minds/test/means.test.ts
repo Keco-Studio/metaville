@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { createItem, createWorld } from '@metaville/sim';
 import { observe } from '../src/observe';
+import { thoughtPrompt } from '../src/prompt';
 
 const none = { days: [], notes: [], recent: [] };
 const town = () => { const s = createWorld(1, 10), [a, b] = Object.values(s.characters); return { s, a: a!, b: b!, see: () => observe(s, a!.id, none) }; };
@@ -31,3 +32,10 @@ test('people know what is not their trade, and who does it well', () => {
   for (const c of [fisher, cook]) { c.pos = { ...inn.pos }; createItem(s, { kind: 'character', id: c.id }, 'fish', 1); createItem(s, { kind: 'character', id: c.id }, 'berries', 1); }
   expect(observe(s, fisher.id, none)).toContain(`meal (not your trade: it takes you three times as long as ${cook.name}, who sells it)`); expect(observe(s, cook.id, none)).not.toContain('not your trade');
 });
+test('a baker without flour hears what is missing, and that their own grain can be ground', () => {
+  const s = createWorld(1, 10), baker = Object.values(s.characters).find(c => c.job === 'baker')!, me = { kind: 'character' as const, id: baker.id }, see = () => observe(s, baker.id, none), mill = Object.values(s.buildings).find(b => b.kind === 'mill')!;
+  expect(see()).toContain('You cannot make bread now: you are short of 1 flour.'); expect(see()).not.toContain('Make flour first');
+  createItem(s, me, 'grain', 4); expect(see()).toContain(`Make flour first, from the grain you carry: {"type":"craft","recipe":"flour","targetId":"${mill.id}"}`);
+  createItem(s, me, 'flour', 1); expect(see()).not.toContain('You cannot make bread');
+});
+test('sleep is for the night, or for the tired', () => { const s = createWorld(1, 10); expect(JSON.stringify(thoughtPrompt(s, Object.keys(s.characters)[0]!, none, ''))).toContain('at night, or when your energy is under 30'); });

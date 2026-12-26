@@ -4,7 +4,7 @@ import { away } from './away';
 import { Drive } from './drive';
 import { showHud } from './hud';
 import { ActionMenu } from './menu';
-import { Dialogue, type Line } from './dialogue';
+import { aloud, Dialogue, type Line } from './dialogue';
 import { connect } from './net';
 import { $, addNews, dropNews, markPerson, showCaption, showClock, showComing, showDetail, showLine, showPeople } from './panel';
 import { tabs } from './tabs';
@@ -186,8 +186,7 @@ function receive(m: ServerMessage): void {
 }
 
 function caption(): void { showCaption(people.get(watching ?? ''), !pinned && onStage?.id === watching ? onStage.caption : null); }
-/** Only while an AI thinks for them; on habit the last thought is long gone. */
-function think(c: CharacterView, tick: number): void { if (c.driver === 'ai') dialogue.say({ who: c.id, text: c.thought, kind: 'thought', tick }); }
+function think(c: CharacterView, tick: number): void { if (aloud(c)) dialogue.say({ who: c.id, text: c.thought, kind: 'thought', tick }); }
 /** Whether someone is close enough to the person on screen to be seen with them. */
 const nearby = (id: string): boolean => { const a = people.get(id)?.pos, b = people.get(watching ?? '')?.pos; return !!a && !!b && Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) <= 5; };
 let spoken: Line | null = null;

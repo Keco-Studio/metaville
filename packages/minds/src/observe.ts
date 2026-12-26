@@ -53,6 +53,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
       job && `You are hired by ${nameOf(s, job.to)} for ${job.coins} coins, paid when the work is done: {"type":"work_for","employerId":"${job.to}","wage":${job.coins}}`,
       unsold(s, me),
       ...worth(s, me),
+      ...lacking(s, me),
       properFood(s, me),
       me.lastError && `Your last action failed: ${me.lastError}.`,
     ]),
@@ -100,6 +101,19 @@ function worth(s: WorldState, me: Character): string[] {
     for (const [item, n] of Object.entries(r.in)) { const each = going(s, item); if (each === null) return []; cost += each * n; }
     const whole = (n: number): number => Math.round(n * 10) / 10, gain = whole(price * r.qty - cost);
     return [`To make ${r.qty} ${r.out} takes ${Object.entries(r.in).map(([i, n]) => `${n} ${i}`).join(' and ')}, worth about ${whole(cost)} coins. It sells for about ${whole(price * r.qty)}: ${gain > 0 ? `you earn ${gain} on each.` : gain === 0 ? 'you earn nothing.' : `you lose ${-gain} on each. Ask more for it, pay less, or gather what it takes yourself.`}`];
+  });
+}
+/** What their own trade lacks right now, and what they could make it from. Bakers planned to bake for hours without any flour. */
+function lacking(s: WorldState, me: Character): string[] {
+  const have = (i: string): number => countItem(s, holderOf(me), i);
+  return (own(TRADES, me.job) ?? []).flatMap(name => {
+    const short = Object.entries(own(s.rules.recipes, name)?.in ?? {}).filter(([i, n]) => have(i) < n);
+    if (short.length === 0) return [];
+    const first = short.flatMap(([i]) => Object.entries(s.rules.recipes).filter(([, r]) => r.out === i && Object.entries(r.in).every(([x, n]) => have(x) >= n)).flatMap(([k, r]) => {
+      const at = r.building && Object.values(s.buildings).filter(b => b.kind === r.building && usable(s, b)).sort((a, b) => distance(me.pos, tile(a.pos)) - distance(me.pos, tile(b.pos)))[0];
+      return r.building && !at ? [] : [` Make ${i} first, from the ${Object.keys(r.in).join(' and ')} you carry: ${JSON.stringify({ type: 'craft', recipe: k, targetId: at ? at.id : null })}`];
+    }).slice(0, 1));
+    return [`You cannot make ${name} now: you are short of ${short.map(([i, n]) => `${n - have(i)} ${i}`).join(' and ')}.${first.join('')}`];
   });
 }
 /** Said beside what they can make but others make better. */

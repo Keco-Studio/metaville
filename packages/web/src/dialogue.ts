@@ -1,9 +1,12 @@
-import type { Id } from '@metaville/shared';
+import type { Character, Id } from '@metaville/shared';
 
 export type Line = { who: Id; to?: Id; text: string; kind: 'speech' | 'thought'; tick: number };
 
 const PER_SECOND = 40, WAITING = 3, STALE_TICKS = 100, HEARD = 20;
 const stayOf = (l: Line): number => Math.min(9000, 2000 + 50 * l.text.length);
+
+/** Whether their thoughts are fresh enough to show. On habit or in bed, the last one is long gone. */
+export const aloud = (c: Pick<Character, 'driver' | 'status'>): boolean => c.driver === 'ai' && c.status === 'awake';
 
 /** What is said and thought around the person on screen, one line at a time. Time is passed in. */
 export class Dialogue {

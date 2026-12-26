@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { Dialogue, type Line } from '../src/dialogue';
+import { aloud, Dialogue, type Line } from '../src/dialogue';
 
 const line = (text: string, more: Partial<Line> = {}): Line => ({ who: 'c1', text, kind: 'speech', tick: 100, ...more });
 const box = (whole = false): Dialogue => { const d = new Dialogue(whole); d.follow('c1'); return d; };
@@ -30,3 +30,7 @@ test('words of someone who has walked away are not shown, and end when they go',
   d.say(line('still there?', { who: 'c9', to: 'c1' })); d.say(line('Gone already.', { kind: 'thought' })); expect(d.now(20, 100, near)?.line.text).toBe('Gone already.');
 });
 test('a line of the person followed stays, whoever it was said to', () => { const d = box(true); d.say(line('bye', { to: 'c9' })); expect(d.now(0, 100, () => false)?.line.text).toBe('bye'); });
+test('only those awake think aloud, and only while an AI thinks for them', () => {
+  expect(aloud({ driver: 'ai', status: 'awake' })).toBe(true);
+  for (const c of [{ driver: 'ai', status: 'asleep' }, { driver: 'ai', status: 'collapsed' }, { driver: 'routine', status: 'awake' }, { driver: 'human', status: 'awake' }] as const) expect(aloud(c)).toBe(false);
+});
