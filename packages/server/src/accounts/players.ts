@@ -224,10 +224,10 @@ export class Players {
     this.o.mailer.send(who.email, `${name || 'Your character'} in Metaville cannot think for themselves`, text).catch((e: { code?: string }) => { console.error(`Mail could not be sent (${e.code ?? 'unknown reason'}).`); });
   }
 
-  /** Brings those to the inn who have been without a mind for a week. */
+  /** Brings those to the inn who have been without a mind for a week, or whose owner was shut out. */
   everyHour(): void { for (const r of this.sql.all.all() as Row[]) this.settle(r); }
   private settle(r: Row): void {
-    const id = this.o.door.characterOf(r.account), c = id ? this.o.state.characters[id] : undefined, since = Math.min(r.paused ?? Infinity, r.since ?? Infinity), on = this.o.now() - since >= LODGE_AFTER;
+    const id = this.o.door.characterOf(r.account), c = id ? this.o.state.characters[id] : undefined, since = Math.min(r.paused ?? Infinity, r.since ?? Infinity), on = this.o.now() - since >= LODGE_AFTER || (this.o.account(r.account)?.suspended ?? false);
     if (c && c.lodged !== on) this.o.submit({ kind: 'lodge', characterId: c.id, on });
   }
 }

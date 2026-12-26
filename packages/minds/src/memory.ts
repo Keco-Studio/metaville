@@ -12,7 +12,7 @@ export function retell(s: WorldState, e: WorldEvent, id: Id): string | null {
   const d = e.data, thing = `${d.qty} ${d.item}`, text = `"${quoted(String(d.text))}"`;
   switch (e.type) {
     case 'item_sold': return mine ? `You sold ${thing} to ${them} for ${d.total} coins.` : `You bought ${thing} from ${them} for ${d.total} coins.`;
-    case 'talked': return mine ? `You said to ${them}: ${text}` : `${them} said to you: ${text}`;
+    case 'talked': if (d.hidden) return `You talked with ${them}.`; return mine ? `You said to ${them}: ${text}` : `${them} said to you: ${text}`;
     case 'gave': return mine ? `You gave ${thing} to ${them}.` : `${them} gave you ${thing}.`;
     case 'traded': return `You and ${them} made a swap.`;
     case 'trade_proposed': return mine ? 'You proposed a trade.' : `${them} proposed a trade to you.`;

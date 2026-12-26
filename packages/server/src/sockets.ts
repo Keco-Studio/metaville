@@ -32,7 +32,7 @@ export function addressOf(req: IncomingMessage): string {
 export const unpack = (raw: RawData, binary: boolean): ServerMessage => JSON.parse(binary ? gunzipSync(raw as Buffer).toString() : String(raw)) as ServerMessage;
 
 /** Shows the world to browsers. Nothing they send can change it. */
-export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence = addressOf): { close(): void } {
+export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence = addressOf): { close(): void; hide(m: Extract<ServerMessage, { t: 'hidden' }>): void } {
   const lines = new Map<string, number>();
   const wss = new WebSocketServer({
     server: http, path: '/ws', maxPayload: 64 * 1024,
@@ -142,7 +142,9 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
     for (const [ws, id] of following) detail(ws, id);
   });
 
-  return { close: () => { off(); clearInterval(beat); clearInterval(ask); for (const ws of wss.clients) ws.terminate(); wss.close(); } };
+  // Newcomers get a picture without the line, not the old one and a word to take it back.
+  const hide = (m: Extract<ServerMessage, { t: 'hidden' }>): void => { picture = null; const text = JSON.stringify(m); for (const ws of following.keys()) send(ws, text); lives.clear(); for (const [ws, id] of following) detail(ws, id); };
+  return { hide, close: () => { off(); clearInterval(beat); clearInterval(ask); for (const ws of wss.clients) ws.terminate(); wss.close(); } };
 }
 
 const STILL = JSON.stringify({ t: 'paused', paused: true } satisfies ServerMessage);

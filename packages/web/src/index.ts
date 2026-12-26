@@ -1,9 +1,9 @@
 import type { CharacterView, Detail, Disaster, Id, Scene, ServerMessage } from '@metaville/shared';
 import Phaser from 'phaser';
 import { away } from './away';
-import { Dialogue } from './dialogue';
+import { Dialogue, type Line } from './dialogue';
 import { connect } from './net';
-import { $, addNews, markPerson, showCaption, showClock, showComing, showDetail, showLine, showPeople } from './panel';
+import { $, addNews, dropNews, markPerson, showCaption, showClock, showComing, showDetail, showLine, showPeople } from './panel';
 import { tabs } from './tabs';
 import { TownScene } from './TownScene';
 import { climateText } from './weather';
@@ -69,6 +69,7 @@ function receive(m: ServerMessage): void {
       if (pinned === m.id) pin(null);
       if (watching === m.id) watch(onStage?.id ?? null);
       return;
+    case 'hidden': dialogue.hide(m.id, m.tick, m.what === 'thought' ? 'thought' : 'speech'); return dropNews(m.what, m.id, m.tick);
     case 'things': return scene.setThings(m);
     case 'events': {
       addNews(m.events, name);
@@ -86,7 +87,28 @@ function receive(m: ServerMessage): void {
 function caption(): void { showCaption(people.get(watching ?? ''), !pinned && onStage?.id === watching ? onStage.caption : null); }
 /** Only while an AI thinks for them; on habit the last thought is long gone. */
 function think(c: CharacterView, tick: number): void { if (c.driver === 'ai') dialogue.say({ who: c.id, text: c.thought, kind: 'thought', tick }); }
-(function draw(): void { showLine(dialogue.now(performance.now(), Number(page.tick)), name); requestAnimationFrame(draw); })();
+let spoken: Line | null = null;
+/** The line being reported. It stays that one, even if the next is being said by now. */
+const report: { asking: { line: Line; until: number } | null } = { asking: null };
+const ASK_MS = 6000, THANKS_MS = 2500;
+let thanks = 0;
+(function draw(): void {
+  const now = performance.now(), line = dialogue.now(now, Number(page.tick));
+  showLine(line, name); spoken = line?.line ?? null;
+  if (report.asking && now > report.asking.until) report.asking = null;
+  const b = $('report'), text = now < thanks ? b.textContent! : report.asking ? `Report ${name(report.asking.line.who)}?` : 'Report';
+  if (b.textContent !== text) b.textContent = text;
+  b.classList.toggle('sure', report.asking !== null); b.hidden = !spoken && !report.asking && now >= thanks;
+  requestAnimationFrame(draw);
+})();
+$('report').onclick = async e => {
+  e.stopPropagation();
+  if (!report.asking) { if (spoken) report.asking = { line: spoken, until: performance.now() + ASK_MS }; return; }
+  const { who, tick, text } = report.asking.line;
+  report.asking = null;
+  const ok = await fetch('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ characterId: who, tick, text }) }).then(r => r.ok, () => false);
+  thanks = performance.now() + THANKS_MS; $('report').textContent = ok ? 'Reported. Thank you.' : 'That did not work.';
+};
 $('caption').onclick = () => dialogue.tap(performance.now());
 
 function setTick(t: number): void { page.tick = String(t); showClock(t); if (coming) showComing(coming, t, name); scene.setTime(t); }

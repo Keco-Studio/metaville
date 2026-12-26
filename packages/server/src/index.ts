@@ -19,5 +19,6 @@ export * from './accounts/admissions';
 export * from './accounts/mail';
 export * from './accounts/sessions';
 export * from './accounts/players';
+export * from './moderation';
 export * from './accounts/routes';
 export * from './accounts/vault';

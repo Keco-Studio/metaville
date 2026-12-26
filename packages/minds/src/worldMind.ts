@@ -5,6 +5,7 @@ import type { Line } from './line';
 import { townNews } from './news';
 import type { Message } from './prices';
 import { decisionPrompt, reviewPrompt, revisePrompt } from './worldPrompt';
+import { readObject } from './reply';
 import { readDecision, readProposal, type WorldProposal } from './worldReply';
 
 /** Lives through some days on a copy of the town, with and without the changes. Never rejects. */
@@ -38,7 +39,7 @@ export class WorldMind {
   private stopped = false;
   private era = 0;
 
-  constructor(private readonly o: { line: Line; history: WorldHistory; trial: Trial; submit(i: Input): void; unusable(reservationId: string): void; say(line: string): void }) {}
+  constructor(private readonly o: { line: Line; history: WorldHistory; trial: Trial; submit(i: Input): void; unusable(reservationId: string): void; say(line: string): void; /** Whether the town may read this. */ proper?(text: string): boolean }) {}
 
   onTick(s: WorldState, events: WorldEvent[]): void {
     if (this.stopped) return;
@@ -135,14 +136,18 @@ export class WorldMind {
       const a = await this.o.line.call(messages, tokens, { characterId: null, tick: s.tick, kind });
       if (gone()) return 'stopped';
       if (!a.ok && a.failure !== 'cut' && a.failure !== 'blank') return a.failure;
-      const wrong = a.ok ? await take(a.text, a.reservationId) : a.failure === 'cut' ? 'it was too long' : 'it was empty';
+      const improper = a.ok && !this.proper(readObject(a.text));
+      if (a.ok && improper) this.o.unusable(a.reservationId);
+      const wrong = improper ? 'it held a word, an address or a number that may not be shown in town' : a.ok ? await take(a.text, a.reservationId) : a.failure === 'cut' ? 'it was too long' : 'it was empty';
       if (gone()) return 'stopped';
       if (wrong === null) return null;
-      messages = revisePrompt(messages, a.ok ? a.text : '{}', wrong);
+      messages = revisePrompt(messages, a.ok && !improper ? a.text : '{}', wrong);
     }
     return 'refused';
   }
 
+  /** Every text in an answer, however deep. */
+  private proper(x: unknown): boolean { return typeof x === 'string' ? this.o.proper?.(x) ?? true : typeof x !== 'object' || x === null || Object.values(x).every(y => this.proper(y)); }
   private note(s: WorldState, text: string): void { this.o.history.addReview(s.tick, text); }
   private start(work: Promise<void>): void {
     const p: Promise<void> = work.catch(e => this.fault(e)).finally(() => this.underWay.delete(p));

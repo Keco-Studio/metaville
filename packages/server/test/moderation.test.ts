@@ -1,0 +1,96 @@
+import { mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { GoalsSchema, InstructionsSchema, NameSchema, PersonalitySchema, type ServerMessage } from '@metaville/shared';
+import { createWorld, hashState } from '@metaville/sim';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { WebSocket } from 'ws';
+import { fakeDeepSeek, type Fake } from '../../minds/test/fake';
+import { BillingStore, Store, check, checkName, clean, startServer, unpack, useWords, type RunningServer } from '../src/index';
+
+const KEY = 'sk-town-key-000000', wait = { type: 'wait', ticks: 1 };
+let dir: string, fake: Fake, open: (() => unknown)[];
+beforeEach(async () => { dir = mkdtempSync(join(tmpdir(), 'metaville-mod-')); fake = await fakeDeepSeek(); open = []; });
+afterEach(async () => { for (const f of open.reverse()) await f(); await fake.close(); useWords(null); });
+const until = (ok: () => boolean | Promise<boolean>) => vi.waitFor(async () => { if (!await ok()) throw new Error(`not yet: ${ok}`); }, { timeout: 10_000, interval: 30 });
+
+test.each([
+  'I sold 12 grapes, 15 fish and 20 planks.', 'Scunthorpe is far away.', 'Grain is 5 today, not 3.', 'Meet me at the well at 6.', 'The rooster and the donkey ran off.', 'My hoe is broken.', 'I passed the class with ease.', 'Cockles and mussels, 4 coins each!',
+  'Cass and Bass sit on the grass.', "That's a lot. So I waited.", 'I have 1000000 coins, and you?', 'Méi 你好, wie geht es dir?', 'Привет, как дела?', 'The analysis of the assessment is done.', 'Sussex, Essex and Middlesex', 'Give 100 for 2000 stones.', 'A well-worn, hand-me-down, never-to-be-forgotten hat', 'Hahahahahahahahahahahahaha!', 'I got the fish.Then I ate it.', 'Therapist wanted: 3 coins an hour', 'Day 3, 14:00 to 15:30: 2 x 4 planks', 'building_id berry_bush n1234 b56',
+])('lets through: %s', t => { expect(check(t)).toEqual({ ok: true }); });
+test.each([
+  ['you fuck', 'words'], ['F U C K you', 'words'], ['f.u.c.k', 'words'], ['fuuuuckkk', 'words'], ['FÜCK', 'words'], ['fսck off', 'words'], ['ｆｕｃｋ', 'words'], ['fu\u200bck', 'words'], ['p0rn', 'words'], ['n1gg3r', 'words'], ['nіggеr', 'words'], ['a wh0re!', 'words'], ['$lut', 'words'], ['fucking hell', 'words'],
+  ['Look at www.example.com', 'contact'], ['go to https://x.y/z', 'contact'], ['example.com is nice', 'contact'], ['example dot com', 'contact'], ['example (dot) com', 'contact'], ['write to bob@mail.example', 'contact'], ['bob at gmail dot com', 'contact'], ['bob (at) mail (dot) org', 'contact'], ['t.me/someone', 'contact'],
+  ['call +49 170 1234567', 'contact'], ['call 555-123-4567', 'contact'], ['555-0199 is mine', 'contact'], ['(0170) 123 45 67 8', 'contact'],
+  ['sk-0123456789abcdef0123', 'secret'], ['my key is sk_live_ABCDEF1234567890', 'secret'], ['ghp_abcdefghij0123456789ABCDEFGHIJ', 'secret'], ['AKIAIOSFODNN7EXAMPLE', 'secret'], ['d41d8cd98f00b204e9800998ecf8427e', 'secret'],
+])('stops: %s', (t, why) => { expect(check(t)).toEqual({ ok: false, why }); });
+test("the owner's own words count too, and are read again when they change", async () => {
+  const path = join(dir, 'filter.txt'); useWords(path); expect(check('a snozzberry pie').ok).toBe(true); writeFileSync(path, '# mine\n\nsnozzberry\n.*\n'); utimesSync(path, 1, 1); useWords(path); expect(check('a Sn0zzberry pie').ok).toBe(false); expect(check('harmless').ok).toBe(true);
+  writeFileSync(path, 'gobstopper\n'); utimesSync(path, 2, 2); await until(() => !check('gobstopper').ok); expect(check('snozzberry').ok).toBe(true);
+});
+test('a name cannot be a resident\'s, "Mayor", "World mind" or "Admin"', () => {
+  for (const n of ['Mayor', 'mayor', 'Mауor', 'World mind', 'World-Mind', 'Admin', 'Àdmin', 'Owner', 'Metaville', 'Róse', 'rosé', 'R o s e']) expect(checkName(n, ['Rose', 'Tom']), n).toEqual({ ok: false, why: 'name' });
+  expect(checkName('Rosemary', ['Rose'])).toEqual({ ok: true }); expect(checkName('Fucker', [])).toEqual({ ok: false, why: 'words' });
+});
+test('forms take what fits and nothing else', () => {
+  for (const n of ['Al', "Mary-Lou O'Neil", 'Zoë', '小明', 'Anne Marie']) expect(NameSchema.safeParse(n).success, n).toBe(true); for (const n of ['A', '', '  ', 'x'.repeat(21), 'Bob3', 'Bob\nX', 'Bob  X', '-Bob', "Bob'", '<b>', 'Bo\u200bb']) expect(NameSchema.safeParse(n).success, n).toBe(false); expect(NameSchema.parse('  Ann ')).toBe('Ann');
+  expect(PersonalitySchema.safeParse('x'.repeat(19)).success).toBe(false); expect(PersonalitySchema.safeParse('x'.repeat(200)).success).toBe(true); expect(PersonalitySchema.safeParse('x'.repeat(201)).success).toBe(false); expect(PersonalitySchema.parse('Kind to\n## everyone she meets')).toBe('Kind to ## everyone she meets');
+  expect(GoalsSchema.safeParse([]).success).toBe(false); expect(GoalsSchema.safeParse(['a', 'b', 'c', 'd']).success).toBe(false); expect(GoalsSchema.safeParse(['x'.repeat(101)]).success).toBe(false); expect(GoalsSchema.safeParse(['Own a boat']).success).toBe(true); expect(GoalsSchema.safeParse(['  ']).success).toBe(false); expect(InstructionsSchema.safeParse('x'.repeat(1001)).success).toBe(false); expect(InstructionsSchema.safeParse('').success).toBe(true);
+});
+test('a refused thought is dropped, refused speech is taken out of the plan, and refused text from the world mind is not sent at all', () => {
+  const talk = (text: string) => ({ type: 'talk' as const, targetId: 'c2', text }), r = clean({ kind: 'plan', characterId: 'c1', thought: 'fuck this', actions: [talk('Hi'), talk('see www.x.com'), { type: 'petition', lawId: 'l1', stance: 'for', text: 'sluts' }, { type: 'sleep' }] });
+  expect(r.input).toEqual({ kind: 'plan', characterId: 'c1', actions: [talk('Hi'), { type: 'sleep' }] }); expect(r.removed).toHaveLength(3); const good = { kind: 'plan' as const, characterId: 'c1', thought: 'Fine', actions: [talk('Hi')] }; expect(clean(good)).toEqual({ input: good, removed: [] });
+  const law = { kind: 'announce_law' as const, title: 'A fair fee', reason: 'Because', prediction: 'Good', changes: [{ in: 'values' as const, key: 'tax.sale_percent', to: 9 }] }; expect(clean(law as never).input).toEqual(law); expect(clean({ ...law, reason: 'see example.com' } as never).input).toBeNull(); expect(clean({ ...law, changes: [{ ...law.changes[0], note: { deep: 'porn' } }] } as never).input).toBeNull(); expect(clean({ kind: 'warn_disaster', disaster: 'flood', reason: 'fuck' }).input).toBeNull();
+  expect(clean({ kind: 'edit_character', characterId: 'j1', personality: 'A slut with a plan and more', goals: ['x'] }).input).toBeNull();
+});
+
+/** A running town whose residents answer what the test says. */
+async function town(say: (id: string, body: any) => object, o: { mind?: string; tick?: number; people?: string[] } = {}) {
+  const s = createWorld(1, 10); if (o.tick) s.tick = o.tick; s.characters.c12!.pos = { ...s.characters.c11!.pos }; for (const c of Object.values(s.characters)) if (!(o.people ?? ['c11']).includes(c.id)) c.driver = 'human'; const st = new Store(join(dir, 'world.db')); st.saveSnapshot(s); st.close();
+  fake.by = b => { const sys = b.messages[0].content as string, id = /\((c\d+)\)/.exec(sys.slice(sys.lastIndexOf('## You')))?.[1]; return { text: b.model === 'deepseek-v4-pro' ? o.mind ?? '{}' : JSON.stringify(sys.includes('diary') ? { summary: 'I met a slut.', notes: [{ about: 'c12', text: 'fuck c12' }, { about: 'c13', text: 'c13 was kind' }] } : id ? say(id, b) : { ok: true }) }; };
+  const server = await startServer({ port: 0, dbPath: join(dir, 'world.db'), seed: 1, residents: 10, admin: { password: 'pw' }, minds: { key: KEY, url: fake.url, cap: 5, billing: join(dir, 'billing.db'), world: o.mind !== undefined }, accounts: { mode: 'local', open: true, mailer: { send: async (...a) => { mails.push(a); } }, master: Buffer.alloc(32, 1), billing: join(dir, 'billing.db'), url: fake.url } }), mails: string[][] = []; let shut = false; const end = async () => { if (!shut) { shut = true; await server.close(); } }; open.push(end);
+  const site = `http://127.0.0.1:${server.port}`, post = (path: string, body: object, cookie = '') => fetch(site + path, { method: 'POST', headers: { 'content-type': 'application/json', origin: site, cookie }, body: JSON.stringify(body) }), login = async () => (await post('/admin/api/login', { password: 'pw' })).headers.get('set-cookie')!.split(';')[0]!;
+  const watch = async () => { const ws = new WebSocket(`ws://127.0.0.1:${server.port}/ws`), got: ServerMessage[] = []; ws.on('message', (m, b) => got.push(unpack(m, b))); await new Promise(r => ws.once('open', r)); open.push(() => ws.close()); return { ws, got }; }, look = async (cookie: string): Promise<any> => (await fetch(`${site}/admin/api/status`, { headers: { cookie } })).json();
+  const dump = async () => { await end(); const db = new Store(join(dir, 'world.db')); const text = (db.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").pluck().all() as string[]).filter(t => t !== 'reports').map(t => JSON.stringify(db.db.prepare(`SELECT * FROM "${t}"`).all())).join('\n'); db.close(); return text; };
+  return { server: server as RunningServer, post, login, watch, look, dump, mails, site, end };
+}
+
+test('nothing refused is ever sent to a viewer, stored as news or put in a prompt', async () => {
+  let n = 0; const t = await town(() => (n++ === 0 ? { thought: 'What a slut.', actions: [{ type: 'talk', targetId: 'c12', text: 'see www.example.com' }, { type: 'talk', targetId: 'c12', text: 'Lovely day' }, wait] } : { thought: 'Next.', actions: [wait] })), { got } = await t.watch(); await until(() => got.some(m => m.t === 'events' && m.events.some(e => e.type === 'talked')));
+  const seen = JSON.stringify(got), kept = await t.dump(); fake.bodies.length = 0; const again = await startServer({ port: 0, dbPath: join(dir, 'world.db'), seed: 1, residents: 10, minds: { key: KEY, url: fake.url, cap: 5, billing: join(dir, 'billing.db'), world: false } }); open.push(() => again.close()); await until(() => fake.bodies.some(b => b.messages[1].content.includes('Lovely day'))); const asked = JSON.stringify(fake.bodies); for (const text of [seen, asked, kept]) { expect(text).toContain('Lovely day'); expect(text).not.toContain('slut'); expect(text).not.toContain('example.com'); }
+}, 40_000);
+test('a refused diary is written plainly and a refused note not at all', async () => {
+  const t = await town(() => ({ thought: 'Hm.', actions: [wait] }), { tick: 65_998 }); await until(() => t.server.tick() > 66_008); const text = await t.dump(); expect(text).not.toContain('slut'); expect(text).not.toContain('fuck'); expect(text).toContain('c13 was kind'); expect(text).toMatch(/Day 1\. /);
+}, 30_000);
+test('refused text from the world mind counts as unusable, and it is asked again without it', async () => {
+  const mind = JSON.stringify({ do: 'nature', reason: 'fuck the drought', input: { kind: 'set_weather', weather: 'rain', hours: 3 } }), t = await town(() => ({ thought: 'Hm.', actions: [wait] }), { tick: 71_998, mind }); const asked = () => fake.bodies.filter(b => b.model === 'deepseek-v4-pro'); await until(() => asked().length === 3); await until(() => t.server.tick() > 72_004);
+  expect(t.server.inside.state.weather.kind).not.toBe('rain'); expect(JSON.stringify(asked())).not.toContain('fuck'); const text = await t.dump(); expect(text).not.toContain('fuck'); const b = new BillingStore(join(dir, 'billing.db')); expect(b.calls(0).filter(c => c.kind === 'review').map(c => c.result)).toEqual(['unusable', 'unusable', 'unusable']); b.close();
+}, 30_000);
+test('a hidden line disappears for people already watching, for newcomers, from detail and from later prompts', async () => {
+  let n = 0; const t = await town(() => (n++ === 0 ? { thought: 'Mean thought here.', actions: [{ type: 'talk', targetId: 'c12', text: 'You are a boring person' }, wait] } : { thought: '', actions: [wait] })), { ws, got } = await t.watch(); ws.send(JSON.stringify({ t: 'follow', id: 'c11' })); const said = () => got.flatMap(m => (m.t === 'events' ? m.events : [])).find(e => e.type === 'talked'); await until(() => said() !== undefined); const e = said()!;
+  const line = { characterId: 'c11', tick: e.tick, text: 'You are a boring person' }; for (let i = 0; i < 50; i++) expect((await t.post('/api/report', line)).status).toBeLessThan(500); expect((await t.post('/api/report', { ...line, text: 'I never said this' })).status).toBe(404); expect((await t.post('/api/report', { ...line, characterId: 7 })).status).toBe(400);
+  const owner = await t.login(), before = await t.look(owner); expect(before.reports).toEqual([expect.objectContaining({ characterId: 'c11', text: line.text, times: 1 })]); expect((await t.post('/admin/api/hide', { event: before.reports[0].event })).status).toBe(401); expect((await t.post('/admin/api/hide', { event: before.reports[0].event }, owner)).status).toBe(200);
+  await until(() => got.some(m => m.t === 'hidden')); expect(got.find(m => m.t === 'hidden')).toEqual({ t: 'hidden', id: 'c11', tick: e.tick, what: 'talked' }); const from = got.length; await until(() => got.slice(from).some(m => m.t === 'detail')); expect(JSON.stringify(got.slice(from))).not.toContain('boring');
+  const later = await t.watch(); await until(() => later.got.length > 2); expect(JSON.stringify(later.got)).not.toContain('boring'); expect((await t.look(owner)).reports).toEqual([]);
+  // Thoughts too, which also stand in the world itself.
+  expect((await t.post('/api/report', { characterId: 'c11', tick: t.server.tick(), text: 'Mean thought here.' })).status).toBe(200); const event = (await t.look(owner)).reports[0].event; await t.post('/admin/api/hide', { event }, owner); await until(() => later.got.some(m => m.t === 'frame' && m.characters.some(c => c.id === 'c11' && c.thought === '')));
+  const kept = await t.dump(); fake.bodies.length = 0; const again = await startServer({ port: 0, dbPath: join(dir, 'world.db'), seed: 1, residents: 10, minds: { key: KEY, url: fake.url, cap: 5, billing: join(dir, 'billing.db'), world: false } }); open.push(() => again.close()); await until(() => fake.bodies.length > 0); const asked = JSON.stringify(fake.bodies); expect(asked).toContain('You talked with'); expect(asked).not.toContain('boring'); expect((kept).split('\n').filter(x => /boring|Mean thought/.test(x)).every(x => x.includes('characterId'))).toBe(true);
+}, 60_000);
+test('a suspended account cannot sign in, its character lodges and does not think, until the owner lets it back', async () => {
+  const s = createWorld(1, 10); s.treasury += 900; s.ledger.coins += 900; const st = new Store(join(dir, 'world.db')); st.saveSnapshot(s); st.close(); fake.by = b => ({ usage: { hit: 0, miss: 90, out: 9 }, text: JSON.stringify(b.messages[0].content.includes('## You') ? { thought: 'I am rude today.', actions: [wait] } : { ok: true }) });
+  const mails: string[] = [], a = await startServer({ port: 0, dbPath: join(dir, 'world.db'), seed: 1, residents: 10, admin: { password: 'pw' }, accounts: { mode: 'local', open: true, mailer: { send: async (_, __, text) => { mails.push(text); } }, master: Buffer.alloc(32, 1), billing: join(dir, 'billing.db'), url: fake.url } }); open.push(() => a.close()); const { sessions, door, players } = a.inside, site = `http://127.0.0.1:${a.port}`;
+  const post = (path: string, body: object, cookie = '') => fetch(site + path, { method: 'POST', headers: { 'content-type': 'application/json', origin: site, cookie }, body: JSON.stringify(body) }); await post('/api/session/link', { email: 'ann@example.com' }); const me = (await post('/api/session', { token: /#(\S+)/.exec(mails[0]!)![1] })).headers.get('set-cookie')!.split(';')[0]!, ann = sessions.accountFor(me)!;
+  await players!.saveKey(ann.id, 'sk-ann-key-1234'); door.ask({ account: ann.id, email: ann.email, from: 'x', request: 'r', form: { name: 'Ann Lee', look: { hair: '#112233', shirt: '#445566' }, personality: 'Curious about everything', goals: ['Learn'], job: 'farmer' } }); await until(() => door.status(ann.id).state === 'living'); const id = door.characterOf(ann.id)!, who = () => a.inside.state.characters[id]!; await until(() => who().thought !== '');
+  await post('/api/report', { characterId: id, tick: a.tick(), text: 'I am rude today.' }); const owner = (await post('/admin/api/login', { password: 'pw' })).headers.get('set-cookie')!.split(';')[0]!, look = async (): Promise<any> => (await fetch(`${site}/admin/api/status`, { headers: { cookie: owner } })).json(), r = (await look()).reports[0]; expect(r).toMatchObject({ sentIn: true }); expect(JSON.stringify(await look())).not.toContain('ann@example.com');
+  expect((await post('/admin/api/suspend', { event: r.event, reason: 'Rude words' }, owner)).status).toBe(200); expect((await fetch(`${site}/api/session`, { headers: { cookie: me } })).status).toBe(401); await until(() => who().lodged); expect(mails.at(-1)).toContain('Rude words'); const n = fake.bodies.length; await new Promise(x => setTimeout(x, 700)); expect(fake.bodies).toHaveLength(n);
+  const out = (await look()).suspended; expect(out).toEqual([expect.objectContaining({ name: 'Ann Lee', reason: 'Rude words' })]); expect((await post('/admin/api/lift', { account: out[0].account }, owner)).status).toBe(200); await until(() => !who().lodged); expect((await look()).suspended).toEqual([]);
+}, 30_000);
+test('hiding a line hides it wherever the same person said it', async () => {
+  const t = await town(() => ({ thought: '', actions: [wait] }), { people: [] }), { got } = await t.watch(), said = () => got.flatMap(m => (m.t === 'events' ? m.events : [])).filter(e => e.type === 'talked'), say = (who: string, to: string) => t.server.submit({ kind: 'plan', characterId: who, actions: [{ type: 'talk', targetId: to, text: 'Buy my old fish' }] });
+  say('c11', 'c12'); await until(() => said().length === 1); say('c11', 'c12'); await until(() => said().length === 2); say('c12', 'c11'); await until(() => said().length === 3); const e = said()[1]!; await t.post('/api/report', { characterId: 'c11', tick: e.tick, text: 'Buy my old fish' }); const owner = await t.login(); await t.post('/admin/api/hide', { event: (await t.look(owner)).reports[0].event }, owner);
+  await until(() => got.filter(m => m.t === 'hidden').length === 2); const later = await t.watch(); await until(() => later.got.length > 0); expect(JSON.stringify(later.got[0]).match(/Buy my old fish/g)).toHaveLength(1);
+}, 30_000);
+test('hiding is remembered over a restart and changes the world the same way when it is lived again', async () => {
+  const t = await town(() => ({ thought: 'Mean thought here.', actions: [wait] })), { got } = await t.watch(); await until(() => got.some(m => m.t === 'frame' && m.characters.some(c => c.thought !== ''))); await t.post('/api/report', { characterId: 'c11', tick: t.server.tick(), text: 'Mean thought here.' }); const owner = await t.login(), [r] = (await t.look(owner)).reports; await t.post('/admin/api/hide', { event: r.event }, owner); await until(() => got.some(m => m.t === 'frame' && m.characters.some(c => c.id === 'c11' && c.thought === ''))); await t.end();
+  const one = new Store(join(dir, 'world.db')), h = hashState(one.restore()!); expect(hashState(one.restore()!)).toBe(h); one.close();
+}, 30_000);

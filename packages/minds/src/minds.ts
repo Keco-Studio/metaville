@@ -26,6 +26,8 @@ export type MindsOptions = {
   generation(id: Id): number;
   /** All or nothing, and nothing if the generation has passed by the next tick. */
   submit(id: Id, generation: number, inputs: Input[]): void;
+  /** Whether others may read this. Without it, everything may be read. */
+  proper?(text: string): boolean;
 };
 
 type Moment = { why: string; urgent: boolean };
@@ -163,8 +165,12 @@ export class Minds {
           // Judged even if it is no longer wanted, so the report on how good the answers are stays true.
           const r = !own(s.characters, id) ? { ok: false as const, why: '' } : select ? readPlans(s, id, a.text) : readReply(s, id, a.text);
           if (r.ok) {
-            const plan = 'plans' in r ? await this.choose(r.plans, select!, generation, allowed) : r;
-            if (!plan || !own(s.characters, id)) return;
+            const fit = ('plans' in r ? r.plans : [r]).map(p => this.fit(p));
+            const at = 'plans' in r ? await this.choose(fit.map(f => f.plan), select!, generation, allowed) : 0;
+            if (at === null || !own(s.characters, id)) return;
+            const { plan, changed } = fit[at]!;
+            if (changed) m.moment ??= { why: 'You thought better of saying it: what you wanted to say has no place in this town.', urgent: false };
+            if (plan.actions.length === 0 && !plan.thought) return;
             const driver: Input[] = s.characters[id]!.driver === 'ai' ? [] : [{ kind: 'set_driver', characterId: id, driver: 'ai' }];
             if (wanted()) this.o.submit(id, generation, [...driver, { kind: 'plan', characterId: id, actions: plan.actions, ...(plan.thought ? { thought: plan.thought } : {}) }]);
             return;
@@ -179,17 +185,24 @@ export class Minds {
           return;
         }
         if (!allowed() || line.state() !== 'open') return;
-        messages = [...messages, ...(a.ok ? [{ role: 'assistant' as const, content: a.text.slice(0, 2000) }] : []),
+        messages = [...messages, ...(a.ok && this.proper(a.text) ? [{ role: 'assistant' as const, content: a.text.slice(0, 2000) }] : []),
           { role: 'user', content: `That answer could not be used. ${wrong} Answer again, in json, in the shape you were shown.` }];
       }
     } finally { m.thinking = false; }
   }
 
   /** Nothing that comes from the owner's private wishes gets further than which plan it is. */
-  private async choose(plans: Plan[], select: SelectPlan, generation: number, allowed: () => boolean): Promise<Plan | null> {
-    if (plans.length === 1) return plans[0]!;
+  private async choose(plans: Plan[], select: SelectPlan, generation: number, allowed: () => boolean): Promise<number | null> {
+    if (plans.length === 1) return 0;
     if (!allowed()) return null;
-    try { const i = await select(plans, generation); return i === null ? null : plans[i] ?? null; } catch { return null; }
+    try { const i = await select(plans, generation); return i !== null && plans[i] ? i : null; } catch { return null; }
+  }
+
+  private proper(text: string): boolean { return this.o.proper?.(text) ?? true; }
+  /** A plan without what nobody should hear. */
+  private fit({ thought, actions }: Plan): { plan: Plan; changed: boolean } {
+    const kept = actions.filter(a => (a.type !== 'talk' && a.type !== 'petition') || this.proper(a.text));
+    return { plan: { thought: this.proper(thought) ? thought : '', actions: kept }, changed: kept.length < actions.length };
   }
 
   /** At ten in the evening everyone writes down their day, asleep or not. */
@@ -205,13 +218,14 @@ export class Minds {
     try {
       const lines = tellAll(s, store.eventsAbout(id, (day - 1) * TICKS_PER_DAY, DAY_EVENTS), id).slice(-DAY_LINES);
       const a = line ? await line.call(summaryPrompt(s, id, day, lines, store.notes(id)), SUMMARY_TOKENS, { characterId: id, tick, kind: 'summary' }) : null;
-      const got = a?.ok && own(s.characters, id) ? readSummary(s, id, a.text) : null;
+      const read = a?.ok && own(s.characters, id) ? readSummary(s, id, a.text) : null, got = read && this.proper(read.summary) ? { ...read, notes: read.notes.filter(n => this.proper(n.text)) } : null;
+      const notes = got?.notes ?? read?.notes.filter(n => this.proper(n.text)) ?? [];
       if (a?.ok && !got) store.unusable(a.reservationId);
       if (this.stopped || era !== this.era || !own(s.characters, id)) return;
       const keep = this.o.generation(id) === generation ? got : null;
 
       store.remember({ characterId: id, tick, kind: 'day', about: null, text: keep?.summary ?? plainSummary(day, lines) });
-      for (const n of keep?.notes ?? []) store.remember({ characterId: id, tick, kind: 'note', about: n.about, text: n.text });
+      for (const n of this.o.generation(id) === generation ? notes : []) store.remember({ characterId: id, tick, kind: 'note', about: n.about, text: n.text });
     } finally { m.writing = false; }
   }
 

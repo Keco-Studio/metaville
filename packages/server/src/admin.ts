@@ -7,6 +7,7 @@ import type { History } from './history';
 import { Refusal, answer, cookie, fromOurPage, readJson } from './http';
 import type { LawKeeper } from './lawKeeper';
 import type { WorldLoop } from './loop';
+import type { Moderation } from './moderation';
 import type { Store } from './store';
 import type { Thinking } from './thinking';
 import { stopTrials } from './trial';
@@ -16,7 +17,8 @@ const MESSAGES = 10;
 const digest = (s: string): Buffer => createHash('sha256').update(s).digest();
 
 export type AdminSettings = { password?: string; origin?: string };
-type Parts = { loop: WorldLoop; store: Store; history: History; keeper: LawKeeper; thinking(): Thinking | undefined; path: string };
+const whole = (x: unknown): number => { if (typeof x !== 'number' || !Number.isSafeInteger(x)) throw new Refusal(400, 'Say which line.'); return x; };
+type Parts = { moderation(): Moderation | undefined; loop: WorldLoop; store: Store; history: History; keeper: LawKeeper; thinking(): Thinking | undefined; path: string };
 
 /** What the owner can see and do. Everything but logging in needs the session that logging in gives. */
 export class Admin {
@@ -82,6 +84,7 @@ export class Admin {
     return {
       tick: s.tick, oldest: store.oldest(), paused: loop.paused, behindMs: Math.round(loop.behindMs), messages: this.messages,
       people: all.length, thinking: all.filter(c => c.driver === 'ai').length, collapsed: all.filter(c => c.status === 'collapsed').length,
+      reports: this.o.moderation()?.open() ?? [], suspended: this.o.moderation()?.suspended() ?? [],
       spending: this.o.thinking()?.spending() ?? null, reviews: history.reviews(10), ideas: history.ideas().slice(-20),
       pending: Object.values(s.laws).map(l => ({ id: l.id, title: l.title, reason: l.reason, prediction: l.prediction, major: l.major, effectTick: l.effectTick, petitions: l.petitions, changes: l.changes })),
       waiting: loop.waiting.flatMap(x => ('lawId' in x ? [x.lawId] : [])),
@@ -104,6 +107,10 @@ export class Admin {
       this.o.loop.command({ kind: 'withdraw_law', lawId: String(lawId), reason: 'The owner of the world withdrew it.' });
     },
     repeal: ({ lawId }) => this.repeal(String(lawId)),
+    hide: ({ event }) => this.o.moderation()!.hide(whole(event)),
+    dismiss: ({ event }) => this.o.moderation()!.dismiss(whole(event)),
+    suspend: ({ event, reason }) => this.o.moderation()!.suspendFor(whole(event), typeof reason === 'string' ? reason : ''),
+    lift: ({ account }) => this.o.moderation()!.lift(String(account)),
     rewind: ({ tick, confirm }) => this.rewind(tick, confirm),
   };
 

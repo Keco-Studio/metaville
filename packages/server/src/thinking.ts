@@ -8,6 +8,7 @@ import { BillingStore, billingPath } from './billing';
 import type { History } from './history';
 import type { WorldLoop } from './loop';
 import { mindStore } from './mindStore';
+import { proper } from './moderation';
 import type { MindSettings } from './settings';
 import type { Store } from './store';
 import { runTrial } from './trial';
@@ -59,7 +60,7 @@ export function startThinking(loop: WorldLoop, store: Store, history: History, o
       generation: id => loop.generation(id), drop: id => loop.drop(id), submit: i => loop.submit(i), say, publicUrl: joined.publicUrl, now, ...(joined.url ? { url: joined.url } : {}),
     }) : null;
     const own: Mind | null = line && { line, account: null };
-    const town = new Minds({ mindOf: id => (loop.state.characters[id]?.joined ? players?.mindOf(id) ?? null : own), say, store: minds, now, generation: id => loop.generation(id), submit: (id, g, inputs) => loop.submitBatch(id, g, inputs) });
+    const town = new Minds({ mindOf: id => (loop.state.characters[id]?.joined ? players?.mindOf(id) ?? null : own), say, store: minds, now, generation: id => loop.generation(id), submit: (id, g, inputs) => loop.submitBatch(id, g, inputs), proper });
     loop.onTick((s, events) => town.onTick(s, events));
     loop.onFail(() => town.stop());
     if (players) { players.everyHour(); hourly = setInterval(() => players.everyHour(), HOUR_MS); hourly.unref(); }
@@ -67,7 +68,7 @@ export function startThinking(loop: WorldLoop, store: Store, history: History, o
     const worldLine = o ? new Line({ ask: deepseek({ key: o.key, model: WORLD_MODEL, timeoutMs: WORLD_TIMEOUT_MS, ...(o.url ? { url: o.url } : {}) }), budget, store: minds, model: WORLD_MODEL, now, say, quiet: true }) : null;
     const world = !worldLine || o?.world === false ? null : new WorldMind({
       line: worldLine,
-      history, trial: runTrial, unusable: id => minds.unusable(id), submit: i => loop.submit(i), say,
+      history, trial: runTrial, unusable: id => minds.unusable(id), submit: i => loop.submit(i), say, proper,
     });
     if (world) { loop.onTick((s, events) => world.onTick(s, events)); loop.onFail(() => world.stop()); }
     if (o) say(`Minds are on (${model}): ${usd(billing.spent('town', utcDay(now())))} of $${budget.cap} spent today.${run ? ` This run: ${usd(billing.runSpent(run.id))} of $${run.limit}.` : ''}`);

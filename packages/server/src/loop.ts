@@ -2,6 +2,7 @@ import { Inbox } from '@metaville/minds';
 import { TICKS_PER_SECOND, type Id, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
 import { applyTick, audit } from '@metaville/sim';
 import type { LawKeeper } from './lawKeeper';
+import { clean } from './moderation';
 import type { Store } from './store';
 
 const SNAPSHOT_EVERY = 3000;
@@ -56,11 +57,11 @@ export class WorldLoop {
   onLoad(fn: () => void): void { this.loadListeners.add(fn); }
 
   /** Applied on the next tick. */
-  submit(input: Input): void { this.inbox.submit(input); }
+  submit(input: Input): void { const { input: i } = clean(input); if (i) this.inbox.submit(i); }
   /** From the owner: applied on the next tick, even if the program stops before then. */
   command(input: Input): void { this.waiting = [...this.waiting, input]; this.store.setWaiting(this.waiting); this.inbox.submit(input); }
   /** From a mind: applied on the next tick, whole, unless something has made it out of date by then. */
-  submitBatch(id: Id, generation: number, inputs: Input[]): void { this.inbox.submitBatch(id, generation, inputs); }
+  submitBatch(id: Id, generation: number, inputs: Input[]): void { this.inbox.submitBatch(id, generation, inputs.flatMap(i => clean(i).input ?? [])); }
   generation(id: Id): number { return this.inbox.generation(id); }
   /** Makes every answer still on its way for this character worthless. */
   drop(id: Id): void { this.inbox.drop(id); }

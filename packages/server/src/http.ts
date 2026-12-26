@@ -31,6 +31,9 @@ export function fromHere(req: IncomingMessage): boolean {
   try { return !passed && (from === '::1' || from.startsWith('127.')) && LOCAL.has(new URL(`http://${req.headers.host}`).hostname); } catch { return false; }
 }
 
+/** For things anyone who watches may do: the page it came from is on the same server. */
+export function sameSite(req: IncomingMessage): boolean { try { return new URL(req.headers.origin ?? '').host === req.headers.host; } catch { return false; } }
+
 const LOCAL = new Set(['127.0.0.1', 'localhost', '[::1]']);
 /**
  * Whether a request comes from our own page. With a fixed `origin` only that one will do. Without, the page must be

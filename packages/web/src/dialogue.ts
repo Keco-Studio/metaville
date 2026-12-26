@@ -32,6 +32,12 @@ export class Dialogue {
   }
   /** Forgets everything, for a new world. */
   clear(): void { this.current = null; this.waiting = []; this.elsewhere = []; }
+  /** Drops what is not to be shown any more. */
+  hide(who: Id, tick: number, kind: Line['kind']): void {
+    const keep = (l: Line): boolean => l.who !== who || l.kind !== kind || (kind === 'speech' && l.tick !== tick);
+    this.waiting = this.waiting.filter(keep); this.elsewhere = this.elsewhere.filter(keep);
+    if (this.current && !keep(this.current.line)) this.current = null;
+  }
   /** Finishes the line, or if it is finished, moves on. */
   tap(ms: number): void {
     const c = this.current;

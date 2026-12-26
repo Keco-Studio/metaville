@@ -1,9 +1,10 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { Refusal, answer, fromHere, fromOurPage, readJson } from '../http';
+import type { Moderation } from '../moderation';
+import { Refusal, answer, fromHere, fromOurPage, readJson, sameSite } from '../http';
 import { addressOf } from '../sockets';
 import type { Sessions } from './sessions';
 
-export type RouteOptions = { sessions: Sessions; mode: 'local' | 'public'; publicUrl: string; addressOf?: (req: IncomingMessage) => string };
+export type RouteOptions = { sessions: Sessions; moderation: Moderation; mode: 'local' | 'public'; publicUrl: string; addressOf?: (req: IncomingMessage) => string };
 type Handler = (req: IncomingMessage, res: ServerResponse) => Promise<void> | void;
 
 /** The way in for people with an account: signing in and out. */
@@ -23,6 +24,8 @@ export class Routes {
   }
 
   private async route(req: IncomingMessage, res: ServerResponse, by: Record<string, Handler>): Promise<void> {
+    // Whoever can watch can also object.
+    if (by === this.routes['/api/report'] && req.method === 'POST') { if (!sameSite(req)) throw new Refusal(403, 'That did not come from our own page.'); return void await by.POST!(req, res); }
     // On your own computer there is no lock on this door but that nobody else can reach it.
     if (this.o.mode === 'local' && !fromHere(req)) throw new Refusal(403, 'This only works on the computer the town runs on.');
     const work = Object.hasOwn(by, req.method ?? '') ? by[req.method!] : undefined;
@@ -32,6 +35,14 @@ export class Routes {
   }
 
   private readonly routes: Record<string, Record<string, Handler>> = {
+    '/api/report': {
+      POST: async (req, res) => {
+        const { characterId, tick, text } = await readJson(req);
+        if (typeof characterId !== 'string' || typeof tick !== 'number' || !Number.isSafeInteger(tick) || typeof text !== 'string' || text.length > 300) throw new Refusal(400, 'Say which line.');
+        this.o.moderation.report(this.o.sessions.accountFor(req.headers.cookie)?.id ?? (this.o.addressOf ?? addressOf)(req), { characterId, tick, text });
+        answer(res, 200, {});
+      },
+    },
     '/api/session/link': {
       POST: async (req, res) => {
         const { email } = await readJson(req);

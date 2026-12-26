@@ -40,6 +40,8 @@ export type ServerMessage =
   | { t: 'frame'; tick: number; characters: CharacterView[]; creatures: Creature[] }
   /** Someone has left town for good. */
   | { t: 'gone'; id: Id }
+  /** Something they said or thought is not to be shown any more. */
+  | { t: 'hidden'; id: Id; tick: number; what: 'talked' | 'petitioned' | 'thought' }
   /** Full lists, at most once a second. */
   | { t: 'things'; nodes: ResourceNode[]; buildings: Building[]; piles: Pile[] }
   | { t: 'events'; events: WorldEvent[] }

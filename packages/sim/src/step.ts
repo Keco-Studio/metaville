@@ -1,4 +1,4 @@
-import { ActionSchema, MAX_PLAN, own, parseRules, type Character, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
+import { ActionSchema, MAX_PLAN, own, parseRules, type Action, type Character, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
 import { advance, fail, interrupt } from './actions';
 import { runCreatures } from './creatures';
 import { checkRulesAgainstWorld } from './effects';
@@ -48,6 +48,7 @@ function applyToCharacter(s: WorldState, events: WorldEvent[], input: Exclude<Ex
     case 'lodge': return lodge(s, events, ch, input.on);
     case 'edit_character': return edit(ch, input);
     case 'leave': return leave(s, events, ch);
+    case 'hush': return hush(s, ch, input.text);
   }
   if (input.kind === 'set_driver') {
     // The new driver starts fresh once the current step is over.
@@ -67,6 +68,14 @@ function applyToCharacter(s: WorldState, events: WorldEvent[], input: Exclude<Ex
     ch.thought = input.thought;
     events.push({ tick: s.tick, type: 'thought', actorId: ch.id, data: { text: input.thought } });
   }
+}
+
+function hush(s: WorldState, ch: Character, text: string): void {
+  if (ch.thought === text) ch.thought = '';
+  const says = (a: Action): boolean => 'text' in a && a.text === text;
+  ch.plan = ch.plan.filter(a => !says(a));
+  if (ch.current && says(ch.current.action)) ch.current = null;
+  for (const l of Object.values(s.laws)) l.petitions = l.petitions.filter(p => p.by !== ch.id || p.text !== text);
 }
 
 function setRules(s: WorldState, events: WorldEvent[], json: unknown): void {

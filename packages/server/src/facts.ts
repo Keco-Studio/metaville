@@ -19,6 +19,9 @@ export class Facts {
 
   constructor(private readonly loop: WorldLoop, private readonly store: Store, private readonly history: History) { loop.onLoad(() => this.kept.clear()); }
 
+  /** Works everything out anew. */
+  refresh(): void { this.kept.clear(); }
+
   /** Answers if the request is for a fact. */
   handle(req: IncomingMessage, res: ServerResponse): boolean {
     if (!req.url?.startsWith('/api/')) return false;

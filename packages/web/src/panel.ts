@@ -22,6 +22,7 @@ const LAND: Record<string, string> = { forest: 'a forest', meadow: 'a meadow', h
 /** An event in plain words, or null if it is not worth reading. */
 export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): string | null {
   const a = name(e.actorId), b = name(e.targetId), d = e.data;
+  if (d.hidden) return null;
   switch (e.type) {
     case 'item_sold': return `${a} sold ${some(d.qty, d.item)} to ${b} for ${coins(d.total)}`;
     case 'offer_posted': return `${a} is ${d.side === 'sell' ? 'selling' : 'asking for'} ${some(d.qty, d.item)} at ${coins(d.unitPrice)} each`;
@@ -71,10 +72,18 @@ export function addNews(events: WorldEvent[], name: (id: Id | undefined) => stri
   for (const e of events) {
     // A law in force says more than that some rule has changed.
     const text = e.type === 'rules_changed' && enacted.has(e.tick) ? null : sentence(e, name);
-    if (text) list.prepend(el('li', text));
+    if (!text) continue;
+    const li = el('li', text); li.dataset.line = `${e.type} ${e.actorId} ${e.tick}`;
+    list.prepend(li);
   }
   while (list.children.length > NEWS) list.lastChild!.remove();
   if (list.children.length === 0) list.append(el('li', 'Nothing yet. The day is just beginning.', 'none'));
+}
+
+/** Takes something back that was said. */
+export function dropNews(what: string, id: Id, tick: number): void {
+  for (const li of [...$('news').children] as HTMLElement[]) if (li.dataset.line === `${what} ${id} ${tick}`) li.remove();
+  $('heard').textContent = '';
 }
 
 /** Roughly how long until something. */
@@ -130,6 +139,7 @@ export function showLine(now: { line: Line; shown: number } | null, name: (id: I
   if (line !== spoken) {
     spoken = line;
     box.hidden = $('plate').hidden = !line;
+    if (!line) for (const part of box.children) part.textContent = '';
     if (line) {
       box.className = line.kind; $('plate').textContent = name(line.who);
       // Read out once, whole.

@@ -2,13 +2,14 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { extname, join, normalize, sep } from 'node:path';
+import { dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import type { Input, WorldState } from '@metaville/shared';
 import { createWorld } from '@metaville/sim';
 import { Admissions } from './accounts/admissions';
 import { consoleMailer } from './accounts/mail';
+import type { Players } from './accounts/players';
 import { Routes } from './accounts/routes';
 import { Sessions } from './accounts/sessions';
 import { Vault } from './accounts/vault';
@@ -18,6 +19,7 @@ import { History } from './history';
 import { LawKeeper, resume } from './lawKeeper';
 import { WorldLoop } from './loop';
 import type { AccountSettings, MindSettings } from './settings';
+import { Moderation, useWords } from './moderation';
 import { serveViewers } from './sockets';
 import { Store, WrongWorld, lockWorld } from './store';
 import { startThinking, type Thinking } from './thinking';
@@ -40,7 +42,9 @@ export type ServerOptions = {
   /** Where to tell the owner things. */
   say?: (line: string) => void;
 };
-export type RunningServer = { port: number; tick(): number; submit(input: Input): void; /** How it is doing, for whoever keeps it running. */ beat(): Beat; close(): Promise<void> };
+/** The parts of a running server, for tests that need to look closer. */
+export type Inside = { state: WorldState; sessions: Sessions; door: Admissions; players: Players | null };
+export type RunningServer = { inside: Inside; port: number; tick(): number; submit(input: Input): void; /** How it is doing, for whoever keeps it running. */ beat(): Beat; close(): Promise<void> };
 export type Beat = { tick: number; people: number; behindMs: number; memoryMb: number; /** Dollars, by this run or else today. */ spent: number; refused?: string };
 
 /** Brings back the saved world, or makes a new one, and starts running it. */
@@ -63,17 +67,19 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const door = new Admissions({ store, state: loop.state, secret: createHmac('sha256', master).update('digests').digest(), now: Date.now });
   loop.welcome(door); loop.onLoad(() => door.reconcile());
   if (o.onFail) loop.onFail(o.onFail);
-  const password = o.admin?.password ?? randomBytes(9).toString('base64url'), admin = new Admin(password, o.admin?.origin, { loop, store, history, keeper, thinking: () => thinking, path: o.dbPath });
+  const password = o.admin?.password ?? randomBytes(9).toString('base64url'), admin = new Admin(password, o.admin?.origin, { loop, store, history, keeper, moderation: () => moderation, thinking: () => thinking, path: o.dbPath });
   const say = (line: string): void => { admin.heard(line); o.say?.(line); };
   const facts = new Facts(loop, store, history), http = createServer((req, res) => { if (!admin.handle(req, res) && !routes?.handle(req, res) && !facts.handle(req, res)) serveFiles(req, res, o.site ?? SITE); });
-  let routes: Routes | undefined, sessions: Sessions | undefined;
+  useWords(join(dirname(o.dbPath), 'filter.txt'));
+  let moderation: Moderation | undefined, routes: Routes | undefined, sessions: Sessions | undefined;
   const viewers = serveViewers(http, loop, store, o.addressOf);
   try {
     await new Promise<void>((ok, no) => { http.once('error', no); http.listen(o.port, o.host ?? '127.0.0.1', ok); });
     // Its own address may only be known now.
     const { mode, open, mailer, publicUrl = `http://127.0.0.1:${(http.address() as AddressInfo).port}` } = o.accounts ?? { mode: 'local' as const, open: false, mailer: consoleMailer };
     sessions = new Sessions(store.db, { mailer, publicUrl, open, now: Date.now });
-    routes = new Routes({ sessions, mode, publicUrl, ...(o.addressOf ? { addressOf: o.addressOf } : {}) });
+    moderation = new Moderation({ store, loop, sessions, door, players: () => thinking?.players ?? null, mailer, now: Date.now, hidden: m => { facts.refresh(); viewers.hide(m); } });
+    routes = new Routes({ sessions, moderation, mode, publicUrl, ...(o.addressOf ? { addressOf: o.addressOf } : {}) });
     // Last, so that nothing is spent by a server that could not start.
     thinking = startThinking(loop, store, history, o.minds, say, o.accounts?.master && { door, sessions, vault: new Vault(store.db, o.accounts.master), mailer, publicUrl, ...(o.accounts.billing ? { billing: o.accounts.billing } : {}), ...(o.accounts.url ? { url: o.accounts.url } : {}) });
     const page = `http://127.0.0.1:${(http.address() as AddressInfo).port}/admin.html`;
@@ -81,6 +87,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   } catch (e) { sessions?.close(); viewers.close(); http.close(); store.close(); lock.release(); throw e; }
   loop.start();
   return {
+    inside: { state: loop.state, sessions, door, players: thinking.players },
     port: (http.address() as AddressInfo).port,
     tick: () => loop.state.tick,
     submit: input => loop.submit(input),

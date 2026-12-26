@@ -50,6 +50,8 @@ export const InputSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('lodge'), characterId: id, on: z.boolean() }),
   z.strictObject({ kind: z.literal('edit_character'), characterId: id, ...character }),
   z.strictObject({ kind: z.literal('leave'), characterId: id }),
+  /** By the owner: takes back something they said, wherever the world still holds it. */
+  z.strictObject({ kind: z.literal('hush'), characterId: id, text }),
   ...LAW_INPUTS,
   ...NATURE_INPUTS,
 ]);

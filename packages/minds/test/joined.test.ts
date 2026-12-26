@@ -13,7 +13,7 @@ function town(ids: Id[], mindFor: (id: Id, line: (key: string, ask: (m: Message[
   const s: WorldState = marketWorld(); for (const c of Object.values(s.characters)) c.driver = 'human'; for (const id of ids) s.characters[id] = { ...person(id, 5, 5), driver: 'routine', joined: true };
   const clock = { now: NOON }, now = () => clock.now, store = testStore(), inbox = new Inbox(), lines = new Map<string, Line>(), logged: Input[] = [], said: string[] = [];
   const line = (key: string, ask: (m: Message[]) => Answer | Promise<Answer>): Line => { let l = lines.get(key); if (!l) lines.set(key, l = new Line({ model: 'deepseek-flash', store, now, crowd, say: x => said.push(x), budget: new Budget(store, 100, now, key), ask: async m => ask(m) })); return l; };
-  const minds = new Minds({ mindOf: id => mindFor(id, line), say: x => said.push(x), store, now, generation: id => inbox.generation(id), submit: (id, g, i) => inbox.submitBatch(id, g, i) });
+  const minds = new Minds({ mindOf: id => mindFor(id, line), say: x => said.push(x), proper: x => !x.includes('RUDE'), store, now, generation: id => inbox.generation(id), submit: (id, g, i) => inbox.submitBatch(id, g, i) });
   const run = async (n: number) => { for (let i = 0; i < n; i++) { clock.now += 200; const inputs = inbox.drain(s); logged.push(...inputs); const e = applyTick(s, inputs); store.events.push(...e); inbox.seen(e); minds.onTick(s, e); await flush(); } };
   return { s, store, inbox, run, clock, logged, said, minds };
 }
@@ -34,6 +34,10 @@ test('a valid selection publishes exactly one checked candidate', async () => {
 test('a selector that breaks, or answers after the owner took over, publishes nothing', async () => {
   let let_!: (n: number) => void; const both = { plans: [plan('One.'), plan('Two.')] }, t = town(['j1'], (_, line) => ({ line: line('a', () => text(both)), account: 'a', select: () => new Promise(r => { let_ = r; }) })); await t.run(3); t.inbox.drop('j1'); let_(0); await t.run(3); expect(t.s.characters.j1!.thought).toBe('');
   const u = town(['j1'], (_, line) => ({ line: line('a', () => text(both)), account: 'a', select: async () => { throw new Error('secret words'); } })); await u.run(5); expect(u.s.characters.j1!.thought).toBe(''); expect(u.said.join()).not.toContain('secret words');
+});
+test('what may not be said is left out before the choice, and they are told at their next thought', async () => {
+  const offered: Plan[][] = [], asked: string[] = [], s = marketWorld(); void s; const t = town(['j1'], (_, line) => ({ account: 'a', select: async c => { offered.push([...c]); return 0; }, line: line('a', m => { asked.push(m[1]!.content); return text({ plans: [plan('RUDE thought', { type: 'talk', targetId: 'c1', text: 'RUDE words' }, { type: 'wait', ticks: 1 }), plan('Two.')] }); }) })); await t.run(700);
+  expect(JSON.stringify([offered, t.logged])).not.toContain('RUDE'); expect(asked[0]).not.toContain('thought better'); expect(asked[1]).toContain('You thought better of saying it');
 });
 test('only a bare number in range is a choice', () => {
   expect(readChoice('{"choice":2}', 3)).toBe(1); expect(readChoice(' {"choice": 1}\n', 1)).toBe(0); for (const bad of ['{"choice":0}', '{"choice":4}', '{"choice":1.5}', '{"choice":"2"}', '{"choice":2,"thought":"x"}', '2', '[2]', '{}', 'I choose {"choice":2}', '{"choice":2}{"choice":1}', '{"choice":null}', '']) expect(readChoice(bad, 3), bad).toBeNull();
