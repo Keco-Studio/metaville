@@ -42,6 +42,13 @@ export class Line {
     return this.busy < (this.trouble ? 1 : AT_ONCE) ? 'open' : 'full';
   }
 
+  /** The cap was raised. If that makes room, the wait is over for everyone at once. */
+  moreMoney(): void {
+    if (this.trouble !== 'cap' || this.pace() === 'stop') return;
+    this.trouble = null; this.quietUntil = 0;
+    this.news('There is money again. The residents think for themselves.');
+  }
+
   /** Ask only when the state is open. */
   async call(...args: Parameters<Paid>): Promise<PaidAnswer> {
     this.busy++;

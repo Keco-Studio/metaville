@@ -99,3 +99,7 @@ test('a review from before a reset changes nothing, and the next one is not held
   const once = () => { t.mind.onTick(t.s, []); return new Promise(r => setTimeout(r, 5)); }; t.s.tick = 18_000; await once(); const first = go; t.mind.reset(); const notes = t.h.notes.length; first(good); await new Promise(r => setTimeout(r, 5));
   expect(t.h.notes).toHaveLength(notes); t.s.tick = 36_000; await once(); expect(t.calls).toHaveLength(2); t.mind.onTick(t.s, []); expect(t.h.notes.at(-1)!.text).toContain('still'); go(good); await t.mind.idle();
 });
+test('a law that failed is remembered however many were refused since', async () => {
+  const t = town([law(tax(15))]), old = { law: { id: 'l1', title: 'Fee', reason: 'R', prediction: 'P', changes: tax(15), announced: tax(15), major: true, announcedTick: 0, effectTick: 0, petitions: [], delayed: false }, outcome: 'failed' as const, tick: 1, undo: [], before: null, after: { day1: null, day3: null } };
+  t.h.record(old); for (let i = 0; i < 60; i++) t.h.record({ ...old, law: { ...old.law, id: `r${i}`, changes: tax(16 + i) }, outcome: 'refused' }); await t.hour(); expect(t.laws()).toEqual([]); expect(t.tried).toEqual([]); expect(t.asked(1)).toContain('already proposed exactly this');
+});

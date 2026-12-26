@@ -120,7 +120,7 @@ export class Store {
     for (const table of ['snapshots', 'inputs', 'events', 'memories', 'stats', 'laws', 'ideas', 'reviews', 'decisions', 'verdicts']) this.db.prepare(`DELETE FROM ${table} WHERE tick > ?`).run(tick);
     this.setLastTick(tick);
     this.endAttempt();
-    this.db.prepare("DELETE FROM meta WHERE key = 'world_id'").run();
+    this.db.prepare("DELETE FROM meta WHERE key IN ('world_id', 'waiting')").run();
   }
 
   /** The earliest moment the world can be taken back to. */
@@ -137,6 +137,16 @@ export class Store {
       this.saveSnapshot(s);
     });
     return s;
+  }
+
+  /** What the owner asked for and no tick has taken in yet, oldest first. */
+  waiting(): Input[] {
+    const row = this.db.prepare("SELECT value FROM meta WHERE key = 'waiting'").get() as { value: string } | undefined;
+    return row ? JSON.parse(row.value) as Input[] : [];
+  }
+  setWaiting(xs: Input[]): void {
+    if (xs.length > 0) this.db.prepare("INSERT OR REPLACE INTO meta VALUES ('waiting', ?)").run(JSON.stringify(xs));
+    else this.db.prepare("DELETE FROM meta WHERE key = 'waiting'").run();
   }
 
   /** Names this course of events. A world that was taken back gets a new one. */

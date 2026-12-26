@@ -34,8 +34,8 @@ export class History implements WorldHistory {
 
   /** Adds to what is known of a law. Nothing is overwritten, so a rewind finds it as it was then. */
   record(p: PastLaw): void { this.sql.record.run(Math.max(p.tick, p.after.day1?.tick ?? 0, p.after.day3?.tick ?? 0), p.law.id, JSON.stringify(p)); }
-  /** Each law once, as last recorded, newest last. */
-  laws(limit: number): PastLaw[] { return (this.sql.laws.all(limit) as { body: string }[]).reverse().map(r => JSON.parse(r.body) as PastLaw); }
+  /** Each law once, as last recorded, newest last. Infinity gives them all. */
+  laws(limit: number): PastLaw[] { return (this.sql.laws.all(Number.isFinite(limit) ? limit : -1) as { body: string }[]).reverse().map(r => JSON.parse(r.body) as PastLaw); }
 
   /** What the world mind did at each review, newest last. */
   reviews(limit: number): { tick: number; text: string }[] { return (this.sql.reviews.all(limit) as { tick: number; text: string }[]).reverse(); }

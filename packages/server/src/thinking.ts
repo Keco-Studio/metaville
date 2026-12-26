@@ -24,7 +24,8 @@ export type Thinking = {
 /** Connects the residents to DeepSeek, or puts them all on habit if there is no key. */
 export function startThinking(loop: WorldLoop, store: Store, history: History, o: MindSettings | undefined, say: (line: string) => void): Thinking {
   if (!o) {
-    for (const c of Object.values(loop.state.characters)) if (c.driver === 'ai') loop.submit({ kind: 'set_driver', characterId: c.id, driver: 'routine' });
+    const habit = (): void => { for (const c of Object.values(loop.state.characters)) if (c.driver === 'ai') loop.submit({ kind: 'set_driver', characterId: c.id, driver: 'routine' }); };
+    habit(); loop.onLoad(habit);
     say('Minds are off: the residents live by habit. To switch them on, put a DeepSeek API key in the file .deepseek-key and start again.');
     return { close: async () => {}, reset: () => {}, spending: () => null, setCap: () => {} };
   }
@@ -39,8 +40,9 @@ export function startThinking(loop: WorldLoop, store: Store, history: History, o
     loop.onTick((s, events) => town.onTick(s, events));
     loop.onFail(() => town.stop());
     // It spends from the same budget. The residents' line already tells the owner when DeepSeek is in trouble.
+    const worldLine = new Line({ ask: deepseek({ key, model: WORLD_MODEL, timeoutMs: WORLD_TIMEOUT_MS, ...(url ? { url } : {}) }), budget, store: minds, model: WORLD_MODEL, now, say, quiet: true });
     const world = o.world === false ? null : new WorldMind({
-      line: new Line({ ask: deepseek({ key, model: WORLD_MODEL, timeoutMs: WORLD_TIMEOUT_MS, ...(url ? { url } : {}) }), budget, store: minds, model: WORLD_MODEL, now, say, quiet: true }),
+      line: worldLine,
       history, trial: runTrial, unusable: id => minds.unusable(id), submit: i => loop.submit(i), say,
     });
     if (world) { loop.onTick((s, events) => world.onTick(s, events)); loop.onFail(() => world.stop()); }
@@ -51,7 +53,7 @@ export function startThinking(loop: WorldLoop, store: Store, history: History, o
         const on = billing.spentOn(Date.parse(`${utcDay(now())}T00:00:00Z`)), mind = (on.review ?? 0) + (on.decision ?? 0);
         return { cap: budget.cap, today: billing.spent('town', utcDay(now())), residents: Object.values(on).reduce((a, b) => a + b, 0) - mind, world: mind, run: run ? { ...run, spent: billing.runSpent(run.id) } : null };
       },
-      setCap: dollars => { budget.cap = dollars; billing.setCap('town', cap, dollars); },
+      setCap: dollars => { budget.cap = dollars; billing.setCap('town', cap, dollars); line.moreMoney(); worldLine.moreMoney(); },
       close: async () => {
         town.stop(); world?.stop();
         // What a call under way costs is known only once it ends. After a moment, its full reservation stands.

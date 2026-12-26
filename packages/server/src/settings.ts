@@ -30,7 +30,10 @@ export function settings(env: NodeJS.ProcessEnv, folder: string, say: (line: str
 
 /** For the owner's page. */
 export function adminFrom(env: NodeJS.ProcessEnv): AdminSettings {
-  const password = env.METAVILLE_ADMIN_PASSWORD?.trim(), origin = env.METAVILLE_ORIGIN?.trim();
+  const password = env.METAVILLE_ADMIN_PASSWORD?.trim(), from = env.METAVILLE_ORIGIN?.trim();
+  let origin = '';
+  if (from) try { origin = new URL(from).origin; } catch { throw new Error(`METAVILLE_ORIGIN must be an address such as http://192.168.1.5:8797, not ${from}`); }
+  if (origin === 'null') throw new Error(`METAVILLE_ORIGIN must begin with http:// or https://, not ${from}`);
   return { ...(password ? { password } : {}), ...(origin ? { origin } : {}) };
 }
 

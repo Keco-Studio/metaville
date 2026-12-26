@@ -92,7 +92,7 @@ export class WorldMind {
     }
     const { title, reason, prediction, changes } = p, place = p.do === 'content' ? p.place : undefined, tick = s.tick;
     // A law that broke the town once is not given another chance to.
-    const before = history.laws(PAST).find(x => (x.outcome === 'refused' || x.outcome === 'failed' || x.outcome === 'repealed') && same(x.law.changes, changes));
+    const before = history.laws(Infinity).find(x => (x.outcome === 'refused' || x.outcome === 'failed' || x.outcome === 'repealed') && same(x.law.changes, changes));
     if (before) return `you already proposed exactly this as "${before.law.title}", and it did not work`;
     const r = await this.o.trial(s, changes, place ? { place } : {});
     if (gone()) return null;

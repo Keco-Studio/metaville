@@ -22,7 +22,7 @@ function part(title: string, lines: string[], room: number, none = 'None.'): str
   while (n < lines.length && used + lines[n]!.length + 1 <= room) used += lines[n++]!.length + 1;
   return [`## ${title}`, ...(lines.length > 0 ? lines.slice(0, n) : [none]), ...(n < lines.length ? [`(and ${lines.length - n} more)`] : [])].join('\n');
 }
-const latest = (xs: string[]): string[] => [...xs].reverse();
+const latest = <T>(xs: T[]): T[] => [...xs].reverse();
 const span = (ticks: number): string => (ticks >= TICKS_PER_DAY ? `${Math.round(ticks / TICKS_PER_DAY)} days` : `${Math.max(1, Math.round(ticks / TICKS_PER_HOUR))} hours`);
 
 function numbers(d: Digest): string[] {
@@ -73,15 +73,25 @@ function rules(s: WorldState): string[] {
   return [...lines('values', Object.entries(values)), ...lines('triggers', triggers.map(t => [t.id, t])), ...lines('actions', Object.entries(actions)), ...Object.entries(things).flatMap(([k, v]) => lines(k, Object.entries(v)))];
 }
 
-function pendingLines(s: WorldState, laws: Law[]): string[] {
-  return laws.flatMap(l => [
-    `"${quoted(l.title, 60)}" (${l.id}), ${l.major ? 'major' : 'small'}, takes effect in ${span(l.effectTick - s.tick)}. Because: "${quoted(l.reason, 300)}" You promised: "${quoted(l.prediction)}"`,
-    `  changes: ${JSON.stringify(l.changes).slice(0, 1200)}`,
-    // Everyone has one say, the latest first, and no single law may crowd out the others.
-    ...latest(l.petitions.slice(-20).map(p => `- ${quoted(own(s.characters, p.by)?.name ?? 'someone who left', 30)} (${p.by}) is ${p.stance} it: "${quoted(p.text)}"`)).slice(0, 8),
-    ...(l.petitions.length > 0 ? [`  in all ${l.petitions.filter(p => p.stance === 'for').length} for and ${l.petitions.filter(p => p.stance === 'against').length} against`] : []),
-  ]);
+/** A coming law and what people say of it, in at most about `room` letters. */
+export function lawLines(s: WorldState, l: Law, room: number): string[] {
+  const count = (stance: string): number => l.petitions.filter(p => p.stance === stance).length;
+  const lines = [
+    `"${quoted(l.title, 60)}" (${l.id}), ${l.major ? 'major' : 'small'}, takes effect in ${span(l.effectTick - s.tick)}. Because: "${quoted(l.reason, room < 2000 ? 150 : 300)}" You promised: "${quoted(l.prediction, room < 2000 ? 100 : 200)}"`,
+    `  changes: ${JSON.stringify(l.changes).slice(0, Math.min(1200, room / 4))}`,
+    ...(l.petitions.length > 0 ? [`  in all ${count('for')} for and ${count('against')} against`] : []),
+  ];
+  let used = lines.reduce((n, x) => n + x.length + 1, 0);
+  // Everyone has one say, the latest first.
+  for (const p of latest(l.petitions.slice(-8))) {
+    const line = `- ${quoted(own(s.characters, p.by)?.name ?? 'someone who left', 30)} (${p.by}) is ${p.stance} it: "${quoted(p.text)}"`;
+    if ((used += line.length + 1) > room) break;
+    lines.push(line);
+  }
+  return lines;
 }
+/** No single law may crowd out the others. */
+const pendingLines = (s: WorldState, laws: Law[]): string[] => laws.flatMap(l => lawLines(s, l, Math.floor(ROOM.pending / laws.length)));
 
 /** Everything the world mind is told of the town, in at most 40,000 letters. What changes least comes first, so DeepSeek can reuse it. */
 export function digestText(s: WorldState, d: Digest): string {

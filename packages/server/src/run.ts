@@ -1,10 +1,11 @@
+import type { AdminSettings } from './admin';
 import { startServer } from './main';
 import { adminFrom, mindsFrom, settings, type MindSettings } from './settings';
 
 const say = (line: string): void => console.log(line);
 const env = settings(process.env, process.cwd(), say);
-let minds: MindSettings | undefined;
-try { minds = mindsFrom(env); } catch (e) { console.error((e as Error).message); process.exit(1); }
+let minds: MindSettings | undefined, admin: AdminSettings = {};
+try { minds = mindsFrom(env); admin = adminFrom(env); } catch (e) { console.error((e as Error).message); process.exit(1); }
 const port = Number(env.METAVILLE_PORT ?? 8797);
 const dbPath = env.METAVILLE_DB ?? 'data/world.db';
 const server = await startServer({
@@ -13,7 +14,8 @@ const server = await startServer({
   seed: Number(env.METAVILLE_SEED ?? 1),
   residents: env.METAVILLE_RESIDENTS === '25' ? 25 : 10,
   ...(minds ? { minds } : {}),
-  admin: adminFrom(env),
+  admin,
+  ...(env.METAVILLE_HOST ? { host: env.METAVILLE_HOST } : {}),
   say,
   onFail: e => {
     console.error('The world stopped:', e);

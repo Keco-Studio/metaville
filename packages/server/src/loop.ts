@@ -21,17 +21,22 @@ export class WorldLoop {
 
   /** The owner has stopped the world. It stays stopped through a restart. */
   paused: boolean;
+  /** What the owner asked for and no tick has taken in yet. Saved, so that a restart does not lose it. */
+  waiting: Input[];
   /** How late the last tick was. */
   behindMs = 0;
   private loadListeners = new Set<() => void>();
 
-  constructor(readonly state: WorldState, private readonly store: Store) { store.saveSnapshot(state); this.paused = store.paused(); }
+  constructor(readonly state: WorldState, private readonly store: Store) {
+    store.saveSnapshot(state); this.paused = store.paused(); this.waiting = store.waiting();
+    for (const x of this.waiting) this.inbox.submit(x);
+  }
 
   pause(): void { this.paused = true; this.store.setPaused(true); }
   resume(): void { this.paused = false; this.store.setPaused(false); }
   /** Puts another world in place of this one, in the same object, so that everyone who holds it sees the new one. */
   load(s: WorldState): void {
-    this.inbox.dropAll();
+    this.inbox.dropAll(); this.waiting = [];
     for (const k of Object.keys(this.state)) delete (this.state as Record<string, unknown>)[k];
     Object.assign(this.state, s);
     for (const fn of this.loadListeners) fn();
@@ -40,6 +45,8 @@ export class WorldLoop {
 
   /** Applied on the next tick. */
   submit(input: Input): void { this.inbox.submit(input); }
+  /** From the owner: applied on the next tick, even if the program stops before then. */
+  command(input: Input): void { this.waiting = [...this.waiting, input]; this.store.setWaiting(this.waiting); this.inbox.submit(input); }
   /** From a mind: applied on the next tick, whole, unless something has made it out of date by then. */
   submitBatch(id: Id, generation: number, inputs: Input[]): void { this.inbox.submitBatch(id, generation, inputs); }
   generation(id: Id): number { return this.inbox.generation(id); }
@@ -54,11 +61,13 @@ export class WorldLoop {
 
   step(): void {
     if (this.failed || this.paused) return;
-    const s = this.state, tick = s.tick + 1, inputs = [...(this.keeper?.beforeTick(s, tick) ?? []), ...this.inbox.drain(s)];
+    const s = this.state, tick = s.tick + 1, told = this.inbox.drain(s), dropped = new Set(told.flatMap(x => (x.kind === 'withdraw_law' ? [x.lawId] : [])));
+    // A law withdrawn on its last tick does not take effect.
+    const inputs = [...(this.keeper?.beforeTick(s, tick) ?? []).filter(x => x.kind !== 'enact_law' || !dropped.has(x.lawId)), ...told];
     const laws = inputs.flatMap(x => (x.kind === 'enact_law' ? [x.lawId] : []));
     if (laws.length > 0) return this.enact(tick, inputs, laws);
     if (inputs.some(x => x.kind === 'set_rules' || x.kind === 'repeal_law')) this.store.saveSnapshot(s);
-    if (inputs.length > 0) this.store.logInputs(tick, inputs);
+    if (inputs.length > 0) this.store.transaction(() => { this.store.logInputs(tick, inputs); this.taken(); });
     let events: WorldEvent[];
     try {
       events = applyTick(s, inputs);
@@ -88,7 +97,7 @@ export class WorldLoop {
     this.store.beginAttempt(s, laws);
     try {
       this.store.transaction(() => {
-        this.store.logInputs(tick, inputs);
+        this.store.logInputs(tick, inputs); this.taken();
         events = applyTick(s, inputs);
         const problems = audit(s);
         if (problems.length > 0) throw new Error(problems.slice(0, 3).join('; '));
@@ -104,6 +113,9 @@ export class WorldLoop {
     this.inbox.seen(events);
     this.done(tick, events);
   }
+
+  /** What the owner asked for is in the log now, so it is done exactly once. */
+  private taken(): void { if (this.waiting.length > 0) { this.waiting = []; this.store.setWaiting([]); } }
 
   private done(tick: number, events: WorldEvent[]): void {
     const s = this.state;

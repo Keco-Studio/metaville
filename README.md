@@ -45,6 +45,7 @@ by habit until the next day begins at 00:00 UTC. They do the same whenever DeepS
 | `METAVILLE_RUN`, `METAVILLE_RUN_LIMIT` | none | A name and a limit in dollars for one stretch of running, across days and restarts |
 | `METAVILLE_BILLING_DB` | `~/.metaville/billing.db` | What has been spent. It is outside this folder so that a fresh world does not reset it |
 | `METAVILLE_ADMIN_PASSWORD` | made up at each start | For the owner's page, `/admin.html`: pause, spending, laws, going back in time |
+| `METAVILLE_HOST`, `METAVILLE_ORIGIN` | this computer only | To open the town and the owner's page from your phone: `METAVILLE_HOST=0.0.0.0`, and this computer's address on your network, such as `METAVILLE_ORIGIN=http://192.168.1.5:8797`. Run `npm run build -w packages/web` first. Everyone on that network can then see the town, and the password travels unencrypted, so only do this at home |
 | `METAVILLE_WORLD_MIND` | on | `off` keeps the world mind from changing anything; the residents still think |
 
 ```

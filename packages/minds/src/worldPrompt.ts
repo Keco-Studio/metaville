@@ -1,5 +1,5 @@
 import { ACTION_NAMES, DISASTERS, LOOKS, REGIONS, SEASONS, TERRAINS, TRIGGER_EVENTS, WEATHERS, type Law, type WorldState } from '@metaville/shared';
-import { digestText, type Digest } from './digest';
+import { digestText, lawLines, type Digest } from './digest';
 import { quoted } from './observe';
 import type { Message } from './prices';
 import type { WorldProposal } from './worldReply';
@@ -71,11 +71,14 @@ export function revisePrompt(before: Message[], answer: string, why: string): Me
   return [...before, { role: 'assistant', content: answer.slice(0, 6000) }, { role: 'user', content: `That was refused: ${quoted(why, 400)}. Correct it, propose something else, or do nothing. Reply in json.` }];
 }
 
+/** For the law being decided, whatever else is waiting. */
+const OWN_ROOM = 5000;
 export function decisionPrompt(s: WorldState, law: Law, d: Digest): Message[] {
   return [{ role: 'system', content: MANUAL }, {
     role: 'user', content: `${digestText(s, d)}
 
 Now decide only about the coming law "${quoted(law.title, 60)}" (${law.id}), which takes effect within the hour. As it stands: ${JSON.stringify(law.changes).slice(0, 3000)}
+${lawLines(s, law, OWN_ROOM).join('\n')}
 Weigh what people said about it, and what has changed since you announced it. Reply in json with one of:
 {"do":"proceed","reason":"..."}
 {"do":"withdraw","reason":"..."}

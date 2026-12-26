@@ -7,6 +7,8 @@ type Status = {
   spending: { cap: number; today: number; residents: number; world: number; run: { id: string; limit: number; spent: number } | null } | null;
   reviews: { tick: number; text: string }[]; ideas: { tick: number; text: string }[];
   pending: { id: string; title: string; reason: string; prediction: string; major: boolean; effectTick: number; petitions: { stance: string }[]; changes: unknown[] }[];
+  /** Asked for, and done when the world goes on. */
+  waiting: string[];
   past: { id: string; title: string; reason: string; prediction: string; outcome: string; tick: number; before: Numbers | null; after: { day1: Numbers | null; day3: Numbers | null } }[];
 };
 
@@ -62,13 +64,13 @@ function show(s: Status): void {
   const m = s.spending; $('cap').hidden = !m;
   $('spending').replaceChildren(...(m ? [p(`${usd(m.today)} of ${usd(m.cap)} today: residents ${usd(m.residents)}, world mind ${usd(m.world)}`), ...(m.run ? [p(`This run (${m.run.id}): ${usd(m.run.spent)} of ${usd(m.run.limit)}`)] : [])] : [p('Minds are off, so nothing is spent.')]));
   list('pending', s.pending.map(l => ({
-    lines: [l.title, `${l.major ? 'Major' : 'Small'}, takes effect ${until(l.effectTick - s.tick)}. ${l.reason}`, `Promise: ${l.prediction}`, `${l.petitions.filter(x => x.stance === 'for').length} for, ${l.petitions.filter(x => x.stance === 'against').length} against`, JSON.stringify(l.changes).slice(0, 400)],
-    button: ['Withdraw', () => sure(`Withdraw "${l.title}"?`, 'withdraw', { lawId: l.id })],
+    lines: [l.title, `${l.major ? 'Major' : 'Small'}, takes effect ${until(l.effectTick - s.tick)}. ${l.reason}`, `Promise: ${l.prediction}`, `${l.petitions.filter(x => x.stance === 'for').length} for, ${l.petitions.filter(x => x.stance === 'against').length} against`, JSON.stringify(l.changes).slice(0, 400), ...(s.waiting.includes(l.id) ? ['Will be withdrawn when the world goes on.'] : [])],
+    ...(s.waiting.includes(l.id) ? {} : { button: ['Withdraw', () => sure(`Withdraw "${l.title}"?`, 'withdraw', { lawId: l.id })] as [string, () => void] }),
   })));
   const change = (a: Numbers, b: Numbers): string => `collapsed ${a.collapsed} → ${b.collapsed}, food ${Math.round(a.fed)} → ${Math.round(b.fed)}, sales a day ${a.sales} → ${b.sales}, treasury ${a.treasury} → ${b.treasury}`;
   list('past', s.past.map(l => ({
-    lines: [l.title, `${l.outcome}, ${when(l.tick)}. ${l.reason}`, `Promise: ${l.prediction}`, ...(l.before && l.after.day1 ? [`After a day: ${change(l.before, l.after.day1)}`] : []), ...(l.before && l.after.day3 ? [`After three days: ${change(l.before, l.after.day3)}`] : [])],
-    ...(l.outcome === 'enacted' ? { button: ['Repeal', () => sure(`Repeal "${l.title}"? The rules go back at once. What happened stays.`, 'repeal', { lawId: l.id })] as [string, () => void] } : {}),
+    lines: [l.title, `${l.outcome}, ${when(l.tick)}. ${l.reason}`, `Promise: ${l.prediction}`, ...(l.before && l.after.day1 ? [`After a day: ${change(l.before, l.after.day1)}`] : []), ...(l.before && l.after.day3 ? [`After three days: ${change(l.before, l.after.day3)}`] : []), ...(s.waiting.includes(l.id) ? ['Will be repealed when the world goes on.'] : [])],
+    ...(l.outcome === 'enacted' && !s.waiting.includes(l.id) ? { button: ['Repeal', () => sure(`Repeal "${l.title}"? The rules go back at once. What happened stays.`, 'repeal', { lawId: l.id })] as [string, () => void] } : {}),
   })));
   list('reviews', [...s.reviews].reverse().map(r => ({ lines: [`${when(r.tick)}: ${r.text}`] }))); list('ideas', [...s.ideas].reverse().map(r => ({ lines: [r.text] })));
   $('range').textContent = `From ${when(s.oldest)} to ${when(s.tick)}.`;

@@ -35,7 +35,7 @@ test('a law takes effect on its tick, with a snapshot from just before', async (
 });
 test('nothing is enacted without a trial it has passed, and a refusal withdraws it', async () => {
   const t = await announced(file(), [GROW], 40, async () => ({ ok: false, reason: 'the world stopped working', without: [], with: [] })); await t.run(5);
-  expect(t.laws()).toEqual([]); expect(t.events('law_withdrawn')[0].data.reason).toContain('stopped working'); expect(t.history.laws(9)[0]).toMatchObject({ outcome: 'withdrawn' }); expect(t.tried).toHaveLength(1);
+  expect(t.laws()).toEqual([]); expect(t.events('law_withdrawn')[0].data.reason).toContain('stopped working'); expect(t.history.laws(9)[0]).toMatchObject({ outcome: 'refused' }); expect(t.tried).toHaveLength(1);
 });
 test('the final trial waits for the decision, but not for ever', async () => {
   const t = await announced(file(), [GROW], 1100); await t.run(50); expect(t.tried).toHaveLength(0); t.history.decide(t.ids[0]!, t.s.tick); await t.run(2); expect(t.tried).toHaveLength(1);
@@ -99,4 +99,8 @@ test('what a law did is written next to what it promised, also after a restart',
 });
 test('the town is measured every hour', async () => {
   const t = open(file()); t.s.tick = 20_998; await t.run(4); expect(t.history.stats(0, 1e9).map(m => m.tick)).toEqual([21_000]);
+});
+test('a withdrawal that arrives with the last tick still counts', async () => {
+  const t = await announced(file(), [GROW]); await t.run(39); t.loop.submit({ kind: 'withdraw_law', lawId: t.ids[0]!, reason: 'No.' }); await t.run(2);
+  expect(t.s.rules.values['nature.growth']).toBe(1); expect(t.history.laws(9)[0]).toMatchObject({ outcome: 'withdrawn' }); expect(t.failures).toEqual([]);
 });

@@ -75,12 +75,15 @@ export class Admin {
 
   private status(): object {
     const { loop, store, history } = this.o, s = loop.state, all = Object.values(s.characters);
+    // Laws in force can always be repealed, however long ago they came.
+    const laws = history.laws(Infinity), others = new Set(laws.filter(p => p.outcome !== 'enacted').slice(-20)), past = laws.filter(p => p.outcome === 'enacted' || others.has(p));
     return {
       tick: s.tick, oldest: store.oldest(), paused: loop.paused, behindMs: Math.round(loop.behindMs), messages: this.messages,
       people: all.length, thinking: all.filter(c => c.driver === 'ai').length, collapsed: all.filter(c => c.status === 'collapsed').length,
       spending: this.o.thinking()?.spending() ?? null, reviews: history.reviews(10), ideas: history.ideas().slice(-20),
       pending: Object.values(s.laws).map(l => ({ id: l.id, title: l.title, reason: l.reason, prediction: l.prediction, major: l.major, effectTick: l.effectTick, petitions: l.petitions, changes: l.changes })),
-      past: history.laws(20).reverse().map(({ law, outcome, tick, before, after }) => ({ id: law.id, title: law.title, reason: law.reason, prediction: law.prediction, outcome, tick, before, after })),
+      waiting: loop.waiting.flatMap(x => ('lawId' in x ? [x.lawId] : [])),
+      past: past.reverse().map(({ law, outcome, tick, before, after }) => ({ id: law.id, title: law.title, reason: law.reason, prediction: law.prediction, outcome, tick, before, after })),
     };
   }
 
@@ -95,14 +98,16 @@ export class Admin {
     },
     withdraw: ({ lawId }) => {
       if (!own(this.o.loop.state.laws, String(lawId))) throw new Refusal(404, 'No such law is waiting.');
-      this.o.loop.submit({ kind: 'withdraw_law', lawId: String(lawId), reason: 'The owner of the world withdrew it.' });
+      this.once(String(lawId));
+      this.o.loop.command({ kind: 'withdraw_law', lawId: String(lawId), reason: 'The owner of the world withdrew it.' });
     },
     repeal: ({ lawId }) => this.repeal(String(lawId)),
     rewind: ({ tick, confirm }) => this.rewind(tick, confirm),
   };
 
+  private once(lawId: string): void { if (this.o.loop.waiting.some(x => 'lawId' in x && x.lawId === lawId)) throw new Refusal(409, 'You have asked for that already. It happens when the world goes on.'); }
   private repeal(id: string): void {
-    const { history, loop } = this.o, laws = history.laws(1e6), at = laws.findIndex(p => p.law.id === id), p = laws[at];
+    const { history, loop } = this.o, laws = history.laws(Infinity), at = laws.findIndex(p => p.law.id === id), p = laws[at];
     if (!p) throw new Refusal(404, 'There is no such law.');
     if (p.outcome !== 'enacted') throw new Refusal(409, `That law is not in force: it was ${p.outcome}.`);
     const mine = new Set(p.law.changes.map(entryOf)), later = (x: PastLaw): boolean => x.outcome === 'enacted' && x.tick > p.tick && x.law.changes.some(c => mine.has(entryOf(c)));
@@ -110,7 +115,8 @@ export class Admin {
     if (over) throw new Refusal(409, `"${over.law.title}" came later and changed the same thing. Repeal that one first.`);
     const back = lawful(loop.state, p.undo);
     if (!back.ok) throw new Refusal(409, `The world cannot do without it: ${back.reason}`);
-    loop.submit({ kind: 'repeal_law', lawId: id, title: p.law.title, changes: p.undo });
+    this.once(id);
+    loop.command({ kind: 'repeal_law', lawId: id, title: p.law.title, changes: p.undo });
   }
 
   /** Nothing in here waits, so no tick, answer or viewer can come in between. */

@@ -1,7 +1,7 @@
 import type { Law, WorldState } from '@metaville/shared';
 import { applyTick, createWorld, measure } from '@metaville/sim';
 import { expect, test } from 'vitest';
-import { digestText, reviewPrompt, type Digest, type PastLaw } from '../src/index';
+import { decisionPrompt, digestText, reviewPrompt, type Digest, type PastLaw } from '../src/index';
 import { person } from '../../sim/test/helpers';
 
 const law = (id: string, more: Partial<Law> = {}): Law => ({
@@ -40,4 +40,10 @@ test('the numbers of today stand beside those of before', () => {
   const now = measure(s), text = digestText(s, digest(s, { now: { ...now, sales: 7, prices: { bread: 9 } }, dayAgo: { ...now, sales: 5, prices: { bread: 6 } } }));
   expect(text).toContain('sales in the last day: 7 (a day ago 5)'); expect(text).toContain('bread 9 (a day ago 6)');
   expect(reviewPrompt(s, digest(s)).map(m => m.role)).toEqual(['system', 'user']);
+});
+test('with four long laws waiting, each has its petitions heard, above all in its own decision', () => {
+  const s = createWorld(1, 25), by = Object.keys(s.characters), wide = 'w'.repeat(200), petitions = (n: number) => by.map(b => ({ by: b, stance: 'against' as const, text: `${n} ${wide}`.slice(0, 200), tick: 1 }));
+  const pending = [1, 2, 3, 4].map(n => law(`l${n}`, { reason: 'r'.repeat(300), prediction: 'p'.repeat(200), changes: [{ in: 'values', key: 'mood', to: 'x'.repeat(1500) }], petitions: petitions(n) })), d = digest(s, { pending });
+  const text = digestText(s, d); for (const l of pending) expect(text).toContain(`(${l.id}), major`); expect(text.match(/in all 0 for and 25 against/g)).toHaveLength(4);
+  const asked = decisionPrompt(s, pending[3]!, d).at(-1)!.content, own = asked.slice(asked.indexOf('Now decide only')); expect(own.match(/is against it: "4 w/g)).toHaveLength(8); expect(own).toContain('0 for and 25 against');
 });

@@ -60,7 +60,7 @@ export class LawKeeper {
       const law = own(this.before.laws, String(e.data.law));
       if (!law || (e.type !== 'law_enacted' && e.type !== 'law_withdrawn')) continue;
       const enacted = e.type === 'law_enacted';
-      this.o.history.record({ law, outcome: enacted ? 'enacted' : 'withdrawn', tick: s.tick, undo: (enacted && this.before.undo.get(law.id)) || [], before: enacted ? this.before.numbers : null, after: { day1: null, day3: null } });
+      this.o.history.record({ law, outcome: enacted ? 'enacted' : this.leaving.has(law.id) ? 'refused' : 'withdrawn', tick: s.tick, undo: (enacted && this.before.undo.get(law.id)) || [], before: enacted ? this.before.numbers : null, after: { day1: null, day3: null } });
       this.measuring = null;
     }
   }

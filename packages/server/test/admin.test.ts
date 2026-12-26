@@ -114,3 +114,25 @@ test('a new cap holds at once and after a restart, until the setting itself is c
   const w = await start(); await w.login(); expect((await w.post('cap', { dollars: 1 })).status).toBe(409); expect((await w.status()).spending).toBeNull();
 });
 test('the page never shows the key', async () => { const t = await start({ minds: true }); await t.login(); expect(JSON.stringify(await t.status())).not.toContain(KEY); });
+
+test('after a rewind without minds, people still live by habit', async () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'metaville-')), 'world.db'), st = new Store(path), s = createWorld(1, 10); for (const c of Object.values(s.characters)) c.driver = 'ai'; st.saveSnapshot(s); st.close();
+  const t = await start({ path }); await t.login(); await until(() => t.s.tick() > 18_004); await t.post('rewind', { tick: 18_000, confirm: 'rewind' }); await t.post('resume'); await until(() => t.s.tick() > 18_004); expect((await t.status()).thinking).toBe(0);
+});
+test('a law in force can always be repealed, however many were refused since', async () => {
+  const { path, ids } = await lawful(GROW), st = new Store(path), h = new History(st), old = h.laws(1)[0]!; for (let i = 0; i < 45; i++) h.record({ ...old, law: { ...old.law, id: `r${i}` }, outcome: 'refused' }); st.close();
+  const t = await start({ path }); await t.login(); const { past } = await t.status(); expect(past.filter((p: any) => p.outcome === 'enacted').map((p: any) => p.id)).toEqual(ids); expect(past).toHaveLength(21);
+});
+test('what the owner asked for while paused survives a restart, is shown, and happens once', async () => {
+  const { path, ids } = await lawful(GROW), t = await start({ path }); await t.login(); t.s.submit(announce('Later', [{ in: 'values', key: 'food.spoil_days', to: 5 }])); await until(async () => (await t.status()).pending.length === 1); await t.post('pause');
+  const lawId = (await t.status()).pending[0].id; await t.post('withdraw', { lawId }); await t.post('repeal', { lawId: ids[0] }); expect((await t.status()).waiting).toEqual([lawId, ids[0]]); expect((await t.post('repeal', { lawId: ids[0] })).status).toBe(409); await t.stop();
+  const u = await start({ path }); await u.login(); expect((await u.status()).waiting).toEqual([lawId, ids[0]]); await u.post('resume'); await until(async () => (await u.status()).waiting.length === 0); await until(async () => (await u.status()).pending.length === 0); const at = u.s.tick(); await until(() => u.s.tick() > at + 6); await u.stop();
+  const st = new Store(path); expect(st.restore()!.rules.values['nature.growth']).toBe(1); expect(st.recentEvents(999).filter(e => e.type === 'law_repealed')).toHaveLength(1); expect(st.waiting()).toEqual([]);
+  const v = await start({ path }); await v.login(); await v.post('pause'); expect((await v.status()).waiting).toEqual([]);
+});
+test('a rewind also forgets what the owner had asked for', async () => {
+  const t = await start(); await t.login(); t.s.submit(announce('Later', GROW)); await until(async () => (await t.status()).pending.length === 1); await t.post('pause'); await t.post('withdraw', { lawId: (await t.status()).pending[0].id }); await t.post('rewind', { tick: 18_001, confirm: 'rewind' }); expect((await t.status()).waiting).toEqual([]);
+});
+test('the page can be opened from another device at the address the owner set', async () => {
+  const { adminFrom } = await import('../src/index'); expect(adminFrom({ METAVILLE_ORIGIN: 'http://192.168.1.5:8797/' })).toEqual({ origin: 'http://192.168.1.5:8797' }); expect(() => adminFrom({ METAVILLE_ORIGIN: 'my house' })).toThrow('METAVILLE_ORIGIN');
+});
