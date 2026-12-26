@@ -23,3 +23,10 @@ test('a tap finishes the line, then moves on', () => { const d = box(); d.say(li
 test('with reduced motion a line appears whole', () => { const d = box(true); d.say(line('x'.repeat(100))); expect(text(d, 0)).toHaveLength(100); });
 test('the same thought is not repeated while it waits or shows, and empty lines are ignored', () => { const d = box(true); d.say(line('Hm.', { kind: 'thought' })); d.now(0, 100); d.say(line('Hm.', { kind: 'thought' })); d.say(line('  ')); expect(text(d, 9500)).toBeNull(); });
 test('letters made of two halves are not cut', () => { const d = box(); d.say(line('🍞'.repeat(40))); for (let ms = 0; ms < 2000; ms += 25) expect(text(d, ms)).not.toMatch(/[\ud800-\udbff]$/); });
+test('words of someone who has walked away are not shown, and end when they go', () => {
+  const here = new Set(['c1', 'c9']), near = (id: string): boolean => here.has(id), d = box(true);
+  d.say(line('hello', { who: 'c9', to: 'c1' })); expect(d.now(0, 100, near)?.line.text).toBe('hello');
+  here.delete('c9'); expect(d.now(10, 100, near)).toBeNull();
+  d.say(line('still there?', { who: 'c9', to: 'c1' })); d.say(line('Gone already.', { kind: 'thought' })); expect(d.now(20, 100, near)?.line.text).toBe('Gone already.');
+});
+test('a line of the person followed stays, whoever it was said to', () => { const d = box(true); d.say(line('bye', { to: 'c9' })); expect(d.now(0, 100, () => false)?.line.text).toBe('bye'); });

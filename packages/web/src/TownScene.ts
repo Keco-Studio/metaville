@@ -2,6 +2,7 @@ import { TICKS_PER_DAY, own, type CharacterView, type Creature, type Disaster, t
 import Phaser from 'phaser';
 import { TH, TW, inFront, spot } from './art/angle';
 import { CHUNK, Land, groundJobs } from './art/ground';
+import { spread } from './crowd';
 import { CHIN, FOOT, toward, turned, type Pose, type Tool } from './art/people';
 import { stocked, type Room } from './art/rooms';
 import { hash, seedOf } from './art/pixels';
@@ -15,6 +16,8 @@ type Things = Extract<ServerMessage, { t: 'things' }>;
 type Image = Phaser.GameObjects.Image;
 /** Something that glides from tile to tile. */
 type Mover = { sprite: Image; shade: Image; label?: Phaser.GameObjects.Text; feather?: Image; food?: Image; at: Pos; from: Pos; to: Pos; start: number; ms: number; moved: number; seed: number; view?: CharacterView; species?: string;
+  /** How far to the side they stand, for others on the same spot. */
+  aside?: number;
   /** The building they are in, until when that holds, and what they make there. */
   inside?: { id: Id; until: number; making?: CharacterView['making'] };
   /** Whom they look at while they talk. */
@@ -404,7 +407,8 @@ export class TownScene extends Phaser.Scene {
   override update(now: number, delta: number): void {
     const cam = this.cameras.main, zoom = cam.zoom, still = calm.matches;
     this.openRooms(now, still);
-    for (const m of this.movers.values()) this.drawMover(m, now, zoom);
+    const out = [...this.movers].flatMap(([id, m]) => (m.view && !m.inside ? [{ id, x: m.to.x, y: m.to.y }] : [])), places = spread(out), ease = still ? 1 : Math.min(1, delta / 160);
+    for (const [id, m] of this.movers) { const want = places.get(id) ?? 0, a = m.aside ?? want; m.aside = Math.abs(want - a) < 0.5 ? want : a + (want - a) * ease; this.drawMover(m, now, zoom); }
     const target = this.followed && !this.dragged ? this.movers.get(this.followed)?.sprite : undefined, seen = target?.visible ? target : undefined;
     if (target) cam.centerOn(Math.round(target.x), Math.round(target.y - 30));
     this.work();
@@ -498,7 +502,7 @@ export class TownScene extends Phaser.Scene {
   private drawMover(m: Mover, now: number, zoom: number): void {
     const k = Math.min(1, (now - m.start) / m.ms), v = m.view;
     m.at = { x: m.from.x + (m.to.x - m.from.x) * k, y: m.from.y + (m.to.y - m.from.y) * k };
-    const [x, y] = spot(m.at.x, m.at.y);
+    const [middle, y] = spot(m.at.x, m.at.y), x = Math.round(middle + (m.aside ?? 0));
     m.sprite.setPosition(x, y).setDepth(this.depthAt(m.at.x, m.at.y));
     m.shade.setPosition(x + 3, y).setAlpha(SHADOW * this.light.shadows);
     if (!v) {

@@ -45,11 +45,13 @@ export class Dialogue {
     if (this.whole || c.done || this.typed(c, ms) >= c.line.text.length) this.current = null; else c.done = true;
   }
 
-  now(ms: number, tick: number): { line: Line; shown: number } | null {
-    if (this.current && ms - this.current.from >= stayOf(this.current.line)) this.current = null;
+  /** `near` tells who is still close by: the words of others end when they walk away. */
+  now(ms: number, tick: number, near: (id: Id) => boolean = () => true): { line: Line; shown: number } | null {
+    const here = (l: Line): boolean => l.who === this.person || near(l.who);
+    if (this.current && (ms - this.current.from >= stayOf(this.current.line) || !here(this.current.line))) this.current = null;
     while (!this.current && this.waiting.length > 0) {
       const line = this.waiting.shift()!;
-      if (Math.abs(tick - line.tick) <= STALE_TICKS) this.current = { line, from: ms, done: false };
+      if (Math.abs(tick - line.tick) <= STALE_TICKS && here(line)) this.current = { line, from: ms, done: false };
     }
     const c = this.current;
     if (!c) return null;

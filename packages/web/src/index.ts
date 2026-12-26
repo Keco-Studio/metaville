@@ -188,13 +188,15 @@ function receive(m: ServerMessage): void {
 function caption(): void { showCaption(people.get(watching ?? ''), !pinned && onStage?.id === watching ? onStage.caption : null); }
 /** Only while an AI thinks for them; on habit the last thought is long gone. */
 function think(c: CharacterView, tick: number): void { if (c.driver === 'ai') dialogue.say({ who: c.id, text: c.thought, kind: 'thought', tick }); }
+/** Whether someone is close enough to the person on screen to be seen with them. */
+const nearby = (id: string): boolean => { const a = people.get(id)?.pos, b = people.get(watching ?? '')?.pos; return !!a && !!b && Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) <= 5; };
 let spoken: Line | null = null;
 /** The line being reported. It stays that one, even if the next is being said by now. */
 const report: { asking: { line: Line; until: number } | null } = { asking: null };
 const ASK_MS = 6000, THANKS_MS = 2500;
 let thanks = 0;
 (function draw(): void {
-  const now = performance.now(), line = dialogue.now(now, Number(page.tick));
+  const now = performance.now(), line = dialogue.now(now, Number(page.tick), nearby);
   showLine(line, name); spoken = line?.line ?? null;
   if (report.asking && now > report.asking.until) report.asking = null;
   const b = $('report'), text = now < thanks ? b.textContent! : report.asking ? `Report ${name(report.asking.line.who)}?` : 'Report';
