@@ -37,7 +37,10 @@ function recordSale(c: RuleContext, sellerId: Id, buyerId: Id, item: string, qty
 
 function askMore(s: WorldState, o: Offer, by: number): void {
   const seller = own(s.characters, o.by);
-  if (seller) seller.asking[o.item] = Math.max(1, o.unitPrice + by);
+  if (!seller) return;
+  // Several batches sold in one day are one good day, not several reasons to ask more.
+  if (by > 0) { if (own(seller.raised ?? {}, o.item) === dayOf(s.tick)) return; (seller.raised ??= {})[o.item] = dayOf(s.tick); }
+  seller.asking[o.item] = Math.max(1, o.unitPrice + by);
 }
 
 function marketReach(s: WorldState, ch: Character): Reach | null {

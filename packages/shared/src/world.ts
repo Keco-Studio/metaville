@@ -29,6 +29,8 @@ export type Character = {
   coins: number;
   /** What they last asked for each thing they sell; it drifts with how well it sold. */
   asking: Record<string, number>;
+  /** The day each price was last raised after selling out. */
+  raised?: Record<string, number>;
   skills: Record<string, number>;
   relationships: Record<Id, number>;
   status: 'awake' | 'asleep' | 'collapsed';

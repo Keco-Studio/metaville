@@ -217,7 +217,9 @@ owner as an idea for a future block.
 3. Reject errors, broken bookkeeping or timeout. Measure collapses throughout
    each day, including before dawn recovery. Reject a peak over half the
    population that exceeds the baseline peak. At an equal majority peak,
-   reject increased time collapsed or repeated collapses. **[call]** Return
+   reject increased time collapsed or repeated collapses. Also reject a day on
+   which people have empty stomachs for more than half of the time, if that is
+   worse than the baseline. **[call]** Return
    the evidence to the world mind for up to two revisions. Trials measure
    routine behaviour and cannot predict every AI response.
 4. **Announce.** Small changes: 1 in-game day (4 real hours). Major changes: 6

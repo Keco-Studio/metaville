@@ -9,7 +9,7 @@ const value = (key: string, to: number): RuleChange => ({ in: 'values', key, to 
 const tired = (id: string, on: string): RuleChange => ({ in: 'triggers', key: id, to: { id, on, when: true, effects: [{ do: 'change_need', who: 'actor', need: 'health', by: -40 }] } });
 
 test.each<[string, RuleChange[], string]>([
-  ['starves everyone', [value('needs.fed_per_day', 5000)], 'collapsed'],
+  ['starves everyone', [value('needs.fed_per_day', 5000)], 'starving'],
   ['drains health with every piece of work', [tired('a', 'item_gathered'), tired('b', 'item_crafted'), tired('c', 'item_eaten')], 'collapsed'],
   ['makes eating take a whole day', [{ in: 'actions', key: 'eat', to: { ...rules.actions.eat, ticks: TICKS_PER_DAY } }], 'collapsed'],
   ['removes an item people hold', [{ in: 'items', key: 'bread', to: null }, { in: 'recipes', key: 'bread', to: null }], 'bread'],
@@ -32,6 +32,11 @@ test('collapse and recovery on the same tick count, and repeated collapses and t
   // Collapsed on the very tick that revives them.
   const t = three(); t.tick = 5 * 3000 - 1; for (const c of Object.values(t.characters)) c.needs = { fed: 0, energy: 50, health: 0 };
   expect(liveDays(t, 1).days[0]).toMatchObject({ peakCollapsed: 3, peakTick: 5 * 3000 });
+});
+test('a town that starves for most of the day is refused even if few fall at once', () => {
+  const day = (starving: number) => ({ peakCollapsed: 1, collapsedCharacterTicks: 9, repeatCollapses: 0, eligiblePopulation: 10, peakTick: 9, starving }) as TrialDay;
+  expect(judge([day(0)], [day(0.5)])).toBeNull(); expect(judge([day(0)], [day(0.73)])).toContain('starving for 73% of the time'); expect(judge([day(0.8)], [day(0.75)])).toBeNull();
+  expect(without.days.every(d => d.starving < 0.05)).toBe(true);
 });
 test('exactly half may collapse, a worse majority than the baseline may not', () => {
   const day = (peakCollapsed: number, collapsedCharacterTicks = 0, repeatCollapses = 0) => ({ peakCollapsed, collapsedCharacterTicks, repeatCollapses, eligiblePopulation: 10, peakTick: 9 }) as TrialDay;
