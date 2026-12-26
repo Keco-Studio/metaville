@@ -18,3 +18,11 @@ test('people hear that their goods are piling up, and that they can afford a pro
   expect(see()).toContain('proper food'); expect(see()).toContain('{"type":"take_offer","offerId":"o9","qty":1}');
   a.coins = 12; expect(see()).not.toContain('proper food');
 });
+test('makers hear what their goods cost to make and what they bring', () => {
+  const s = createWorld(1, 10), miller = Object.values(s.characters).find(c => c.job === 'miller')!, see = () => observe(s, miller.id, none);
+  const sold = (item: string, unitPrice: number) => { s.offers[`x${item}`] = { id: `x${item}`, by: 'c11', side: 'sell', item, qty: 5, unitPrice, items: [], coins: 0, expiresTick: s.tick + 900 } as never; };
+  sold('grain', 4); sold('flour', 5);
+  expect(see()).toContain('To make 1 flour takes 2 grain, worth about 8 coins. It sells for about 5: you lose 3 on each.');
+  sold('grain', 2); expect(see()).toContain('you earn 1 on each');
+  delete s.offers.xgrain; delete s.offers.xflour; expect(see()).not.toContain('To make 1 flour');
+});

@@ -1,5 +1,5 @@
 import type { MemoryStore } from '@metaville/minds';
-import { distance, footprint } from '@metaville/sim';
+import { countItem, distance, footprint, holderOf } from '@metaville/sim';
 import { own, type Action, type Character, type CharacterView, type Detail, type WorldState } from '@metaville/shared';
 
 export function characterView(s: WorldState, c: Character): CharacterView {
@@ -7,7 +7,7 @@ export function characterView(s: WorldState, c: Character): CharacterView {
   const recipe = a?.type === 'craft' ? own(s.rules.recipes, a.recipe) : undefined, place = home ?? (recipe?.building && a?.type === 'craft' ? own(s.buildings, a.targetId) : undefined);
   return { id: c.id, name: c.name, look: c.look, pos: c.pos, facing: c.facing, status: c.status, driver: c.driver, job: c.job, thought: c.thought, doing: doing(s, c),
     ...(place && distance(c.pos, footprint(s.rules, place)) <= 1 ? { indoors: place.id } : {}),
-    ...(recipe ? { making: { item: recipe.out, part: Math.max(0, Math.min(2, Math.floor((1 - c.current!.ticksLeft / recipe.ticks) * 3))) as 0 | 1 | 2 } } : {}), ...(c.illUntil !== undefined ? { ill: true as const } : {}) };
+    ...(recipe ? { making: { item: recipe.out, part: Math.max(0, Math.min(2, Math.floor((1 - c.current!.ticksLeft / recipe.ticks) * 3))) as 0 | 1 | 2, stock: Math.min(20, countItem(s, holderOf(c), recipe.out) + Object.values(s.offers).reduce((n, o) => n + (o.by === c.id && o.side === 'sell' && o.item === recipe.out ? o.qty : 0), 0)) } } : {}), ...(c.illUntil !== undefined ? { ill: true as const } : {}) };
 }
 
 const FEELINGS = 6, DAYS = 3, PAST = 10, LOOK_BACK = 200;

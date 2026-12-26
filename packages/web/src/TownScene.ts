@@ -3,7 +3,7 @@ import Phaser from 'phaser';
 import { TH, TW, inFront, spot } from './art/angle';
 import { CHUNK, Land, groundJobs } from './art/ground';
 import { CHIN, FOOT, toward, turned, type Pose, type Tool } from './art/people';
-import type { Room } from './art/rooms';
+import { stocked, type Room } from './art/rooms';
 import { hash, seedOf } from './art/pixels';
 import { decorate } from './decor';
 import { hoursOf, lightAt } from './light';
@@ -22,7 +22,7 @@ type Mover = { sprite: Image; shade: Image; label?: Phaser.GameObjects.Text; fea
   /** Where they were drawn last, and where they step from when they go in or out. */
   drawn?: [number, number]; from2?: { x: number; y: number; at: number }; in?: boolean };
 /** A building with its roof off. `of` is the picture it stands in for. */
-type Open = { of: Standing; image: Image; x: number; y: number; room: Omit<Room, 'sprite'>; until: number; ware?: Image; fire?: Image; glow?: Image; stone?: Image; steam: Image[] };
+type Open = { of: Standing; image: Image; x: number; y: number; room: Omit<Room, 'sprite'>; until: number; ware?: Image; fire?: Image; glow?: Image; stone?: Image; steam: Image[]; stock: Image[] };
 /** The ground a building covers, and how near the viewer it counts as being. */
 type Block = { x: number; y: number; w: number; h: number; depth: number };
 /** Something that stands still. `draw` gives its picture for the wind of the moment. */
@@ -471,6 +471,7 @@ export class TownScene extends Phaser.Scene {
       o.image.setTint(tint).setTexture(o.of.within!(evening > 0.5).name);
       who.forEach((m, n) => { const at = m.view!.status === 'asleep' && o.room.bed ? o.room.bed : o.room.spots[n % o.room.spots.length]!; m.sprite.setData('spot', [o.x + at[0] + Math.floor(n / o.room.spots.length) * 9, o.y + at[1], o.image.depth + 0.02 + at[1] / 1e5]).setData('light', tint); });
       o.ware?.setVisible(!!made).setTint(tint); if (made) o.ware?.setTexture(this.pics.wares(made.item, made.part)).setOrigin(0.5, 23 / 26);
+      if (made) o.stock.forEach((g, n) => g.setVisible(n < stocked(made.stock)).setTexture(this.pics.good(made.item)).setTint(tint));
       o.stone?.setTint(tint).setTexture(this.pics.millstone(busy ? Math.floor(now / 90) % 8 : 0));
       o.fire?.setTexture(this.pics.flames(still ? 0 : Math.floor(now / 130) % 4));
       o.glow?.setAlpha(0.22 + evening * 0.5 + (still ? 0 : Math.sin(now / 170) * 0.05));
@@ -480,7 +481,7 @@ export class TownScene extends Phaser.Scene {
   private openRoom(id: string, of: Standing, now: number): void {
     const { name, room } = of.within!(this.light.lamps > 0.5), i = of.image, { base } = extraOf(of.draw(0)), x = i.x - i.width / 2 + base[0] - room.base[0], y = i.y - i.height + base[1] - room.base[1], d = i.depth;
     const put = (p: readonly [number, number], pic: string, up: number): Image => this.add.image(x + p[0], y + p[1], pic).setDepth(d + up);
-    const o: Open = { of, x, y, room, until: now + LINGER, image: this.add.image(x, y, name).setOrigin(0).setDepth(d), steam: [], ware: put(room.work, this.pics.wares('', 0), 0.01) };
+    const o: Open = { of, x, y, room, until: now + LINGER, image: this.add.image(x, y, name).setOrigin(0).setDepth(d), steam: [], stock: room.stock.map(p => put(p, this.pics.good(''), 0.003).setOrigin(0.5, 16 / 18).setVisible(false)), ware: put(room.work, this.pics.wares('', 0), 0.01) };
     if (room.stone) o.stone = put(room.stone, this.pics.millstone(0), 0.005).setOrigin(0.5, 13 / 28);
     if (room.fire) { o.fire = put(room.fire, this.pics.flames(0), 0.006).setOrigin(0.5, 1); o.glow = put(room.fire, this.pics.glow(), 0).setDepth(DEPTH.glow).setBlendMode(Phaser.BlendModes.ADD).setScale(0.7); }
     if (room.steam) for (let n = 0; n < 4; n++) o.steam.push(put(room.steam, this.pics.puff(), 0.008));
@@ -488,7 +489,7 @@ export class TownScene extends Phaser.Scene {
     i.setVisible(false); for (const p of of.parts) if (!p.getData('stays')) (p as Image).setVisible(false);
   }
   private shutRoom(id: string, o: Open): void {
-    for (const p of [o.image, o.ware, o.fire, o.glow, o.stone, ...o.steam]) p?.destroy();
+    for (const p of [o.image, o.ware, o.fire, o.glow, o.stone, ...o.steam, ...o.stock]) p?.destroy();
     this.opened.delete(id); this.noteRooms();
     if (this.things.get(id) === o.of) { o.of.image.setVisible(true); for (const p of o.of.parts) (p as Image).setVisible(true); }
     this.setLight();

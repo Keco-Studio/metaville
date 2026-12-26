@@ -52,6 +52,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
       (mine.length > 0 || fields.length > 0) && `You own ${[...mine.map(b => `${b.kind} ${b.id}${b.condition < 60 ? ` (condition ${Math.round(b.condition)}, repair it)` : ''}`), ...fields.map(n => `${n.kind} ${n.id} (${n.amount} left)`)].slice(0, 12).join(', ')}.`,
       job && `You are hired by ${nameOf(s, job.to)} for ${job.coins} coins, paid when the work is done: {"type":"work_for","employerId":"${job.to}","wage":${job.coins}}`,
       unsold(s, me),
+      ...worth(s, me),
       properFood(s, me),
       me.lastError && `Your last action failed: ${me.lastError}.`,
     ]),
@@ -84,6 +85,23 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
   ].filter(Boolean).join('\n\n');
 }
 
+/** What something goes for now: the cheapest on the market, or else what it sold for lately. */
+function going(s: WorldState, item: string): number | null {
+  const asked = Object.values(s.offers).filter(o => o.side === 'sell' && o.item === item).map(o => o.unitPrice);
+  return asked.length > 0 ? Math.min(...asked) : recentPrice(s, item);
+}
+const TRADES: Record<string, string[]> = { miller: ['flour'], baker: ['bread'], cook: ['meal'], carpenter: ['plank', 'tool'], healer: ['medicine'] };
+/** Whether their trade pays at today's prices. People made flour at a loss for days because nobody did this sum. */
+function worth(s: WorldState, me: Character): string[] {
+  return (own(TRADES, me.job) ?? []).flatMap(name => {
+    const r = own(s.rules.recipes, name), price = r && going(s, r.out);
+    if (!r || price === null || price === undefined) return [];
+    let cost = 0;
+    for (const [item, n] of Object.entries(r.in)) { const each = going(s, item); if (each === null) return []; cost += each * n; }
+    const whole = (n: number): number => Math.round(n * 10) / 10, gain = whole(price * r.qty - cost);
+    return [`To make ${r.qty} ${r.out} takes ${Object.entries(r.in).map(([i, n]) => `${n} ${i}`).join(' and ')}, worth about ${whole(cost)} coins. It sells for about ${whole(price * r.qty)}: ${gain > 0 ? `you earn ${gain} on each.` : gain === 0 ? 'you earn nothing.' : `you lose ${-gain} on each. Ask more for it, pay less, or gather what it takes yourself.`}`];
+  });
+}
 const PILE = 12, HUNGRY_ENOUGH = 70, WELL_OFF = 30;
 /** What they make and nobody buys. */
 function unsold(s: WorldState, me: Character): string | false {

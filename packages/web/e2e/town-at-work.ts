@@ -11,6 +11,7 @@ const beside = (kind: string, id?: string) => { const b = id ? s.buildings[id]! 
 const work = JOBS.map(([job, recipe]) => {
   const c = Object.values(s.characters).find(x => x.job === job)!, r = s.rules.recipes[recipe]!, { b, pos } = beside(r.building!); c.pos = pos;
   for (const [item, n] of Object.entries(r.in)) createItem(s, { kind: 'character', id: c.id }, item, n * 40);
+  createItem(s, { kind: 'character', id: c.id }, r.out, 8);
   const a: Action = { type: 'craft', recipe, targetId: b.id }; return { id: c.id, actions: Array.from({ length: 5 }, () => a) };
 });
 const sleeper = Object.values(s.characters).find(c => c.job === 'fisher')!; sleeper.pos = beside('house', sleeper.homeId!).pos; sleeper.needs.energy = 5;

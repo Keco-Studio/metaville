@@ -1,4 +1,4 @@
-import { createWorld, footprint } from '@metaville/sim';
+import { createItem, createWorld, footprint } from '@metaville/sim';
 import { expect, test } from 'vitest';
 import { characterView } from '../src/view';
 
@@ -16,5 +16,12 @@ test('the page is told who works indoors, on what, and how far along it is', () 
   expect(at(all, 'walking')).not.toHaveProperty('indoors'); expect(at(all, 'walking')).not.toHaveProperty('making');
   expect(at(all)).toMatchObject({ indoors: inn.id, making: { item: 'meal', part: 0 } });
   expect(at(all / 2).making?.part).toBe(1); expect(at(1).making?.part).toBe(2);
-  s.rules.recipes.meal!.building = null; const open = at(1); expect(open).not.toHaveProperty('indoors'); expect(open.making).toEqual({ item: 'meal', part: 2 });
+  s.rules.recipes.meal!.building = null; const open = at(1); expect(open).not.toHaveProperty('indoors'); expect(open.making).toMatchObject({ item: 'meal', part: 2 });
+});
+
+test('the page is told how much of it the maker has in stock, on the market or not', () => {
+  const s = createWorld(1, 10), c = Object.values(s.characters).find(x => x.job === 'cook')!, inn = Object.values(s.buildings).find(b => b.kind === 'inn')!, r = footprint(s.rules, inn);
+  c.pos = { x: r.x, y: r.y + r.h }; c.current = { action: { type: 'craft', recipe: 'meal', targetId: inn.id }, path: [], phase: 'doing', ticksLeft: 5, repaths: 0 };
+  const before = characterView(s, c).making!.stock; createItem(s, { kind: 'character', id: c.id }, 'meal', 4); expect(characterView(s, c).making!.stock).toBe(before + 4);
+  s.offers.o1 = { id: 'o1', by: c.id, side: 'sell', item: 'meal', qty: 50, unitPrice: 9 } as never; expect(characterView(s, c).making!.stock).toBe(20);
 });

@@ -11,6 +11,8 @@ export type Room = {
   sprite: Sprite; base: [number, number];
   /** Where people stand. The first is at the work table, and looks at it. */
   spots: [number, number][];
+  /** Where finished goods are kept. */
+  stock: [number, number][];
   /** What is being made lies here. */
   work: [number, number];
   /** Where fire burns, where steam or dust rises, where the millstone turns, and where a sleeper's feet and head go. */
@@ -84,7 +86,9 @@ export function room(kind: string, w: number, h: number, seed: number, trade?: s
   s.slant(inner(kind, W, look, kind === 'mill' ? [left] : [fl(kind === 'inn' ? W * 0.38 : left)], seed, night), fl(bx), fl(by) - HIGH, -RISE);
   s.slant(inner(kind, D, look, D > 60 ? [fl(D * 0.5)] : [], seed + 3, night), fl(ex), fl(ey) - HIGH, FALL, 0.16);
 
-  const out: Room = { sprite: s, base: to(W / 2, D / 2, 0), spots: [spotAt(W - 92, D * 0.52), spotAt(W - 122, D * 0.86), spotAt(W - 46, D * 0.94)], work: [0, 0] };
+  const out: Room = { sprite: s, base: to(W / 2, D / 2, 0), spots: [spotAt(W - 92, D * 0.52), spotAt(W - 122, D * 0.86), spotAt(W - 46, D * 0.94)], work: [0, 0], stock: [] };
+  // On a shelf, or in a row on the floor.
+  const keep = (x: number, y: number, z: number, dx: number, dy = 0): void => { out.stock = Array.from({ length: 5 }, (_, n) => to(x + n * dx, y + n * dy, z).map(Math.round) as [number, number]); };
   // Too small a hut for furniture along the wall.
   const roomy = W >= 100 && D >= 60, tx = W - 66, ty = D * 0.5, wide = 40, deep = 17, tall = 21;
   if (home && roomy) {
@@ -101,7 +105,7 @@ export function room(kind: string, w: number, h: number, seed: number, trade?: s
     out.work = to(W * 0.12 + 13, D * 0.34 + 12, 18);
   } else if (roomy) {
     if (kind === 'inn') {
-      shelf(s, to, W * 0.62, 46, 46, plate); shelf(s, to, 8, 44, 40, bottle, 7);
+      shelf(s, to, W * 0.62, 46, 46, () => {}); keep(W * 0.62 + 5, 4, 47, 9); shelf(s, to, 8, 44, 40, bottle, 7);
       slab(s, to, W - 60, 2, 0, 36, 20, 25, P.iron); out.fire = mouth(s, to, W - 54, 22, 3, 14, 13); out.steam = to(W - 36, 11, 40);
       { const [X, Y] = to(W - 36, 11, 26); s.ball(X, Y - 6, 11, 8, P.slate, 0.62); s.ball(X, Y - 12, 10, 3, P.gold, 0.5); s.rect(X - 13, Y - 9, 3, 2, P.iron[3]!); s.rect(X + 11, Y - 9, 3, 2, P.iron[3]!); }
       { const [X, Y] = to(W - 9, 14, 0); barrel(s, X, Y, false, seed); }
@@ -109,12 +113,12 @@ export function room(kind: string, w: number, h: number, seed: number, trade?: s
       table(s, to, 12, 10, 30, 18, 18); for (const n of [8, 22]) { const [X, Y] = to(12 + n, 19, 19); s.rect(X - 2, Y - 6, 5, 6, P.wood[4]!); s.rect(X - 2, Y - 7, 5, 2, P.plaster[4]!); s.px(X + 3, Y - 4, P.wood[2]!); }
       slab(s, to, 14, 33, 0, 26, 6, 9, P.wood);
     } else if (kind === 'bakery') {
-      shelf(s, to, W * 0.32, 48, 36, loaf, 12); slab(s, to, W - 62, 0, 0, 44, 24, 30, P.red);
+      shelf(s, to, W * 0.28, 48, 44, () => {}); keep(W * 0.28 + 5, 4, 49, 8.5); slab(s, to, W - 62, 0, 0, 44, 24, 30, P.red);
       for (let i = 0; i < 44; i++) for (let z = 0; z < 30; z++) if (z % 6 === 0 || (i + (fl(z / 6) & 1) * 5) % 10 === 0) { const [X, Y] = to(W - 62 + i, 24, z); s.px(X, Y, P.plaster[1]!); }
       { const [X, Y] = to(W - 40, 13, 30); s.ball(X, Y, 23, 13, P.red, 0.66); } out.fire = mouth(s, to, W - 52, 24, 7, 24, 18); out.steam = to(W - 40, 12, 44);
       sackOf(s, to, 14, 16, P.plaster); sackOf(s, to, 30, 14, P.plaster); sackOf(s, to, 19, 30, P.hay);
     } else if (kind === 'mill') {
-      sackOf(s, to, 12, 14, P.hay); sackOf(s, to, 28, 12, P.hay); sackOf(s, to, 13, 32, P.plaster);
+      sackOf(s, to, 12, 12, P.hay); sackOf(s, to, 28, 10, P.hay); keep(10, 30, 0, 1.5, 11);
       slab(s, to, W - 64, 4, 0, 42, 30, 15, P.wood);
       { const [X, Y] = to(W - 43, 19, 15); s.ball(X, Y, 22, 11, P.stone, 0.5); for (let z = 0; z < 7; z++) s.ball(X, Y - z, 20, 10, P.stone, 0.45); out.stone = [fl(X), fl(Y) - 8]; for (let z = 0; z < 42; z++) s.rect(X - 2, Y - 14 - z, 5, 1, z % 9 === 0 ? P.iron[3]! : P.wood[3]!); s.rect(X - 12, Y - 34, 25, 3, P.wood[2]!); }
       out.steam = to(W - 58, 30, 18);
@@ -123,9 +127,10 @@ export function room(kind: string, w: number, h: number, seed: number, trade?: s
       for (const [i, n] of [[0, 0], [11, 1], [22, 2], [33, 1]] as const) { const [X, Y] = to(W * 0.32 + i, 1, 46); s.rect(X, Y, 2, 15, P.wood[5]!); if (n === 0) s.rect(X - 4, Y, 10, 4, P.iron[4]!); else if (n === 1) for (let j = 0; j < 7; j++) s.rect(X + 2, Y + j, 6 - j, 1, P.iron[4]!); else s.ball(X + 1, Y + 1, 4, 3, P.iron, 0.8); }
       slab(s, to, W - 54, 0, 0, 34, 20, 22, P.stone); slab(s, to, W - 50, 2, 22, 26, 6, 34, P.stone); out.fire = to(W - 37, 13, 22).map(fl) as [number, number]; { const [X, Y] = to(W - 37, 13, 22); s.ball(X, Y, 11, 5, P.red, 0.5); }
       for (let k = 0; k < 4; k++) slab(s, to, 8 + k, 6, k * 5, 44 - k * 4, 14, 4, P.wood);
-      { const [X, Y] = to(14, D * 0.72, 0); s.ball(X, Y - 2, 9, 3, P.hay, 0.7); s.ball(X + 6, Y + 1, 6, 2, P.hay, 0.8); }
+      keep(W * 0.5, D * 0.9, 0, -15);
+      { const [X, Y] = to(14, D * 0.62, 0); s.ball(X, Y - 2, 9, 3, P.hay, 0.7); s.ball(X + 6, Y + 1, 6, 2, P.hay, 0.8); }
     } else if (kind === 'healer') {
-      shelf(s, to, W * 0.52, 48, 48, bottle, 7); shelf(s, to, W * 0.52, 34, 26, jar, 8);
+      shelf(s, to, W * 0.52, 48, 48, bottle, 7); shelf(s, to, W * 0.6, 31, 44, () => {}); keep(W * 0.6 + 5, 4, 32, 8.5);
       for (let i = 0; i < 4; i++) { const [X, Y] = to(W * 0.34 + i * 7, 4, 60); foliage(s, [[X, Y + 5, 3], [X, Y + 9, 2.4]], i & 1 ? P.violet : P.leaf, seed + i, 3); }
       { const [X, Y] = to(W - 24, 16, 0); s.rect(X - 9, Y - 4, 3, 5, P.iron[1]!); s.rect(X + 7, Y - 4, 3, 5, P.iron[1]!); s.ball(X, Y - 12, 13, 11, P.slate, 0.56); s.ball(X, Y - 20, 11, 3.6, P.green, 0.75); out.steam = [X, Y - 22]; out.fire = [fl(X), fl(Y)]; }
       // A bed for the sick.
@@ -195,6 +200,20 @@ export function bite(food: string): Sprite {
   else if (food === 'fish') { s.ball(7, 8, 5, 2.6, P.blue, 0.78); s.rect(11, 5, 3, 6, P.blue[2]!); s.px(4, 7, P.iron[0]!); }
   else if (food === 'medicine') { s.ball(8, 9, 3.6, 3.8, P.violet, 0.74); s.rect(7, 2, 3, 4, P.water[5]!); s.rect(7, 1, 3, 2, P.wood[4]!); }
   else for (const [a, b] of [[5, 9], [10, 9], [7, 6]] as const) s.ball(a, b, 2.6, 2.6, food === 'berries' ? P.red : P.gold, 0.74);
+  return s.outline(0.4);
+}
+/** How many places on the shelf that many goods take up. */
+export const stocked = (n: number): number => Math.min(5, Math.ceil(n / 3));
+/** One of the finished goods as it stands on a shelf, on its lower edge. */
+export function good(item: string): Sprite {
+  const s = new Sprite(18, 18), B = 16;
+  if (item === 'meal') { s.ball(9, B - 4, 5, 4.6, P.plaster, 0.86); s.ball(9, B - 5, 3.4, 2.6, P.gold, 0.6); }
+  else if (item === 'bread') loaf(s, 9, B);
+  else if (item === 'flour') { s.ball(9, B - 5, 6, 6, P.plaster, 0.66); s.rect(6, B - 12, 6, 3, P.plaster[2]!); s.ball(9, B - 12, 3.4, 1.6, P.plaster, 1); }
+  else if (item === 'plank') for (let k = 0; k < 3; k++) { s.rect(1 + k, B - 3 - k * 3, 13, 3, P.wood[5]!); s.rect(1 + k, B - 1 - k * 3, 13, 1, P.wood[2]!); }
+  else if (item === 'tool') { s.rect(8, B - 12, 2, 12, P.wood[4]!); s.rect(5, B - 14, 9, 4, P.iron[4]!); s.rect(5, B - 11, 9, 1, P.iron[2]!); }
+  else if (item === 'medicine') bottle(s, 9, B, 1);
+  else { s.rect(4, B - 9, 10, 9, P.wood[3]!); s.rect(4, B - 9, 10, 1, P.wood[5]!); }
   return s.outline(0.4);
 }
 /** Flames, on their lower edge. `f` runs from 0 to 3. */

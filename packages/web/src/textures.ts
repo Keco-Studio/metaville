@@ -5,7 +5,7 @@ import { CHUNK, waterSheet } from './art/ground';
 import { apples, boulder, bridge, bush, cat, chicken, cobbles, creature, fishing, flowers, garden, herbs, lean, lily, pine, reeds, slabs, stump, sunflowers, tree, wheat } from './art/nature';
 import { inventedCreature, inventedPlant } from './art/invented';
 import { controlFeather, outfit, person, sleeper, type Outfit, type Pose, type View } from './art/people';
-import { bite, flames, millstone, room, wares, type Part, type Room } from './art/rooms';
+import { bite, flames, good, millstone, room, wares, type Part, type Room } from './art/rooms';
 import { P, hash, seedOf, type Halo, type Sprite } from './art/pixels';
 import { seasoned } from './art/season';
 import { FALL, fallOf, fallSheet, paintMark, splash } from './weather';
@@ -96,6 +96,7 @@ export class Pictures {
     return { name, room: this.rooms.get(name)! };
   }
   wares(item: string, part: Part): string { return this.make(`wares-${item}-${part}`, () => wares(item, part)); }
+  good(item: string): string { return this.make(`good-${item}`, () => good(item)); }
   bite(food: string): string { return this.make(`bite-${food}`, () => bite(food)); }
   flames(f: number): string { return this.make(`flames-${f}`, () => flames(f)); }
   millstone(f: number): string { return this.make(`millstone-${f}`, () => millstone(f)); }
