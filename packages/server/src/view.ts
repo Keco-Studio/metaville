@@ -4,7 +4,8 @@ export function characterView(s: WorldState, c: Character): CharacterView {
   return { id: c.id, name: c.name, look: c.look, pos: c.pos, facing: c.facing, status: c.status, driver: c.driver, job: c.job, thought: c.thought, doing: doing(s, c) };
 }
 
-function doing(s: WorldState, c: Character): string {
+/** Follows "is". */
+export function doing(s: WorldState, c: Character): string {
   if (c.status === 'collapsed') return 'collapsed';
   if (c.status === 'asleep') return 'sleeping';
   if (!c.current) return 'thinking';

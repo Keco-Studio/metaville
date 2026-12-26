@@ -109,11 +109,12 @@ export function showClock(tick: number): void {
   if ($('clock').textContent !== text) $('clock').textContent = text;
 }
 
-/** Who is on screen, and under it what was just said, or else what they think. */
-export function showCaption(p: CharacterView | undefined, said: string | null): void {
+/** Who is on screen and what is going on with them, and under it what was just said, or else what they think. */
+export function showCaption(p: CharacterView | undefined, scene: string | null, said: string | null): void {
   const line = el('p', said ?? '', said === null ? '' : 'said');
   if (said === null && p?.thought) line.append(el('em', p.thought));
-  $('caption').replaceChildren(...(p ? [el('b', p.name), document.createTextNode(`, ${p.job}: ${p.doing}`), ...(line.textContent ? [line] : [])] : []));
+  const text = scene ?? `${p?.name}, ${p?.job}: ${p?.doing}`, named = p && text.startsWith(p.name);
+  $('caption').replaceChildren(...(p ? [...(named ? [el('b', p.name)] : []), document.createTextNode(named ? text.slice(p.name.length) : text), ...(line.textContent ? [line] : [])] : []));
 }
 
 const NEEDS = [['Food', 'fed'], ['Energy', 'energy'], ['Health', 'health']] as const;

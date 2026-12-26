@@ -76,3 +76,7 @@ test('viewers are sent the whole world again when the rules or the land change',
   expect(worlds()).toHaveLength(2);
   expect(worlds()[1]).toMatchObject({ sizes: { well: { w: 2 } } });
 });
+
+test('everyone is told whom to watch, at once and as it changes', async () => {
+  const { until } = await connect(), { scene } = await until('scene'), world = await until('world'); expect(world.characters.map(c => c.id)).toContain(scene.id); expect(scene.caption.length).toBeGreaterThan(8);
+});

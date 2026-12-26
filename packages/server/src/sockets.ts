@@ -1,6 +1,7 @@
 import type { Server } from 'node:http';
 import { ClientMessageSchema, TICKS_PER_SECOND, own, type Id, type Look, type ServerMessage, type WorldEvent, type WorldState } from '@metaville/shared';
 import { WebSocket, WebSocketServer } from 'ws';
+import { Director } from './director';
 import type { WorldLoop } from './loop';
 import type { Store } from './store';
 import { characterView } from './view';
@@ -18,10 +19,12 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store): { clo
   const s = loop.state;
   // What everyone has already been sent, to send only what changed.
   const sent = new Map<Id, string>();
-  let things = '', laws = lawsOf(s), land = landOf(s);
+  let things = '', laws = lawsOf(s), land = landOf(s), director = new Director();
+  director.onTick(s, []);
+  const sceneNow = (): string => (director.current ? JSON.stringify({ t: 'scene', scene: director.current } satisfies ServerMessage) : '');
 
   const send = (ws: WebSocket, text: string): void => {
-    if (ws.readyState !== WebSocket.OPEN) return;
+    if (text === '' || ws.readyState !== WebSocket.OPEN) return;
     if (ws.bufferedAmount > MAX_BEHIND) ws.terminate(); else ws.send(text);
   };
   const all = (m: ServerMessage): void => { const text = JSON.stringify(m); for (const ws of following.keys()) send(ws, text); };
@@ -40,6 +43,7 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store): { clo
     following.set(ws, null);
     send(ws, JSON.stringify(wholeWorld(s, store)));
     send(ws, lawsOf(s));
+    send(ws, sceneNow());
     if (loop.paused) send(ws, STILL);
     ws.on('close', () => following.delete(ws));
     ws.on('error', () => ws.terminate());
@@ -62,9 +66,9 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store): { clo
     paused = loop.paused;
   }, 1000);
   loop.onLoad(() => {
-    sent.clear(); things = ''; land = landOf(s); laws = lawsOf(s);
+    sent.clear(); things = ''; land = landOf(s); laws = lawsOf(s); director = new Director(); director.onTick(s, []);
     all(wholeWorld(s, store));
-    for (const [ws, id] of following) { send(ws, laws); send(ws, STILL); detail(ws, id); }
+    for (const [ws, id] of following) { send(ws, laws); send(ws, sceneNow()); send(ws, STILL); detail(ws, id); }
   });
 
   const off = loop.onTick((_, events) => {
@@ -78,6 +82,8 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store): { clo
     if (characters.length > 0 || creatures.length > 0 || s.tick % TICKS_PER_SECOND === 0) all({ t: 'frame', tick: s.tick, characters, creatures });
     const news = events.filter(newsworthy);
     if (news.length > 0) all({ t: 'events', events: news });
+    const scene = director.onTick(s, events);
+    if (scene) all({ t: 'scene', scene });
     if (s.tick % TICKS_PER_SECOND !== 0) return;
     const now = JSON.stringify({ t: 'things', nodes: Object.values(s.nodes), buildings: Object.values(s.buildings), piles: Object.values(s.piles) } satisfies ServerMessage);
     if (now !== things) { things = now; for (const ws of following.keys()) send(ws, now); }

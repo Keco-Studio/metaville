@@ -1,0 +1,50 @@
+import type { Id, Law, WorldEvent, WorldState } from '@metaville/shared';
+import { applyTick, createWorld } from '@metaville/sim';
+import { expect, test } from 'vitest';
+import { field, marketWorld, person } from '../../sim/test/helpers';
+import { Director, type Scene } from '../src/index';
+
+const ev = (type: string, actorId?: Id, targetId?: Id, data: WorldEvent['data'] = {}): WorldEvent => ({ tick: 0, type, data, ...(actorId ? { actorId } : {}), ...(targetId ? { targetId } : {}) });
+/** Noon, with c1 to c4 awake and busy walking about. */
+function stage() {
+  const s = marketWorld(), d = new Director(), scenes: (Scene & { tick: number })[] = []; s.tick = 36_000; s.characters.c4 = person('c4', 8, 8);
+  for (const c of Object.values(s.characters)) c.current = { action: { type: 'move', to: { x: 1, y: 1 } }, path: [], phase: 'walking', ticksLeft: 1e6, repaths: 0 } as never;
+  const tick = (...events: WorldEvent[]) => { s.tick++; const x = d.onTick(s, events); if (x) scenes.push({ ...x, tick: s.tick }); };
+  const secs = (n: number, ...events: WorldEvent[]) => { tick(...events); for (let i = 1; i < n * 5; i++) tick(); };
+  const now = (): Scene => scenes.at(-1)!; return { s, d, scenes, tick, secs, now };
+}
+const law = (s: WorldState, changes: Law['changes'], title = 'The rot law'): Law => (s.laws.l1 = { id: 'l1', title, reason: 'R', prediction: 'P', changes, announced: changes, major: false, announcedTick: s.tick, effectTick: s.tick + 6000, petitions: [], delayed: false });
+
+test('stays at least 20 seconds, except for a collapse', () => {
+  const t = stage(); t.secs(1, ev('talked', 'c1', 'c2')); const first = t.now().id, other = first === 'c1' ? 'c3' : 'c3'; expect(['c1', 'c2']).toContain(first);
+  t.secs(12, ev('law_x'), ev('hired', other, 'c4'), ev('talked', other, 'c4'), ev('talked', other, 'c4')); expect(t.now().id).toBe(first); t.secs(9); expect(['c3', 'c4']).toContain(t.now().id);
+  const u = stage(); u.secs(3, ev('talked', 'c1', 'c2')); const was = u.now().id; u.s.characters.c3!.status = 'collapsed'; u.secs(1, ev('character_collapsed', 'c3')); expect(u.now().id).toBe(was); u.secs(3); expect(u.now()).toEqual({ id: 'c3', caption: 'c3 has collapsed' , tick: expect.any(Number) });
+});
+test('does not show the same person again within 3 minutes when others are nearly as interesting', () => {
+  const t = stage(); const says = (id: Id, n: number) => Array.from({ length: n }, () => ev('talked', id)); t.secs(25, ...says('c1', 1)); expect(t.now().id).toBe('c1'); t.secs(25, ...says('c2', 2)); expect(t.now().id).toBe('c2');
+  t.secs(25, ...says('c1', 3), ...says('c3', 2)); expect(t.now().id).toBe('c3');
+});
+test('a conversation beats a walk, and a collapse beats a conversation', () => {
+  const t = stage(); t.secs(1, ev('talked', 'c3', 'c4'), ev('building_built', 'c1')); expect(['c3', 'c4']).toContain(t.now().id); expect(t.now().caption).toMatch(/^c[34] is talking to c[34]$/);
+  const u = stage(); u.s.characters.c2!.status = 'collapsed'; u.secs(1, ev('talked', 'c3', 'c4'), ev('character_collapsed', 'c2')); expect(u.now().id).toBe('c2');
+});
+test('a law about grain sends the camera to someone who grows it', () => {
+  const t = stage(); t.s.nodes.n1 = { ...field('n1', 9, 9, 3), ownerId: 'c3' }; law(t.s, [{ in: 'items', key: 'grain', to: { ...t.s.rules.items.grain!, spoilDays: 2 } }]);
+  t.secs(1, ev('law_announced', undefined, undefined, { law: 'l1', title: 'The rot law' })); expect(t.now().id).toBe('c3'); expect(t.now().caption).toBe('c3 is walking. Coming in 2 hours: "The rot law"');
+  const u = stage(); u.s.characters.c2!.asking = { bread: 4 }; law(u.s, [{ in: 'triggers', key: 'dole', to: { id: 'dole', do: [{ item: 'bread' }] } }]); u.secs(1, ev('law_announced', undefined, undefined, { law: 'l1', title: 'x' })); expect(u.now().id).toBe('c2');
+  u.secs(30, ev('petitioned', 'c4', undefined, { law: 'l1', title: 'The rot law', stance: 'against', text: 'No' }), ev('petitioned', 'c4', undefined, { law: 'l1', title: 'The rot law', stance: 'against', text: 'No' })); expect(t.scenes.length).toBeGreaterThan(0); expect(u.scenes.some(x => x.id === 'c4' && x.caption === 'c4 speaks against "The rot law"')).toBe(true);
+});
+test('a pressing need is named', () => { const t = stage(); Object.assign(t.s.characters.c1!, { coins: 1 }); t.s.characters.c1!.needs.fed = 10; t.secs(1, ev('talked', 'c1', 'c1')); expect(t.now().caption).toBe('c1 is hungry and has 1 coin'); });
+test('at night the caption says so, and the camera rests', () => {
+  const t = stage(); for (const c of Object.values(t.s.characters)) { c.status = 'asleep'; c.current = null; } t.s.tick = 4 * 72_000 + 3000 * 3; t.secs(200); expect(new Set(t.scenes.map(x => x.id)).size).toBe(1); expect(t.now().caption).toBe('The town is asleep. Day 5 begins in 2 hours.');
+  t.s.tick = 4 * 72_000 + 3000 * 23; t.secs(1); expect(t.now().caption).toBe('The town is asleep. Day 6 begins in 6 hours.');
+});
+test('someone who is gone is left, and an empty town has no scene', () => { const t = stage(); t.secs(1, ev('talked', 'c1', 'c1')); delete t.s.characters.c1; t.secs(1); expect(t.now().id).not.toBe('c1'); t.s.characters = {}; expect(new Director().onTick(t.s, [])).toBeNull(); });
+
+test('every caption is short, has no gaps and no "undefined"; and in a normal hour at least 5 different people are shown', () => {
+  const s = createWorld(1, 10), d = new Director(), hours: Set<Id>[] = [], captions = new Set<string>(); let shown = '', since = 0; const stays: number[] = [];
+  for (let i = 0; i < 144_000; i++) { const x = d.onTick(s, applyTick(s, [])); if (!x) continue; captions.add(x.caption); (hours[Math.floor(i / 18_000)] ??= new Set()).add(x.id); if (x.id !== shown) { if (shown) stays.push(s.tick - since); shown = x.id; since = s.tick; } }
+  for (const c of captions) { expect(c.length, c).toBeLessThanOrEqual(90); expect(c.length).toBeGreaterThan(8); expect(c).not.toMatch(/undefined|null|NaN|  |_/); }
+  expect(hours[0]!.size).toBeGreaterThanOrEqual(5); expect(hours[1]!.size).toBeGreaterThanOrEqual(5); expect(Math.min(...stays)).toBeGreaterThanOrEqual(25);
+  expect([...captions].some(c => c.includes('wants to'))).toBe(true); expect([...captions].some(c => c.includes(' sold '))).toBe(true);
+});

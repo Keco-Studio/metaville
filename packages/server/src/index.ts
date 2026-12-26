@@ -12,3 +12,5 @@ export * from './history';
 export * from './lawKeeper';
 export * from './admin';
 export * from './http';
+export * from './director';
+export type { Scene } from '@metaville/shared';

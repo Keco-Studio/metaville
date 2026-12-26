@@ -1,10 +1,13 @@
 import { z } from 'zod';
 import type { Disaster, Law, Season, Weather } from './laws';
 import type { Look } from './rules';
-import type { Building, Character, Creature, Pile, ResourceNode, Terrain, WorldEvent } from './world';
+import type { Building, Character, Creature, Id, Pile, ResourceNode, Terrain, WorldEvent } from './world';
 
 /** What everyone can see of a character. */
 export type CharacterView = Pick<Character, 'id' | 'name' | 'look' | 'pos' | 'facing' | 'status' | 'driver' | 'job' | 'thought'> & { doing: string };
+
+/** Whom the town's camera is on, and one line on why. */
+export type Scene = { id: Id; caption: string };
 
 export type ServerMessage =
   /** Everything, on connecting. */
@@ -21,6 +24,8 @@ export type ServerMessage =
   | { t: 'events'; events: WorldEvent[] }
   /** On connecting, and when any of it changes. */
   | { t: 'laws'; laws: Law[]; weather: Weather; season: Season; disasters: Disaster[] }
+  /** On connecting, and when it changes. */
+  | { t: 'scene'; scene: Scene }
   /** Every second while the world stands still, and once when it goes on. */
   | { t: 'paused'; paused: boolean }
   /** Once a second for the character being followed. */

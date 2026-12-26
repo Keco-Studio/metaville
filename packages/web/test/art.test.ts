@@ -54,3 +54,9 @@ test('the water repeats without a seam', () => {
   const usual = Math.max(...Array.from({ length: 60 }, (_, i) => step(i * 4, i * 4 + 1)));
   expect(step(255, 0)).toBeLessThanOrEqual(usual * 1.5);
 });
+
+test('people stand about sixty pixels tall', () => {
+  const s = person({ ...outfit({ id: 'c1', name: 'Mira', job: 'farmer', look, pos: { x: 0, y: 0 }, facing: 'down', status: 'awake', driver: 'routine', thought: '', doing: 'resting' }), hat: null }, 'down', { kind: 'still' });
+  let top = 0; while (!Array.from({ length: s.w }, (_, x) => x).some(x => s.on(x, top))) top++;
+  expect(FOOT.y - top).toBeGreaterThan(56);
+});
