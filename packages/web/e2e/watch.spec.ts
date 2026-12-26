@@ -3,6 +3,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import type { ServerMessage } from '@metaville/shared';
 
 type Marked = { sameTab?: boolean };
 const body = (page: Page) => page.locator('body');
@@ -86,4 +87,12 @@ test('the town fills the space again when the panel closes', async ({ page }) =>
   await page.keyboard.press('Escape');
   await expect(page.locator('#panel')).toBeHidden();
   await expect.poll(fills).toBe(true);
+});
+test("a person's plan, feelings and past are in their card, and the picture stays in view", async ({ page }) => {
+  let say: (m: ServerMessage) => void = () => {}; await page.routeWebSocket(/\/ws$/, ws => { ws.connectToServer().onMessage(m => { if (!String(m).startsWith('{"t":"detail"')) ws.send(m); }); say = m => ws.send(JSON.stringify(m)); });
+  await page.goto('/'); await page.getByRole('button', { name: 'Whole town' }).click(); const b = page.getByRole('button', { name: 'Tobin' }), id = (await b.getAttribute('data-id'))!; await b.click();
+  const m = (n: number): ServerMessage => ({ t: 'detail', character: { id, name: 'Tobin', job: 'miller', driver: 'ai', status: 'awake', needs: { fed: 50, energy: 50, health: 50 }, items: [], coins: n, skills: {}, goals: ['Be <b>richer</b> than Oren'], thought: 'Hm.' }, plan: ['buy grain', 'go home'], feelings: [{ name: 'Oren', how: 'an enemy' }], diary: ['I bought it all.'], past: [{ tick: 90_000, type: 'item_sold', actorId: id, targetId: id, data: { item: 'flour', qty: 2, total: 9 } }] });
+  say(m(7)); const card = page.getByRole('region', { name: 'Tobin' }); for (const x of ['Then: buy grain, go home', 'Wants to be <b>richer</b> than Oren', 'Hm.', 'Oren: an enemy', '7 coins']) await expect(card).toContainText(x);
+  await card.getByText('Their past').click(); await expect(card).toContainText('I bought it all.'); await expect(card).toContainText('sold 2 flour'); say(m(8)); await expect(card).toContainText('8 coins'); await expect(card.getByText('I bought it all.')).toBeVisible();
+  expect(await page.evaluate(() => { const s = document.getElementById('stage')!.getBoundingClientRect(), p = document.getElementById('panel')!; return s.height >= innerHeight * 0.5 && p.scrollWidth <= p.clientWidth; })).toBe(true);
 });

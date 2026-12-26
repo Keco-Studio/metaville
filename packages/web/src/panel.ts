@@ -1,4 +1,4 @@
-import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, type Character, type CharacterView, type Id, type ServerMessage, type WorldEvent } from '@metaville/shared';
+import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, type CharacterView, type Detail, type Id, type ServerMessage, type WorldEvent } from '@metaville/shared';
 import type { Line } from './dialogue';
 
 const NEWS = 20;
@@ -140,23 +140,26 @@ export function showLine(now: { line: Line; shown: number } | null, name: (id: I
 
 const NEEDS = [['Food', 'fed'], ['Energy', 'energy'], ['Health', 'health']] as const;
 
-export function showDetail(c: Character | null, doing: string, stop: () => void): void {
+export function showDetail(d: Detail | null, doing: string, name: (id: Id | undefined) => string, stop: () => void): void {
   const at = $('detail');
-  if (!c) { at.replaceChildren(); return; }
+  if (!d) { at.replaceChildren(); return; }
+  const c = d.character;
   let card = at.querySelector<HTMLElement>('#card');
   if (!card || card.dataset.id !== c.id) {
-    // Built once per person, so the button keeps its focus while the numbers change.
+    // Built once per person, so the button keeps its focus and their past stays open while the numbers change.
     card = el('section', '', 'box'); card.id = 'card'; card.dataset.id = c.id; card.setAttribute('aria-label', c.name);
-    const button = el('button', 'Stop following', 'box') as HTMLButtonElement;
+    const button = el('button', 'Stop following', 'box') as HTMLButtonElement, past = el('details');
     button.type = 'button'; button.onclick = stop;
-    card.append(el('h2', `${c.name}, ${c.job}`), el('div'), button);
+    past.append(el('summary', 'Their past'), el('div'));
+    card.append(el('h2', `${c.name}, ${c.job}`), el('div'), past, button);
     at.replaceChildren(card);
   }
   const goods = new Map<string, number>();
   for (const k of c.items) goods.set(k.item, (goods.get(k.item) ?? 0) + k.qty);
-  const info = card.children[1]!;
-  info.replaceChildren(
+  const thought = el('p'); thought.append(el('em', c.thought));
+  card.children[1]!.replaceChildren(
     el('p', doing.charAt(0).toUpperCase() + doing.slice(1)),
+    ...(d.plan.length > 0 ? [el('p', `Then: ${d.plan.join(', ')}`)] : []),
     ...NEEDS.map(([label, key]) => {
       const row = el('label', label, 'need'), m = document.createElement('meter');
       m.max = 100; m.low = 25; m.high = 50; m.optimum = 100; m.value = c.needs[key];
@@ -165,5 +168,12 @@ export function showDetail(c: Character | null, doing: string, stop: () => void)
     }),
     el('p', `Carrying: ${[...goods].map(([i, n]) => some(n, i)).join(', ') || 'nothing'}`),
     el('p', coins(c.coins)),
+    ...(c.thought && c.driver === 'ai' ? [thought] : []),
+    ...c.goals.slice(0, 2).map(g => el('p', `Wants to ${g.charAt(0).toLowerCase()}${g.slice(1)}`)),
+    ...(d.feelings.length > 0 ? [el('p', `Others: ${d.feelings.map(f => `${f.name}: ${f.how}`).join('; ')}`)] : []),
   );
+  const lines = [...d.diary.map(t => `Diary: ${t}`), ...d.past.flatMap(e => { const x = sentence(e, name); return x ? [`${when(e.tick)}: ${x}`] : []; })], box = card.children[2]!.children[1] as HTMLElement, key = JSON.stringify(lines);
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.replaceChildren(...(lines.length > 0 ? lines : ['Nothing to tell yet.']).map(l => el('p', l)));
 }

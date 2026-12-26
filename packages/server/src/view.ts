@@ -1,7 +1,26 @@
-import { own, type Action, type Character, type CharacterView, type WorldState } from '@metaville/shared';
+import type { MemoryStore } from '@metaville/minds';
+import { own, type Action, type Character, type CharacterView, type Detail, type WorldState } from '@metaville/shared';
 
 export function characterView(s: WorldState, c: Character): CharacterView {
   return { id: c.id, name: c.name, look: c.look, pos: c.pos, facing: c.facing, status: c.status, driver: c.driver, job: c.job, thought: c.thought, doing: doing(s, c) };
+}
+
+const FEELINGS = 6, DAYS = 3, PAST = 10, LOOK_BACK = 200;
+/** Too small to be worth a line in someone's life. */
+const SMALL = new Set(['item_gathered', 'item_crafted', 'item_eaten', 'action_failed', 'picked_up', 'offer_posted', 'offer_expired', 'trade_proposed', 'work_proposed', 'character_day']);
+const feeling = (n: number): string => (n >= 30 ? 'a friend' : n >= 8 ? 'liked' : n <= -30 ? 'an enemy' : 'disliked');
+
+export function detailOf(s: WorldState, c: Character, book: MemoryStore): Detail {
+  const { id, name, job, driver, status, needs, items, coins, skills, goals, thought } = c;
+  return {
+    character: { id, name, job, driver, status, needs, items, coins, skills, goals, thought },
+    plan: c.plan.map(a => describe(s, a)[0]),
+    feelings: Object.entries(c.relationships).flatMap(([who, n]) => { const other = own(s.characters, who); return other && Math.abs(n) >= 8 ? [{ n, name: other.name }] : []; })
+      .sort((a, b) => Math.abs(b.n) - Math.abs(a.n)).slice(0, FEELINGS).map(x => ({ name: x.name, how: feeling(x.n) })),
+    // Days that no AI wrote about are notes for its next thought ("You sold..."), not a diary. The events say the same.
+    diary: book.days(id, DAYS).map(m => m.text).filter(t => !/^Day \d+\. (You\b|Nothing much)/.test(t)),
+    past: book.eventsAbout(id, 0, LOOK_BACK).filter(e => !SMALL.has(e.type)).slice(-PAST),
+  };
 }
 
 /** Follows "is". */

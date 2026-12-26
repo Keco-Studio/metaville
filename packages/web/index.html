@@ -51,7 +51,8 @@
   #people button[aria-pressed="true"] { background: var(--edge); color: var(--paper); }
   meter { width: 100%; height: 12px; }
   .need { display: grid; grid-template-columns: 70px 1fr; align-items: center; }
-  #card p { margin: 4px 0; }
+  #card p { margin: 4px 0; overflow-wrap: anywhere; }
+  #card summary { cursor: pointer; min-height: 32px; padding: 6px 0; color: var(--accent); }
   @media (max-width: 699px) {
     body.with-panel #app { grid-template: minmax(0, 1fr) minmax(0, 46%) / minmax(0, 1fr); }
     #line { font-size: 14px; }

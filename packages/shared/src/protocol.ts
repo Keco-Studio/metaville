@@ -6,6 +6,19 @@ import type { Building, Character, Creature, Id, Pile, ResourceNode, Terrain, Wo
 /** What everyone can see of a character. */
 export type CharacterView = Pick<Character, 'id' | 'name' | 'look' | 'pos' | 'facing' | 'status' | 'driver' | 'job' | 'thought'> & { doing: string };
 
+/** What anyone may know of someone they follow. Named one by one, so that anything added to a character later stays private until someone decides otherwise. */
+export type PublicCharacter = Pick<Character, 'id' | 'name' | 'job' | 'driver' | 'status' | 'needs' | 'items' | 'coins' | 'skills' | 'goals' | 'thought'>;
+export type Detail = {
+  character: PublicCharacter;
+  /** What they mean to do after what they are doing, such as "buy bread". */
+  plan: string[];
+  feelings: { name: string; how: string }[];
+  /** Their own words about their last days, oldest first. */
+  diary: string[];
+  /** The latest things that happened to them, oldest first. */
+  past: WorldEvent[];
+};
+
 /** Whom the town's camera is on, and one line on why. */
 export type Scene = { id: Id; caption: string };
 
@@ -29,7 +42,7 @@ export type ServerMessage =
   /** Every second while the world stands still, and once when it goes on. */
   | { t: 'paused'; paused: boolean }
   /** Once a second for the character being followed. */
-  | { t: 'detail'; character: Character };
+  | ({ t: 'detail' } & Detail);
 
 export const ClientMessageSchema = z.strictObject({ t: z.literal('follow'), id: z.string().min(1).max(40).nullable() });
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;

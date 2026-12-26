@@ -3,9 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ServerMessage } from '@metaville/shared';
 import { defaultRules } from '@metaville/sim';
-import { afterEach, expect, test } from 'vitest';
+import { createWorld } from '@metaville/sim';
+import { afterEach, expect, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import { startServer } from '../src/index';
+import { MemoryBook, Store, startServer } from '../src/index';
+import * as view from '../src/view';
 
 const open: { close(): Promise<void> }[] = [];
 afterEach(async () => { for (const s of open.splice(0)) await s.close(); });
@@ -79,4 +81,23 @@ test('viewers are sent the whole world again when the rules or the land change',
 
 test('everyone is told whom to watch, at once and as it changes', async () => {
   const { until } = await connect(), { scene } = await until('scene'), world = await until('world'); expect(world.characters.map(c => c.id)).toContain(scene.id); expect(scene.caption.length).toBeGreaterThan(8);
+});
+
+/** A saved town in which c11 has a life worth reading about. */
+async function lived() {
+  const dbPath = join(mkdtempSync(join(tmpdir(), 'metaville-')), 'world.db'), store = new Store(dbPath), s = createWorld(1, 10), book = new MemoryBook(store), me = s.characters.c11!;
+  Object.assign(me, { secret: 'never shown', relationships: { c12: 40, c13: -40, c14: 1, gone: 90 } }); me.current = { action: { type: 'wait', ticks: 3000 }, path: [], phase: 'doing', ticksLeft: 3000, repaths: 0 }; me.plan = [{ type: 'eat', item: 'bread' }, { type: 'talk', targetId: 'c12', text: 'hello' }];
+  for (const [i, text] of ['I sold all my grain.', 'Day 2. You made 1 flour.', 'I am tired of Tobin.'].entries()) book.remember({ characterId: 'c11', tick: 100 + i, kind: 'day', about: null, text });
+  store.saveSnapshot(s); store.logEvents([{ tick: 200, type: 'item_gathered', actorId: 'c11', data: { item: 'grain', qty: 1 } }, ...Array.from({ length: 14 }, (_, i) => ({ tick: 201 + i, type: 'item_sold', actorId: 'c11', targetId: 'c12', data: { item: 'grain', qty: 1, total: i, unitPrice: i } }))]); store.close();
+  const server = await startServer({ port: 0, dbPath, seed: 1, residents: 10 }); open.push(server); return server;
+}
+test('the detail holds what everyone may know, in words, also after a restart, and nothing else', async () => {
+  const server = await lived(), ws = new WebSocket(`ws://127.0.0.1:${server.port}/ws`), got: ServerMessage[] = []; ws.on('message', m => got.push(JSON.parse(String(m)) as ServerMessage)); await new Promise(r => ws.once('open', r)); ws.send(JSON.stringify({ t: 'follow', id: 'c11' }));
+  const d = await vi.waitFor(() => { const x = got.find(m => m.t === 'detail'); if (!x) throw new Error('not yet'); return x as Extract<ServerMessage, { t: 'detail' }>; }, 5000);
+  expect(JSON.stringify(d)).not.toContain('never shown'); expect(Object.keys(d.character).sort()).toEqual(['coins', 'driver', 'goals', 'id', 'items', 'job', 'name', 'needs', 'skills', 'status', 'thought']);
+  expect(d.plan).toEqual(['eat bread', 'talk to Tobin']); expect(d.feelings).toEqual([{ name: 'Tobin', how: 'a friend' }, { name: expect.any(String), how: 'an enemy' }]); expect(d.diary).toEqual(['I sold all my grain.', 'I am tired of Tobin.']); expect(d.past).toHaveLength(10); expect(d.past.at(-1)).toMatchObject({ type: 'item_sold', data: { total: 13 } });
+});
+test('many followers of one person cost one build of the message a second', async () => {
+  const server = await lived(), built = vi.spyOn(view, 'detailOf'), all = Array.from({ length: 40 }, () => new WebSocket(`ws://127.0.0.1:${server.port}/ws`)); await Promise.all(all.map(w => new Promise(r => w.once('open', r)))); for (const w of all) w.send(JSON.stringify({ t: 'follow', id: 'c11' }));
+  await new Promise(r => setTimeout(r, 2500)); expect(built.mock.calls.length).toBeLessThanOrEqual(5); expect(built.mock.calls.length).toBeGreaterThan(1); built.mockRestore();
 });

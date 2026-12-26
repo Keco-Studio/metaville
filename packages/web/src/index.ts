@@ -1,4 +1,4 @@
-import type { Character, CharacterView, Id, Scene, ServerMessage } from '@metaville/shared';
+import type { CharacterView, Detail, Id, Scene, ServerMessage } from '@metaville/shared';
 import Phaser from 'phaser';
 import { Dialogue } from './dialogue';
 import { connect } from './net';
@@ -12,7 +12,7 @@ const page = document.body.dataset;
 let pinned: Id | null = null;
 let watching: Id | null = null;
 let onStage: Scene | null = null;
-let detail: Character | null = null;
+let detail: Detail | null = null;
 let coming: Extract<ServerMessage, { t: 'laws' }> | null = null;
 const calm = matchMedia('(prefers-reduced-motion: reduce)'), dialogue = new Dialogue(calm.matches);
 calm.onchange = () => { dialogue.whole = calm.matches; };
@@ -65,7 +65,7 @@ function receive(m: ServerMessage): void {
     case 'scene': onStage = m.scene; if (!pinned && watching !== m.scene.id) watch(m.scene.id); else caption(); return;
     case 'paused': $('lost').textContent = 'Paused'; $('lost').hidden = !m.paused; return;
     case 'laws': coming = m; return showComing(m, Number(page.tick), name);
-    case 'detail': if (m.character.id === pinned) { detail = m.character; drawDetail(); }
+    case 'detail': if (m.character.id === pinned) { detail = m; drawDetail(); }
   }
 }
 
@@ -76,7 +76,7 @@ function think(c: CharacterView, tick: number): void { if (c.driver === 'ai') di
 $('caption').onclick = () => dialogue.tap(performance.now());
 
 function setTick(t: number): void { page.tick = String(t); showClock(t); if (coming) showComing(coming, t, name); scene.setTime(t); }
-function drawDetail(): void { showDetail(detail, detail ? people.get(detail.id)?.doing ?? '' : '', () => pin(null)); }
+function drawDetail(): void { showDetail(detail, detail ? people.get(detail.character.id)?.doing ?? '' : '', name, () => pin(null)); }
 
 function watch(id: Id | null): void {
   if (id !== watching) { dialogue.follow(id); const c = people.get(id ?? ''); if (c) think(c, Number(page.tick)); }

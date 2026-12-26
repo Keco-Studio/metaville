@@ -4,7 +4,8 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { Director } from './director';
 import type { WorldLoop } from './loop';
 import type { Store } from './store';
-import { characterView } from './view';
+import { MemoryBook } from './mindStore';
+import { characterView, detailOf } from './view';
 
 const MAX_MESSAGE = 1024;
 const MAX_BEHIND = 1024 * 1024;
@@ -34,9 +35,13 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store): { clo
     sent.set(x.id, text);
     return true;
   });
+  // However many follow someone, their life is put into words once a second.
+  const book = new MemoryBook(store), lives = new Map<Id, string>();
   const detail = (ws: WebSocket, id: Id | null): void => {
     const character = own(s.characters, id);
-    if (character) send(ws, JSON.stringify({ t: 'detail', character } satisfies ServerMessage));
+    if (!character) return;
+    if (!lives.has(character.id)) lives.set(character.id, JSON.stringify({ t: 'detail', ...detailOf(s, character, book) } satisfies ServerMessage));
+    send(ws, lives.get(character.id)!);
   };
 
   wss.on('connection', ws => {
@@ -66,7 +71,7 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store): { clo
     paused = loop.paused;
   }, 1000);
   loop.onLoad(() => {
-    sent.clear(); things = ''; land = landOf(s); laws = lawsOf(s); director = new Director(); director.onTick(s, []);
+    sent.clear(); lives.clear(); things = ''; land = landOf(s); laws = lawsOf(s); director = new Director(); director.onTick(s, []);
     all(wholeWorld(s, store));
     for (const [ws, id] of following) { send(ws, laws); send(ws, sceneNow()); send(ws, STILL); detail(ws, id); }
   });
@@ -89,6 +94,7 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store): { clo
     if (now !== things) { things = now; for (const ws of following.keys()) send(ws, now); }
     const coming = lawsOf(s);
     if (coming !== laws) { laws = coming; for (const ws of following.keys()) send(ws, coming); }
+    lives.clear();
     for (const [ws, id] of following) detail(ws, id);
   });
 
