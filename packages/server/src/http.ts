@@ -20,8 +20,15 @@ export async function readJson(req: IncomingMessage): Promise<Record<string, unk
   return x as Record<string, unknown>;
 }
 
-export function cookie(req: IncomingMessage, name: string): string | undefined {
-  return req.headers.cookie?.split(';').map(c => c.trim()).find(c => c.startsWith(`${name}=`))?.slice(name.length + 1);
+export const cookie = (req: IncomingMessage, name: string): string | undefined => cookieIn(req.headers.cookie, name);
+export function cookieIn(header: string | undefined, name: string): string | undefined {
+  return header?.split(';').map(c => c.trim()).find(c => c.startsWith(`${name}=`))?.slice(name.length + 1);
+}
+
+/** Whether a request comes from this very computer, by its own name, and was not passed on by another program. */
+export function fromHere(req: IncomingMessage): boolean {
+  const from = req.socket.remoteAddress?.replace(/^::ffff:/, '') ?? '', passed = Object.keys(req.headers).some(h => h === 'forwarded' || h === 'via' || h.startsWith('x-forwarded'));
+  try { return !passed && (from === '::1' || from.startsWith('127.')) && LOCAL.has(new URL(`http://${req.headers.host}`).hostname); } catch { return false; }
 }
 
 const LOCAL = new Set(['127.0.0.1', 'localhost', '[::1]']);

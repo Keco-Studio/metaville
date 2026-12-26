@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 import { checkModel } from '@metaville/minds';
+import { consoleMailer, smtpMailer, type Mailer } from './accounts/mail';
 import type { AdminSettings } from './admin';
 import { billingPath } from './billing';
 
@@ -40,6 +41,37 @@ export function adminFrom(env: NodeJS.ProcessEnv): AdminSettings {
   if (from) try { origin = new URL(from).origin; } catch { throw new Error(`METAVILLE_ORIGIN must be an address such as http://192.168.1.5:8797, not ${from}`); }
   if (origin === 'null') throw new Error(`METAVILLE_ORIGIN must begin with http:// or https://, not ${from}`);
   return { ...(password ? { password } : {}), ...(origin ? { origin } : {}) };
+}
+
+export type AccountSettings = {
+  /** local: only for people at this computer. public: for the internet. */
+  mode: 'local' | 'public';
+  /** Whether new people may come in. */
+  open: boolean;
+  mailer: Mailer;
+  /** Where the town is found, without a / at the end. Links in mails begin with it. */
+  publicUrl?: string;
+};
+const HOME = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+/** For people who send in characters. Throws, in plain words and without repeating what was set, if something is missing or unsafe. */
+export function accountsFrom(env: NodeJS.ProcessEnv): AccountSettings {
+  const get = (name: string): string => env[name]?.trim() ?? '', mode = get('METAVILLE_MODE') || 'local', signups = get('METAVILLE_SIGNUPS') || 'closed', at = get('METAVILLE_PUBLIC_URL') || (mode === 'local' ? get('METAVILLE_DEV_PAGE') : ''), host = get('METAVILLE_HOST');
+  if (mode !== 'local' && mode !== 'public') throw new Error('METAVILLE_MODE must be local or public');
+  if (signups !== 'open' && signups !== 'closed') throw new Error('METAVILLE_SIGNUPS must be open or closed');
+  let url: URL | undefined;
+  if (at) try { url = new URL(at); } catch { throw new Error('METAVILLE_PUBLIC_URL must be an address such as https://town.example'); }
+  const open = signups === 'open', publicUrl = url?.origin;
+  if (mode === 'local') {
+    if (open && host && !HOME.has(host)) throw new Error('With METAVILLE_SIGNUPS=open and METAVILLE_MODE=local the town can only be reached from this computer, so leave METAVILLE_HOST out');
+    if (url && !HOME.has(url.hostname)) throw new Error('METAVILLE_PUBLIC_URL can only be somewhere else with METAVILLE_MODE=public');
+    return { mode, open, mailer: consoleMailer, ...(publicUrl ? { publicUrl } : {}) };
+  }
+  const missing = ['METAVILLE_PUBLIC_URL', 'METAVILLE_SMTP_URL', 'METAVILLE_MAIL_FROM'].filter(n => !get(n));
+  if (missing.length > 0) throw new Error(`METAVILLE_MODE=public also needs ${missing.join(', ')}`);
+  if (url!.protocol !== 'https:') throw new Error('METAVILLE_PUBLIC_URL must begin with https:// when METAVILLE_MODE=public');
+  let mailer: Mailer;
+  try { if (!/^smtps?:$/.test(new URL(get('METAVILLE_SMTP_URL')).protocol)) throw new Error(); mailer = smtpMailer(get('METAVILLE_SMTP_URL'), get('METAVILLE_MAIL_FROM')); } catch { throw new Error('METAVILLE_SMTP_URL must look like smtps://name:password@mail.example'); }
+  return { mode, open, mailer, publicUrl: publicUrl! };
 }
 
 function dollars(name: string, text: string | undefined): number {

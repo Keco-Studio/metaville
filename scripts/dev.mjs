@@ -2,7 +2,9 @@
 import { spawn } from 'node:child_process';
 
 const web = !process.argv.includes('--no-web');
-const run = (args, cwd) => spawn(process.execPath, args, { stdio: 'inherit', cwd });
+// Links in mails lead to the page that is being worked on.
+const env = { ...process.env, ...(web ? { METAVILLE_DEV_PAGE: 'http://127.0.0.1:5173' } : {}) };
+const run = (args, cwd) => spawn(process.execPath, args, { stdio: 'inherit', cwd, env });
 const children = [run(['--import', 'tsx', 'packages/server/src/run.ts'])];
 if (web) children.push(run(['../../node_modules/vite/bin/vite.js'], 'packages/web'));
 

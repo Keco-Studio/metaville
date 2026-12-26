@@ -7,12 +7,15 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import type { Input, WorldState } from '@metaville/shared';
 import { createWorld } from '@metaville/sim';
+import { consoleMailer } from './accounts/mail';
+import { Routes } from './accounts/routes';
+import { Sessions } from './accounts/sessions';
 import { Admin, type AdminSettings } from './admin';
 import { Facts } from './facts';
 import { History } from './history';
 import { LawKeeper, resume } from './lawKeeper';
 import { WorldLoop } from './loop';
-import type { MindSettings } from './settings';
+import type { AccountSettings, MindSettings } from './settings';
 import { serveViewers } from './sockets';
 import { Store, WrongWorld, lockWorld } from './store';
 import { startThinking, type Thinking } from './thinking';
@@ -28,6 +31,8 @@ export type ServerOptions = {
   expect?: { run: string; phase: string; residents: number };
   /** For tests of many viewers, which all come from one computer. The real program never sets it. */
   addressOf?: (req: IncomingMessage) => string;
+  /** For people who send in characters. Without it nobody new can come in. */
+  accounts?: AccountSettings;
   /** Where to tell the owner things. */
   say?: (line: string) => void;
 };
@@ -53,15 +58,20 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   if (o.onFail) loop.onFail(o.onFail);
   const password = o.admin?.password ?? randomBytes(9).toString('base64url'), admin = new Admin(password, o.admin?.origin, { loop, store, history, keeper, thinking: () => thinking, path: o.dbPath });
   const say = (line: string): void => { admin.heard(line); o.say?.(line); };
-  const facts = new Facts(loop, store, history), http = createServer((req, res) => { if (!admin.handle(req, res) && !facts.handle(req, res)) serveFiles(req, res); });
+  const facts = new Facts(loop, store, history), http = createServer((req, res) => { if (!admin.handle(req, res) && !routes?.handle(req, res) && !facts.handle(req, res)) serveFiles(req, res); });
+  let routes: Routes | undefined, sessions: Sessions | undefined;
   const viewers = serveViewers(http, loop, store, o.addressOf);
   try {
     await new Promise<void>((ok, no) => { http.once('error', no); http.listen(o.port, o.host ?? '127.0.0.1', ok); });
+    // Its own address may only be known now.
+    const { mode, open, mailer, publicUrl = `http://127.0.0.1:${(http.address() as AddressInfo).port}` } = o.accounts ?? { mode: 'local' as const, open: false, mailer: consoleMailer };
+    sessions = new Sessions(store.db, { mailer, publicUrl, open, now: Date.now });
+    routes = new Routes({ sessions, mode, publicUrl, ...(o.addressOf ? { addressOf: o.addressOf } : {}) });
     // Last, so that nothing is spent by a server that could not start.
     thinking = startThinking(loop, store, history, o.minds, say);
     const page = `http://127.0.0.1:${(http.address() as AddressInfo).port}/admin.html`;
     o.say?.(o.admin?.password ? `The owner's page: ${page}` : `The owner's page: ${page}, password for this run: ${password}`);
-  } catch (e) { viewers.close(); http.close(); store.close(); lock.release(); throw e; }
+  } catch (e) { sessions?.close(); viewers.close(); http.close(); store.close(); lock.release(); throw e; }
   loop.start();
   return {
     port: (http.address() as AddressInfo).port,
@@ -72,7 +82,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       loop.stop(); viewers.close(); keeper.stop(); stopTrials();
       await thinking?.close();
       await new Promise<void>(ok => { http.close(() => ok()); http.closeAllConnections(); });
-      store.close(); lock.release();
+      sessions?.close(); store.close(); lock.release();
     },
   };
 }

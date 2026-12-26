@@ -1,0 +1,57 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { Refusal, answer, fromHere, fromOurPage, readJson } from '../http';
+import { addressOf } from '../sockets';
+import type { Sessions } from './sessions';
+
+export type RouteOptions = { sessions: Sessions; mode: 'local' | 'public'; publicUrl: string; addressOf?: (req: IncomingMessage) => string };
+type Handler = (req: IncomingMessage, res: ServerResponse) => Promise<void> | void;
+
+/** The way in for people with an account: signing in and out. */
+export class Routes {
+  constructor(private readonly o: RouteOptions) {}
+
+  /** True if the request was for here. */
+  handle(req: IncomingMessage, res: ServerResponse): boolean {
+    const path = (req.url ?? '').split('?')[0]!, found = Object.hasOwn(this.routes, path) ? this.routes[path]! : null;
+    if (!found) return false;
+    void this.route(req, res, found).catch((e: unknown) => {
+      if (e instanceof Refusal) return answer(res, e.status, { error: e.message });
+      console.error('A request about an account failed:', e instanceof Error ? e.message : 'unknown reason');
+      if (!res.headersSent) answer(res, 500, { error: 'Something went wrong here. Please try again.' });
+    });
+    return true;
+  }
+
+  private async route(req: IncomingMessage, res: ServerResponse, by: Record<string, Handler>): Promise<void> {
+    // On your own computer there is no lock on this door but that nobody else can reach it.
+    if (this.o.mode === 'local' && !fromHere(req)) throw new Refusal(403, 'This only works on the computer the town runs on.');
+    const work = Object.hasOwn(by, req.method ?? '') ? by[req.method!] : undefined;
+    if (!work) throw new Refusal(405, 'Not like that.');
+    if (req.method !== 'GET' && !fromOurPage(req, this.o.mode === 'public' ? this.o.publicUrl : undefined)) throw new Refusal(403, 'That did not come from our own page.');
+    await work(req, res);
+  }
+
+  private readonly routes: Record<string, Record<string, Handler>> = {
+    '/api/session/link': {
+      POST: async (req, res) => {
+        const { email } = await readJson(req);
+        if (typeof email !== 'string') throw new Refusal(400, 'Give an email address.');
+        await this.o.sessions.requestLink(email, (this.o.addressOf ?? addressOf)(req));
+        answer(res, 200, {});
+      },
+    },
+    '/api/session': {
+      GET: (req, res) => {
+        const who = this.o.sessions.accountFor(req.headers.cookie);
+        if (!who) throw new Refusal(401, 'You are not signed in.');
+        answer(res, 200, { email: who.email });
+      },
+      POST: async (req, res) => {
+        const { token } = await readJson(req), done = typeof token === 'string' ? this.o.sessions.useLink(token) : null;
+        if (!done) throw new Refusal(400, 'This link has been used or is too old. Ask for a new one.');
+        answer(res, 200, {}, { 'set-cookie': done.cookie });
+      },
+      DELETE: (req, res) => { this.o.sessions.signOut(req.headers.cookie); answer(res, 200, {}, { 'set-cookie': this.o.sessions.goodbye() }); },
+    },
+  };
+}

@@ -20,6 +20,7 @@
     "@playwright/test": "1.66.1",
     "@types/better-sqlite3": "9.6.0",
     "@types/node": "22.20.8",
+    "@types/nodemailer": "8.0.2",
     "@types/ws": "8.18.2",
     "fast-check": "5.0.1",
     "tsx": "4.23.16",

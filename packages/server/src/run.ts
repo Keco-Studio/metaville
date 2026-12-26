@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { AdminSettings } from './admin';
 import { startServer } from './main';
-import { REFUSED, adminFrom, mindsFrom, settings, type Manifest, type MindSettings } from './settings';
+import { REFUSED, accountsFrom, adminFrom, mindsFrom, settings, type AccountSettings, type Manifest, type MindSettings } from './settings';
 import { WrongWorld } from './store';
 
 const say = (line: string): void => console.log(line);
@@ -12,8 +12,8 @@ if (env.METAVILLE_MANIFEST) {
   run = JSON.parse(readFileSync(env.METAVILLE_MANIFEST, 'utf8')) as Manifest;
   env = { ...env, METAVILLE_DB: join(dirname(env.METAVILLE_MANIFEST), 'world.db'), METAVILLE_SEED: String(run.seed), METAVILLE_RESIDENTS: String(run.residents), METAVILLE_DAILY_CAP: String(run.dailyCap), METAVILLE_RUN: run.run, METAVILLE_RUN_LIMIT: String(run.limit), METAVILLE_WORLD_MIND: 'on' };
 }
-let minds: MindSettings | undefined, admin: AdminSettings = {};
-try { minds = mindsFrom(env); admin = adminFrom(env); } catch (e) { console.error((e as Error).message); process.exit(1); }
+let minds: MindSettings | undefined, admin: AdminSettings = {}, accounts: AccountSettings | undefined;
+try { minds = mindsFrom(env); admin = adminFrom(env); accounts = accountsFrom(env); } catch (e) { console.error((e as Error).message); process.exit(1); }
 const port = Number(env.METAVILLE_PORT ?? 8797);
 const dbPath = env.METAVILLE_DB ?? 'data/world.db';
 const server = await startServer({
@@ -24,6 +24,7 @@ const server = await startServer({
   ...(minds ? { minds } : {}),
   ...(run ? { expect: run } : {}),
   admin,
+  ...(accounts ? { accounts } : {}),
   ...(env.METAVILLE_HOST ? { host: env.METAVILLE_HOST } : {}),
   say,
   onFail: e => {
