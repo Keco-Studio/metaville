@@ -9,6 +9,7 @@ import type { Input, WorldState } from '@metaville/shared';
 import { createWorld } from '@metaville/sim';
 import { Admissions } from './accounts/admissions';
 import { consoleMailer } from './accounts/mail';
+import { Mine } from './accounts/me';
 import type { Players } from './accounts/players';
 import { Routes } from './accounts/routes';
 import { Sessions } from './accounts/sessions';
@@ -20,7 +21,7 @@ import { LawKeeper, resume } from './lawKeeper';
 import { WorldLoop } from './loop';
 import type { AccountSettings, MindSettings } from './settings';
 import { Moderation, useWords } from './moderation';
-import { serveViewers } from './sockets';
+import { addressOf, serveViewers } from './sockets';
 import { Store, WrongWorld, lockWorld } from './store';
 import { startThinking, type Thinking } from './thinking';
 import { runTrial, stopTrials } from './trial';
@@ -79,9 +80,10 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     const { mode, open, mailer, publicUrl = `http://127.0.0.1:${(http.address() as AddressInfo).port}` } = o.accounts ?? { mode: 'local' as const, open: false, mailer: consoleMailer };
     sessions = new Sessions(store.db, { mailer, publicUrl, open, now: Date.now });
     moderation = new Moderation({ store, loop, sessions, door, players: () => thinking?.players ?? null, mailer, now: Date.now, hidden: m => { facts.refresh(); viewers.hide(m); } });
-    routes = new Routes({ sessions, moderation, mode, publicUrl, ...(o.addressOf ? { addressOf: o.addressOf } : {}) });
     // Last, so that nothing is spent by a server that could not start.
     thinking = startThinking(loop, store, history, o.minds, say, o.accounts?.master && { door, sessions, vault: new Vault(store.db, o.accounts.master), mailer, publicUrl, ...(o.accounts.billing ? { billing: o.accounts.billing } : {}), ...(o.accounts.url ? { url: o.accounts.url } : {}) });
+    const { players } = thinking, mine = players && new Mine({ store, loop, sessions, door, players, mailer, publicUrl, now: Date.now, addressOf: o.addressOf ?? addressOf });
+    routes = new Routes({ sessions, moderation, mine, open, characterOf: a => door.characterOf(a), mode, publicUrl, ...(o.addressOf ? { addressOf: o.addressOf } : {}) });
     const page = `http://127.0.0.1:${(http.address() as AddressInfo).port}/admin.html`;
     o.say?.(o.admin?.password ? `The owner's page: ${page}` : `The owner's page: ${page}, password for this run: ${password}`);
   } catch (e) { sessions?.close(); viewers.close(); http.close(); store.close(); lock.release(); throw e; }

@@ -1,4 +1,4 @@
-import { TICKS_PER_HOUR, type Character, type Id, type Pos, type Terrain, type WorldState } from '@metaville/shared';
+import { JOBS, TICKS_PER_HOUR, type Character, type Id, type Pos, type Terrain, type WorldState } from '@metaville/shared';
 import { defaultRules } from './defaultRules';
 import { createItem, newId } from './inventory';
 import { distance, footprint, isWalkable } from './path';
@@ -10,7 +10,6 @@ const SIZE = 96;
 const START_COINS = 100;
 const START_TREASURY = 200;
 
-const JOBS = ['farmer', 'miller', 'baker', 'fisher', 'woodcutter', 'miner', 'carpenter', 'cook', 'healer', 'forager'];
 const MORE_JOBS = [
   'farmer', 'fisher', 'woodcutter', 'miner', 'farmer', 'forager', 'fisher', 'farmer', 'woodcutter', 'miner',
   'farmer', 'fisher', 'forager', 'woodcutter', 'miner',

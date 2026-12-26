@@ -11,7 +11,7 @@ import type { Vault } from './vault';
 
 export type PlayerTrouble = 'key' | 'balance' | 'limit';
 export type Player = {
-  accountId: string; characterId: Id | null; state: 'waiting' | 'living' | 'paused' | 'lodged' | 'left'; hasKey: boolean;
+  accountId: string; characterId: Id | null; state: 'waiting' | 'living' | 'paused' | 'lodged' | 'left'; hasKey: boolean; keyAdded: number | null;
   /** Only ever for the person who wrote them. */
   instructions: string;
   limit: number; spentToday: number; trouble: PlayerTrouble | null; troubleSince: number | null;
@@ -20,7 +20,7 @@ export type Estimate = { perDay: number; from: 'own' | 'usual' };
 
 export const LEAST_LIMIT = 0.1, MOST_LIMIT = 20, FIRST_LIMIT = 1, MOST_INSTRUCTIONS = 1000;
 const MODEL = 'deepseek-flash', HOUR = 3_600_000, DAY = 24 * HOUR, LODGE_AFTER = 7 * DAY;
-const CHECKS_AN_HOUR = 10, AT_ONCE_EACH = 10, CHOICE_TOKENS = 20, CHECK_TOKENS = 20;
+const CHECKS_AN_HOUR = 10, AT_ONCE_EACH = 10, CHOICE_TOKENS = 20, CHECK_TOKENS = 1;
 /** Dollars a day, measured with ten residents for an hour; about double with three plans to choose from. */
 const USUAL = 0.17, USUAL_CHOOSING = 0.35, ENOUGH_CALLS = 10;
 const CHECK: Message[] = [{ role: 'system', content: 'Reply with this json and nothing else: {"ok":true}' }];
@@ -67,7 +67,7 @@ export class Players {
     if (!this.o.account(account)) return null;
     const r = this.row(account), at = this.o.door.status(account), id = at.state === 'none' ? null : at.characterId;
     const state = at.state === 'none' ? 'left' : at.state === 'waiting' ? 'waiting' : this.o.state.characters[at.characterId]?.lodged ? 'lodged' : r.paused !== null ? 'paused' : 'living';
-    return { accountId: account, characterId: id, state, hasKey: this.o.vault.has(account), instructions: r.instructions, limit: r.cap, spentToday: this.spentToday(account), trouble: r.trouble, troubleSince: r.since };
+    return { accountId: account, characterId: id, state, hasKey: this.o.vault.has(account), keyAdded: this.o.vault.addedAt(account), instructions: r.instructions, limit: r.cap, spentToday: this.spentToday(account), trouble: r.trouble, troubleSince: r.since };
   }
   forCharacter(id: Id): Player | null { const a = this.o.door.accountOf(id); return a ? this.forAccount(a) : null; }
 

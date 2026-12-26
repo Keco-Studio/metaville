@@ -5,6 +5,9 @@ const MOST_BODY = 16 * 1024;
 /** Something the person asking can be told. */
 export class Refusal extends Error { constructor(readonly status: number, message: string) { super(message); } }
 
+/** Something is wrong with what was filled in; says what, for each field. */
+export class FormRefusal extends Refusal { constructor(readonly fields: Record<string, string>) { super(400, 'Please look at what is marked.'); } }
+
 export function answer(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
   res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers }).end(JSON.stringify(body));
 }

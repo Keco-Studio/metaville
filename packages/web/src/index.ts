@@ -13,6 +13,8 @@ const page = document.body.dataset;
 /** Chosen by the viewer. While null, everyone watches the same scene. */
 let pinned: Id | null = null;
 let watching: Id | null = null;
+/** From a link to someone. */
+let asked = new URLSearchParams(location.search).get('watch');
 let onStage: Scene | null = null;
 let detail: Detail | null = null;
 let coming: Extract<ServerMessage, { t: 'laws' }> | null = null;
@@ -26,6 +28,11 @@ const game = new Phaser.Game({
   scale: { mode: Phaser.Scale.NONE, width: $('stage').clientWidth, height: $('stage').clientHeight }, audio: { noAudio: true },
 });
 tabs(name);
+void fetch('/api/joining').then(r => r.json()).then((j: { open: boolean; signedIn: boolean; characterId: Id | null }) => {
+  const a = $<HTMLAnchorElement>('join');
+  a.hidden = !j.open && !j.signedIn;
+  if (j.characterId) { a.href = '/me.html'; a.textContent = 'Yours'; }
+}, () => {});
 const visits = away(() => Number(page.tick));
 let net: ReturnType<typeof connect> | undefined;
 
@@ -46,6 +53,7 @@ function receive(m: ServerMessage): void {
       scene.setWorld(m);
       $('news').replaceChildren(); addNews(m.events, name);
       showPeople(m.characters, id => pin(id));
+      if (asked && people.has(asked)) { pinned = asked; asked = null; layout(); }
       if (pinned && !people.has(pinned)) pinned = null;
       watch(pinned ?? (watching && people.has(watching) ? watching : null));
       if (pinned) net?.send({ t: 'follow', id: pinned });

@@ -19,7 +19,11 @@ function on(form: HTMLFormElement, work: () => Promise<void>): void {
 }
 on(enter, async () => {
   const no = await send('/api/session', { token });
-  if (!no) { location.replace('/'); return; }
+  if (!no) {
+    // On to what they came for.
+    const me = await fetch('/api/me').then(r => (r.ok ? r.json() : null), () => null) as { state: string } | null;
+    location.replace(!me ? '/' : me.state === 'left' || me.state === 'waiting' ? '/join.html' : '/me.html'); return;
+  }
   say(no, true); enter.hidden = true; ask.hidden = false; $('email').focus();
 });
 on(ask, async () => {

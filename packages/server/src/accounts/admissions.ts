@@ -43,7 +43,7 @@ export class Admissions implements Door {
       bindings: db.prepare('SELECT account, character FROM bindings'), binding: db.prepare('SELECT character, kit, coins FROM bindings WHERE account = ?'), bind: db.prepare('INSERT INTO bindings VALUES (?, ?, ?, ?)'), unbind: db.prepare('DELETE FROM bindings WHERE account = ?'),
       waiting: db.prepare('SELECT * FROM arrivals ORDER BY seq'), arrival: db.prepare('SELECT * FROM arrivals WHERE account = ?'), ahead: db.prepare('SELECT COUNT(*) FROM arrivals WHERE seq <= (SELECT seq FROM arrivals WHERE account = ?)').pluck(),
       ask: db.prepare('INSERT INTO arrivals (account, who, address, character, form, broken) VALUES (?, ?, ?, ?, ?, 0)'), change: db.prepare('UPDATE arrivals SET form = ?, address = ?, broken = 0 WHERE account = ?'), spoil: db.prepare('UPDATE arrivals SET broken = 1 WHERE account = ?'), drop: db.prepare('DELETE FROM arrivals WHERE account = ?'),
-      request: db.prepare('SELECT account FROM requests WHERE id = ?').pluck(), requested: db.prepare('INSERT INTO requests VALUES (?, ?, ?)'), oldRequests: db.prepare('DELETE FROM requests WHERE at <= ?'),
+      request: db.prepare('SELECT account FROM requests WHERE id = ?').pluck(), requested: db.prepare('INSERT INTO requests VALUES (?, ?, ?)'), askedAt: db.prepare('SELECT MAX(at) FROM requests WHERE account = ?').pluck(), oldRequests: db.prepare('DELETE FROM requests WHERE at <= ?'),
       grant: db.prepare('SELECT * FROM grants WHERE account = ? OR who = ? ORDER BY account IS NULL LIMIT 1'), give: db.prepare('INSERT INTO grants VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 0, NULL)'), giveAgain: db.prepare('UPDATE grants SET tick = ?, world = ?, erased = 0, account = ?, forget = NULL WHERE who = ?'),
       own: db.prepare('UPDATE grants SET account = ?, forget = NULL WHERE who = ?'), left: db.prepare('UPDATE grants SET left = ? WHERE account = ?'), disown: db.prepare('UPDATE grants SET account = NULL, forget = ? WHERE account = ? OR who = ?'),
       forget: db.prepare('DELETE FROM grants WHERE forget <= ?'), noAddress: db.prepare('UPDATE grants SET address = NULL WHERE address IS NOT NULL AND at <= ?'),
@@ -95,6 +95,8 @@ export class Admissions implements Door {
     const p = this.person(account, email, from), { kit, limit } = this.due(p);
     return { kit, coins: kit ? starterCoins(this.s, limit) : 0, wait: this.why(p) };
   }
+  /** When they last asked to come in. */
+  askedAt(account: string): number | null { return this.sql.askedAt.get(account) as number | null; }
   accountOf(id: Id): string | null { return this.owners.get(id) ?? null; }
   characterOf(account: string): Id | null { return (this.sql.binding.get(account) as { character: Id } | undefined)?.character ?? null; }
 

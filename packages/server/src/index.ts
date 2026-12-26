@@ -18,6 +18,7 @@ export * from './facts';
 export * from './accounts/admissions';
 export * from './accounts/mail';
 export * from './accounts/sessions';
+export * from './accounts/me';
 export * from './accounts/players';
 export * from './moderation';
 export * from './accounts/routes';

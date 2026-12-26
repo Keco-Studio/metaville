@@ -37,7 +37,8 @@ const EYES = ['#5a9a5a', '#5b86d6', '#a8713c', '#8a62c8', '#c0843c', '#4aa0a0'].
 
 /** What a person looks like. Always the same for the same person, and dressed for their work. */
 export function outfit(c: Pick<CharacterView, 'id' | 'name' | 'look' | 'job'>): Outfit {
-  const seed = seedOf(c.name + c.id), n = (k: number): number => hash(k, 3, seed), any = <X>(k: number, of: X[]): X => of[fl(n(k) * of.length)];
+  // Whoever is sent in can be seen before they have an ID. Nobody else has their name.
+  const seed = seedOf(c.name + (c.id.startsWith('j') ? '' : c.id)), n = (k: number): number => hash(k, 3, seed), any = <X>(k: number, of: X[]): X => of[fl(n(k) * of.length)];
   const style = any<Style>(1, ['long', 'short', 'bob', 'braid', 'bun', 'short']), short = style === 'short';
   const o: Outfit = {
     seed, hair: tones(c.look.hair), style, curl: n(2) < 0.25, beard: short && n(3) < 0.4, part: any(4, [-3, 3, -1]), skin: any(5, SKINS), eye: any(6, EYES),

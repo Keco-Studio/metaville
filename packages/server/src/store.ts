@@ -135,6 +135,11 @@ export class Store {
     try { copy.transaction(() => { for (const t of ACCOUNTS) copy.exec(`DROP TABLE IF EXISTS ${t}`); })(); copy.exec('VACUUM'); } finally { copy.close(); }
   }
 
+  /** What someone who is gone remembered. */
+  forgetMemories(id: Id): void { this.db.prepare('DELETE FROM memories WHERE character = ?').run(id); }
+  /** Empties the log of changes, so that what was deleted is not still in it. */
+  tidy(): void { this.db.pragma('wal_checkpoint(TRUNCATE)'); }
+
   private forgetAfter(tick: number): void {
     // What was given after that moment is not in the world any more, so it may be given once more.
     this.db.prepare('UPDATE grants SET erased = 1, left = NULL WHERE tick > ?').run(tick);
