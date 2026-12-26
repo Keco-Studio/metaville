@@ -28,6 +28,11 @@ export function settings(env: NodeJS.ProcessEnv, folder: string, say: (line: str
   return out;
 }
 
+/** What is true of one run of a day or a week, from its first moment to its last. */
+export type Manifest = { run: string; phase: 'rehearsal' | 'full'; seed: number; residents: 10 | 25; hours: number; start: string; dailyCap: number; limit: number };
+/** With this the program that keeps a town running is told that it must not be started again as it is. */
+export const REFUSED = 78;
+
 /** For the owner's page. */
 export function adminFrom(env: NodeJS.ProcessEnv): AdminSettings {
   const password = env.METAVILLE_ADMIN_PASSWORD?.trim(), from = env.METAVILLE_ORIGIN?.trim();

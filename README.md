@@ -54,6 +54,19 @@ npm run minds:report -- --hours 24   # what was spent, and what it was spent on
 npm run world:check                  # six looks at a copy of the town by the world mind, for at most 50 cents
 ```
 
+## Leave it alone for a week
+
+```
+npm run week -- --phase rehearsal   # 10 residents for 24 hours, at most $5
+npm run week -- --phase full        # 25 residents for 168 hours, at most $10 a day and $70 in all
+npm run week -- --resume <name>     # go on with one that was stopped
+npm run week:report                 # how the latest went; --run <name> for another
+```
+
+**These spend money.** Each start of a phase makes a new town in a folder of its own under `data/week`, and leaves your
+other town alone. Watch it on http://127.0.0.1:8799 after `npm run build -w packages/web`. If the town stops it is started
+again, and only the time it was really alive counts. Ctrl+C saves it. The computer has to stay on and awake.
+
 ## Check it
 
 ```

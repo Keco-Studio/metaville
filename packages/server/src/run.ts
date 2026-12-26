@@ -1,9 +1,17 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import type { AdminSettings } from './admin';
 import { startServer } from './main';
-import { adminFrom, mindsFrom, settings, type MindSettings } from './settings';
+import { REFUSED, adminFrom, mindsFrom, settings, type Manifest, type MindSettings } from './settings';
+import { WrongWorld } from './store';
 
 const say = (line: string): void => console.log(line);
-const env = settings(process.env, process.cwd(), say);
+let env = settings(process.env, process.cwd(), say), run: Manifest | undefined;
+// Part of a run: all that matters comes from its manifest, and no other setting can change it.
+if (env.METAVILLE_MANIFEST) {
+  run = JSON.parse(readFileSync(env.METAVILLE_MANIFEST, 'utf8')) as Manifest;
+  env = { ...env, METAVILLE_DB: join(dirname(env.METAVILLE_MANIFEST), 'world.db'), METAVILLE_SEED: String(run.seed), METAVILLE_RESIDENTS: String(run.residents), METAVILLE_DAILY_CAP: String(run.dailyCap), METAVILLE_RUN: run.run, METAVILLE_RUN_LIMIT: String(run.limit), METAVILLE_WORLD_MIND: 'on' };
+}
 let minds: MindSettings | undefined, admin: AdminSettings = {};
 try { minds = mindsFrom(env); admin = adminFrom(env); } catch (e) { console.error((e as Error).message); process.exit(1); }
 const port = Number(env.METAVILLE_PORT ?? 8797);
@@ -14,6 +22,7 @@ const server = await startServer({
   seed: Number(env.METAVILLE_SEED ?? 1),
   residents: env.METAVILLE_RESIDENTS === '25' ? 25 : 10,
   ...(minds ? { minds } : {}),
+  ...(run ? { expect: run } : {}),
   admin,
   ...(env.METAVILLE_HOST ? { host: env.METAVILLE_HOST } : {}),
   say,
@@ -22,7 +31,8 @@ const server = await startServer({
     console.error('If it stops again at the same point after a restart, `npm run recover` goes back to before the last rule change. It keeps a copy.');
     process.exit(1);
   },
-}).catch((e: NodeJS.ErrnoException) => {
+}).catch(async (e: NodeJS.ErrnoException) => {
+  if (e instanceof WrongWorld) { console.error(e.message); await new Promise<void>(ok => { if (process.send) process.send({ refused: e.message }, () => ok()); else ok(); }); process.exit(REFUSED); }
   if (e.message.includes('already running')) { console.error(`${e.message}.`); process.exit(1); }
   if (e.code !== 'EADDRINUSE') throw e;
   console.error(`Port ${port} is already in use. Stop what is using it, or choose another: METAVILLE_PORT=${port + 1} npm run dev`);
@@ -31,8 +41,14 @@ const server = await startServer({
 console.log(`Metaville is running at tick ${server.tick()} on http://127.0.0.1:${server.port}`);
 
 let closing = false;
-for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => {
+const close = (): void => {
   if (closing) return;
   closing = true;
   void server.close().then(() => { console.log(`Saved at tick ${server.tick()}`); process.exit(0); });
-});
+};
+for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, close);
+if (run && process.send) {
+  setInterval(() => { if (!closing && process.connected) process.send!(server.beat()); }, Number(env.METAVILLE_BEAT_MS ?? 5000));
+  // Nobody keeps the time any more, so nothing more is to be spent.
+  process.on('disconnect', close);
+}

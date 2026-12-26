@@ -54,7 +54,9 @@ export class Admin {
     if (!fromOurPage(req, this.origin)) throw new Refusal(403, 'That did not come from the owner\'s page.');
     if (what === 'login') return this.login(req, res);
     this.known(req);
-    answer(res, 200, action!(await readJson(req)) ?? {});
+    const done = action!(await readJson(req)) ?? {};
+    if (what !== 'logout') this.o.store.ownerDid(what);
+    answer(res, 200, done);
   }
 
   private async login(req: IncomingMessage, res: ServerResponse): Promise<void> {

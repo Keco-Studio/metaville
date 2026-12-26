@@ -88,6 +88,12 @@ export class BillingStore implements Billing {
   }
   runSpent(id: string): number { return ((this.sql.run.get(id) as { amount: number } | undefined)?.amount ?? 0) / 1e9; }
 
+  /** Dollars this run took on each UTC date. */
+  runDays(id: string): Record<string, number> {
+    const rows = this.db.prepare('SELECT day, SUM(COALESCE(settled, amount)) AS n FROM reservations WHERE run = ? GROUP BY day ORDER BY day').all(id) as { day: string; n: number }[];
+    return Object.fromEntries(rows.map(r => [r.day, r.n / 1e9]));
+  }
+
   /** The daily cap the owner chose on their page, as long as the setting it replaced is still the same. */
   cap(scope: string, setting: number): number {
     const row = this.db.prepare('SELECT setting, cap FROM caps WHERE scope = ?').get(scope) as { setting: number; cap: number } | undefined;

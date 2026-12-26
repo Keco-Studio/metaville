@@ -12,6 +12,8 @@
     "minds:check": "node --import tsx packages/server/scripts/check.ts",
     "minds:report": "node --import tsx packages/server/scripts/report.ts",
     "world:check": "node --import tsx packages/server/scripts/worldCheck.ts",
+    "week": "node --import tsx packages/server/scripts/week.ts",
+    "week:report": "node --import tsx packages/server/scripts/weekReport.ts",
     "e2e": "playwright test"
   },
   "devDependencies": {

@@ -9,6 +9,9 @@ const KEEP_SNAPSHOTS = 144;
 const MILESTONES = ['law_announced', 'law_amended', 'law_withdrawn', 'law_enacted', 'law_repealed', 'character_collapsed', 'building_built', 'befriended', 'disaster_warned', 'disaster_struck', 'region_opened', 'placed', 'season_changed'];
 export type Attempt = { lawIds: Id[]; reason: string };
 
+/** The saved world is not the one that was meant. */
+export class WrongWorld extends Error {}
+
 /** The saved world: snapshots, plus every input since, so any later moment can be worked out again. */
 export class Store {
   readonly db: Database.Database;
@@ -156,6 +159,21 @@ export class Store {
     const row = this.db.prepare("SELECT value FROM meta WHERE key = 'world_id'").get() as { value: string } | undefined, id = row?.value ?? randomUUID();
     if (!row) this.db.prepare("INSERT INTO meta VALUES ('world_id', ?)").run(id);
     return id;
+  }
+
+  /** Marks an empty world as part of a run. Throws if it has been lived in as part of another, or of none. */
+  belongsTo({ run, phase }: { run: string; phase: string }): void {
+    const row = this.db.prepare("SELECT value FROM meta WHERE key = 'run'").get() as { value: string } | undefined, is = row && JSON.parse(row.value) as { run: string; phase: string };
+    if (is && (is.run !== run || is.phase !== phase)) throw new WrongWorld(`This world belongs to another run, ${is.run}`);
+    if (is) return;
+    const s = this.restore();
+    if (s) throw new WrongWorld(`This world, with ${Object.keys(s.characters).length} people, was not made for the run ${run}`);
+    this.db.prepare("INSERT INTO meta VALUES ('run', ?)").run(JSON.stringify({ run, phase }));
+  }
+  /** Counts what the owner has done on their page. */
+  ownerDid(what: string): void {
+    const row = this.db.prepare("SELECT value FROM meta WHERE key = 'owner_acts'").get() as { value: string } | undefined, acts = row ? JSON.parse(row.value) as Record<string, number> : {};
+    this.db.prepare("INSERT OR REPLACE INTO meta VALUES ('owner_acts', ?)").run(JSON.stringify({ ...acts, [what]: (acts[what] ?? 0) + 1 }));
   }
 
   /** Whether the owner has stopped the world. */

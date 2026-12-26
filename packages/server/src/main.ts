@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import type { Input } from '@metaville/shared';
+import type { Input, WorldState } from '@metaville/shared';
 import { createWorld } from '@metaville/sim';
 import { Admin, type AdminSettings } from './admin';
 import { Facts } from './facts';
@@ -14,7 +14,7 @@ import { LawKeeper, resume } from './lawKeeper';
 import { WorldLoop } from './loop';
 import type { MindSettings } from './settings';
 import { serveViewers } from './sockets';
-import { Store, lockWorld } from './store';
+import { Store, WrongWorld, lockWorld } from './store';
 import { startThinking, type Thinking } from './thinking';
 import { runTrial, stopTrials } from './trial';
 
@@ -24,19 +24,30 @@ export type ServerOptions = {
   minds?: MindSettings;
   /** For the owner's page. Without a password, one is made up and told at each start. */
   admin?: AdminSettings;
+  /** What must be true of the saved world, or it is not started. A new world is marked with it. */
+  expect?: { run: string; phase: string; residents: number };
   /** For tests of many viewers, which all come from one computer. The real program never sets it. */
   addressOf?: (req: IncomingMessage) => string;
   /** Where to tell the owner things. */
   say?: (line: string) => void;
 };
-export type RunningServer = { port: number; tick(): number; submit(input: Input): void; close(): Promise<void> };
+export type RunningServer = { port: number; tick(): number; submit(input: Input): void; /** How it is doing, for whoever keeps it running. */ beat(): Beat; close(): Promise<void> };
+export type Beat = { tick: number; people: number; behindMs: number; memoryMb: number; /** Dollars, by this run or else today. */ spent: number; refused?: string };
 
 /** Brings back the saved world, or makes a new one, and starts running it. */
 export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const lock = lockWorld(o.dbPath);
   const store = new Store(o.dbPath), history = new History(store);
   let thinking: Thinking | undefined;
-  const loop = new WorldLoop(resume(store, history) ?? createWorld(o.seed, o.residents), store);
+  let world: WorldState;
+  try {
+    // Asked first, because even waking a world up can change it.
+    if (o.expect) store.belongsTo(o.expect);
+    world = resume(store, history) ?? createWorld(o.seed, o.residents);
+    const people = Object.keys(world.characters).length;
+    if (o.expect && people !== o.expect.residents) throw new WrongWorld(`This world has ${people} people instead of ${o.expect.residents}`);
+  } catch (e) { store.close(); lock.release(); throw e; }
+  const loop = new WorldLoop(world, store);
   const keeper = new LawKeeper({ history, trial: runTrial, submit: i => loop.submit(i) });
   loop.keep(keeper);
   if (o.onFail) loop.onFail(o.onFail);
@@ -56,6 +67,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     port: (http.address() as AddressInfo).port,
     tick: () => loop.state.tick,
     submit: input => loop.submit(input),
+    beat: () => { const m = thinking?.spending(); return { tick: loop.state.tick, people: Object.keys(loop.state.characters).length, behindMs: Math.round(loop.behindMs), memoryMb: Math.round(process.memoryUsage().rss / 1e6), spent: m?.run?.spent ?? m?.today ?? 0 }; },
     close: async () => {
       loop.stop(); viewers.close(); keeper.stop(); stopTrials();
       await thinking?.close();
