@@ -105,7 +105,8 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
   // Ticks stop with the world, but viewers must still hear from us, or they would think the line is dead.
   let paused = loop.paused;
   const beat = setInterval(() => {
-    if (loop.paused || paused) all({ t: 'paused', paused: loop.paused });
+    // Not kept for newcomers, who are told when they come.
+    if (loop.paused || paused) { const m = JSON.stringify({ t: 'paused', paused: loop.paused } satisfies ServerMessage); for (const ws of following.keys()) send(ws, m); }
     paused = loop.paused;
   }, 1000);
   loop.onLoad(() => {
@@ -115,11 +116,6 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
   });
 
   const off = loop.onTick((_, events) => {
-    // The map and building sizes only travel with the whole world, so a change to either sends it all again.
-    if (s.tick % TICKS_PER_SECOND === 0) {
-      const now = landOf(s);
-      if (now !== land) { land = now; anew(); }
-    }
     const characters = changed(Object.values(s.characters).map(c => characterView(s, c)));
     const creatures = changed(Object.values(s.creatures));
     if (characters.length > 0 || creatures.length > 0 || s.tick % TICKS_PER_SECOND === 0) all({ t: 'frame', tick: s.tick, characters, creatures });
@@ -130,6 +126,9 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
     if (s.tick % TICKS_PER_SECOND !== 0) return;
     const now = JSON.stringify({ t: 'things', nodes: Object.values(s.nodes), buildings: Object.values(s.buildings), piles: Object.values(s.piles) } satisfies ServerMessage);
     if (now !== things) { things = now; allText(now); }
+    // The map and building sizes only travel with the whole world, so a change to either sends it all again. Last, because it holds this tick's news.
+    const ground = landOf(s);
+    if (ground !== land) { land = ground; anew(); }
     // Too old to be given to anyone, so there is nothing more to add to it.
     if (picture && s.tick - picture.tick >= TICKS_PER_SECOND) picture = null;
     const coming = lawsOf(s);

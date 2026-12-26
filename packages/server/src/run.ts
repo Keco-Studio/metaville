@@ -16,6 +16,9 @@ let minds: MindSettings | undefined, admin: AdminSettings = {};
 try { minds = mindsFrom(env); admin = adminFrom(env); } catch (e) { console.error((e as Error).message); process.exit(1); }
 const port = Number(env.METAVILLE_PORT ?? 8797);
 const dbPath = env.METAVILLE_DB ?? 'data/world.db';
+// Part of a run whose supervisor is gone already.
+const alone = (): boolean => run !== undefined && process.send !== undefined && !process.connected;
+if (alone()) process.exit(1);
 const server = await startServer({
   port,
   dbPath,
@@ -51,4 +54,5 @@ if (run && process.send) {
   setInterval(() => { if (!closing && process.connected) process.send!(server.beat()); }, Number(env.METAVILLE_BEAT_MS ?? 5000));
   // Nobody keeps the time any more, so nothing more is to be spent.
   process.on('disconnect', close);
+  if (alone()) close();
 }

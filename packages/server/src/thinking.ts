@@ -33,9 +33,11 @@ export function startThinking(loop: WorldLoop, store: Store, history: History, o
   const { key, url, model = 'deepseek-flash', cap = 10, run } = o, now = Date.now;
   checkModel(model);
   const billing = new BillingStore(o.billing ?? billingPath());
+  // A cap set for a run is that run's own.
+  const scope = run ? `run ${run.id}` : 'town';
   try {
     if (run) billing.startRun(run.id, run.limit);
-    const minds = mindStore(store, billing), budget = new Budget(minds, run ? Math.min(cap, billing.cap('town', cap)) : billing.cap('town', cap), now, 'town', run?.id);
+    const minds = mindStore(store, billing), budget = new Budget(minds, Math.min(run ? cap : Infinity, billing.cap(scope, cap)), now, 'town', run?.id);
     const line = new Line({ ask: deepseek({ key, model, ...(url ? { url } : {}) }), budget, store: minds, model, now, say });
     const town = new Minds({ line, store: minds, now, generation: id => loop.generation(id), submit: (id, g, inputs) => loop.submitBatch(id, g, inputs) });
     loop.onTick((s, events) => town.onTick(s, events));
@@ -54,7 +56,7 @@ export function startThinking(loop: WorldLoop, store: Store, history: History, o
         const on = billing.spentOn(Date.parse(`${utcDay(now())}T00:00:00Z`)), mind = (on.review ?? 0) + (on.decision ?? 0);
         return { cap: budget.cap, today: billing.spent('town', utcDay(now())), residents: Object.values(on).reduce((a, b) => a + b, 0) - mind, world: mind, run: run ? { ...run, spent: billing.runSpent(run.id) } : null };
       },
-      setCap: asked => { const dollars = run ? Math.min(asked, cap) : asked; budget.cap = dollars; billing.setCap('town', cap, dollars); line.moreMoney(); worldLine.moreMoney(); },
+      setCap: asked => { const dollars = run ? Math.min(asked, cap) : asked; budget.cap = dollars; billing.setCap(scope, cap, dollars); line.moreMoney(); worldLine.moreMoney(); },
       close: async () => {
         town.stop(); world?.stop();
         // What a call under way costs is known only once it ends. After a moment, its full reservation stands.

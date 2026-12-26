@@ -101,3 +101,13 @@ test('many followers of one person cost one build of the message a second', asyn
   const server = await lived(), built = vi.spyOn(view, 'detailOf'), all = Array.from({ length: 40 }, () => new WebSocket(`ws://127.0.0.1:${server.port}/ws`)); await Promise.all(all.map(w => new Promise(r => w.once('open', r)))); for (const w of all) w.send(JSON.stringify({ t: 'follow', id: 'c11' }));
   await new Promise(r => setTimeout(r, 2500)); expect(built.mock.calls.length).toBeLessThanOrEqual(5); expect(built.mock.calls.length).toBeGreaterThan(1); built.mockRestore();
 });
+test('a change of the rules is told once, to those watching and to those who arrive just after', async () => {
+  const { got, server } = await connect(), late: ServerMessage[][] = [], news = (ms: ServerMessage[]): string[] => { let out: string[] = []; for (const m of ms) if (m.t === 'world') out = m.events.map(e => `${e.type} ${e.data.version}`); else if (m.t === 'events') out.push(...m.events.map(e => `${e.type} ${e.data.version}`)); return out.filter(x => x.startsWith('rules_changed')); };
+  for (let i = 0; i < 12; i++) { const r = defaultRules(); r.values['nature.growth'] = 1 + i / 10; server.submit({ kind: 'set_rules', rules: r }); const ms: ServerMessage[] = [], ws = new WebSocket(`ws://127.0.0.1:${server.port}/ws`); ws.on('message', (m, b) => ms.push(unpack(m, b))); open.push({ close: async () => ws.terminate() }); late.push(ms); await new Promise(r => setTimeout(r, 200)); }
+  await new Promise(r => setTimeout(r, 400)); for (const ms of [got, ...late]) { const n = news(ms); expect(n.length).toBeGreaterThan(9); expect(n.length).toBe(new Set(n).size); }
+});
+test('a long pause does not make the first message longer for those who come', async () => {
+  const s = await startServer({ port: 0, dbPath: join(mkdtempSync(join(tmpdir(), 'metaville-')), 'world.db'), seed: 1, residents: 10, admin: { password: 'a good password' } }); open.push(s); const at = `http://127.0.0.1:${s.port}`, post = (w: string, cookie = '') => fetch(`${at}/admin/api/${w}`, { method: 'POST', headers: { origin: at, cookie }, body: JSON.stringify({ password: 'a good password' }) });
+  const cookie = (await post('login')).headers.get('set-cookie')!.split(';')[0]!, look = async (ms: number): Promise<ServerMessage[]> => { const ws = new WebSocket(`ws://127.0.0.1:${s.port}/ws`), all: ServerMessage[] = []; ws.on('message', (m, b) => all.push(unpack(m, b))); await new Promise(r => setTimeout(r, ms)); ws.terminate(); return all; };
+  await look(300); await post('pause', cookie); await look(200); await new Promise(r => setTimeout(r, 3500)); expect((await look(300)).filter(m => m.t === 'paused').length).toBeLessThan(3);
+}, 15_000);

@@ -65,12 +65,13 @@ export async function supervise(dir: string, o: Options = {}): Promise<End> {
     const out = createWriteStream(join(dir, 'town.log'), { flags: 'a' });
     const t = town = spawn(process.execPath, ['--import', import.meta.resolve('tsx'), TOWN], { env: { ...(o.env ?? process.env), METAVILLE_MANIFEST: join(dir, 'manifest.json'), METAVILLE_BEAT_MS: String(beatMs) }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
     // Whatever it was busy with when it hangs, it is not living.
-    let heard = Date.now(), beaten = false;
-    const watch = setInterval(() => { if (Date.now() - heard > Math.max(60_000, beatMs * 12)) t.kill('SIGKILL'); }, beatMs);
+    const quiet = silence(beatMs);
+    let beaten = false;
+    const watch = setInterval(() => { if (quiet.hung()) t.kill('SIGKILL'); }, beatMs);
     t.stdout!.pipe(out, { end: false }); t.stderr!.on('data', (d: Buffer) => { errors++; out.write(d); });
     t.on('message', raw => {
       const b = raw as Beat, now = Date.now(), since = now - heart.at;
-      heard = now;
+      quiet.heard();
       if (b.refused) { note({ kind: 'refused', why: b.refused }); say(`Refused: ${b.refused}`); return; }
       if (ended) return;
       if (b.people !== m.residents) { note({ kind: 'refused', population: b.people, why: `${b.people} people instead of ${m.residents}` }); return finish('refused'); }
@@ -109,6 +110,21 @@ export async function supervise(dir: string, o: Options = {}): Promise<End> {
     note({ kind: ended === 'finished' ? 'finished' : ended === 'refused' ? 'refused' : 'paused', active: heart.active / 3_600_000 });
     return ended;
   } finally { lock.release(); }
+}
+
+/** Tells a town that hangs from a computer that slept. `hung` is to be asked once every beat. */
+export function silence(beatMs: number, clock: () => number = Date.now): { heard(): void; hung(): boolean } {
+  let heard = clock(), asked = heard;
+  return {
+    heard: () => { heard = clock(); },
+    hung: () => {
+      const now = clock();
+      // We were not awake ourselves, so its silence says nothing yet.
+      if (now - asked > 3 * beatMs + 1000) heard = now;
+      asked = now;
+      return now - heard > Math.max(60_000, beatMs * 12);
+    },
+  };
 }
 
 /** The folder of a run, or of the latest. */

@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,7 +12,7 @@ const open: { close(): Promise<void> }[] = [], sockets: WebSocket[] = [];
 afterEach(async () => { for (const w of sockets.splice(0)) w.terminate(); for (const s of open.splice(0)) await s.close(); });
 /** Only a test can say where its visitors come from. */
 const pretend = (req: IncomingMessage): string => String(req.headers['x-test-address'] ?? 'nobody');
-async function town(): Promise<RunningServer> { const s = await startServer({ port: 0, dbPath: join(mkdtempSync(join(tmpdir(), 'metaville-')), 'world.db'), seed: 1, residents: 25, addressOf: pretend }); open.push(s); return s; }
+async function town(more: { site?: string } = {}): Promise<RunningServer> { const s = await startServer({ port: 0, dbPath: join(mkdtempSync(join(tmpdir(), 'metaville-')), 'world.db'), seed: 1, residents: 25, addressOf: pretend, ...more }); open.push(s); return s; }
 /** Opens a line from an address. Gives the status it was refused with, or 101. */
 const visit = (s: RunningServer, from: string): Promise<number> => new Promise(ok => { const w = new WebSocket(`ws://127.0.0.1:${s.port}/ws`, { headers: { 'x-test-address': from } }); sockets.push(w); w.on('error', () => {}); w.once('open', () => ok(101)); w.once('unexpected-response', (_, r) => { r.resume(); ok(r.statusCode!); }); });
 
@@ -45,7 +45,8 @@ test('someone who arrives just after a step sees where it led, from the shared p
   saved.mockRestore();
 });
 test('files are small on the way and are kept by the browser', async () => {
-  const s = await town(), at = `http://127.0.0.1:${s.port}`, page = await fetch(at), html = await page.text(), script = /assets\/[\w-]+\.js/.exec(html)![0];
+  const site = mkdtempSync(join(tmpdir(), 'metaville-site-')); mkdirSync(join(site, 'assets')); writeFileSync(join(site, 'index.html'), '<script src="/assets/index-Ab1.js"></script>'); writeFileSync(join(site, 'assets/index-Ab1.js'), 'console.log("hello");\n'.repeat(500));
+  const s = await town({ site }), at = `http://127.0.0.1:${s.port}`, page = await fetch(at), html = await page.text(), script = /assets\/[\w-]+\.js/.exec(html)![0];
   expect(page.headers.get('cache-control')).toBe('no-cache'); const again = await fetch(at, { headers: { 'if-none-match': page.headers.get('etag')! } }); expect(again.status).toBe(304);
   const js = await fetch(`${at}/${script}`); expect(js.headers.get('content-encoding')).toBe('gzip'); expect(js.headers.get('cache-control')).toBe('public, max-age=31536000, immutable'); expect(js.headers.get('vary')).toBe('accept-encoding'); const size = (await js.arrayBuffer()).byteLength; expect(Number(js.headers.get('content-length'))).toBeLessThan(size / 2);
   const plain = await fetch(`${at}/${script}`, { headers: { 'accept-encoding': 'identity' } }); expect(plain.headers.get('content-encoding')).toBeNull(); expect((await plain.arrayBuffer()).byteLength).toBe(size);

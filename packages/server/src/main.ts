@@ -28,6 +28,8 @@ export type ServerOptions = {
   expect?: { run: string; phase: string; residents: number };
   /** For tests of many viewers, which all come from one computer. The real program never sets it. */
   addressOf?: (req: IncomingMessage) => string;
+  /** Where the built page is, if not in its usual place. */
+  site?: string;
   /** Where to tell the owner things. */
   say?: (line: string) => void;
 };
@@ -53,7 +55,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   if (o.onFail) loop.onFail(o.onFail);
   const password = o.admin?.password ?? randomBytes(9).toString('base64url'), admin = new Admin(password, o.admin?.origin, { loop, store, history, keeper, thinking: () => thinking, path: o.dbPath });
   const say = (line: string): void => { admin.heard(line); o.say?.(line); };
-  const facts = new Facts(loop, store, history), http = createServer((req, res) => { if (!admin.handle(req, res) && !facts.handle(req, res)) serveFiles(req, res); });
+  const facts = new Facts(loop, store, history), http = createServer((req, res) => { if (!admin.handle(req, res) && !facts.handle(req, res)) serveFiles(req, res, o.site ?? SITE); });
   const viewers = serveViewers(http, loop, store, o.addressOf);
   try {
     await new Promise<void>((ok, no) => { http.once('error', no); http.listen(o.port, o.host ?? '127.0.0.1', ok); });
@@ -82,14 +84,14 @@ const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json',
 };
 
-function serveFiles(req: IncomingMessage, res: ServerResponse): void {
+function serveFiles(req: IncomingMessage, res: ServerResponse, folder: string): void {
   const missing = (): void => { res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found'); };
   let path: string;
   try { path = decodeURIComponent(new URL(req.url ?? '/', 'http://localhost').pathname); } catch { return missing(); }
-  const file = normalize(join(SITE, path === '/' ? 'index.html' : path)), found = file.startsWith(SITE + sep) ? siteFile(file) : null;
+  const file = normalize(join(folder, path === '/' ? 'index.html' : path)), found = file.startsWith(folder + sep) ? siteFile(file) : null;
   if (!found) return missing();
   // Names under assets change with what is in them, so those can be kept for good. All else is asked about each time.
-  const headers = { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'x-content-type-options': 'nosniff', etag: found.tag, vary: 'accept-encoding', 'cache-control': file.startsWith(join(SITE, 'assets') + sep) ? 'public, max-age=31536000, immutable' : 'no-cache' };
+  const headers = { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'x-content-type-options': 'nosniff', etag: found.tag, vary: 'accept-encoding', 'cache-control': file.startsWith(join(folder, 'assets') + sep) ? 'public, max-age=31536000, immutable' : 'no-cache' };
   if (req.headers['if-none-match'] === found.tag) { res.writeHead(304, headers).end(); return; }
   const small = found.small && /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? '')), body = small ? found.small! : found.body;
   res.writeHead(200, { ...headers, 'content-length': body.length, ...(small ? { 'content-encoding': 'gzip' } : {}) }).end(body);
