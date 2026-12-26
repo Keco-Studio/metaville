@@ -57,6 +57,8 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
       return p.kind === 'work' ? `${nameOf(s, p.from)} (${p.from}) wants to work for you for ${p.want.coins} coins. ${accept}`
         : `${nameOf(s, p.from)} (${p.from}) offers ${goods(p.give)} for your ${goods(p.want)}. ${accept}`;
     })),
+    section('Waiting for their answer', Object.values(s.proposals).filter(p => p.kind === 'trade' && p.from === id).slice(0, REQUESTS).map(p =>
+      `You offered ${nameOf(s, p.to)} (${p.to}) ${goods(p.give)} for ${goods(p.want)}. It is set aside until they answer, and comes back ${inTime(p.expiresTick - s.tick)} if they do not.`)),
     section('People near you', here.map(c => [`${nameOf(s, c.id)} (${c.id}), ${quoted(c.job, 30)}, ${far(c.pos)} tiles away`, c.status !== 'awake' && c.status, feeling(own(me.relationships, c.id) ?? 0)].filter(Boolean).join(', '))),
     section('Others in town', [people.filter(c => !seen.has(c.id)).slice(0, 24).map(c => `${nameOf(s, c.id)} (${c.id})`).join(', ')]),
     market(s, me),

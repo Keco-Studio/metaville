@@ -4,7 +4,9 @@ import { oneLine } from './observe';
 import { MOST_PLANS } from './prompt';
 
 export type Plan = { thought: string; actions: Action[] };
-export type Reply = ({ ok: true } & Plan) | { ok: false; why: string };
+/** `missing` is what the answer named that is not there, if that is all that was wrong. */
+type Wrong = { ok: false; why: string; missing?: string };
+export type Reply = ({ ok: true } & Plan) | Wrong;
 export type DaySummary = { summary: string; notes: { about: Id; text: string }[] };
 
 type Loose = Record<string, unknown>;
@@ -27,12 +29,13 @@ export function readReply(s: WorldState, id: Id, text: string): Reply {
 }
 
 /** Each plan is judged on its own. One good one is enough. */
-export function readPlans(s: WorldState, id: Id, text: string): { ok: true; plans: Plan[] } | { ok: false; why: string } {
+export function readPlans(s: WorldState, id: Id, text: string): { ok: true; plans: Plan[] } | Wrong {
   const json = readObject(text);
   if (!json) return { ok: false, why: 'That was not valid json.' };
   const read = (Array.isArray(json.plans) ? json.plans.slice(0, MOST_PLANS) : [json]).map((p: unknown) => (isObject(p) ? readPlan(s, id, p) : { ok: false as const, why: 'A plan must be an object.' }));
   const plans = read.flatMap(r => (r.ok ? [{ thought: r.thought, actions: r.actions }] : []));
-  return plans.length > 0 ? { ok: true, plans } : { ok: false, why: read.flatMap((r, i) => (r.ok ? [] : [`plans.${i}: ${r.why}`])).join(' ') || 'Give at least one plan in "plans".' };
+  const missing = read.flatMap(r => (r.ok ? [] : [r.missing]));
+  return plans.length > 0 ? { ok: true, plans } : { ok: false, ...(missing[0] !== undefined && missing.every(m => m === missing[0]) ? { missing: missing[0] } : {}), why: read.flatMap((r, i) => (r.ok ? [] : [`plans.${i}: ${r.why}`])).join(' ') || 'Give at least one plan in "plans".' };
 }
 
 /** Which plan was chosen, counted from 0. Anything but the bare number asked for is no choice. */
@@ -51,6 +54,7 @@ function readPlan(s: WorldState, id: Id, json: Loose): Reply {
     if (!isObject(raw) || !ACTION_NAMES.includes(type as ActionName)) return { ok: false, why: `actions.${i}: there is no action ${JSON.stringify(type ?? raw)?.slice(0, 60)}.` };
     const got = readAction(s, id, raw as Loose & { type: ActionName });
     if (typeof got === 'string') return { ok: false, why: `actions.${i} (${type}): ${got}.` };
+    if ('missing' in got) return { ok: false, why: `actions.${i} (${type}): there is no "${got.missing}".`, missing: got.missing };
     actions.push(got);
   }
   return { ok: true, thought: line(json.thought, 200), actions };
@@ -58,7 +62,7 @@ function readPlan(s: WorldState, id: Id, json: Loose): Reply {
 
 const bundle = (x: unknown): unknown => (isObject(x) ? { item: x.item ?? null, qty: x.item == null ? 0 : x.qty ?? 1, coins: x.coins ?? 0 } : x);
 
-function readAction(s: WorldState, id: Id, raw: Loose & { type: ActionName }): Action | string {
+function readAction(s: WorldState, id: Id, raw: Loose & { type: ActionName }): Action | { missing: string } | string {
   if (!s.rules.actions[raw.type].enabled) return 'not allowed by the laws';
   // Two actions come in two forms, told apart by one field.
   const form = (['accept', 'repairId'] as const).find(k => Object.hasOwn(raw, k)), forms = ActionSchema.options.filter(o => o.shape.type.value === raw.type);
@@ -71,7 +75,7 @@ function readAction(s: WorldState, id: Id, raw: Loose & { type: ActionName }): A
   const parsed = schema.safeParse(x);
   if (!parsed.success) { const e = parsed.error.issues[0]!; return `${e.path.join('.') || 'form'}: ${e.message}`; }
   const a = parsed.data as Action, missing = unknownName(s, a);
-  return missing === undefined ? a : `there is no "${missing}"`;
+  return missing === undefined ? a : { missing };
 }
 
 /** The nearest building where this recipe can be made. */

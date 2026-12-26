@@ -3,10 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { TICKS_PER_DAY, own, type Id, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
-import { applyTick, deserialize, hush, serialize } from '@metaville/sim';
+import { applyTick, audit, deserialize, hush, serialize } from '@metaville/sim';
 import Database from 'better-sqlite3';
 
 const KEEP_SNAPSHOTS = 144;
+/** A saved moment is sound if the town can live on from it for this long. */
+const TRY_TICKS = 3000;
 const MILESTONES = ['law_announced', 'law_amended', 'law_withdrawn', 'law_enacted', 'law_repealed', 'character_collapsed', 'building_built', 'befriended', 'disaster_warned', 'disaster_struck', 'region_opened', 'placed', 'season_changed', 'arrived', 'left'];
 /** Not part of the world: what is known of the people who send characters in. Never in a copy of it, and never taken back with it. */
 const ACCOUNTS = ['accounts', 'links', 'link_asks', 'sessions', 'bindings', 'arrivals', 'grants', 'requests', 'vault', 'players', 'reports', 'reported_by', 'suspensions'];
@@ -33,6 +35,7 @@ export class Store {
       CREATE INDEX IF NOT EXISTS events_type ON events (type, tick);
       CREATE INDEX IF NOT EXISTS events_actor ON events (json_extract(body, '$.actorId'), tick);
       CREATE INDEX IF NOT EXISTS events_target ON events (json_extract(body, '$.targetId'), tick);
+      CREATE INDEX IF NOT EXISTS events_made ON events (json_extract(body, '$.data.item'), id) WHERE type = 'item_crafted';
       CREATE TABLE IF NOT EXISTS control_intervals (character TEXT, tick INTEGER, cursor INTEGER, ended INTEGER, PRIMARY KEY(character, tick));
       CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY, character TEXT NOT NULL, tick INTEGER NOT NULL, kind TEXT NOT NULL, about TEXT, text TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS memories_character ON memories (character, kind, tick);
@@ -54,7 +57,6 @@ export class Store {
       // Inputs from before the oldest snapshot can never be replayed.
       pruneInputs: this.db.prepare('DELETE FROM inputs WHERE tick <= (SELECT MIN(tick) FROM snapshots)'),
       input: this.db.prepare('INSERT INTO inputs VALUES (?, ?, ?)'),
-      dropInputs: this.db.prepare('DELETE FROM inputs WHERE tick = ?'),
       event: this.db.prepare('INSERT INTO events (tick, type, body) VALUES (?, ?, ?)'),
       last: this.db.prepare("INSERT OR REPLACE INTO meta VALUES ('last_tick', ?)"),
     };
@@ -75,8 +77,6 @@ export class Store {
   logInputs(tick: number, inputs: Input[]): void {
     this.transaction(() => inputs.forEach((x, i) => this.sql.input.run(tick, i, JSON.stringify(x))));
   }
-  /** Forgets inputs that turned out to break the world, so a restart does not repeat them. */
-  dropInputs(tick: number): void { this.sql.dropInputs.run(tick); }
 
   logEvents(events: WorldEvent[]): void {
     this.transaction(() => {
@@ -113,11 +113,12 @@ export class Store {
 
   /**
    * Takes the world back to just before the last rule change, for when a law has broken it past replaying.
-   * A full copy is written first. Returns the tick it went back to, or null if the rules have not changed.
+   * If the rules have not changed in the saved history and the world is broken all the same, to the last sound moment.
+   * A full copy is written first. Returns the tick it went back to, or null if there is nothing to go back to.
    */
   recover(backupPath: string): number | null {
     const changed = this.db.prepare("SELECT MAX(tick) AS tick FROM inputs WHERE json_extract(body, '$.kind') IN ('set_rules', 'enact_law', 'repeal_law')").get() as { tick: number | null };
-    const row = this.db.prepare('SELECT tick FROM snapshots WHERE tick < ? ORDER BY tick DESC LIMIT 1').get(changed.tick) as { tick: number } | undefined;
+    const row = this.db.prepare('SELECT tick FROM snapshots WHERE tick < ? ORDER BY tick DESC LIMIT 1').get(changed.tick) as { tick: number } | undefined ?? this.lastSound();
     if (!row) return null;
     const enacted = this.db.prepare("SELECT json_extract(body, '$.lawId') AS id FROM inputs WHERE tick = ? AND json_extract(body, '$.kind') = 'enact_law'").all(changed.tick) as { id: Id }[];
     const lawIds = [...enacted.map(x => x.id), ...(this.attempting()?.lawIds ?? [])];
@@ -132,11 +133,22 @@ export class Store {
     return row.tick;
   }
 
+  /** The newest saved moment from which the world can go on, or undefined if it can go on from where it is, or from nowhere. */
+  private lastSound(): { tick: number } | undefined {
+    const sound = (load: () => WorldState | null): boolean => {
+      try { const s = load(); if (!s || audit(s).length > 0) return false; for (let i = 0; i < TRY_TICKS; i++) applyTick(s, []); return audit(s).length === 0; } catch { return false; }
+    };
+    if (sound(() => this.restore())) return undefined;
+    const body = this.db.prepare('SELECT body FROM snapshots WHERE tick = ?').pluck();
+    return (this.db.prepare('SELECT tick FROM snapshots ORDER BY tick DESC').all() as { tick: number }[]).find(x => sound(() => deserialize(body.get(x.tick) as string)));
+  }
+
   /** A copy of the world alone. */
   copyTo(path: string): void {
     this.db.prepare('VACUUM INTO ?').run(path);
     const copy = new Database(path);
-    try { copy.transaction(() => { for (const t of ACCOUNTS) copy.exec(`DROP TABLE IF EXISTS ${t}`); })(); copy.exec('VACUUM'); } finally { copy.close(); }
+    // What is dropped is overwritten, so nothing of it is left in the file. Writing the whole file once more would hold up the town for longer.
+    try { copy.pragma('secure_delete = ON'); copy.transaction(() => { for (const t of ACCOUNTS) copy.exec(`DROP TABLE IF EXISTS ${t}`); })(); } finally { copy.close(); }
   }
 
   /** Called inside the tick transaction before writing its events. No session data enters the world log. */
@@ -248,7 +260,7 @@ export class Store {
   /** What will still matter later, newest first: laws, disasters, collapses, buildings, and the first of each kind of thing made. `more` is where the next page begins. */
   milestones(before: number, limit: number): { events: WorldEvent[]; more: number | null } {
     const rows = this.db.prepare(`SELECT id, type, body FROM events WHERE id < ? AND (type IN (${MILESTONES.map(t => `'${t}'`).join()})
-      OR id IN (SELECT MIN(id) FROM events WHERE type = 'item_crafted' GROUP BY json_extract(body, '$.data.item'))) ORDER BY id DESC LIMIT ?`).all(before, limit + 1) as { id: number; type: string; body: string }[];
+      OR id IN (SELECT MIN(id) FROM events INDEXED BY events_made WHERE type = 'item_crafted' GROUP BY json_extract(body, '$.data.item'))) ORDER BY id DESC LIMIT ?`).all(before, limit + 1) as { id: number; type: string; body: string }[];
     const page = rows.slice(0, limit);
     return { events: page.map(r => ({ ...JSON.parse(r.body) as WorldEvent, ...(r.type === 'item_crafted' ? { type: 'first_made' } : {}) })), more: rows.length > limit ? page.at(-1)!.id : null };
   }

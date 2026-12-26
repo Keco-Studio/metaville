@@ -92,59 +92,38 @@ export class WorldLoop {
       const character = s.characters[input.characterId];
       return character?.joined && (input.driver === 'human' || character.driver === 'human');
     });
-    if (laws.length > 0 || handover || inputs.some(x => x.kind === 'arrive' || x.kind === 'leave')) {
-      return this.whole(tick, inputs, laws);
-    }
-    if (inputs.some(x => x.kind === 'set_rules' || x.kind === 'repeal_law')) this.store.saveSnapshot(s);
-    if (inputs.length > 0) this.store.transaction(() => { this.store.logInputs(tick, inputs); this.taken(); });
-    let events: WorldEvent[];
-    try {
-      events = applyTick(s, inputs);
-    } catch (e) {
-      this.store.dropInputs(tick);
-      return this.fail(new Error(`tick ${tick} failed`, { cause: e }));
-    }
-    this.inbox.seen(events);
-    if (tick % SNAPSHOT_EVERY === 0) {
-      const problems = audit(s);
-      // The saved world is still good: it is replayed from an earlier snapshot, not from this one.
-      if (problems.length > 0) return this.fail(new Error(`audit failed at tick ${tick}: ${problems.join('; ')}`));
-    }
-    // Saved together, so a restart neither loses nor repeats an event.
-    if (events.length > 0 || tick % SAVE_TICK_EVERY === 0) this.store.transaction(() => {
-      this.store.logEvents(events);
-      this.keeper?.record(s, events);
-      this.store.setLastTick(tick);
-    });
-    this.done(tick, events);
-  }
-
-  /** A tick that changes laws, attendance or control. All of it is saved at once, or none, and the world can always start again from just before. */
-  private whole(tick: number, inputs: Input[], laws: Id[]): void {
-    const s = this.state;
-    let events: WorldEvent[] = [];
+    // Who comes, goes or changes hands is looked at more closely, and is saved with the tick.
+    const moves = handover || inputs.some(x => x.kind === 'arrive' || x.kind === 'leave'), careful = laws.length > 0 || moves;
     if (laws.length > 0) this.store.beginAttempt(s, laws); else if (inputs.some(x => x.kind === 'set_rules' || x.kind === 'repeal_law')) this.store.saveSnapshot(s);
+
+    let events: WorldEvent[] = [], moved = false;
     try {
+      // All of a tick is saved at once, or none, and the world can always start again from just before.
       this.store.transaction(() => {
-        this.store.logInputs(tick, inputs); this.taken();
-        events = applyTick(s, inputs);
-        const problems = audit(s);
-        if (problems.length > 0) throw new Error(problems.slice(0, 3).join('; '));
-        this.store.recordDrivers(s, inputs, events);
-        this.store.logEvents(events);
-        this.keeper?.record(s, events);
-        this.door?.record(s, events);
-        this.store.setLastTick(tick);
+        if (inputs.length > 0) { this.store.logInputs(tick, inputs); this.taken(); }
+        events = applyTick(s, inputs); moved = true;
+        const problems = careful || tick % SNAPSHOT_EVERY === 0 ? audit(s) : [];
+        if (problems.length > 0) throw new Error(`audit failed at tick ${tick}: ${problems.slice(0, 3).join('; ')}`);
+        if (careful) this.store.recordDrivers(s, inputs, events);
+        if (events.length > 0) { this.store.logEvents(events); this.keeper?.record(s, events); }
+        if (careful) this.door?.record(s, events);
+        if (inputs.length > 0 || events.length > 0 || tick % SAVE_TICK_EVERY === 0) this.store.setLastTick(tick);
         if (laws.length > 0) this.store.endAttempt();
       });
     } catch (e) {
-      this.door?.broke();
-      if (laws.length === 0) return this.fail(new Error(`tick ${tick} failed during an arrival, departure or handover`, { cause: e }));
-      this.store.setAttempt({ lawIds: laws, reason: `The world stopped as it took effect: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300) });
-      return this.fail(new Error(`tick ${tick} failed as a law took effect`, { cause: e }));
+      if (careful) this.door?.broke();
+      if (laws.length > 0) {
+        this.store.setAttempt({ lawIds: laws, reason: `The world stopped as it took effect: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300) });
+        return this.fail(new Error(`tick ${tick} failed as a law took effect`, { cause: e }));
+      }
+      if (moves) return this.fail(new Error(`tick ${tick} failed during an arrival, departure or handover`, { cause: e }));
+      // What the owner asked for is still waiting. If the tick itself broke on it, asking again would break every start.
+      const asked = moved ? [] : this.store.waiting();
+      if (asked.length > 0) this.store.setWaiting([]);
+      return this.fail(new Error(`tick ${tick} failed: ${e instanceof Error ? e.message : String(e)}${asked.length > 0 ? `. Let go, because it may be the cause: ${asked.map(x => x.kind).join(', ')}` : ''}`, { cause: e }));
     }
     this.inbox.seen(events);
-    this.door?.settled();
+    if (careful) this.door?.settled();
     this.done(tick, events);
   }
 

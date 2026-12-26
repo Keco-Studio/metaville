@@ -1,7 +1,7 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { applyTick, createWorld, hashState } from '@metaville/sim';
+import { applyTick, audit, createWorld, hashState } from '@metaville/sim';
 import { expect, test } from 'vitest';
 import { MemoryBook, Store, WorldLoop } from '../src/index';
 
@@ -120,4 +120,41 @@ test('a world recovered from before a law does not show again what was hidden', 
   const path = file(), s = createWorld(1, 10), store = new Store(path), c = s.characters.c11!; c.driver = 'human'; c.thought = 'Something mean.'; store.saveSnapshot(s); const loop = new WorldLoop(s, store), tick = s.tick;
   store.db.exec('CREATE TABLE reports (event INTEGER PRIMARY KEY, character TEXT NOT NULL, tick INTEGER NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL)'); store.db.prepare("INSERT INTO reports VALUES (1, 'c11', ?, 'Something mean.', 'hidden')").run(tick);
   loop.submit({ kind: 'set_rules', rules: structuredClone(s.rules) }); loop.step(); expect(store.recover(`${path}.backup`)).toBe(tick); expect(store.restore()!.characters.c11!.thought).toBe(''); expect(store.restore()!.tick).toBe(tick);
+});
+test('a tick is saved whole or not at all, and what the owner asked for is not lost with it', () => {
+  const path = file(), s = createWorld(1, 10), store = new Store(path), loop = new WorldLoop(s, store), failures: unknown[] = []; loop.onFail(e => failures.push(e));
+  for (let i = 0; i < 5; i++) loop.step();
+  const was = hashState(s), tick = s.tick, id = Object.keys(s.characters)[0]!;
+  // The program dies after the world has moved and before its news is written down.
+  store.logEvents = () => { throw new Error('the power went'); };
+  loop.submit({ kind: 'set_driver', characterId: id, driver: 'human' }); loop.command({ kind: 'set_weather', weather: 'rain', hours: 3 } as never); loop.step();
+  expect(failures).toHaveLength(1);
+  const again = new Store(path), back = again.restore()!;
+  expect([back.tick, hashState(back)]).toEqual([tick, was]);
+  expect(again.waiting()).toEqual([{ kind: 'set_weather', weather: 'rain', hours: 3 }]);
+  const next = new WorldLoop(back, again); next.step(); expect(back.weather.kind).toBe('rain'); expect(again.waiting()).toEqual([]);
+});
+test('a command that breaks the world is let go, and the owner is told', () => {
+  const path = file(), s = createWorld(1, 10), store = new Store(path), loop = new WorldLoop(s, store), failures: unknown[] = []; loop.onFail(e => failures.push(e));
+  loop.step(); loop.command({ kind: 'announce_law', title: 'T', reason: 'R', prediction: 'P', changes: null } as never); loop.step();
+  expect(failures).toHaveLength(1); expect(String(failures[0])).toContain('announce_law');
+  const again = new Store(path); expect(again.waiting()).toEqual([]);
+  const back = again.restore()!, next = new WorldLoop(back, again), more: unknown[] = []; next.onFail(e => more.push(e)); for (let i = 0; i < 5; i++) next.step(); expect(more).toEqual([]);
+});
+test('a world that went wrong without any rule change goes back to the last sound moment', () => {
+  const path = file(), s = createWorld(1, 10), store = new Store(path), loop = new WorldLoop(s, store);
+  for (let i = 0; i < 3005; i++) loop.step();
+  const good = 21_000; expect(store.oldest()).toBeLessThan(good);
+  // It starts again a moment before the audit stops it, and saves itself as it is.
+  s.characters.c11!.coins += 5; store.saveSnapshot(s);
+  expect(audit(store.restore()!)).not.toEqual([]);
+  expect(store.recover(`${path}.backup`)).toBe(good);
+  expect(store.restore()!.tick).toBe(good); expect(audit(store.restore()!)).toEqual([]);
+  expect(store.recover(`${path}.backup2`)).toBeNull();
+});
+test('a copy of the world holds nothing about accounts, not even in its empty space', () => {
+  const path = file(), store = new Store(path); new WorldLoop(createWorld(1, 10), store);
+  const put = store.db.prepare('INSERT INTO requests VALUES (?, ?, 1)'); for (let i = 0; i < 2000; i++) put.run(`r${i}`, `someone-private-${i}`);
+  store.copyTo(`${path}.copy`);
+  expect(readFileSync(`${path}.copy`).includes('someone-private')).toBe(false); expect(new Store(`${path}.copy`).restore()!.tick).toBe(18_000);
 });

@@ -8,7 +8,8 @@ import { distance, footprint, tile, type Rect } from './path';
 // Goods and coins promised in an offer or proposal are moved into it at once, so nobody can
 // promise the same thing twice.
 
-const PROPOSAL_TICKS = 300;
+/** Five minutes. People think about every two, so a shorter wait would mostly end before they have seen it. */
+const PROPOSAL_TICKS = 1500;
 const WORK_TICKS = 1500;
 /** Time to walk to the job on top of doing it. */
 const WORK_GRACE = 1500;
@@ -104,6 +105,7 @@ function hand(s: WorldState, from: Holder & Purse, to: Holder & Purse, b: Bundle
   moveCoins(s, from, to, b.coins);
 }
 
+const alike = (a: Bundle, b: Bundle): boolean => a.item === b.item && a.qty === b.qty && a.coins === b.coins;
 export const trade: ActionKind<'trade'> = {
   reach: (s, _ch, a) => personReach(s, 'accept' in a ? own(s.proposals, a.accept)?.from ?? '' : a.targetId, 3),
   check: (s, ch, a) => {
@@ -121,6 +123,10 @@ export const trade: ActionKind<'trade'> = {
   finish: (c, ch, a) => {
     const s = c.state;
     if (!('accept' in a)) {
+      // Said again, a proposal waits longer; they may be accepting it right now. On other terms it takes the place of the one before.
+      const before = Object.values(s.proposals).filter(p => p.kind === 'trade' && p.from === ch.id && p.to === a.targetId), same = before.find(p => alike(p.give, a.give) && alike(p.want, a.want));
+      if (same) { same.expiresTick = s.tick + PROPOSAL_TICKS; return note(c, 'trade_proposed', { proposal: same.id }); }
+      for (const p of before) closeProposal(s, p);
       const id = propose(s, 'trade', ch.id, a.targetId, a.give, a.want);
       hand(s, holderOf(ch), { kind: 'proposal', id }, a.give);
       return note(c, 'trade_proposed', { proposal: id });

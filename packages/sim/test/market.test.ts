@@ -80,7 +80,7 @@ test('a barter needs both sides', () => {
   applyTick(s, [plan('c1', { type: 'trade', targetId: 'c2', give: { item: 'bread', qty: 2, coins: 0 }, want: { item: 'fish', qty: 3, coins: 0 } })]); run(s, 20);
   applyTick(s, [plan('c2', { type: 'trade', accept: Object.keys(s.proposals)[0]! })]); run(s, 20);
   expect(s.characters.c2!.lastError).toBe('no_item');
-  run(s, 300);
+  run(s, 1500);
   expect(countItem(s, C('c1'), 'bread')).toBe(2);
   expect(s.proposals).toEqual({});
   expect(audit(s)).toEqual([]);
@@ -214,4 +214,26 @@ test('two workers hired by one farmer each do the job once', () => {
   ev.push(...applyTick(s, [plan('c1', ...Object.keys(s.proposals).map(accept => ({ type: 'trade' as const, accept })))]), ...run(s, 1700));
   const paid = ev.filter(e => e.type === 'worked'); expect(paid.map(e => e.actorId).sort()).toEqual(['c2', 'c3']);
   expect(from).toBe(0); expect(s.nodes.n1.amount + s.nodes.n2.amount).toBe(13); expect(audit(s)).toEqual([]);
+});
+test('a proposal waits long enough for someone who thinks every two minutes', () => {
+  const s = marketWorld(); give(s, 'c1', 'bread', 2);
+  applyTick(s, [plan('c1', { type: 'trade', targetId: 'c2', give: { item: 'bread', qty: 2, coins: 0 }, want: { item: null, qty: 0, coins: 20 } })]); run(s, 1300);
+  applyTick(s, [plan('c2', { type: 'trade', accept: Object.keys(s.proposals)[0]! })]); run(s, 100);
+  expect(s.characters.c1!.coins).toBe(119); expect(audit(s)).toEqual([]);
+});
+test('proposing again to the same person takes the place of the first proposal', () => {
+  const s = marketWorld(); give(s, 'c1', 'bread', 4);
+  const ask = (coins: number) => plan('c1', { type: 'trade', targetId: 'c2', give: { item: 'bread', qty: 2, coins: 0 }, want: { item: null, qty: 0, coins } });
+  applyTick(s, [ask(20)]); run(s, 20); applyTick(s, [ask(16)]); run(s, 20);
+  expect(Object.values(s.proposals).map(p => p.want.coins)).toEqual([16]);
+  expect(countItem(s, C('c1'), 'bread')).toBe(2); expect(audit(s)).toEqual([]);
+});
+test('repeating a proposal while it is being accepted does not take it away', () => {
+  const s = marketWorld(); give(s, 'c1', 'bread', 4);
+  const same = plan('c1', { type: 'trade', targetId: 'c2', give: { item: 'bread', qty: 2, coins: 0 }, want: { item: null, qty: 0, coins: 20 } });
+  applyTick(s, [same]); run(s, 20); const id = Object.keys(s.proposals)[0]!, until = s.proposals[id]!.expiresTick;
+  applyTick(s, [same]); run(s, 20);
+  expect(Object.keys(s.proposals)).toEqual([id]); expect(s.proposals[id]!.expiresTick).toBeGreaterThan(until); expect(countItem(s, C('c1'), 'bread')).toBe(2);
+  applyTick(s, [plan('c2', { type: 'trade', accept: id })]); run(s, 20);
+  expect(countItem(s, C('c2'), 'bread')).toBe(2); expect(s.proposals).toEqual({}); expect(audit(s)).toEqual([]);
 });

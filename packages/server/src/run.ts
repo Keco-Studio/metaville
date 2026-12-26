@@ -35,7 +35,7 @@ const server = await startServer({
   say,
   onFail: e => {
     console.error('The world stopped:', e);
-    console.error('If it stops again at the same point after a restart, `npm run recover` goes back to before the last rule change. It keeps a copy.');
+    console.error('If it stops again at the same point after a restart, `npm run recover` goes back to before the last rule change or, if there was none, to the last sound moment. It keeps a copy.');
     process.exit(1);
   },
 }).catch(async (e: NodeJS.ErrnoException) => {

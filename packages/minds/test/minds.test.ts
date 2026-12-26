@@ -254,3 +254,14 @@ test('the next thought after handover includes the promise in character memory',
   await t.run(2);
   expect(t.thoughts('c1')[0]?.messages[1]?.content).toContain('I will bring bread.');
 });
+test('an answer about something that has gone meanwhile is not held against it, and the second question shows the town as it is now', async () => {
+  const s = ai(); s.characters.c1!.coins = 50;
+  s.offers.o900 = { id: 'o900', by: 'c2', side: 'buy', item: 'bread', qty: 1, unitPrice: 0, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 9e4 };
+  const h = held(), t = town(s, h.ask); await t.run(2);
+  expect(t.calls[0]!.messages.at(-1)!.content).toContain('o900'); delete s.offers.o900;
+  h.let(say({ type: 'take_offer', offerId: 'o900', qty: 1 })); await t.run(3);
+  expect(t.calls).toHaveLength(2); expect(t.store.calls[0]!.result).toBe('ok');
+  const again = t.calls[1]!.messages; expect(again).toHaveLength(4); expect(again[1]!.content).not.toContain('o900'); expect(again.at(-1)!.content).toContain('o900');
+  // One that was never there is still its own mistake.
+  h.let(say({ type: 'take_offer', offerId: 'o901', qty: 1 })); await t.run(3); expect(t.store.calls[1]!.result).toBe('unusable');
+});

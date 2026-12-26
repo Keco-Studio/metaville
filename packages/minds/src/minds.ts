@@ -30,6 +30,9 @@ export type MindsOptions = {
   proper?(text: string): boolean;
 };
 
+/** Everything with a name that can come and go. */
+const things = (s: WorldState): Set<Id> => new Set([s.nodes, s.piles, s.offers, s.proposals, s.creatures, s.buildings, s.characters, s.laws].flatMap(r => Object.keys(r)));
+
 type Moment = { why: string; urgent: boolean };
 type Head = {
   /** Thoughts they may still have; a part of one while it is being earned. */
@@ -157,7 +160,8 @@ export class Minds {
     /** The same, and the key they began with is still theirs to use. */
     const allowed = (): boolean => wanted() && this.o.mindOf(id)?.line === line;
     try {
-      let messages: Message[] = (select ? plansPrompt : thoughtPrompt)(s, id, recall(store, s, id, m.forgotten), why);
+      const ask = (): Message[] => (select ? plansPrompt : thoughtPrompt)(s, id, recall(store, s, id, m.forgotten), why);
+      let messages = ask(), there = things(s);
       for (let tries = 0; tries < 2; tries++) {
         const a = await line.call(messages, select ? PLANS_TOKENS : THOUGHT_TOKENS, { characterId: id, tick: s.tick, kind: 'thought' });
         let wrong: string;
@@ -175,7 +179,8 @@ export class Minds {
             if (wanted()) this.o.submit(id, generation, [...driver, { kind: 'plan', characterId: id, actions: plan.actions, ...(plan.thought ? { thought: plan.thought } : {}) }]);
             return;
           }
-          store.unusable(a.reservationId);
+          // The town went on while they thought. What was there when they were asked and is gone now is not their mistake.
+          if (!('missing' in r && r.missing !== undefined && there.has(r.missing))) store.unusable(a.reservationId);
           wrong = r.why;
         } else if (a.failure === 'cut') wrong = 'It was too long. Give fewer actions and shorter texts.';
         else if (a.failure === 'blank') wrong = 'It was empty.';
@@ -185,7 +190,8 @@ export class Minds {
           return;
         }
         if (!allowed() || line.state() !== 'open') return;
-        messages = [...messages, ...(a.ok && this.proper(a.text) ? [{ role: 'assistant' as const, content: a.text.slice(0, 2000) }] : []),
+        there = things(s);
+        messages = [...ask(), ...(a.ok && this.proper(a.text) ? [{ role: 'assistant' as const, content: a.text.slice(0, 2000) }] : []),
           { role: 'user', content: `That answer could not be used. ${wrong} Answer again, in json, in the shape you were shown.` }];
       }
     } finally { m.thinking = false; }

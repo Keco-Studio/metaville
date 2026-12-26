@@ -103,3 +103,10 @@ test('residents know the season, the weather, what is coming and what new things
   s.rules.items.mushroom = { ...s.rules.items.bread!, name: 'Mushroom', about: 'Grows in rings "after\nrain".' };
   const [system, user] = texts(s, 'c1'); expect(user).toMatch(/winter/); expect(user).toMatch(/snow/); expect(user).toContain('flood'); expect(system).toContain("mushroom: \"Grows in rings 'after rain'.\"");
 });
+test('someone who has proposed a trade knows that it still waits for an answer', () => {
+  const s = marketWorld(); give(s, 'c1', 'bread', 2);
+  applyTick(s, [plan('c1', { type: 'trade', targetId: 'c2', give: { item: 'bread', qty: 2, coins: 0 }, want: { item: null, qty: 0, coins: 20 } })]); run(s, 20);
+  const name = s.characters.c2!.name;
+  expect(texts(s, 'c1')[1]).toContain(`## Waiting for their answer\nYou offered ${name} (c2) 2 bread for 20 coins`);
+  expect(texts(s, 'c2')[1]).not.toContain('Waiting for their answer'); expect(texts(s, 'c1')[0]).toContain('five minutes to accept');
+});

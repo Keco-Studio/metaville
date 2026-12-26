@@ -12,7 +12,7 @@ const LESSONS: [Action, string][] = [
   [{ type: 'sleep' }, 'sleep until rested; twice as fast beside your home'],
   [{ type: 'take_offer', offerId: 'o31', qty: 2 }, 'buy from, or sell to, an offer on the market'],
   [{ type: 'post_offer', side: 'sell', item: 'grain', qty: 6, unitPrice: 3 }, 'put up an offer; side is "sell" or "buy"; the goods or coins are set aside'],
-  [{ type: 'trade', targetId: 'c4', give: { item: 'fish', qty: 2, coins: 0 }, want: { item: null, qty: 0, coins: 9 } }, 'propose a swap to someone, who has a minute to accept'],
+  [{ type: 'trade', targetId: 'c4', give: { item: 'fish', qty: 2, coins: 0 }, want: { item: null, qty: 0, coins: 9 } }, 'propose a swap to someone, who has five minutes to accept'],
   [{ type: 'trade', accept: 'p77' }, 'accept a request that waits for your answer'],
   [{ type: 'talk', targetId: 'c4', text: 'Grain is 5 today, not 3.' }, 'say something to someone, in your own voice, at most 200 letters'],
   [{ type: 'give', targetId: 'c4', item: 'bread', qty: 1 }, 'make a gift'],
