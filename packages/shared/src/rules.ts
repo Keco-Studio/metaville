@@ -125,6 +125,7 @@ export const ENGINE_VALUES: Record<string, 'flag' | [min: number, max: number]> 
   'needs.fed_per_day': [0, 10_000],
   'needs.energy_per_day': [0, 10_000],
   'needs.starve_per_day': [0, 10_000],
+  'health.cold_percent': [0, 100],
   'move.ticks_per_tile': [1, 1000],
   'nature.growth': [0, 100],
   'offer.days': [0, 100],

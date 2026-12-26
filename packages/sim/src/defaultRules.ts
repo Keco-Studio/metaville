@@ -21,6 +21,7 @@ export function defaultRules(): RuleSet {
       'needs.fed_per_day': 90,
       'needs.energy_per_day': 80,
       'needs.starve_per_day': 100,
+      'health.cold_percent': 20,
       'move.ticks_per_tile': 2,
       'nature.growth': 1,
       'offer.days': 1,

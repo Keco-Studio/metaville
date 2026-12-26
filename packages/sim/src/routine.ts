@@ -60,7 +60,7 @@ const buy = (ch: Character, o: Offer, want: number): Action[] =>
   [{ type: 'take_offer', offerId: o.id, qty: Math.max(1, Math.min(want, o.qty, Math.floor(ch.coins / o.unitPrice))) }];
 
 function heal(s: WorldState, ch: Character): Action[] | null {
-  if (ch.needs.health >= 40) return null;
+  if (ch.needs.health >= 40 && ch.illUntil === undefined) return null;
   const best = Object.entries(s.rules.items).filter(([i, d]) => d.heals > 0 && holds(s, ch, i) > 0).sort((a, b) => b[1].heals - a[1].heals)[0];
   if (best) return [{ type: 'eat', item: best[0] }];
   const o = own(s.rules.items, 'medicine') && cheapest(s, ch, 'medicine');
@@ -86,8 +86,7 @@ function feed(s: WorldState, ch: Character): Action[] | null {
 function rest(s: WorldState, ch: Character): Action[] | null {
   const h = hourOf(s.tick), night = h >= 21 || h < 5;
   if (ch.needs.energy >= 20 && !(night && ch.needs.energy < 80)) return null;
-  const home = own(s.buildings, ch.homeId), door = home && beside(s, footprint(s.rules, home));
-  return door && willing(s, ch, { type: 'move', to: door }) ? [{ type: 'move', to: door }, { type: 'sleep' }] : [{ type: 'sleep' }];
+  return [{ type: 'sleep' }];
 }
 
 const jobOf = (ch: Character): Job => own(JOBS, ch.job) ?? {};

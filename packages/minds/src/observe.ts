@@ -5,7 +5,7 @@ import type { Memory } from './budget';
 export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[] };
 
 const SIGHT = 12;
-const PEOPLE = 12, SELL = 12, BUY = 6, NOTES = 8, PILES = 5, CREATURES = 3, EACH = 2, REQUESTS = 6;
+const PEOPLE = 12, SELL = 12, BUY = 6, NOTES = 8, PLACES = 16, PILES = 5, CREATURES = 3, EACH = 2, REQUESTS = 6;
 
 /** Someone's words, made safe to put between quotation marks: one line, and no way out of the quotation. */
 export const quoted = (text: string, max = 200): string => oneLine(text.replace(/["“”„«»`]/g, "'"), max);
@@ -47,7 +47,8 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
       ...Object.values(s.disasters).map(d => `A ${d.kind} is coming ${inTime(d.strikesTick - s.tick)}.`),
       `Food ${level(me.needs.fed, 'very hungry', 'hungry')}, energy ${level(me.needs.energy, 'exhausted', 'tired')}, health ${level(me.needs.health, 'in danger', 'unwell')}.`,
       `You have ${me.coins} coins and carry ${items || 'nothing'}.`,
-      home && `Home: ${home.id}, ${far(home.pos)} tiles away. You stand at x ${me.pos.x}, y ${me.pos.y}.`,
+      me.illUntil !== undefined && `You have a cold, which will pass ${inTime(me.illUntil - s.tick)}. Medicine cures it at once.`,
+      home && `Home: your ${home.kind} ${home.id}, at x ${home.pos.x}, y ${home.pos.y}, ${far(home.pos)} tiles away. You stand at x ${me.pos.x}, y ${me.pos.y}.`,
       (mine.length > 0 || fields.length > 0) && `You own ${[...mine.map(b => `${b.kind} ${b.id}${b.condition < 60 ? ` (condition ${Math.round(b.condition)}, repair it)` : ''}`), ...fields.map(n => `${n.kind} ${n.id} (${n.amount} left)`)].slice(0, 12).join(', ')}.`,
       job && `You are hired by ${nameOf(s, job.to)} for ${job.coins} coins, paid when the work is done: {"type":"work_for","employerId":"${job.to}","wage":${job.coins}}`,
       me.lastError && `Your last action failed: ${me.lastError}.`,
@@ -59,8 +60,10 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
     })),
     section('Waiting for their answer', Object.values(s.proposals).filter(p => p.kind === 'trade' && p.from === id).slice(0, REQUESTS).map(p =>
       `You offered ${nameOf(s, p.to)} (${p.to}) ${goods(p.give)} for ${goods(p.want)}. It is set aside until they answer, and comes back ${inTime(p.expiresTick - s.tick)} if they do not.`)),
-    section('People near you', here.map(c => [`${nameOf(s, c.id)} (${c.id}), ${quoted(c.job, 30)}, ${far(c.pos)} tiles away`, c.status !== 'awake' && c.status, feeling(own(me.relationships, c.id) ?? 0)].filter(Boolean).join(', '))),
+    section('People near you', here.map(c => [`${nameOf(s, c.id)} (${c.id}), ${quoted(c.job, 30)}, ${far(c.pos)} tiles away`, c.status !== 'awake' && c.status, c.illUntil !== undefined && 'has a cold', feeling(own(me.relationships, c.id) ?? 0)].filter(Boolean).join(', '))),
     section('Others in town', [people.filter(c => !seen.has(c.id)).slice(0, 24).map(c => `${nameOf(s, c.id)} (${c.id})`).join(', ')]),
+    section('How people are', [inNeed(s, id)]),
+    section('Places in town', Object.values(s.buildings).filter(b => b.kind !== 'house').slice(0, PLACES).map(b => `${placeName(s, b.id, id)} (${b.id}), at x ${b.pos.x}, y ${b.pos.y}, ${far(b.pos)} tiles away`)),
     market(s, me),
     section('Within reach', [
       ...Object.keys(s.rules.nodes).flatMap(kind => near(s.nodes).filter(n => n.kind === kind && n.amount > 0 && !actionError(s, id, { type: 'gather', targetId: n.id })).slice(0, EACH)
@@ -76,6 +79,20 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
     })),
     townWork(s),
   ].filter(Boolean).join('\n\n');
+}
+
+/** Who is really ill or hungry, so that nobody has to imagine it. */
+function inNeed(s: WorldState, id: Id): string {
+  const others = Object.values(s.characters).filter(c => c.id !== id && !c.lodged), names = (xs: Character[]): string => xs.slice(0, PEOPLE).map(c => nameOf(s, c.id)).join(', ');
+  const ill = others.filter(c => c.illUntil !== undefined || c.needs.health < 40), hungry = others.filter(c => c.needs.fed < 25);
+  return ill.length + hungry.length === 0 ? 'Nobody else in town is ill or going hungry.' : [ill.length > 0 ? `Ill: ${names(ill)}.` : 'Nobody else is ill.', hungry.length > 0 ? `Going hungry: ${names(hungry)}.` : 'Nobody else goes hungry.'].join(' ');
+}
+/** What people call a building. */
+export function placeName(s: WorldState, building: Id, by: Id): string {
+  const b = own(s.buildings, building);
+  if (!b) return 'a place that is gone';
+  const kind = b.kind.replaceAll('_', ' '), alone = Object.values(s.buildings).filter(x => x.kind === b.kind).length === 1;
+  return b.ownerId === by ? `my ${kind}` : alone || !b.ownerId ? `the ${kind}` : `${nameOf(s, b.ownerId)}'s ${kind}`;
 }
 
 const WEATHER: Record<Weather['kind'], string> = { clear: 'and the sky is clear', rain: 'and it rains, so things grow well and walking is slower', storm: 'and there is a storm, so walking is slow', drought: 'and there is a drought, so little grows', snow: 'and it snows, so little grows and walking is slow' };

@@ -11,6 +11,8 @@ const NEEDS_EVERY = 50;
 const DAWN = 5;
 const PILE_DAYS = 3;
 const HEALTH_PER_DAY = 20;
+/** A cold is a nuisance: it takes this much health a day, but never more than down to what it leaves. */
+const COLD_PER_DAY = 40, COLD_LEAVES = 40, COLD_DAYS = 2;
 
 const context = (s: WorldState, events: WorldEvent[], actorId?: string): RuleContext =>
   ({ state: s, events, actorId, args: {}, work: { left: RULE_WORK }, depth: 0 });
@@ -30,10 +32,12 @@ function tireAndHunger(s: WorldState, events: WorldEvent[], ch: Character): void
   if (n.health === 0) return collapse(s, events, ch);
   n.fed = clampNeed(n.fed - num(s.rules, 'needs.fed_per_day') * part);
   if (ch.status !== 'asleep') n.energy = clampNeed(n.energy - num(s.rules, 'needs.energy_per_day') * part);
+  if (ch.illUntil !== undefined && s.tick >= ch.illUntil) { delete ch.illUntil; note(context(s, events, ch.id), 'got_well'); }
   if (n.fed === 0) n.health = clampNeed(n.health - num(s.rules, 'needs.starve_per_day') * part);
+  else if (ch.illUntil !== undefined) n.health = Math.max(Math.min(n.health, COLD_LEAVES), n.health - COLD_PER_DAY * part);
   else if (n.fed > 50) n.health = clampNeed(n.health + HEALTH_PER_DAY * part);
   if (n.health === 0) return collapse(s, events, ch);
-  if (n.energy === 0 && ch.status === 'awake' && ch.current?.action.type !== 'sleep' && s.rules.actions.sleep.enabled) {
+  if (n.energy === 0 && ch.status === 'awake' && s.rules.actions.sleep.enabled) {
     ch.current = null; ch.plan = [{ type: 'sleep' }];
   }
 }
@@ -57,8 +61,22 @@ function dawn(s: WorldState, events: WorldEvent[]): void {
     delete s.piles[p.id];
   }
   for (const ch of Object.values(s.characters)) if (ch.status === 'collapsed') revive(s, events, ch);
+  catchColds(s, events);
   emit(context(s, events), 'day_start', { day: dayOf(s.tick) });
   for (const ch of Object.values(s.characters)) emit(context(s, events, ch.id), 'character_day');
+}
+
+/** Sleeping rough brings colds, wet weather more of them. At home they are rare. */
+function catchColds(s: WorldState, events: WorldEvent[]): void {
+  const percent = num(s.rules, 'health.cold_percent'), wet = ['rain', 'storm', 'snow'].includes(s.weather.kind);
+  if (percent <= 0) return;
+  for (const ch of Object.values(s.characters)) {
+    if (ch.lodged || ch.illUntil !== undefined) continue;
+    const home = own(s.buildings, ch.homeId), rough = ch.status === 'asleep' && !(home && distance(ch.pos, footprint(s.rules, home)) <= 1);
+    if (next(s.rng) * 100 >= percent * (rough ? 1 : 0.1) * (wet ? 2 : 1)) continue;
+    ch.illUntil = s.tick + COLD_DAYS * TICKS_PER_DAY;
+    note(context(s, events, ch.id), 'fell_ill', { rough: rough ? 1 : 0 });
+  }
 }
 
 function spoil(s: WorldState, events: WorldEvent[]): void {

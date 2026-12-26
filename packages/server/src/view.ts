@@ -1,8 +1,11 @@
 import type { MemoryStore } from '@metaville/minds';
+import { distance, footprint } from '@metaville/sim';
 import { own, type Action, type Character, type CharacterView, type Detail, type WorldState } from '@metaville/shared';
 
 export function characterView(s: WorldState, c: Character): CharacterView {
-  return { id: c.id, name: c.name, look: c.look, pos: c.pos, facing: c.facing, status: c.status, driver: c.driver, job: c.job, thought: c.thought, doing: doing(s, c) };
+  const home = c.status === 'asleep' && !c.lodged ? own(s.buildings, c.homeId) : undefined;
+  return { id: c.id, name: c.name, look: c.look, pos: c.pos, facing: c.facing, status: c.status, driver: c.driver, job: c.job, thought: c.thought, doing: doing(s, c),
+    ...(home && distance(c.pos, footprint(s.rules, home)) <= 1 ? { indoors: home.id } : {}), ...(c.illUntil !== undefined ? { ill: true as const } : {}) };
 }
 
 const FEELINGS = 6, DAYS = 3, PAST = 10, LOOK_BACK = 200;
@@ -13,7 +16,7 @@ const feeling = (n: number): string => (n >= 30 ? 'a friend' : n >= 8 ? 'liked' 
 export function detailOf(s: WorldState, c: Character, book: MemoryStore): Detail {
   const { id, name, job, driver, status, needs, items, coins, skills, goals, thought } = c;
   return {
-    character: { id, name, job, driver, status, needs, items, coins, skills, goals, thought },
+    character: { id, name, job, driver, status, needs, items, coins, skills, goals, thought, ...(c.illUntil !== undefined ? { ill: true as const } : {}) },
     plan: c.plan.map(a => describe(s, a)[0]),
     feelings: Object.entries(c.relationships).flatMap(([who, n]) => { const other = own(s.characters, who); return other && Math.abs(n) >= 8 ? [{ n, name: other.name }] : []; })
       .sort((a, b) => Math.abs(b.n) - Math.abs(a.n)).slice(0, FEELINGS).map(x => ({ name: x.name, how: feeling(x.n) })),

@@ -5,10 +5,10 @@ import type { Look } from './rules';
 import type { Building, Character, Creature, Id, Pile, ResourceNode, Terrain, WorldEvent } from './world';
 
 /** What everyone can see of a character. */
-export type CharacterView = Pick<Character, 'id' | 'name' | 'look' | 'pos' | 'facing' | 'status' | 'driver' | 'job' | 'thought'> & { doing: string };
+export type CharacterView = Pick<Character, 'id' | 'name' | 'look' | 'pos' | 'facing' | 'status' | 'driver' | 'job' | 'thought'> & { doing: string; /** The building they are asleep in. */ indoors?: Id; ill?: true };
 
 /** What anyone may know of someone they follow. Named one by one, so that anything added to a character later stays private until someone decides otherwise. */
-export type PublicCharacter = Pick<Character, 'id' | 'name' | 'job' | 'driver' | 'status' | 'needs' | 'items' | 'coins' | 'skills' | 'goals' | 'thought'>;
+export type PublicCharacter = Pick<Character, 'id' | 'name' | 'job' | 'driver' | 'status' | 'needs' | 'items' | 'coins' | 'skills' | 'goals' | 'thought'> & { ill?: true };
 export type Detail = {
   character: PublicCharacter;
   /** What they mean to do after what they are doing, such as "buy bread". */

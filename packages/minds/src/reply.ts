@@ -1,6 +1,6 @@
 import { ACTION_NAMES, ActionSchema, MAX_PLAN, own, type Action, type ActionName, type Id, type WorldState } from '@metaville/shared';
 import { distance, mayUse, tile, usable } from '@metaville/sim';
-import { oneLine } from './observe';
+import { oneLine, placeName } from './observe';
 import { MOST_PLANS } from './prompt';
 
 export type Plan = { thought: string; actions: Action[] };
@@ -57,7 +57,20 @@ function readPlan(s: WorldState, id: Id, json: Loose): Reply {
     if ('missing' in got) return { ok: false, why: `actions.${i} (${type}): there is no "${got.missing}".`, missing: got.missing };
     actions.push(got);
   }
-  return { ok: true, thought: line(json.thought, 200), actions };
+  return { ok: true, thought: plainWords(s, id, line(json.thought, 200)), actions };
+}
+
+/** Ids are for the game. Everyone watching reads the name of the person or place instead. */
+export function plainWords(s: WorldState, by: Id, text: string): string {
+  const out = text.replace(/(\s*\(\s*)?\b([bcjna]\d+)\b(\s*\))?/g, (all: string, open: string | undefined, id: string, close: string | undefined, at: number) => {
+    const who = own(s.characters, id), place = own(s.buildings, id), thing = own(s.nodes, id)?.kind ?? own(s.creatures, id)?.species;
+    if (!who && !place && !thing) return all;
+    const before = text.slice(0, at).trimEnd().toLowerCase(), said = (who ? who.name : place ? place.kind : thing!).replaceAll('_', ' ');
+    // "Oren (c13)" and "the mill b24" have said it already.
+    if ((open && close) || before.endsWith(said.toLowerCase())) return open && !close ? all : '';
+    return `${open ?? ''}${who ? who.name : place ? placeName(s, id, by) : `the ${said}`}${close ?? ''}`;
+  });
+  return line(out.replace(/ +([,.;:!?])/g, '$1'), 200);
 }
 
 const bundle = (x: unknown): unknown => (isObject(x) ? { item: x.item ?? null, qty: x.item == null ? 0 : x.qty ?? 1, coins: x.coins ?? 0 } : x);
@@ -69,7 +82,7 @@ function readAction(s: WorldState, id: Id, raw: Loose & { type: ActionName }): A
   const schema = forms.find(o => form && form in o.shape) ?? forms[0]!;
   const x: Loose = {};
   for (const k of Object.keys(schema.shape)) if (Object.hasOwn(raw, k)) x[k] = raw[k];
-  if ('text' in x) x.text = line(x.text, 200);
+  if ('text' in x) x.text = plainWords(s, id, line(x.text, 200));
   if (raw.type === 'trade' && !form) { x.give = bundle(x.give); x.want = bundle(x.want); }
   if (raw.type === 'craft' && x.targetId === undefined) x.targetId = workshop(s, id, String(x.recipe));
   const parsed = schema.safeParse(x);

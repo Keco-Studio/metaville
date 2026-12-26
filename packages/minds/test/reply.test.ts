@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
 import { InputSchema, type WorldState } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { quoted, readReply, readSummary } from '../src/index';
+import { plainWords, quoted, readReply, readSummary } from '../src/index';
 import { field, marketWorld } from '../../sim/test/helpers';
 
 function world(): WorldState {
@@ -72,4 +72,17 @@ test('a summary keeps notes only on people who exist, and never on oneself', () 
   expect(readSummary(world(), 'c1', JSON.stringify({ summary: 's'.repeat(900), notes }))).toEqual({ summary: 's'.repeat(400), notes: [{ about: 'c2', text: 'Fair.' }, { about: 'c3', text: 'q'.repeat(160) }] });
   expect(readSummary(world(), 'c1', '{"summary":"Fine."}')).toEqual({ summary: 'Fine.', notes: [] });
   for (const bad of ['', '{}', '{"summary":"  "}', 'null']) expect(readSummary(world(), 'c1', bad)).toBeNull();
+});
+
+test('what people say and think has names in it instead of ids', () => {
+  const s = marketWorld(); s.characters.c2!.name = 'Oren'; s.characters.c3!.name = 'Petra';
+  const add = (id: string, kind: string, ownerId: string | null): void => { s.buildings[id] = { id, kind, pos: { x: 0, y: 0 }, ownerId, condition: 100 }; };
+  add('b25', 'bakery', 'c2'); add('b3', 'house', 'c1'); add('b4', 'house', 'c3'); s.nodes.n1 = { id: 'n1', kind: 'berry_bush', pos: { x: 5, y: 5 }, amount: 1, ownerId: null };
+  const say = (text: string): string => plainWords(s, 'c1', text);
+  expect(say('Bring it to b25 tonight.')).toBe('Bring it to the bakery tonight.');
+  expect(say("Oren's bakery b25, then b3 or b4.")).toBe("Oren's bakery, then my house or Petra's house.");
+  expect(say('Ask Oren (c2) or c3 about n1.')).toBe('Ask Oren or Petra about the berry bush.');
+  expect(say('Row b99 and 5 bread at 3.')).toBe('Row b99 and 5 bread at 3.');
+  const r = readReply(s, 'c1', JSON.stringify({ thought: 'Off to b25', actions: [{ type: 'talk', targetId: 'c2', text: 'Meet me at b1' }] }));
+  expect(r).toMatchObject({ ok: true, thought: 'Off to the bakery', actions: [{ targetId: 'c2', text: 'Meet me at the market' }] });
 });

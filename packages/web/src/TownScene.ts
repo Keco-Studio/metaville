@@ -53,6 +53,8 @@ export class TownScene extends Phaser.Scene {
   private smoke: { image: Image; x: number; y: number; at: number }[] = [];
   private motes: { image: Image; x: number; y: number; n: number }[] = [];
   private waters: Phaser.GameObjects.TileSprite[] = [];
+  /** Houses whose people are asleep in them, with the lights out. */
+  private dark = new Set<string>();
   private sky: Phaser.GameObjects.Rectangle | undefined;
   private tick = 0;
   private weather: Weather['kind'] = 'clear';
@@ -179,7 +181,7 @@ export class TownScene extends Phaser.Scene {
     this.light = lightAt(hoursOf(tick), hazeOf(this.weather, this.pics.season), cloudOf(this.weather));
     this.sky?.setFillStyle(this.light.sky);
     if (this.light.sky !== before) for (const i of [...[...this.things.values()].map(o => o.image), ...this.turning, ...this.pets.map(p => p.sprite)]) this.shine(i);
-    for (const l of this.lamps) l.setAlpha(this.light.lamps * (l.getData('strength') as number)).setVisible(this.light.lamps > 0.01);
+    this.setLight();
     for (const s of this.shades) s.setAlpha(SHADOW * this.light.shadows);
   }
 
@@ -228,7 +230,8 @@ export class TownScene extends Phaser.Scene {
   }
   /** Gives something standing the color of the light, over any tint of its own. */
   private shine(i: Image, own = (i.getData('own') as number | undefined) ?? 0xffffff): void {
-    const { sky } = this.light, part = (n: number): number => Math.round((((own >> n) & 255) * ((sky >> n) & 255)) / 255) << n;
+    // What lies flat is under the evening sky already.
+    const sky = i.getData('flat') ? 0xffffff : this.light.sky, part = (n: number): number => Math.round((((own >> n) & 255) * ((sky >> n) & 255)) / 255) << n;
     i.setData('own', own).setTint(part(16) | part(8) | part(0));
   }
   private placeBlocks(t: Pick<Things, 'buildings'>): void {
@@ -253,7 +256,7 @@ export class TownScene extends Phaser.Scene {
     for (let n = 0; n < 7; n++) { const t = w.terrain[(y + n) * w.width + x]; if (t === 'path') return n; if (t !== 'grass') return 0; }
     return 0;
   }
-  private setLight(): void { if (this.world) for (const l of this.lamps) l.setAlpha(this.light.lamps * (l.getData('strength') as number)).setVisible(this.light.lamps > 0.01); }
+  private setLight(): void { if (this.world) for (const l of this.lamps) l.setAlpha(this.light.lamps * (l.getData('strength') as number)).setVisible(this.light.lamps > 0.01 && !this.dark.has(l.getData('of') as string)); }
 
   /**
    * Puts up a picture with its shadow and lights. Does nothing, and returns undefined, if it is there already.
@@ -264,7 +267,7 @@ export class TownScene extends Phaser.Scene {
     const name = draw(0), key = `${name.replace(/~.*/, '')} ${x} ${y} ${o.note ?? ''}`, old = this.things.get(id);
     if (old?.key === key) return undefined;
     if (old) this.clear(old);
-    const [sx, sy] = spot(x, y).map(Math.round), depth = o.depth ?? this.depthAt(x, y), foot = o.foot ?? 3, image = this.add.image(sx, sy, name).setOrigin(0.5, 1).setDepth(o.flat ? 0 : depth), parts: Phaser.GameObjects.GameObject[] = [];
+    const [sx, sy] = spot(x, y).map(Math.round), depth = o.depth ?? this.depthAt(x, y), foot = o.foot ?? 3, image = this.add.image(sx, sy, name).setOrigin(0.5, 1).setDepth(o.flat ? 0 : depth).setData('flat', !!o.flat), parts: Phaser.GameObjects.GameObject[] = [];
     if (o.base) image.setPosition(sx - o.base[0] + image.width / 2, sy - o.base[1] + image.height); else image.y += o.flat ? image.height / 2 : foot;
     const left = image.x - image.width / 2, top = image.y - image.height;
     if (!o.flat && o.shade !== false) {
@@ -275,7 +278,7 @@ export class TownScene extends Phaser.Scene {
     const halos = lights.get(name);
     let glow: Image | undefined;
     if (halos) {
-      const lamp = id.startsWith('decor'), shine = this.add.image(left, top, `glow-${name}`).setOrigin(0).setDepth(depth + 0.01), on = (l: Image, strength: number): void => { l.setData('strength', strength).setAlpha(this.light.lamps * strength); this.lamps.push(l); parts.push(l); };
+      const lamp = id.startsWith('decor'), shine = this.add.image(left, top, `glow-${name}`).setOrigin(0).setDepth(depth + 0.01), on = (l: Image, strength: number): void => { l.setData('strength', strength).setData('of', id).setAlpha(this.light.lamps * strength); this.lamps.push(l); parts.push(l); };
       on(shine, 0.95); glow = shine;
       for (const [hx, hy, small] of halos) on(this.add.image(left + hx, top + hy + (lamp ? 14 : 4), this.pics.glow()).setDepth(DEPTH.glow).setBlendMode(Phaser.BlendModes.ADD).setScale(lamp ? 1.7 : small ? 0.8 : 0.7), lamp ? 0.8 : 0.42);
     }
@@ -303,6 +306,8 @@ export class TownScene extends Phaser.Scene {
   move(characters: CharacterView[], creatures: Creature[]): void {
     for (const c of characters) this.place(c.id, c.pos, c);
     for (const a of creatures) this.place(a.id, a.pos, undefined, a.species);
+    const dark = new Set([...this.movers.values()].flatMap(m => (m.view?.indoors ? [`building-${m.view.indoors}`] : [])));
+    if (dark.size !== this.dark.size || [...dark].some(d => !this.dark.has(d))) { this.dark = dark; this.setLight(); }
   }
 
   private lookOf(species: string): Look | undefined { return this.world && own(this.world.looks.species, species); }
@@ -380,7 +385,7 @@ export class TownScene extends Phaser.Scene {
   override update(now: number, delta: number): void {
     const cam = this.cameras.main, zoom = cam.zoom, still = calm.matches;
     for (const m of this.movers.values()) this.drawMover(m, now, zoom);
-    const target = this.followed && !this.dragged ? this.movers.get(this.followed)?.sprite : undefined;
+    const target = this.followed && !this.dragged ? this.movers.get(this.followed)?.sprite : undefined, seen = target?.visible ? target : undefined;
     if (target) cam.centerOn(Math.round(target.x), Math.round(target.y - 30));
     this.work();
     this.paintLand();
@@ -391,7 +396,7 @@ export class TownScene extends Phaser.Scene {
       if (gust && o.moves && near) i.setTexture(o.draw(wind));
       // Whoever is being followed can always be seen, even behind a tree.
       if (!o.tall) continue;
-      i.setAlpha(near && target && i.depth > target.depth && Math.abs(target.x - i.x) < i.width / 2 && target.y - 26 > i.y - i.height && target.y - 58 < i.y ? 0.42 : 1);
+      i.setAlpha(near && seen && i.depth > seen.depth && Math.abs(seen.x - i.x) < i.width / 2 && seen.y - 26 > i.y - i.height && seen.y - 58 < i.y ? 0.42 : 1);
       o.glow?.setAlpha(i.alpha * this.light.lamps * 0.95);
     }
     this.drawFall(now, v, zoom, still);
@@ -420,8 +425,12 @@ export class TownScene extends Phaser.Scene {
     // A new angle at every stop, and now and then while standing about. Sleepers and workers keep theirs.
     const turn = doing === 'rest' && v.status === 'awake' ? Math.floor((now + m.seed % TURN_MS) / TURN_MS) : 0, { view, flip } = turned(v.facing, doing, hash(m.to.x * 2 + m.seed % 9973, m.to.y * 2, turn));
     m.sprite.setTexture(this.pics.person(v, view, pose)).setFlipX(flip)
-      .setAlpha(v.status === 'awake' ? 1 : 0.8);
-    this.shine(m.sprite, v.status === 'collapsed' ? 0x8888aa : 0xffffff);
+      .setAlpha(v.status === 'awake' ? 1 : 0.9);
+    // At home they are out of sight. Out of doors they lie on the ground.
+    const inside = !!v.indoors && k >= 1, lying = v.status !== 'awake' && !inside;
+    m.sprite.setVisible(!inside).setAngle(lying ? -90 : 0); m.shade.setVisible(!inside);
+    if (lying) m.sprite.setPosition(x + 28, y - 8);
+    this.shine(m.sprite, v.status === 'collapsed' ? 0x8888aa : v.ill ? 0xd2ecc4 : 0xffffff);
     if (v.driver === 'human') {
       m.feather ??= this.add.image(0, 0, this.pics.feather()).setDepth(DEPTH.label + 1);
       m.feather.setPosition(x, y - 72 - 31 / zoom).setScale(1.5 / zoom).setVisible(true);

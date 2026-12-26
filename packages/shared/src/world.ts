@@ -42,6 +42,8 @@ export type Character = {
   lodged: boolean;
   /** Sent in by someone, rather than born here. */
   joined: boolean;
+  /** Has a cold until this tick, or until they take medicine. */
+  illUntil?: number;
 };
 export type ActiveAction = { action: Action; path: Pos[]; phase: 'walking' | 'doing'; ticksLeft: number; repaths: number;
   /** The agreed job being done, for hired work. Set by the engine when the work begins. */

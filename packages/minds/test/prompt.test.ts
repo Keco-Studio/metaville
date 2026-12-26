@@ -110,3 +110,12 @@ test('someone who has proposed a trade knows that it still waits for an answer',
   expect(texts(s, 'c1')[1]).toContain(`## Waiting for their answer\nYou offered ${name} (c2) 2 bread for 20 coins`);
   expect(texts(s, 'c2')[1]).not.toContain('Waiting for their answer'); expect(texts(s, 'c1')[0]).toContain('five minutes to accept');
 });
+
+test('people are told where home and the town\'s places are, and who is really ill or hungry', () => {
+  const s = createWorld(1, 10), id = Object.keys(s.characters)[0]!, home = s.buildings[s.characters[id]!.homeId!]!, other = Object.values(s.characters)[1]!;
+  expect(texts(s, id)[1]).toContain(`Home: your house ${home.id}, at x ${home.pos.x}, y ${home.pos.y}`);
+  expect(texts(s, id)[1]).toMatch(/the bakery \(b\d+\), at x \d+, y \d+/); expect(texts(s, id)[1]).toContain('Nobody else in town is ill or going hungry.');
+  other.illUntil = s.tick + 72_000; s.characters[id]!.illUntil = s.tick + 72_000;
+  expect(texts(s, id)[1]).toContain(`Ill: ${other.name}.`); expect(texts(s, id)[1]).toContain('You have a cold');
+  expect(texts(s, id)[0]).toContain('Never make up others');
+});

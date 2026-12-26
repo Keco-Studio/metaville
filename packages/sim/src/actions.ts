@@ -135,10 +135,11 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       destroyItem(c.state, holderOf(ch), a.item, 1);
       ch.needs.fed = clampNeed(ch.needs.fed + i.feeds);
       ch.needs.health = clampNeed(ch.needs.health + i.heals);
+      if (i.heals > 0 && ch.illUntil !== undefined) { delete ch.illUntil; note(c, 'got_well', { by: a.item }); }
       c.args = { item: a.item, qty: 1 };
     },
   },
-  sleep: { check: () => null, finish: () => {} },
+  sleep: { reach: bed, check: () => null, finish: () => {} },
   give: {
     reach: (s, _ch, a) => personReach(s, a.targetId, 1),
     check: (s, ch, a) => {
@@ -256,6 +257,7 @@ export function advance(s: WorldState, events: WorldEvent[], ch: Character): voi
   ch.facing = next.x > ch.pos.x ? 'right' : next.x < ch.pos.x ? 'left' : next.y > ch.pos.y ? 'down' : 'up';
   const no = step(s, events, ch, next);
   if (no) {
+    if (cur.action.type === 'sleep') return begin(s, events, ch, cur.action);
     // Every walk would end the same way, so habit gives up on walking for a while.
     ch.avoid[WALKING] = s.tick + AVOID_TICKS;
     return fail(s, events, ch, no, cur.action);
@@ -295,6 +297,7 @@ function approach(s: WorldState, events: WorldEvent[], ch: Character): void {
   const reach = kind.reach?.(s, ch, a) ?? null;
   const d = reach ? distance(ch.pos, reach.rect) : 0;
   if (!reach || (d <= reach.range && !(needsRoom(a) && d === 0))) return begin(s, events, ch, a);
+  if (a.type === 'sleep' && (cur.repaths >= MAX_REPATHS || !pathTo(s, ch.pos, reach.rect, reach.range))) return begin(s, events, ch, a);
   if (cur.repaths++ >= MAX_REPATHS) return fail(s, events, ch, 'unreachable', a);
   const path = needsRoom(a) && d === 0 ? stepOff(s, ch.pos, reach.rect) : pathTo(s, ch.pos, reach.rect, reach.range);
   if (!path) return fail(s, events, ch, 'unreachable', a);
@@ -316,7 +319,7 @@ function begin(s: WorldState, events: WorldEvent[], ch: Character, a: Action): v
   const c = context(s, events, ch, a), error = refusal(c, ch, a);
   if (error) return fail(s, events, ch, error, a);
   if (a.type === 'sleep') ch.status = 'asleep';
-  const ticksLeft = Math.min(TICKS_PER_DAY, sleepScale(s, ch, a) * Math.max(1, Math.ceil(number(c, s.rules.actions[a.type].ticks))));
+  const ticksLeft = Math.min(TICKS_PER_DAY, sleepScale(s, ch, a) * illScale(ch, a) * Math.max(1, Math.ceil(number(c, s.rules.actions[a.type].ticks))));
   ch.current = { ...ch.current!, action: a, path: [], phase: 'doing', ticksLeft };
   const job = jobOf(s, ch, a);
   if (job) {
@@ -325,6 +328,17 @@ function begin(s: WorldState, events: WorldEvent[], ch: Character, a: Action): v
     job.expiresTick = Math.max(job.expiresTick, s.tick + ticksLeft + 1);
   }
 }
+
+/** In front of their own house. Whoever has none, or can go no further, sleeps where they are. */
+function bed(s: WorldState, ch: Character): { rect: Rect; range: number } | null {
+  const home = own(s.buildings, ch.homeId), r = home && footprint(s.rules, home);
+  if (!r || ch.needs.energy === 0 || distance(ch.pos, r) <= 1 || !s.rules.actions.move.enabled) return null;
+  const front = { x: r.x, y: r.y + r.h, w: r.w, h: 1 };
+  return Array.from({ length: r.w }, (_, i) => ({ x: r.x + i, y: front.y })).some(p => isWalkable(s, p)) ? { rect: front, range: 0 } : { rect: r, range: 1 };
+}
+/** Whoever has a cold works half as long again at everything. */
+const WORK = new Set<ActionName>(['gather', 'craft', 'build']);
+const illScale = (ch: Character, a: Action): number => (ch.illUntil !== undefined && WORK.has(a.type) ? 1.5 : 1);
 
 /** Sleeping away from home takes twice as long. */
 function sleepScale(s: WorldState, ch: Character, a: Action): number {
@@ -345,7 +359,7 @@ function complete(s: WorldState, events: WorldEvent[], ch: Character, a: Action)
   if (job && !bound) return approach(s, events, ch);
   const c = context(s, events, ch, a), kind = kindOf(a), error = refusal(c, ch, a);
   if (error) return fail(s, events, ch, error, a);
-  const reach = kind.reach?.(s, ch, a);
+  const reach = a.type === 'sleep' ? null : kind.reach?.(s, ch, a);
   if (reach && distance(ch.pos, reach.rect) > reach.range) return approach(s, events, ch);
   ch.current = null;
   if (a.type !== 'wait') ch.lastError = null;

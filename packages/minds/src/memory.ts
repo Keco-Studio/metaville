@@ -37,6 +37,8 @@ export function retell(s: WorldState, e: WorldEvent, id: Id): string | null {
     case 'arrived': return `You came to live in this town${d.coins ? ` with ${d.coins} coins from its treasury` : ''}.`;
     case 'lodged': return 'You went to rest at the inn for a while.';
     case 'woke_up': return 'You woke at the inn.';
+    case 'fell_ill': return d.rough ? 'You caught a cold from sleeping outdoors.' : 'You caught a cold.';
+    case 'got_well': return d.by ? `The ${d.by} cured your cold.` : 'Your cold has passed.';
     case 'recovered': return 'You woke at the healer.';
     default: return null;
   }
