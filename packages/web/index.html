@@ -18,6 +18,11 @@
   #top > * { pointer-events: auto; }
   #caption { position: absolute; left: 10px; right: 10px; bottom: 10px; max-width: 640px; margin: auto; min-height: 48px; }
   #caption p { margin: 2px 0 0; overflow-wrap: anywhere; }
+  #plate { position: absolute; left: 12px; bottom: calc(100% - 8px); padding: 1px 12px; font-size: 15px; }
+  #line { font-size: 15px; cursor: pointer; }
+  #line.thought { font-style: italic; }
+  #line .rest { visibility: hidden; }
+  .unseen { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
   #caption b, h2 { color: var(--accent); }
   #lost { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); }
   [hidden] { display: none !important; }
@@ -42,6 +47,8 @@
   #card p { margin: 4px 0; }
   @media (max-width: 699px) {
     body.with-panel #app { grid-template: minmax(0, 1fr) minmax(0, 46%) / minmax(0, 1fr); }
+    #line { font-size: 14px; }
+    #doing:has(+ #line:not([hidden])) { display: none; }
   }
 </style>
 </head>
@@ -54,7 +61,8 @@
       <button id="view" class="box" type="button">Whole town</button>
     </div>
     <div id="lost" class="box" role="status" hidden>Reconnecting</div>
-    <div id="caption" class="box"></div>
+    <div id="caption" class="box"><b id="plate" class="box" aria-hidden="true" hidden></b><p id="doing"></p><p id="line" aria-hidden="true" hidden><span></span><span class="rest"></span></p></div>
+    <p id="heard" class="unseen" aria-live="polite"></p>
   </main>
   <aside id="panel">
     <div id="detail"></div>

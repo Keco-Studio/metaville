@@ -1,7 +1,8 @@
-import type { Character, CharacterView, Id, Scene, ServerMessage, WorldEvent } from '@metaville/shared';
+import type { Character, CharacterView, Id, Scene, ServerMessage } from '@metaville/shared';
 import Phaser from 'phaser';
+import { Dialogue } from './dialogue';
 import { connect } from './net';
-import { $, addNews, markPerson, showCaption, showClock, showComing, showDetail, showPeople } from './panel';
+import { $, addNews, markPerson, showCaption, showClock, showComing, showDetail, showLine, showPeople } from './panel';
 import { TownScene } from './TownScene';
 
 const people = new Map<Id, CharacterView>();
@@ -11,10 +12,9 @@ let pinned: Id | null = null;
 let watching: Id | null = null;
 let onStage: Scene | null = null;
 let detail: Character | null = null;
-/** How long a line stays on screen. */
-const SPEECH_MS = 8000;
 let coming: Extract<ServerMessage, { t: 'laws' }> | null = null;
-let speech: { event: WorldEvent; until: number } | null = null;
+const calm = matchMedia('(prefers-reduced-motion: reduce)'), dialogue = new Dialogue(calm.matches);
+calm.onchange = () => { dialogue.whole = calm.matches; };
 
 const name = (id: Id | undefined): string => (id && people.get(id)?.name) || 'Someone';
 const scene = new TownScene(start, id => pin(id));
@@ -35,6 +35,7 @@ function start(): void {
 function receive(m: ServerMessage): void {
   switch (m.t) {
     case 'world':
+      dialogue.clear();
       people.clear();
       m.characters.forEach(c => people.set(c.id, c));
       scene.setWorld(m);
@@ -45,15 +46,18 @@ function receive(m: ServerMessage): void {
       if (pinned) net?.send({ t: 'follow', id: pinned });
       return setTick(m.tick);
     case 'frame':
-      m.characters.forEach(c => people.set(c.id, c));
+      for (const c of m.characters) {
+        const before = people.get(c.id)?.thought;
+        people.set(c.id, c);
+        if (c.id === watching && c.thought !== before) think(c, m.tick);
+      }
       scene.move(m.characters, m.creatures);
       caption();
       return setTick(m.tick);
     case 'things': return scene.setThings(m);
     case 'events': {
       addNews(m.events, name);
-      const talk = m.events.findLast(e => e.type === 'talked' && concerns(e)) ?? m.events.findLast(e => e.type === 'talked');
-      if (talk && (concerns(talk) || !speech || !concerns(speech.event) || performance.now() > speech.until)) speech = { event: talk, until: performance.now() + SPEECH_MS };
+      for (const e of m.events) if (e.type === 'talked' && e.actorId) dialogue.say({ who: e.actorId, ...(e.targetId ? { to: e.targetId } : {}), text: String(e.data.text), kind: 'speech', tick: e.tick });
       return caption();
     }
     case 'scene': onStage = m.scene; if (!pinned && watching !== m.scene.id) watch(m.scene.id); else caption(); return;
@@ -63,16 +67,17 @@ function receive(m: ServerMessage): void {
   }
 }
 
-const concerns = (e: WorldEvent): boolean => watching !== null && (e.actorId === watching || e.targetId === watching);
-function caption(): void {
-  const now = speech && performance.now() < speech.until && concerns(speech.event) ? speech.event : null;
-  showCaption(people.get(watching ?? ''), !pinned && onStage?.id === watching ? onStage.caption : null, now && `${name(now.actorId)}: "${now.data.text}"`);
-}
+function caption(): void { showCaption(people.get(watching ?? ''), !pinned && onStage?.id === watching ? onStage.caption : null); }
+/** Only while an AI thinks for them; on habit the last thought is long gone. */
+function think(c: CharacterView, tick: number): void { if (c.driver === 'ai') dialogue.say({ who: c.id, text: c.thought, kind: 'thought', tick }); }
+(function draw(): void { showLine(dialogue.now(performance.now(), Number(page.tick)), name); requestAnimationFrame(draw); })();
+$('caption').onclick = () => dialogue.tap(performance.now());
 
 function setTick(t: number): void { page.tick = String(t); showClock(t); if (coming) showComing(coming, t, name); scene.setTime(t); }
 function drawDetail(): void { showDetail(detail, detail ? people.get(detail.id)?.doing ?? '' : '', () => pin(null)); }
 
 function watch(id: Id | null): void {
+  if (id !== watching) { dialogue.follow(id); const c = people.get(id ?? ''); if (c) think(c, Number(page.tick)); }
   watching = id; page.following = id ?? '';
   scene.follow(id); markPerson(pinned); caption();
 }
@@ -96,4 +101,8 @@ $('view').onclick = () => {
   page.view = page.view === 'town' ? 'close' : 'town';
   layout(); scene.setClose(page.view === 'close');
 };
-addEventListener('keydown', e => { if (e.key === 'Escape' && pinned) pin(null); });
+addEventListener('keydown', e => {
+  if (e.key === 'Escape' && pinned) pin(null);
+  // On a button, Space presses the button.
+  if (e.key === ' ' && !(e.target as HTMLElement).closest('button, input, a')) { e.preventDefault(); dialogue.tap(performance.now()); }
+});

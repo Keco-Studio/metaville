@@ -1,4 +1,5 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, type Character, type CharacterView, type Id, type ServerMessage, type WorldEvent } from '@metaville/shared';
+import type { Line } from './dialogue';
 
 const NEWS = 20;
 export const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -109,12 +110,30 @@ export function showClock(tick: number): void {
   if ($('clock').textContent !== text) $('clock').textContent = text;
 }
 
-/** Who is on screen and what is going on with them, and under it what was just said, or else what they think. */
-export function showCaption(p: CharacterView | undefined, scene: string | null, said: string | null): void {
-  const line = el('p', said ?? '', said === null ? '' : 'said');
-  if (said === null && p?.thought) line.append(el('em', p.thought));
-  const text = scene ?? `${p?.name}, ${p?.job}: ${p?.doing}`, named = p && text.startsWith(p.name);
-  $('caption').replaceChildren(...(p ? [...(named ? [el('b', p.name)] : []), document.createTextNode(named ? text.slice(p.name.length) : text), ...(line.textContent ? [line] : [])] : []));
+/** Who is on screen and what is going on with them. */
+export function showCaption(p: CharacterView | undefined, scene: string | null): void {
+  const text = p ? scene ?? `${p.name}, ${p.job}: ${p.doing}` : '';
+  if ($('doing').textContent === text) return;
+  $('doing').replaceChildren(...(p && text.startsWith(p.name) ? [el('b', p.name), document.createTextNode(text.slice(p.name.length))] : [document.createTextNode(text)]));
+}
+
+let spoken: Line | null = null;
+/** The line being said, as far as it has been typed. The box has its full size from the start. */
+export function showLine(now: { line: Line; shown: number } | null, name: (id: Id | undefined) => string): void {
+  const line = now?.line ?? null, box = $('line');
+  if (line !== spoken) {
+    spoken = line;
+    box.hidden = $('plate').hidden = !line;
+    if (line) {
+      box.className = line.kind; $('plate').textContent = name(line.who);
+      // Read out once, whole.
+      $('heard').textContent = `${name(line.who)} ${line.kind === 'speech' ? 'says' : 'thinks'}: ${line.text}`;
+    }
+  }
+  if (!now) return;
+  const [typed, rest] = box.children as unknown as [HTMLElement, HTMLElement];
+  if (typed.textContent!.length === now.shown && rest.textContent!.length === now.line.text.length - now.shown && now.line.text.startsWith(typed.textContent!)) return;
+  typed.textContent = now.line.text.slice(0, now.shown); rest.textContent = now.line.text.slice(now.shown);
 }
 
 const NEEDS = [['Food', 'fed'], ['Energy', 'energy'], ['Health', 'health']] as const;

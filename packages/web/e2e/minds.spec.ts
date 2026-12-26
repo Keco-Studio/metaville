@@ -10,21 +10,18 @@ const fits = (page: Page) => page.evaluate(() => {
 
 test('the thought of the person on screen is shown, and fits', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('#caption em')).toContainText('<b>Grain</b> is dear today.');
-  await expect(page.locator('#caption em b')).toHaveCount(0);
+  await expect(page.locator('#line.thought')).toContainText('<b>Grain</b> is dear today.');
+  await expect(page.locator('#line b')).toHaveCount(0);
   expect(await fits(page)).toBe(true);
 });
-test('what is said to them shows for a while instead', async ({ page }) => {
+test('a thought gives way to what is going on, until something is said', async ({ page }) => {
   let say: (m: ServerMessage) => void = () => {};
   await page.routeWebSocket(/\/ws$/, ws => { ws.connectToServer(); say = m => ws.send(JSON.stringify(m)); });
   await page.goto('/');
-  await expect(page.locator('#caption em')).toBeVisible();
+  await expect(page.locator('#line.thought')).toBeVisible(); await expect(page.locator('#line')).toBeHidden({ timeout: 12_000 }); await expect(page.locator('#doing')).toContainText(/\w+ is /);
   const me = (await page.locator('body').getAttribute('data-following'))!;
   const [mine, other] = await page.evaluate(id => { const all = [...document.querySelectorAll<HTMLElement>('#people button')]; return [all.find(b => b.dataset.id === id)!.textContent!, all.find(b => b.dataset.id !== id)!.dataset.id!]; }, me);
-  say({ t: 'events', events: [{ tick: 1, type: 'talked', actorId: me, targetId: other, data: { text: `<i>Four</i> a sack? ${'Never. '.repeat(24)}` } }] });
-  await expect(page.locator('#caption .said')).toContainText(`${mine}: "<i>Four</i> a sack?`);
-  await expect(page.locator('#caption em')).toHaveCount(0);
+  say({ t: 'events', events: [{ tick: Number(await page.locator('body').getAttribute('data-tick')), type: 'talked', actorId: me, targetId: other, data: { text: `<i>Four</i> a sack? ${'Never. '.repeat(24)}` } }] });
+  await expect(page.locator('#line')).toContainText('<i>Four</i> a sack?'); await expect(page.locator('#plate')).toHaveText(mine);
   expect(await fits(page)).toBe(true);
-  await expect(page.locator('#caption em')).toBeVisible({ timeout: 12_000 });
-  await expect(page.locator('#caption .said')).toHaveCount(0);
 });
