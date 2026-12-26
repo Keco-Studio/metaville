@@ -54,11 +54,12 @@ It has failed, even if it works technically, if:
 ## Constraints
 
 - AI calls are slow, can fail and cost money. The world never waits for one.
-- Estimated AI cost for 25 residents is about $235 a month, using prices read
-  on 2026-12-25: one decision per character every 2 real minutes, about 3,000
-  tokens in (two-thirds cached), 300 out, thinking off, and an hourly world
-  mind review of about 20,000 in and 3,000 out. This is an estimate to be
-  replaced by measured cost.
+- AI cost, measured on 2026-12-26: 10 residents cost $0.055 in one real hour of
+  the town's day, at the lower price, for 292 thoughts with 62% of the input
+  cached. For 25 residents that makes at most $3.30 a day at the lower price and
+  $4.30 on weekdays, when seven hours cost double: about $120 a month. The nights
+  they sleep through make it less. The world mind's hourly review is not
+  measured yet. At about 20,000 tokens in and 3,000 out it adds about $18.
 - Hosting, a domain and an email provider need accounts the owner supplies.
   The build must run fully on one local machine without them.
 
