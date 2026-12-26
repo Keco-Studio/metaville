@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { Id, Input, WorldEvent, WorldState } from '@metaville/shared';
@@ -167,13 +167,6 @@ export class Store {
   setWaiting(xs: Input[]): void {
     if (xs.length > 0) this.db.prepare("INSERT OR REPLACE INTO meta VALUES ('waiting', ?)").run(JSON.stringify(xs));
     else this.db.prepare("DELETE FROM meta WHERE key = 'waiting'").run();
-  }
-
-  /** 32 random bytes that stay the same for as long as this world is kept. */
-  secret(name: string): Buffer {
-    const known = this.db.prepare('SELECT value FROM meta WHERE key = ?').pluck().get(`secret_${name}`) as string | undefined, value = known ?? randomBytes(32).toString('base64');
-    if (!known) this.db.prepare('INSERT INTO meta VALUES (?, ?)').run(`secret_${name}`, value);
-    return Buffer.from(value, 'base64');
   }
 
   /** Names this course of events. A world that was taken back gets a new one. */

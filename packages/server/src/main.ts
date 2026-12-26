@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -58,7 +58,8 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const loop = new WorldLoop(world, store);
   const keeper = new LawKeeper({ history, trial: runTrial, submit: i => loop.submit(i) });
   loop.keep(keeper);
-  const door = new Admissions({ store, state: loop.state, secret: store.secret('digests'), now: Date.now });
+  const master = o.accounts?.master ?? randomBytes(32);
+  const door = new Admissions({ store, state: loop.state, secret: createHmac('sha256', master).update('digests').digest(), now: Date.now });
   loop.welcome(door); loop.onLoad(() => door.reconcile());
   if (o.onFail) loop.onFail(o.onFail);
   const password = o.admin?.password ?? randomBytes(9).toString('base64url'), admin = new Admin(password, o.admin?.origin, { loop, store, history, keeper, thinking: () => thinking, path: o.dbPath });

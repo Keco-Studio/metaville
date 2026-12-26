@@ -49,6 +49,8 @@ export type AccountSettings = {
   /** Whether new people may come in. */
   open: boolean;
   mailer: Mailer;
+  /** Locks the keys people add. Without it they are lost with the program. */
+  master?: Buffer;
   /** Where the town is found, without a / at the end. Links in mails begin with it. */
   publicUrl?: string;
 };
