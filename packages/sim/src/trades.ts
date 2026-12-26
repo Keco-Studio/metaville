@@ -6,6 +6,9 @@ const PRACTISED = 5;
 /** How much longer it takes whoever does not know how. */
 export const UNTRAINED = 3;
 
+/** How strong a remedy has to be to end a cold. Raw herbs only ease it. */
+export const CURES = 20;
+
 /** What makes gathering faster even where it can be done by hand, and how much of the time is left. */
 export const HANDY = 'tool', HANDIER = 0.6;
 

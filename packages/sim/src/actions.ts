@@ -1,6 +1,6 @@
 import { TICKS_PER_DAY, isNight, own, type Action, type ActionError, type ActionName, type Character, type Cond, type Expr, type Pos, type Proposal, type WorldEvent, type WorldState } from '@metaville/shared';
 import { befriend, helpFactor } from './creatures';
-import { HANDIER, HANDY, trained, UNTRAINED } from './trades';
+import { CURES, HANDIER, HANDY, trained, UNTRAINED } from './trades';
 import { clampNeed, emit, limitNote, note, relate, runEffects } from './effects';
 import { RULE_WORK, WorkLimit, evalCond, evalExpr, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, wearTool } from './inventory';
@@ -138,7 +138,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       destroyItem(c.state, holderOf(ch), a.item, 1);
       ch.needs.fed = clampNeed(ch.needs.fed + i.feeds);
       ch.needs.health = clampNeed(ch.needs.health + i.heals);
-      if (i.heals > 0 && ch.illUntil !== undefined) { delete ch.illUntil; note(c, 'got_well', { by: a.item }); }
+      if (i.heals >= CURES && ch.illUntil !== undefined) { delete ch.illUntil; note(c, 'got_well', { by: a.item }); }
       c.args = { item: a.item, qty: 1 };
     },
   },

@@ -1,5 +1,6 @@
 import { TICKS_PER_DAY, own, type CharacterView, type Creature, type Disaster, type Id, type Look, type Pile, type Pos, type Season, type ServerMessage, type Weather } from '@metaville/shared';
 import Phaser from 'phaser';
+import { roost } from './pets';
 import { TH, TW, inFront, spot } from './art/angle';
 import { CHUNK, Land, groundJobs } from './art/ground';
 import { spread } from './crowd';
@@ -567,11 +568,13 @@ export class TownScene extends Phaser.Scene {
   }
 
   private drawPets(now: number, delta: number): void {
-    for (const p of this.pets) {
+    for (const [i, p] of this.pets.entries()) {
       const s = p.sprite;
       if (p.wait === Infinity) { s.setTexture(this.pics.cat(Math.floor(now / 1100) % 2)); continue; }
+      const asleep = roost(p, this.light.lamps, (i % 3) - 1);
       const dx = p.to.x - p.at.x, dy = p.to.y - p.at.y, d = Math.hypot(dx, dy);
       if (d > 0.06) { p.at = { x: p.at.x + (dx / d) * delta * 0.0007, y: p.at.y + (dy / d) * delta * 0.0007 }; s.setFlipX(dx < 0).setTexture(this.pics.chicken(Math.floor(now / 150) % 2)); }
+      else if (asleep) s.setTexture(this.pics.chicken(3));
       else if ((p.wait -= delta) < 0) { p.wait = 1200 + Math.random() * 4000; p.to = { x: p.home.x + (Math.random() - 0.5) * 3.4, y: p.home.y + (Math.random() - 0.5) }; }
       else s.setTexture(this.pics.chicken(Math.floor(now / 260 + p.home.x) % 5 < 2 ? 2 : 0));
       s.setPosition(...spot(p.at.x, p.at.y)).setDepth(this.depthAt(p.at.x, p.at.y));

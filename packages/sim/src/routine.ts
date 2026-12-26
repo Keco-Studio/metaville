@@ -6,7 +6,7 @@ import { holderOf, usable } from './kinds';
 import { distance, footprint, isWalkable, tile } from './path';
 import { int, pick } from './rng';
 import { beside } from './upkeep';
-import { HANDY } from './trades';
+import { CURES, HANDY } from './trades';
 
 // Plain habits, used when no AI is driving. It looks after a character and does its job,
 // reading the rules as they are now rather than assuming the ones the world began with.
@@ -15,7 +15,7 @@ type Job = { gather?: string[]; craft?: string[] };
 const JOBS: Record<string, Job> = {
   farmer: { gather: ['field'] }, miller: { craft: ['flour'] }, baker: { craft: ['bread'] },
   fisher: { gather: ['fishing_spot'] }, woodcutter: { gather: ['tree'] }, miner: { gather: ['ore_vein', 'rock'] },
-  carpenter: { craft: ['tool', 'plank'] }, cook: { craft: ['meal'] }, healer: { craft: ['medicine'] },
+  carpenter: { craft: ['tool', 'plank'] }, cook: { craft: ['meal'] }, healer: { gather: ['herb_patch'], craft: ['medicine'] },
   forager: { gather: ['berry_bush', 'herb_patch'] },
 };
 /** First asking prices, before the market has an opinion. */
@@ -24,6 +24,9 @@ const FIRST_PRICE: Record<string, number> = {
 };
 const SPARE_TO_SELL = 4;
 const ENOUGH_STOCK = 16;
+/** What sells slowly: a few are enough, and even one is worth offering. */
+const SLOW: Record<string, number> = { tool: 3, medicine: 4 };
+const enough = (item: string): number => own(SLOW, item) ?? ENOUGH_STOCK;
 const BATCH = 6;
 const MARGIN = 1.3;
 /** The most a tool is worth to someone who can do without. */
@@ -67,7 +70,7 @@ const buy = (ch: Character, o: Offer, want: number): Action[] =>
 
 function heal(s: WorldState, ch: Character): Action[] | null {
   if (ch.needs.health >= 40 && ch.illUntil === undefined) return null;
-  const best = Object.entries(s.rules.items).filter(([i, d]) => d.heals > 0 && holds(s, ch, i) > 0).sort((a, b) => b[1].heals - a[1].heals)[0];
+  const best = Object.entries(s.rules.items).filter(([i, d]) => d.heals >= (ch.illUntil !== undefined ? CURES : 1) && holds(s, ch, i) > 0).sort((a, b) => b[1].heals - a[1].heals)[0];
   if (best) return [{ type: 'eat', item: best[0] }];
   const o = own(s.rules.items, 'medicine') && cheapest(s, ch, 'medicine');
   return o ? buy(ch, o, 1) : null;
@@ -102,7 +105,7 @@ const jobOf = (ch: Character): Job => own(JOBS, ch.job) ?? {};
 const jobTool = (s: WorldState, ch: Character): string | null => jobOf(ch).gather?.map(k => own(s.rules.nodes, k)?.tool).find(t => t) ?? null;
 
 function equip(s: WorldState, ch: Character): Action[] | null {
-  const tool = jobTool(s, ch), handy = !tool && jobOf(ch).gather !== undefined && ch.coins >= COMFORTABLE;
+  const tool = jobTool(s, ch), handy = !tool && jobOf(ch).gather !== undefined && !jobOf(ch).craft && ch.coins >= COMFORTABLE;
   if ((!tool && !handy) || holds(s, ch, tool ?? HANDY) > 0) return null;
   const o = cheapest(s, ch, tool ?? HANDY);
   return o && (tool || o.unitPrice <= HANDY_WORTH) ? buy(ch, o, 1) : null;
@@ -129,7 +132,7 @@ export const askingPrice = (ch: Character, item: string): number => own(ch.askin
 function sell(s: WorldState, ch: Character): Action[] | null {
   for (const item of products(s, ch)) {
     const spare = holds(s, ch, item) - keep(s, ch, item);
-    if (spare > (item === 'tool' ? 0 : SPARE_TO_SELL) && listed(s, ch, item) === 0)
+    if (spare > (own(SLOW, item) ? 0 : SPARE_TO_SELL) && listed(s, ch, item) === 0)
       return [{ type: 'post_offer', side: 'sell', item, qty: spare, unitPrice: askingPrice(ch, item) }];
   }
   return null;
@@ -137,14 +140,14 @@ function sell(s: WorldState, ch: Character): Action[] | null {
 
 /** The recipe to work on next: whichever product is shortest in stock. */
 function nextRecipe(s: WorldState, ch: Character): string | undefined {
-  const stock = (r: string): number => { const out = s.rules.recipes[r]!.out; return (holds(s, ch, out) + listed(s, ch, out)) / (out === 'tool' ? 3 : ENOUGH_STOCK); };
+  const stock = (r: string): number => { const out = s.rules.recipes[r]!.out; return (holds(s, ch, out) + listed(s, ch, out)) / enough(out); };
   return (jobOf(ch).craft ?? []).filter(r => own(s.rules.recipes, r) && stock(r) < 1).sort((a, b) => stock(a) - stock(b))[0];
 }
 
 function restock(s: WorldState, ch: Character): Action[] | null {
   for (const name of jobOf(ch).craft ?? []) {
     const r = own(s.rules.recipes, name);
-    if (!r || (holds(s, ch, r.out) + listed(s, ch, r.out)) >= ENOUGH_STOCK) continue;
+    if (!r || (holds(s, ch, r.out) + listed(s, ch, r.out)) >= enough(r.out)) continue;
     // What all of it would cost together has to leave something to live on. What they carry was paid for too.
     const cost = Object.entries(r.in).reduce((sum, [item, n]) => sum + n * (cheapest(s, ch, item)?.unitPrice ?? own(FIRST_PRICE, item) ?? 0), 0);
     if (cost * MARGIN > askingPrice(ch, r.out) * r.qty) continue;
@@ -174,6 +177,9 @@ function work(s: WorldState, ch: Character): Action[] | null {
   const tool = jobTool(s, ch);
   if (!tool || holds(s, ch, tool) > 0) for (const kind of jobOf(ch).gather ?? []) {
     const item = own(s.rules.nodes, kind)?.item;
+    // Whoever makes something of it takes only what the next few pieces need.
+    const uses = (jobOf(ch).craft ?? []).filter(r => own(own(s.rules.recipes, r)?.in ?? {}, item ?? ''));
+    if (uses.length > 0 && (!nextRecipe(s, ch) || holds(s, ch, item!) >= s.rules.recipes[uses[0]!]!.in[item!]! * 2)) continue;
     if (!item || holds(s, ch, item) + listed(s, ch, item) >= ENOUGH_STOCK) continue;
     const n = open(s, ch, x => x.kind === kind);
     if (n) return gatherAt(n, 4);
@@ -181,7 +187,7 @@ function work(s: WorldState, ch: Character): Action[] | null {
   const recipe = nextRecipe(s, ch), order = [recipe, ...(jobOf(ch).craft ?? [])];
   for (const name of order) {
     const r = own(s.rules.recipes, name);
-    if (!name || !r || holds(s, ch, r.out) + listed(s, ch, r.out) >= ENOUGH_STOCK) continue;
+    if (!name || !r || holds(s, ch, r.out) + listed(s, ch, r.out) >= enough(r.out)) continue;
     if (!Object.entries(r.in).every(([i, n]) => holds(s, ch, i) >= n)) continue;
     const place = r.building === null ? null : nearest(ch, Object.values(s.buildings).filter(b => b.kind === r.building && usable(s, b) && mayUse(s, ch.id, b.id)));
     if (place !== undefined) return [{ type: 'craft', recipe: name, targetId: place?.id ?? null }];

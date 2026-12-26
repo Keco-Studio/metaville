@@ -230,6 +230,13 @@ export function creature(species: string, f: number): Sprite {
   return s.outline(0.38);
 }
 export function chicken(f: number): Sprite {
+  if (f === 3) {
+    // Asleep: sat down, with its head drawn in and its eye shut.
+    const s = new Sprite(24, 24);
+    s.ball(11, 17, 8, 5.5, P.plaster, 0.9); s.ball(4.5, 14, 3, 3.4, P.plaster, 0.8); s.ball(10, 17.5, 4.4, 2.8, P.plaster, 0.6);
+    s.ball(16, 13, 3.8, 3.6, P.plaster, 1); s.rect(15, 8, 3, 2, P.red[2]); s.rect(19, 14, 2, 2, P.gold[3]); s.rect(16, 13, 3, 1, '#33233f');
+    return s.outline(0.42);
+  }
   const s = new Sprite(24, 24), peck = f === 2 ? 5 : 0;
   s.rect(10 - (f === 1 ? 1 : 0), 19, 1, 4, P.gold[2]); s.rect(14 + (f === 1 ? 1 : 0), 19, 1, 4, P.gold[2]);
   s.ball(11, 14, 7.5, 6, P.plaster, 0.95); s.ball(4.5, 10, 3, 4, P.plaster, 0.85); s.ball(10, 14.5, 4.2, 3, P.plaster, 0.62);

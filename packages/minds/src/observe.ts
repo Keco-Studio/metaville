@@ -47,7 +47,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
       ...Object.values(s.disasters).map(d => `A ${d.kind} is coming ${inTime(d.strikesTick - s.tick)}.`),
       `Food ${level(me.needs.fed, 'very hungry', 'hungry')}, energy ${level(me.needs.energy, 'exhausted', 'tired')}, health ${level(me.needs.health, 'in danger', 'unwell')}.`,
       `You have ${me.coins} coins and carry ${items || 'nothing'}.`,
-      me.illUntil !== undefined && `You have a cold, which will pass ${inTime(me.illUntil - s.tick)}. Medicine cures it at once.`,
+      me.illUntil !== undefined && `You have a cold, which will pass ${inTime(me.illUntil - s.tick)}. Medicine cures it at once.${remedy(s, me)}`,
       home && `Home: your ${home.kind} ${home.id}, at x ${home.pos.x}, y ${home.pos.y}, ${far(home.pos)} tiles away. You stand at x ${me.pos.x}, y ${me.pos.y}.`,
       (mine.length > 0 || fields.length > 0) && `You own ${[...mine.map(b => `${b.kind} ${b.id}${b.condition < 60 ? ` (condition ${Math.round(b.condition)}, repair it)` : ''}`), ...fields.map(n => `${n.kind} ${n.id} (${n.amount} left)`)].slice(0, 12).join(', ')}.`,
       job && `You are hired by ${nameOf(s, job.to)} for ${job.coins} coins, paid when the work is done: {"type":"work_for","employerId":"${job.to}","wage":${job.coins}}`,
@@ -114,8 +114,15 @@ function lacking(s: WorldState, me: Character): string[] {
       const at = r.building && Object.values(s.buildings).filter(b => b.kind === r.building && usable(s, b)).sort((a, b) => distance(me.pos, tile(a.pos)) - distance(me.pos, tile(b.pos)))[0];
       return r.building && !at ? [] : [` Make ${i} first, from the ${Object.keys(r.in).join(' and ')} you carry: ${JSON.stringify({ type: 'craft', recipe: k, targetId: at ? at.id : null })}`];
     }).slice(0, 1));
-    return [`You cannot make ${name} now: you are short of ${short.map(([i, n]) => `${n - have(i)} ${i}`).join(' and ')}.${first.join('')}`];
+    const wild = short.map(([i]) => i).filter(i => Object.values(s.rules.nodes).some(n => n.item === i && !n.tool && n.skill === 'foraging'));
+    return [`You cannot make ${name} now: you are short of ${short.map(([i, n]) => `${n - have(i)} ${i}`).join(' and ')}.${first.join('')}${wild.length > 0 ? ` ${wild.join(' and ')} grow wild, free to gather.` : ''}`];
   });
+}
+/** Who sells a cure they can pay for. */
+function remedy(s: WorldState, me: Character): string {
+  if (!s.rules.actions.take_offer.enabled) return '';
+  const o = Object.values(s.offers).filter(x => x.side === 'sell' && x.item === 'medicine' && x.by !== me.id && x.unitPrice <= me.coins).sort((a, b) => a.unitPrice - b.unitPrice)[0];
+  return o ? ` ${nameOf(s, o.by)} sells some for ${o.unitPrice}: {"type":"take_offer","offerId":"${o.id}","qty":1}` : '';
 }
 /** Said beside what they can make but others make better. */
 function slower(s: WorldState, me: Character, recipe: string): string {
