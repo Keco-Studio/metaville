@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,7 +7,7 @@ import Database from 'better-sqlite3';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { fakeDeepSeek, type Fake } from '../../minds/test/fake';
 import { BillingStore, Store, startServer } from '../src/index';
-import { PHASES, newRun, supervise, type Manifest } from '../scripts/week';
+import { PHASES, newRun, silence, supervise, type Manifest } from '../scripts/week';
 import { alike, readRun, weekText, type Day, type Entry } from '../scripts/weekReport';
 
 const HOUR = 3_600_000, T0 = Date.parse('2026-12-28T20:00:00Z');
@@ -55,6 +56,13 @@ test('a cap the owner once raised does not raise that of a run', async () => {
   await (await startServer({ ...o, dbPath: join(root, 'a.db'), minds: { ...minds, run: { id: 'r', limit: 5 } } })).close(); expect(said.join()).toContain('of $5 spent'); await (await startServer({ ...o, dbPath: join(root, 'b.db'), minds })).close(); expect(said.join()).toContain('of $500 spent');
 });
 
+test('lowering the cap of a run leaves that of the usual town alone', async () => {
+  const p = join(root, 'billing.db'), b = new BillingStore(p); b.setCap('town', 10, 2); b.close(); const o = { seed: 1, residents: 10 as const, port: 0, admin: { password: 'a good password' } }, minds = { key: 'sk-fake', url: fake.url, billing: p };
+  const s = await startServer({ ...o, dbPath: join(root, 'a.db'), minds: { ...minds, cap: 5, run: { id: 'r', limit: 5 } } }), at = `http://127.0.0.1:${s.port}`, post = (what: string, body: object, cookie = '') => fetch(`${at}/admin/api/${what}`, { method: 'POST', headers: { origin: at, cookie, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const cookie = (await post('login', { password: 'a good password' })).headers.get('set-cookie')!.split(';')[0]!; expect((await post('cap', { dollars: 3 }, cookie)).status).toBe(200); await s.close(); const said: string[] = [];
+  await (await startServer({ ...o, dbPath: join(root, 'b.db'), say: l => said.push(l), minds: { ...minds, cap: 10 } })).close(); expect(said.join()).toContain('of $2 spent'); await (await startServer({ ...o, dbPath: join(root, 'a.db'), say: l => said.push(l), minds: { ...minds, cap: 5, run: { id: 'r', limit: 5 } } })).close(); expect(said.join()).toContain('of $3 spent');
+});
+
 /** A run as its log tells it, of so many hours, without a town. */
 function told(hours: number, change: (l: Entry[]) => Entry[] = x => x): string {
   const { dir, m } = make({ hours, residents: 25, phase: 'full', start: new Date(T0).toISOString() }), at = (h: number) => new Date(T0 + h * HOUR).toISOString(), base = { run: m.run, phase: 'full' as const, population: 25 };
@@ -73,6 +81,20 @@ test('a day without a sale, a talkative town and an overspent day are all told',
   expect(weekText(read(told(30)))).toMatch(/ok +Something was sold in every 24 hours/); expect(weekText(read(told(60, l => l.map((x, i) => (i > 20 && i < 46 ? { ...x, sales: 0 } : x) as Entry))))).toMatch(/NO +Something was sold in every 24 hours/);
   expect(weekText(read(told(30, l => l.map(x => ({ ...x, actions: { talk: 5, gather: 5 } }) as Entry))))).toMatch(/NO +Talking is under 30%.*50%/);
   const b = new BillingStore(join(root, 'billing.db')), dir = told(30), { run } = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) as Manifest; b.startRun(run, 70); (b.tryReserve('town', '2026-12-29', 99, 12, run) as { settle(n: number): void }).settle(12); b.close(); expect(weekText(read(dir))).toMatch(/NO +Never over the limits/);
+});
+test('a run the owner had to rescue does not say that they did nothing', () => {
+  const rescued = weekText(read(told(30, l => [...l.slice(0, 9), { ...l[0]!, kind: 'gave up', at: l[8]!.at }, { ...l[0]!, at: l[8]!.at }, ...l.slice(9)] as Entry[]))); expect(rescued).toMatch(/NO +The owner had to do nothing.*started it again 1/); expect(rescued).toMatch(/Gave up +1/); expect(rescued).toContain('Finished.');
+  expect(weekText(read(told(30)))).toMatch(/ok +The owner had to do nothing\n/); expect(weekText(read(told(30)))).toMatch(/Gave up +0/);
+});
+test('hours in which no AI planned anything are told, and most of a week like that is not a success', () => {
+  const quiet = (from: number) => weekText(read(told(60, l => l.map((x, i) => (i > from && x.kind === 'hour' ? { ...x, actions: {} } : x) as Entry)))); expect(quiet(10)).toMatch(/Hours on habit +50 of 60/); expect(quiet(10)).toMatch(/NO +People thought for themselves in most hours \(10 of 60\)/); expect(quiet(50)).toMatch(/Hours on habit +10 of 60/); expect(quiet(50)).toMatch(/ok +People thought for themselves in most hours/);
+});
+test('a town whose supervisor goes away while it is starting stops too', async () => {
+  for (const after of [0, 60, 150]) { const { dir } = make(), t = spawn(process.execPath, ['--import', import.meta.resolve('tsx'), join(import.meta.dirname, '../src/run.ts')], { env: { ...env(), METAVILLE_MANIFEST: join(dir, 'manifest.json') }, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] }); setTimeout(() => t.disconnect(), after); const code = await Promise.race([new Promise(r => t.once('exit', c => r(c))), new Promise(r => setTimeout(r, 8000, 'still running'))]); t.kill('SIGKILL'); expect(code, `${after} ms`).not.toBe('still running'); }
+}, 40_000);
+test('a computer that slept is not a town that hangs', () => {
+  let now = 0; const s = silence(5000, () => now), pass = (ms: number, step = 5000): boolean => { let hung = false; for (const end = now + ms; now < end;) { now += step; hung ||= s.hung(); } return hung; };
+  expect(pass(55_000)).toBe(false); expect(pass(10_000)).toBe(true); s.heard(); now += 3_600_000; expect(s.hung()).toBe(false); expect(pass(55_000)).toBe(false); expect(pass(10_000)).toBe(true);
 });
 test('a report of mixed runs or people is refused', () => {
   expect(() => read(told(30, l => l.map((x, i) => (i === 9 ? { ...x, run: 'other' } : x))))).toThrow(/another run/); expect(() => read(told(30, l => l.map((x, i) => (i === 9 ? { ...x, population: 10 } : x))))).toThrow(/10 people/);

@@ -17,21 +17,21 @@ export function away(tickNow: () => number): { arrive(m: Extract<ServerMessage, 
   const save = (): void => { if (world && !document.hidden) keep({ world, tick: tickNow() }); };
   box.onclick = close;
   setInterval(save, KEEP_MS);
+  // A page nobody looks at goes on receiving the town, but its viewer has seen none of it.
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (world) keep({ world, tick: tickNow() }); } else if (world) look(tickNow()); });
 
-  return {
-    close,
-    arrive(m) {
-      const seen = read();
-      world = m.world; keep({ world, tick: m.tick });
-      if (!seen || seen.world !== world || m.tick - seen.tick < LONG) return;
-      fetch(`/api/since?world=${encodeURIComponent(world)}&tick=${seen.tick}`).then(async r => {
-        const { days, lines } = await r.json() as { days: number; lines: string[] };
-        if (!r.ok || lines.length === 0) return;
-        $('away-time').textContent = days < 1 ? 'Less than a day went by in town.' : `${days} ${days === 1 ? 'day' : 'days'} went by in town.`;
-        box.querySelector('ul')!.replaceChildren(...lines.map(l => el('li', l)));
-        focus = document.activeElement as HTMLElement | null;
-        box.hidden = false; box.querySelector('button')!.focus();
-      }).catch(() => { /* Missing the news is no reason to stop the town. */ });
-    },
-  };
+  function look(tick: number): void {
+    const seen = read();
+    keep({ world, tick });
+    if (!seen || seen.world !== world || tick - seen.tick < LONG) return;
+    fetch(`/api/since?world=${encodeURIComponent(world)}&tick=${seen.tick}`).then(async r => {
+      const { days, lines } = await r.json() as { days: number; lines: string[] };
+      if (!r.ok || lines.length === 0) return;
+      $('away-time').textContent = days < 1 ? 'Less than a day went by in town.' : `${days} ${days === 1 ? 'day' : 'days'} went by in town.`;
+      box.querySelector('ul')!.replaceChildren(...lines.map(l => el('li', l)));
+      focus = document.activeElement as HTMLElement | null;
+      box.hidden = false; box.querySelector('button')!.focus();
+    }).catch(() => { /* Missing the news is no reason to stop the town. */ });
+  }
+  return { close, arrive(m) { world = m.world; if (!document.hidden) look(m.tick); } };
 }

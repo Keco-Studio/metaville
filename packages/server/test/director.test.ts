@@ -20,6 +20,11 @@ test('stays at least 20 seconds, except for a collapse', () => {
   t.secs(12, ev('law_x'), ev('hired', other, 'c4'), ev('talked', other, 'c4'), ev('talked', other, 'c4')); expect(t.now().id).toBe(first); t.secs(9); expect(['c3', 'c4']).toContain(t.now().id);
   const u = stage(); u.secs(3, ev('talked', 'c1', 'c2')); const was = u.now().id; u.s.characters.c3!.status = 'collapsed'; u.secs(1, ev('character_collapsed', 'c3')); expect(u.now().id).toBe(was); u.secs(3); expect(u.now()).toEqual({ id: 'c3', caption: 'c3 has collapsed' , tick: expect.any(Number) });
 });
+test('someone who once collapsed and got up again can be left for a new collapse', () => {
+  const t = stage(); t.secs(1, ev('character_collapsed', 'c1')); t.s.characters.c1!.status = 'awake'; t.secs(60, ev('recovered', 'c1')); t.secs(30, ...Array.from({ length: 6 }, () => ev('talked', 'c1', 'c2')), ...Array.from({ length: 5 }, () => ev('talked', 'c2', 'c1')));
+  for (let i = 0; i < 60 && t.now().id !== 'c1'; i++) t.secs(5, ev('talked', 'c1', 'c2'), ev('talked', 'c1', 'c2')); expect(t.now().id).toBe('c1'); t.secs(6, ev('talked', 'c1', 'c2')); expect(t.now().id).toBe('c1');
+  t.s.characters.c3!.status = 'collapsed'; t.secs(2, ev('character_collapsed', 'c3')); expect(t.now().id).toBe('c3');
+});
 test('does not show the same person again within 3 minutes when others are nearly as interesting', () => {
   const t = stage(); const says = (id: Id, n: number) => Array.from({ length: n }, () => ev('talked', id)); t.secs(25, ...says('c1', 1)); expect(t.now().id).toBe('c1'); t.secs(25, ...says('c2', 2)); expect(t.now().id).toBe('c2');
   t.secs(25, ...says('c1', 3), ...says('c3', 2)); expect(t.now().id).toBe('c3');
