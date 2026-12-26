@@ -1,6 +1,6 @@
 import { TICKS_PER_DAY, isNight, own, type Action, type ActionError, type ActionName, type Character, type Cond, type Expr, type Pos, type Proposal, type WorldEvent, type WorldState } from '@metaville/shared';
 import { befriend, helpFactor } from './creatures';
-import { trained, UNTRAINED } from './trades';
+import { HANDIER, HANDY, trained, UNTRAINED } from './trades';
 import { clampNeed, emit, limitNote, note, relate, runEffects } from './effects';
 import { RULE_WORK, WorkLimit, evalCond, evalExpr, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, wearTool } from './inventory';
@@ -50,7 +50,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     },
     baseTicks: (s, ch, a) => {
       const rule = own(s.rules.nodes, own(s.nodes, a.targetId)?.kind);
-      return rule ? rule.ticks * helpFactor(s, ch.id, rule.skill) : 20;
+      return rule ? rule.ticks * helpFactor(s, ch.id, rule.skill) * (!rule.tool && countItem(s, holderOf(ch), HANDY) > 0 ? HANDIER : 1) : 20;
     },
     finish: (c, ch, a) => {
       const s = c.state, me = holderOf(ch), pile = own(s.piles, a.targetId);
@@ -65,7 +65,8 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       const qty = Math.min(n.amount, (own(ch.skills, rule.skill) ?? 0) >= 10 ? 2 : 1);
       n.amount -= qty;
       createItem(s, me, rule.item, qty);
-      if (rule.tool) wearTool(s, me, rule.tool, own(s.rules.items, rule.tool)?.wearLimit ?? null);
+      const tool = rule.tool ?? HANDY;
+      if (countItem(s, me, tool) > 0) wearTool(s, me, tool, own(s.rules.items, tool)?.wearLimit ?? null);
       learn(ch, rule.skill);
       c.args = { item: rule.item, qty };
     },

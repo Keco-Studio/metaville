@@ -6,6 +6,7 @@ import { holderOf, usable } from './kinds';
 import { distance, footprint, isWalkable, tile } from './path';
 import { int, pick } from './rng';
 import { beside } from './upkeep';
+import { HANDY } from './trades';
 
 // Plain habits, used when no AI is driving. It looks after a character and does its job,
 // reading the rules as they are now rather than assuming the ones the world began with.
@@ -25,6 +26,8 @@ const SPARE_TO_SELL = 4;
 const ENOUGH_STOCK = 16;
 const BATCH = 6;
 const MARGIN = 1.3;
+/** The most a tool is worth to someone who can do without. */
+const HANDY_WORTH = 25;
 /** Coins for each point of food that are still worth paying: 18 for a hot meal, not quite 5 for a fish. */
 const FAIR_FOOD = 0.4;
 const OWN_FOOD = 3;
@@ -99,10 +102,10 @@ const jobOf = (ch: Character): Job => own(JOBS, ch.job) ?? {};
 const jobTool = (s: WorldState, ch: Character): string | null => jobOf(ch).gather?.map(k => own(s.rules.nodes, k)?.tool).find(t => t) ?? null;
 
 function equip(s: WorldState, ch: Character): Action[] | null {
-  const tool = jobTool(s, ch);
-  if (!tool || holds(s, ch, tool) > 0) return null;
-  const o = cheapest(s, ch, tool);
-  return o ? buy(ch, o, 1) : null;
+  const tool = jobTool(s, ch), handy = !tool && jobOf(ch).gather !== undefined && ch.coins >= COMFORTABLE;
+  if ((!tool && !handy) || holds(s, ch, tool ?? HANDY) > 0) return null;
+  const o = cheapest(s, ch, tool ?? HANDY);
+  return o && (tool || o.unitPrice <= HANDY_WORTH) ? buy(ch, o, 1) : null;
 }
 
 /** What this job makes, in the order it is worth making. */

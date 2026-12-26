@@ -1,4 +1,5 @@
 import type { Expr, RuleSet } from '@metaville/shared';
+import { HANDY } from '@metaville/sim';
 import { quoted } from './observe';
 
 const list = (r: Record<string, number>): string => Object.entries(r).map(([k, n]) => `${n} ${k}`).join(' + ');
@@ -15,6 +16,7 @@ export function lawsText(r: RuleSet): string {
   out.push(r.triggers.some(t => t.id === 'sale_tax') ? `The town takes ${v['tax.sale_percent']}% of every sale.` : 'Sales are not taxed.');
   out.push(`Each day costs you about ${v['needs.fed_per_day']} food and ${v['needs.energy_per_day']} energy, out of 100. Starving costs health, and at 0 you collapse and drop all you carry.`);
   if (Number(v['health.cold_percent']) > 0) out.push('Sleeping away from home, and wet weather, can give you a cold. It lasts two days, costs health and makes work half as slow again. Medicine cures it at once.');
+  if (r.items[HANDY]) out.push(`A tool makes all gathering faster${r.items[HANDY]!.wearLimit ? `, and wears out after ${r.items[HANDY]!.wearLimit} uses` : ''}.`);
   out.push(`Offers stay on the market for ${v['offer.days']} day(s). The town pays ${v['work.public_wage']} coins for repair work while it has money.`);
   if (Number(v['town.spend_percent']) > 0) out.push(`At nine each morning the town spends ${v['town.spend_percent']}% of what it can spare at the market, from the poorest sellers first: medicine for the ill, bread or meals for the poor, planks for repairs. It buys only what is on offer at a fair price.`);
   for (const [name, a] of Object.entries(r.actions)) if (a.enabled && a.coins !== 0) out.push(`"${name}" costs ${amount(a.coins)}.`);

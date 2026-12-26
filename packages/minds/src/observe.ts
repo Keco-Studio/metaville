@@ -1,5 +1,5 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Bundle, type Character, type Id, type Law, type Offer, type Pos, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { actionError, countItem, distance, hired, holderOf, makerOf, recentPrice, tile, trained, usable } from '@metaville/sim';
+import { actionError, countItem, distance, HANDY, hired, holderOf, makerOf, recentPrice, tile, trained, usable } from '@metaville/sim';
 import type { Memory } from './budget';
 
 export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[] };
@@ -55,6 +55,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
       ...worth(s, me),
       ...lacking(s, me),
       properFood(s, me),
+      handyTool(s, me),
       me.lastError && `Your last action failed: ${me.lastError}.`,
     ]),
     section('Waiting for your answer', Object.values(s.proposals).filter(p => p.to === id && !(p.kind === 'work' && p.coins > 0)).slice(0, REQUESTS).map(p => {
@@ -135,6 +136,14 @@ function properFood(s: WorldState, me: Character): string | false {
   const feeds = (item: string): number => own(s.rules.items, item)?.feeds ?? 0, carried = Math.max(0, ...me.items.map(k => feeds(k.item)));
   const o = Object.values(s.offers).filter(x => x.side === 'sell' && x.by !== me.id && feeds(x.item) > carried && x.unitPrice * 3 <= me.coins).sort((a, b) => feeds(b.item) - feeds(a.item) || a.unitPrice - b.unitPrice)[0];
   return !!o && `You can well afford proper food, better than what you carry: ${o.item} from ${nameOf(s, o.by)} for ${o.unitPrice}: {"type":"take_offer","offerId":"${o.id}","qty":1}`;
+}
+
+const GATHERERS = new Set(['farmer', 'fisher', 'woodcutter', 'miner', 'forager']);
+/** A tool for sale, for those who live by gathering and can well afford it. */
+function handyTool(s: WorldState, me: Character): string | false {
+  if (!GATHERERS.has(me.job) || countItem(s, holderOf(me), HANDY) > 0 || !s.rules.actions.take_offer.enabled) return false;
+  const o = Object.values(s.offers).filter(x => x.side === 'sell' && x.item === HANDY && x.by !== me.id && x.unitPrice * 2 <= me.coins).sort((a, b) => a.unitPrice - b.unitPrice)[0];
+  return !!o && `With a tool you would gather much faster: ${nameOf(s, o.by)} sells one for ${o.unitPrice}: {"type":"take_offer","offerId":"${o.id}","qty":1}`;
 }
 
 /** Who is really ill or hungry, so that nobody has to imagine it. */

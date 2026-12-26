@@ -6,6 +6,9 @@ const PRACTISED = 5;
 /** How much longer it takes whoever does not know how. */
 export const UNTRAINED = 3;
 
+/** What makes gathering faster even where it can be done by hand, and how much of the time is left. */
+export const HANDY = 'tool', HANDIER = 0.6;
+
 /** Whether they make this as fast as it can be made: by trade, by practice, or because it is nobody's trade. */
 export function trained(s: WorldState, ch: Character, recipe: string): boolean {
   const skill = own(s.rules.recipes, recipe)?.skill;

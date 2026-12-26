@@ -45,3 +45,10 @@ test('people know that there is nobody in town besides the people in town', () =
   expect(see()).toContain('Only 10 people live here, you among them. None of them has workers, family or guests besides these 10.');
   b!.illUntil = s.tick + 900; expect(see()).toContain(`Ill: ${b!.name}.`); expect(see()).not.toContain('no fever');
 });
+test('gatherers without a tool hear what one would do for them, if they can afford it', () => {
+  const s = createWorld(1, 10), by = (job: string) => Object.values(s.characters).find(c => c.job === job)!, me = by('farmer'), see = () => observe(s, me.id, none), said = 'With a tool you would gather much faster';
+  me.coins = 60; expect(see()).not.toContain(said); s.offers.o8 = { id: 'o8', by: by('carpenter').id, side: 'sell', item: 'tool', qty: 2, unitPrice: 14, expiresTick: s.tick + 900 } as never;
+  expect(see()).toContain(`${said}: ${by('carpenter').name} sells one for 14: {"type":"take_offer","offerId":"o8","qty":1}`);
+  me.coins = 20; expect(see()).not.toContain(said); me.coins = 60; createItem(s, { kind: 'character', id: me.id }, 'tool', 1); expect(see()).not.toContain(said);
+  expect(JSON.stringify(thoughtPrompt(s, me.id, none, ''))).toContain('A tool makes all gathering faster');
+});
