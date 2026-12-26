@@ -31,7 +31,7 @@ test('the world keeps its own copy of the rules', () => {
   expect(s.rules.values['nature.growth']).toBe(1);
 });
 test('removing a recipe stops the work without a crash', () => {
-  const s = testWorld(); give(s, 'c1', 'flour', 1);
+  const s = testWorld(); s.characters.c1!.job = 'baker'; give(s, 'c1', 'flour', 1);
   s.buildings.b1 = { id: 'b1', kind: 'bakery', pos: { x: 2, y: 3 }, ownerId: null, condition: 100 };
   applyTick(s, [plan('c1', { type: 'craft', recipe: 'bread', targetId: 'b1' })]); run(s, 5);
   const r = structuredClone(s.rules); delete r.recipes.bread;

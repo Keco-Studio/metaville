@@ -1,5 +1,5 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Bundle, type Character, type Id, type Law, type Offer, type Pos, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { actionError, countItem, distance, hired, holderOf, recentPrice, tile, usable } from '@metaville/sim';
+import { actionError, countItem, distance, hired, holderOf, makerOf, recentPrice, tile, trained, usable } from '@metaville/sim';
 import type { Memory } from './budget';
 
 export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[] };
@@ -79,7 +79,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
     section('You can make now', Object.entries(s.rules.recipes).filter(([, r]) => Object.entries(r.in).every(([i, n]) => have(i) >= n)).flatMap(([name, r]) => {
       if (!r.building) return actionError(s, id, { type: 'craft', recipe: name, targetId: null }) ? [] : [`${name}: {"type":"craft","recipe":"${name}","targetId":null}`];
       const b = near(s.buildings).find(x => x.kind === r.building && usable(s, x) && !actionError(s, id, { type: 'craft', recipe: name, targetId: x.id }));
-      return b ? [`${name}: {"type":"craft","recipe":"${name}","targetId":"${b.id}"}`] : [];
+      return b ? [`${name}${slower(s, me, name)}: {"type":"craft","recipe":"${name}","targetId":"${b.id}"}`] : [];
     })),
     townWork(s),
   ].filter(Boolean).join('\n\n');
@@ -101,6 +101,12 @@ function worth(s: WorldState, me: Character): string[] {
     const whole = (n: number): number => Math.round(n * 10) / 10, gain = whole(price * r.qty - cost);
     return [`To make ${r.qty} ${r.out} takes ${Object.entries(r.in).map(([i, n]) => `${n} ${i}`).join(' and ')}, worth about ${whole(cost)} coins. It sells for about ${whole(price * r.qty)}: ${gain > 0 ? `you earn ${gain} on each.` : gain === 0 ? 'you earn nothing.' : `you lose ${-gain} on each. Ask more for it, pay less, or gather what it takes yourself.`}`];
   });
+}
+/** Said beside what they can make but others make better. */
+function slower(s: WorldState, me: Character, recipe: string): string {
+  if (trained(s, me, recipe)) return '';
+  const m = makerOf(s, recipe);
+  return m ? ` (not your trade: it takes you three times as long as ${nameOf(s, m.id)}, who sells it)` : ' (not your trade: it takes you three times as long)';
 }
 const PILE = 12, HUNGRY_ENOUGH = 70, WELL_OFF = 30;
 /** What they make and nobody buys. */

@@ -26,3 +26,8 @@ test('makers hear what their goods cost to make and what they bring', () => {
   sold('grain', 2); expect(see()).toContain('you earn 1 on each');
   delete s.offers.xgrain; delete s.offers.xflour; expect(see()).not.toContain('To make 1 flour');
 });
+test('people know what is not their trade, and who does it well', () => {
+  const s = createWorld(1, 10), by = (job: string) => Object.values(s.characters).find(c => c.job === job)!, inn = Object.values(s.buildings).find(b => b.kind === 'inn')!, fisher = by('fisher'), cook = by('cook');
+  for (const c of [fisher, cook]) { c.pos = { ...inn.pos }; createItem(s, { kind: 'character', id: c.id }, 'fish', 1); createItem(s, { kind: 'character', id: c.id }, 'berries', 1); }
+  expect(observe(s, fisher.id, none)).toContain(`meal (not your trade: it takes you three times as long as ${cook.name}, who sells it)`); expect(observe(s, cook.id, none)).not.toContain('not your trade');
+});

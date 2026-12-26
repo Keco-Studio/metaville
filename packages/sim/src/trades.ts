@@ -1,0 +1,15 @@
+import { own, type Character, type WorldState } from '@metaville/shared';
+
+const TRADES: Record<string, string> = { miller: 'milling', baker: 'baking', cook: 'cooking', carpenter: 'carpentry', healer: 'healing' };
+/** How much practice makes up for not having the trade: about fifty pieces of work. */
+const PRACTISED = 5;
+/** How much longer it takes whoever does not know how. */
+export const UNTRAINED = 3;
+
+/** Whether they make this as fast as it can be made: by trade, by practice, or because it is nobody's trade. */
+export function trained(s: WorldState, ch: Character, recipe: string): boolean {
+  const skill = own(s.rules.recipes, recipe)?.skill;
+  return !skill || !Object.values(TRADES).includes(skill) || own(TRADES, ch.job) === skill || (own(ch.skills, skill) ?? 0) >= PRACTISED;
+}
+/** Someone in town whose trade it is. */
+export const makerOf = (s: WorldState, recipe: string): Character | undefined => Object.values(s.characters).find(c => !c.lodged && own(TRADES, c.job) === own(s.rules.recipes, recipe)?.skill);

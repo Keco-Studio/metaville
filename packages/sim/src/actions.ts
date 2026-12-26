@@ -1,5 +1,6 @@
 import { TICKS_PER_DAY, isNight, own, type Action, type ActionError, type ActionName, type Character, type Cond, type Expr, type Pos, type Proposal, type WorldEvent, type WorldState } from '@metaville/shared';
 import { befriend, helpFactor } from './creatures';
+import { trained, UNTRAINED } from './trades';
 import { clampNeed, emit, limitNote, note, relate, runEffects } from './effects';
 import { RULE_WORK, WorkLimit, evalCond, evalExpr, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, wearTool } from './inventory';
@@ -81,7 +82,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       }
       return Object.entries(r.in).every(([i, n]) => countItem(s, holderOf(ch), i) >= n) ? null : 'no_item';
     },
-    baseTicks: (s, _ch, a) => own(s.rules.recipes, a.recipe)?.ticks ?? 1,
+    baseTicks: (s, ch, a) => (own(s.rules.recipes, a.recipe)?.ticks ?? 1) * (trained(s, ch, a.recipe) ? 1 : UNTRAINED),
     finish: (c, ch, a) => {
       const r = c.state.rules.recipes[a.recipe]!;
       for (const [i, n] of Object.entries(r.in)) destroyItem(c.state, holderOf(ch), i, n);

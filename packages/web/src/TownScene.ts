@@ -145,7 +145,7 @@ export class TownScene extends Phaser.Scene {
   setWeather(kind: Weather['kind']): void {
     this.weather = kind;
     for (const f of [...this.fall, ...this.drops]) f.destroy();
-    this.fall = []; this.drops = [];
+    this.fall = []; this.drops = []; this.dry?.roof.destroy(); this.dry = null;
     if (!this.world) return;
     const { n, snow } = fallOf(kind, false);
     if (n > 0) this.fall = [1, 0.7].map(k => this.add.tileSprite(0, 0, 8, 8, this.pics.fall(kind)).setOrigin(0).setDepth(DEPTH.fall).setAlpha(k * (snow ? 1 : 0.8)));
@@ -583,7 +583,21 @@ export class TownScene extends Phaser.Scene {
       const k = i ? 0.72 : 1, sway = f.snow ? Math.sin(t * 0.7 + i * 2) * 14 : 0, wrap = (a: number): number => Math.round(a / big) % 256;
       l.setVisible(f.n > 0).setPosition(v.x, v.y).setSize(v.width, v.height).setTileScale(big).setTilePosition(wrap(v.x - t * f.aside * k + sway) + i * 97, wrap(v.y - t * f.down * k) + i * 61);
     });
+    this.keepDry();
     this.drops.forEach((d, i) => { const k = t * 2.6 + hash(i, 1, 171), turn = Math.floor(k); d.setVisible(f.n > 0).setPosition(Math.round(v.x + hash(turn, i, 172) * v.width), Math.round(v.y + hash(turn, i, 173) * v.height)).setAlpha((1 - (k - turn)) * 0.8).setScale(big * (0.6 + (k - turn) * 0.6)); });
+  }
+
+  /** Keeps the rain out of open rooms: the roof is only gone for whoever watches. */
+  private dry: { roof: Phaser.GameObjects.Container; of: string } | null = null;
+  private keepDry(): void {
+    const of = this.fall.length > 0 ? [...this.opened.keys()].join() : '';
+    if (this.dry?.of === of || (!this.dry && of === '')) return;
+    for (const l of this.fall) l.filters?.external.clear();
+    this.dry?.roof.destroy(); this.dry = null;
+    if (of === '') return;
+    const roof = new Phaser.GameObjects.Container(this, 0, 0, [...this.opened.values()].map(o => new Phaser.GameObjects.Image(this, o.image.x, o.image.y, o.image.texture).setOrigin(o.image.originX, o.image.originY)));
+    for (const l of this.fall) l.enableFilters().filters!.external.addMask(roof, true, this.cameras.main, 'world');
+    this.dry = { roof, of };
   }
 
   /** Petals drifting by day, fireflies after dark. */

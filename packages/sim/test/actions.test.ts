@@ -61,7 +61,7 @@ test('cutting a tree needs a tool and wears it out', () => {
   expect(audit(s)).toEqual([]);
 });
 test('crafting, eating, giving and talking', () => {
-  const s = testWorld(); give(s, 'c1', 'flour', 1);
+  const s = testWorld(); s.characters.c1!.job = 'baker'; give(s, 'c1', 'flour', 1);
   s.buildings.b1 = { id: 'b1', kind: 'bakery', pos: { x: 5, y: 5 }, ownerId: 'c1', condition: 100 };
   s.characters.c1!.needs.fed = 40; s.characters.c2!.needs.fed = 40;
   applyTick(s, [plan('c1', { type: 'craft', recipe: 'bread', targetId: 'b1' }, { type: 'give', targetId: 'c2', item: 'bread', qty: 1 }, { type: 'talk', targetId: 'c2', text: 'Fresh!' })]);
@@ -92,7 +92,7 @@ test('repairing costs a plank', () => {
   expect(countItem(s, C('c1'), 'plank')).toBe(0);
 });
 test('a new plan interrupts a walk but not a craft', () => {
-  const s = testWorld(); give(s, 'c1', 'flour', 1);
+  const s = testWorld(); s.characters.c1!.job = 'baker'; give(s, 'c1', 'flour', 1);
   s.buildings.b1 = { id: 'b1', kind: 'bakery', pos: { x: 2, y: 3 }, ownerId: null, condition: 100 };
   applyTick(s, [plan('c1', { type: 'craft', recipe: 'bread', targetId: 'b1' })]); run(s, 5);
   applyTick(s, [plan('c1', { type: 'move', to: { x: 0, y: 0 } })]); run(s, 400);
@@ -229,5 +229,5 @@ test('with walking free, as today, a week of routine is unchanged', () => {
   const s = createWorld(1, 10); for (let i = 0; i < 7 * TICKS_PER_DAY; i++) applyTick(s, []);
   const { weather, season, disasters, lastDisaster, ...rest } = s; void [weather, season, disasters, lastDisaster];
   for (const c of Object.values(s.characters) as Partial<Character>[]) { delete c.lodged; delete c.joined; }
-  expect(hashState(rest as typeof s)).toBe('1796bdc0969768');
+  expect(hashState(rest as typeof s)).toBe('dd02683e7c708');
 });

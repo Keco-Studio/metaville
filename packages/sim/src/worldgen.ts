@@ -142,7 +142,7 @@ function settle(s: WorldState, job: string, i: number, homeId: Id): Character {
   };
   s.characters[id] = p;
   s.buildings[homeId]!.ownerId = id;
-  createItem(s, { kind: 'character', id }, 'bread', 5);
+  createItem(s, { kind: 'character', id }, 'bread', 2);
   if (job === 'woodcutter' || job === 'miner') createItem(s, { kind: 'character', id }, 'tool', 1);
   return p;
 }
