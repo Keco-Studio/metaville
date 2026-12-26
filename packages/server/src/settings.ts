@@ -10,6 +10,8 @@ export type MindSettings = {
   cap?: number;
   /** A limit of its own for one stretch of running, across days and restarts. */
   run?: { id: string; limit: number };
+  /** False if nobody is to change the world. */
+  world?: boolean;
   /** Where spending is kept, if not in the usual place. */
   billing?: string;
 };
@@ -38,7 +40,7 @@ export function mindsFrom(env: NodeJS.ProcessEnv): MindSettings | undefined {
   const model = env.METAVILLE_MODEL?.trim() || 'deepseek-flash', url = env.METAVILLE_DEEPSEEK_URL?.trim(), run = env.METAVILLE_RUN?.trim();
   checkModel(model);
   return {
-    key, model, billing: billingPath(env), cap: env.METAVILLE_DAILY_CAP === undefined ? 10 : dollars('METAVILLE_DAILY_CAP', env.METAVILLE_DAILY_CAP),
+    key, model, world: env.METAVILLE_WORLD_MIND?.trim() !== 'off', billing: billingPath(env), cap: env.METAVILLE_DAILY_CAP === undefined ? 10 : dollars('METAVILLE_DAILY_CAP', env.METAVILLE_DAILY_CAP),
     ...(url ? { url } : {}), ...(run ? { run: { id: run, limit: dollars('METAVILLE_RUN_LIMIT', env.METAVILLE_RUN_LIMIT) } } : {}),
   };
 }

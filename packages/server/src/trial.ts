@@ -11,9 +11,9 @@ let stopNow: (() => void) | null = null;
 let round = 0;
 
 /** Lives through some days on a copy, in a thread of its own, with and without the changes. One at a time; later calls wait. Never rejects. */
-export function runTrial(s: WorldState, changes: RuleChange[], { timeoutMs = TIMEOUT_MS, days = DAYS } = {}): Promise<TrialResult> {
+export function runTrial(s: WorldState, changes: RuleChange[], { timeoutMs = TIMEOUT_MS, days = DAYS, place }: { timeoutMs?: number; days?: number; place?: { count: number } } = {}): Promise<TrialResult> {
   // Copied now, because the world will have moved on by the time its turn comes.
-  const mine = round, state = structuredClone(s), result = last.then(() => (mine === round ? work({ state, changes, days }, timeoutMs) : no('the trial was stopped')));
+  const mine = round, state = structuredClone(s), result = last.then(() => (mine === round ? work({ state, changes, days, place }, timeoutMs) : no('the trial was stopped')));
   last = result;
   return result;
 }

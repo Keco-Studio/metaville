@@ -103,3 +103,12 @@ test('a cap that is not a positive number is refused at the start, in plain word
   expect(mindsFrom({ DEEPSEEK_API_KEY: 'k' })).toMatchObject({ cap: 10, model: 'deepseek-flash' });
   expect(() => mindsFrom({ DEEPSEEK_API_KEY: 'k', METAVILLE_RUN: 'hour' })).toThrow('METAVILLE_RUN_LIMIT');
 });
+test('at the hour the world mind reviews the town with the larger model, and can be switched off', async () => {
+  fake.reply({ text: JSON.stringify({ thought: 'x', actions: [{ type: 'wait', ticks: 3000 }], do: 'nature', reason: 'Dry.', input: { kind: 'set_weather', weather: 'rain', hours: 3 } }) });
+  const run = async (world: boolean) => {
+    const dir = folder(), s = createWorld(1, 10); s.tick = 35_990; const st = new Store(join(dir, 'world.db')); st.saveSnapshot(s); st.close(); fake.bodies.length = 0;
+    const b = await startServer({ port: 0, dbPath: join(dir, 'world.db'), seed: 1, residents: 10, minds: { key: KEY, url: fake.url, cap: 1, billing: join(dir, 'billing.db'), world } }); open.push(b);
+    await until(() => b.tick() > 36_006); await b.close(); open = []; const back = new Store(join(dir, 'world.db')).restore()!; return { asked: fake.bodies.filter(x => x.model === 'deepseek-v4-pro').length, weather: back.weather.kind };
+  };
+  expect(await run(true)).toEqual({ asked: 1, weather: 'rain' }); expect(await run(false)).toEqual({ asked: 0, weather: 'clear' });
+}, 30_000);

@@ -12,3 +12,5 @@ export * from './minds';
 export * from './digest';
 export * from './worldPrompt';
 export * from './worldReply';
+export * from './news';
+export * from './worldMind';

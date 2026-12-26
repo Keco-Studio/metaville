@@ -1,10 +1,11 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { Input, WorldEvent, WorldState } from '@metaville/shared';
+import type { Id, Input, WorldEvent, WorldState } from '@metaville/shared';
 import { applyTick, deserialize, serialize } from '@metaville/sim';
 import Database from 'better-sqlite3';
 
 const KEEP_SNAPSHOTS = 144;
+export type Attempt = { lawIds: Id[]; reason: string };
 
 /** The saved world: snapshots, plus every input since, so any later moment can be worked out again. */
 export class Store {
@@ -27,6 +28,9 @@ export class Store {
       CREATE INDEX IF NOT EXISTS memories_character ON memories (character, kind, tick);
       CREATE TABLE IF NOT EXISTS stats (tick INTEGER PRIMARY KEY, body TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS laws (id INTEGER PRIMARY KEY, tick INTEGER NOT NULL, law TEXT NOT NULL, body TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS reviews (id INTEGER PRIMARY KEY, tick INTEGER NOT NULL, text TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS decisions (law TEXT PRIMARY KEY, tick INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS verdicts (law TEXT PRIMARY KEY, tick INTEGER NOT NULL, body TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS ideas (id INTEGER PRIMARY KEY, tick INTEGER NOT NULL, text TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);`);
     this.sql = {
@@ -65,6 +69,18 @@ export class Store {
     });
   }
 
+  /** Saves the world as it is, and that these laws are about to take effect. */
+  beginAttempt(s: WorldState, lawIds: Id[]): void {
+    this.transaction(() => { this.saveSnapshot(s); this.setAttempt({ lawIds, reason: 'The world stopped as it took effect.' }); });
+  }
+  setAttempt(a: Attempt): void { this.db.prepare("INSERT OR REPLACE INTO meta VALUES ('attempting', ?)").run(JSON.stringify(a)); }
+  endAttempt(): void { this.db.prepare("DELETE FROM meta WHERE key = 'attempting'").run(); }
+  /** Laws that were about to take effect when the world stopped. */
+  attempting(): Attempt | null {
+    const row = this.db.prepare("SELECT value FROM meta WHERE key = 'attempting'").get() as { value: string } | undefined;
+    return row ? JSON.parse(row.value) as Attempt : null;
+  }
+
   setLastTick(tick: number): void { this.sql.last.run(String(tick)); }
 
   /** The world as it was at the last recorded tick, or null if nothing has been saved. */
@@ -85,13 +101,18 @@ export class Store {
    * A full copy is written first. Returns the tick it went back to, or null if the rules have not changed.
    */
   recover(backupPath: string): number | null {
-    const row = this.db.prepare(`SELECT tick FROM snapshots WHERE tick <
-      (SELECT MAX(tick) FROM inputs WHERE json_extract(body, '$.kind') = 'set_rules') ORDER BY tick DESC LIMIT 1`).get() as { tick: number } | undefined;
+    const changed = this.db.prepare("SELECT MAX(tick) AS tick FROM inputs WHERE json_extract(body, '$.kind') IN ('set_rules', 'enact_law')").get() as { tick: number | null };
+    const row = this.db.prepare('SELECT tick FROM snapshots WHERE tick < ? ORDER BY tick DESC LIMIT 1').get(changed.tick) as { tick: number } | undefined;
     if (!row) return null;
+    const enacted = this.db.prepare("SELECT json_extract(body, '$.lawId') AS id FROM inputs WHERE tick = ? AND json_extract(body, '$.kind') = 'enact_law'").all(changed.tick) as { id: Id }[];
+    const lawIds = [...enacted.map(x => x.id), ...(this.attempting()?.lawIds ?? [])];
     this.db.prepare('VACUUM INTO ?').run(backupPath);
     this.transaction(() => {
-      for (const table of ['snapshots', 'inputs', 'events', 'memories', 'stats', 'laws', 'ideas']) this.db.prepare(`DELETE FROM ${table} WHERE tick > ?`).run(row.tick);
+      for (const table of ['snapshots', 'inputs', 'events', 'memories', 'stats', 'laws', 'ideas', 'reviews', 'decisions', 'verdicts']) this.db.prepare(`DELETE FROM ${table} WHERE tick > ?`).run(row.tick);
       this.setLastTick(row.tick);
+      // Those laws must not simply take effect again. The next start withdraws them.
+      this.endAttempt();
+      if (lawIds.length > 0) this.setAttempt({ lawIds, reason: 'The world was taken back to before it.' });
     });
     return row.tick;
   }

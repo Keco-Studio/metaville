@@ -1,6 +1,7 @@
 import { Inbox } from '@metaville/minds';
 import { TICKS_PER_SECOND, type Id, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
 import { applyTick, audit } from '@metaville/sim';
+import type { LawKeeper } from './lawKeeper';
 import type { Store } from './store';
 
 const SNAPSHOT_EVERY = 3000;
@@ -16,6 +17,7 @@ export class WorldLoop {
   private failListeners = new Set<(e: unknown) => void>();
   private timer: NodeJS.Timeout | undefined;
   private failed = false;
+  private keeper: LawKeeper | null = null;
 
   constructor(readonly state: WorldState, private readonly store: Store) { store.saveSnapshot(state); }
 
@@ -29,11 +31,15 @@ export class WorldLoop {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   }
+  /** Whoever looks after the laws. */
+  keep(keeper: LawKeeper): void { this.keeper = keeper; }
   onFail(fn: (e: unknown) => void): void { this.failListeners.add(fn); }
 
   step(): void {
     if (this.failed) return;
-    const s = this.state, inputs = this.inbox.drain(this.state), tick = s.tick + 1;
+    const s = this.state, tick = s.tick + 1, inputs = [...(this.keeper?.beforeTick(s, tick) ?? []), ...this.inbox.drain(s)];
+    const laws = inputs.flatMap(x => (x.kind === 'enact_law' ? [x.lawId] : []));
+    if (laws.length > 0) return this.enact(tick, inputs, laws);
     if (inputs.some(x => x.kind === 'set_rules')) this.store.saveSnapshot(s);
     if (inputs.length > 0) this.store.logInputs(tick, inputs);
     let events: WorldEvent[];
@@ -52,9 +58,40 @@ export class WorldLoop {
     // Saved together, so a restart neither loses nor repeats an event.
     if (events.length > 0 || tick % SAVE_TICK_EVERY === 0) this.store.transaction(() => {
       this.store.logEvents(events);
+      this.keeper?.record(s, events);
       this.store.setLastTick(tick);
     });
+    this.done(tick, events);
+  }
+
+  /** A tick in which a law takes effect. All of it is saved at once, or none, and the world can always start again from just before. */
+  private enact(tick: number, inputs: Input[], laws: Id[]): void {
+    const s = this.state;
+    let events: WorldEvent[] = [];
+    this.store.beginAttempt(s, laws);
+    try {
+      this.store.transaction(() => {
+        this.store.logInputs(tick, inputs);
+        events = applyTick(s, inputs);
+        const problems = audit(s);
+        if (problems.length > 0) throw new Error(problems.slice(0, 3).join('; '));
+        this.store.logEvents(events);
+        this.keeper?.record(s, events);
+        this.store.setLastTick(tick);
+        this.store.endAttempt();
+      });
+    } catch (e) {
+      this.store.setAttempt({ lawIds: laws, reason: `The world stopped as it took effect: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300) });
+      return this.fail(new Error(`tick ${tick} failed as a law took effect`, { cause: e }));
+    }
+    this.inbox.seen(events);
+    this.done(tick, events);
+  }
+
+  private done(tick: number, events: WorldEvent[]): void {
+    const s = this.state;
     if (tick % SNAPSHOT_EVERY === 0) this.store.saveSnapshot(s);
+    this.keeper?.onTick(s);
     for (const fn of this.listeners) fn(s, events);
   }
 

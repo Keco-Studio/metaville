@@ -16,7 +16,7 @@ test('a trial leaves the real world untouched, and says how both towns fared', a
 test('the world keeps its pace during a trial', async () => {
   const server = await startServer({ port: 0, dbPath: join(mkdtempSync(join(tmpdir(), 'metaville-')), 'world.db'), seed: 1, residents: 25 });
   const trial = runTrial(createWorld(1, 25), tax), t = server.tick(); await new Promise(r => setTimeout(r, 5000));
-  const ticks = server.tick() - t; await server.close(); expect(ticks).toBeGreaterThanOrEqual(23); expect((await trial).ok).toBe(true);
+  const ticks = server.tick() - t; expect((await trial).ok).toBe(true); await server.close(); expect(ticks).toBeGreaterThanOrEqual(23);
 }, 90_000);
 test('a trial that takes too long is stopped and refused', async () => {
   const from = Date.now(), r = await runTrial(createWorld(1, 25), tax, { timeoutMs: 50 });

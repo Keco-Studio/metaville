@@ -1,0 +1,44 @@
+import { own, type Id, type WorldEvent, type WorldState } from '@metaville/shared';
+import { quoted } from './observe';
+
+const TALK = 8;
+const WEATHER: Record<string, string> = { clear: 'The sky cleared.', rain: 'It began to rain.', storm: 'A storm broke.', drought: 'A drought began.', snow: 'It began to snow.' };
+/** What people do all day, told as totals. */
+const TOTALS: Record<string, string> = { item_gathered: 'Gathered', item_crafted: 'Made', item_eaten: 'Eaten', item_sold: 'Sold', offer_expired: 'Offered without a buyer' };
+
+/** What happened in town, in words, for the world mind. */
+export function townNews(s: WorldState, events: WorldEvent[]): string[] {
+  const who = (id: Id | undefined): string => quoted(own(s.characters, id)?.name ?? 'someone', 30), out: string[] = [], talk: string[] = [], totals = new Map<string, Map<string, number>>();
+  for (const e of events) {
+    const d = e.data, title = `"${quoted(String(d.title), 60)}"`, because = `"${quoted(String(d.reason), 300)}"`;
+    if (TOTALS[e.type]) {
+      const t = totals.get(e.type) ?? new Map<string, number>();
+      t.set(String(d.item), (t.get(String(d.item)) ?? 0) + Number(d.qty ?? 1)); totals.set(e.type, t);
+      continue;
+    }
+    switch (e.type) {
+      case 'talked': talk.push(`${who(e.actorId)} said to ${who(e.targetId)}: "${quoted(String(d.text), 120)}"`); break;
+      case 'character_collapsed': out.push(`${who(e.actorId)} collapsed.`); break;
+      case 'building_built': out.push(`${who(e.actorId)} built a ${d.kind}.`); break;
+      case 'befriended': out.push(`${who(e.actorId)} made friends with a ${d.species}.`); break;
+      case 'food_spoiled': out.push(`${d.qty} food spoiled.`); break;
+      case 'weather_changed': out.push(WEATHER[String(d.weather)] ?? 'The weather changed.'); break;
+      case 'season_changed': out.push(`It became ${d.season}.`); break;
+      case 'disaster_warned': out.push(`A ${d.disaster} was announced: ${because}`); break;
+      case 'disaster_struck': out.push(`A ${d.disaster} struck.`); break;
+      case 'region_opened': out.push(`New land was opened in the ${d.side}: ${d.region}.`); break;
+      case 'placed': out.push(`${d.count} ${d.what} appeared.`); break;
+      case 'nature_refused': out.push(`Your wish (${d.what}) could not be met: ${quoted(String(d.reason))}.`); break;
+      case 'law_announced': out.push(`The law ${title} was announced.`); break;
+      case 'law_refused': out.push(`${title} was refused: ${because}`); break;
+      case 'law_amended': out.push(`The law ${title} was softened: ${because}`); break;
+      case 'law_delayed': out.push(`The law ${title} was put off by a minute.`); break;
+      case 'law_withdrawn': out.push(`The law ${title} was withdrawn: ${because}`); break;
+      case 'law_enacted': out.push(`The law ${title} took effect.`); break;
+      case 'announcement': out.push(`It was announced: "${quoted(String(d.text))}"`);
+    }
+  }
+  const sums = [...totals].map(([type, t]) => `${TOTALS[type]}: ${[...t].map(([item, n]) => `${n} ${item}`).join(', ')}.`);
+  // The last lines are kept when room runs out, so what matters most comes last.
+  return [...talk.slice(-TALK), ...sums, ...out];
+}

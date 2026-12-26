@@ -1,6 +1,6 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR, hourOf, type Id, type RuleChange, type WorldState } from '@metaville/shared';
 import { audit } from './audit';
-import { lawful } from './laws';
+import { bringIn, lawful } from './laws';
 import { releaseDisabled } from './market';
 import { measure, type Measures } from './measure';
 import { cloneState } from './snapshot';
@@ -71,11 +71,11 @@ export function judge(without: TrialDay[], changed: TrialDay[]): string | null {
 }
 
 /** Lives through some days with and without the changes. The world given is left alone. */
-export function tryLaw(s: WorldState, changes: RuleChange[], count = 6, baseline?: Lived): TrialResult {
+export function tryLaw(s: WorldState, changes: RuleChange[], count = 6, baseline?: Lived, put?: { count: number }): TrialResult {
   const next = lawful(s, changes);
   if (!next.ok) return { ok: false, reason: next.reason, without: [], with: [] };
   const without = baseline ?? liveDays(s, count);
-  const changed = liveDays(s, count, t => { t.rules = structuredClone(next.rules); t.ruleVersion++; releaseDisabled(t); }, days => judge(without.days, days) !== null);
+  const changed = liveDays(s, count, t => { t.rules = structuredClone(next.rules); t.ruleVersion++; releaseDisabled(t); if (put) bringIn(t, s.rules, changes, put.count); }, days => judge(without.days, days) !== null);
   const reason = changed.problem ?? judge(without.days, changed.days) ?? (without.problem && `it could not be compared: ${without.problem}`);
   const days = { without: without.days, with: changed.days };
   return reason ? { ok: false, reason, ...days } : { ok: true, ...days };

@@ -4,6 +4,7 @@ import { checkRulesAgainstWorld, note } from './effects';
 import { newId } from './inventory';
 import type { ActionKind } from './kinds';
 import { releaseDisabled } from './market';
+import { place } from './regions';
 
 export const NOTICE = { small: TICKS_PER_DAY, major: 6 * TICKS_PER_DAY };
 export const LAW_DELAY = 300;
@@ -28,15 +29,24 @@ export function lawRefusal(s: WorldState, changes: RuleChange[]): string | null 
   return pending.filter(l => !l.major).length >= MAX_SMALL ? 'three small laws are waiting already' : null;
 }
 
+/** Puts some of every plant and creature that is new since `old` into the world. */
+export function bringIn(s: WorldState, old: RuleSet, changes: RuleChange[], count: number, tell: (type: string, data: WorldEvent['data']) => void = () => {}): void {
+  for (const c of changes) {
+    if ((c.in !== 'nodes' && c.in !== 'species') || c.to === null || own<unknown>(old[c.in], c.key)) continue;
+    const got = place(s, c.in === 'nodes' ? { node: c.key } : { species: c.key }, count);
+    if (typeof got === 'string') tell('nature_refused', { what: 'place', reason: got }); else tell('placed', { what: c.key, count: got });
+  }
+}
+
 export function applyLaw(s: WorldState, events: WorldEvent[], input: LawInput): void {
   const tell = (type: string, data: WorldEvent['data']): void => { events.push({ tick: s.tick, type, data }); };
   if (input.kind === 'announce_law') {
-    const { title, reason, prediction, changes } = input, no = lawRefusal(s, changes);
+    const { title, reason, prediction, changes, place: put } = input, no = lawRefusal(s, changes);
     if (no) return tell('law_refused', { title, reason: no });
     const next = lawful(s, changes) as { rules: RuleSet }, major = isMajor(s.rules, next.rules), id = newId(s, 'l');
     s.laws[id] = {
       id, title, reason, prediction, changes: structuredClone(changes), announced: structuredClone(changes), major,
-      announcedTick: s.tick, effectTick: s.tick + (major ? NOTICE.major : NOTICE.small), petitions: [], delayed: false,
+      announcedTick: s.tick, effectTick: s.tick + (major ? NOTICE.major : NOTICE.small), petitions: [], delayed: false, ...(put ? { place: put } : {}),
     };
     return tell('law_announced', { law: id, title, reason, days: major ? 6 : 1 });
   }
@@ -65,10 +75,13 @@ export function applyLaw(s: WorldState, events: WorldEvent[], input: LawInput): 
       // It may have become major through a law that came between. Nobody was given notice of that.
       if (!l.major && isMajor(s.rules, next.rules)) return withdraw('it has become a major law since it was announced');
       delete s.laws[l.id];
+      const old = s.rules;
       s.rules = next.rules; s.ruleVersion++;
       releaseDisabled(s);
       tell('law_enacted', about);
-      return tell('rules_changed', { version: s.ruleVersion });
+      tell('rules_changed', { version: s.ruleVersion });
+      if (l.place) bringIn(s, old, l.changes, l.place.count, tell);
+      return;
     }
   }
 }

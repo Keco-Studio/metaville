@@ -23,6 +23,8 @@ export type Law = {
   petitions: Petition[];
   /** Moved back once already. */
   delayed: boolean;
+  /** How many of each new plant or creature appear when it takes effect. */
+  place?: { count: number };
 };
 
 export const WEATHERS = ['clear', 'rain', 'storm', 'drought', 'snow'] as const;
@@ -37,7 +39,7 @@ export type Region = (typeof REGIONS)[number];
 const lawId = z.string().min(1).max(40), reason = z.string().min(1).max(300);
 const changes = z.array(RuleChangeSchema).min(1).max(10) as unknown as z.ZodType<RuleChange[]>;
 export const LAW_INPUTS = [
-  z.strictObject({ kind: z.literal('announce_law'), title: z.string().min(1).max(60), reason, prediction: z.string().min(1).max(200), changes }),
+  z.strictObject({ kind: z.literal('announce_law'), title: z.string().min(1).max(60), reason, prediction: z.string().min(1).max(200), changes, place: z.strictObject({ count: z.number().int().min(1).max(8) }).optional() }),
   z.strictObject({ kind: z.literal('amend_law'), lawId, changes, reason }),
   z.strictObject({ kind: z.literal('withdraw_law'), lawId, reason }),
   z.strictObject({ kind: z.literal('delay_law'), lawId }),

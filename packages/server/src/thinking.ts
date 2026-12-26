@@ -1,15 +1,18 @@
-import { Budget, Line, Minds, checkModel, deepseek, utcDay } from '@metaville/minds';
+import { Budget, Line, Minds, WorldMind, checkModel, deepseek, utcDay } from '@metaville/minds';
 import { BillingStore, billingPath } from './billing';
+import type { History } from './history';
 import type { WorldLoop } from './loop';
 import { mindStore } from './mindStore';
 import type { MindSettings } from './settings';
 import type { Store } from './store';
+import { runTrial } from './trial';
 
 const LAST_ANSWERS_MS = 2000;
+const WORLD_MODEL = 'deepseek-v4-pro', WORLD_TIMEOUT_MS = 180_000;
 const usd = (n: number): string => `$${n.toFixed(n > 0 && n < 0.01 ? 4 : 2)}`;
 
 /** Connects the residents to DeepSeek, or puts them all on habit if there is no key. */
-export function startThinking(loop: WorldLoop, store: Store, o: MindSettings | undefined, say: (line: string) => void): { close(): Promise<void> } {
+export function startThinking(loop: WorldLoop, store: Store, history: History, o: MindSettings | undefined, say: (line: string) => void): { close(): Promise<void> } {
   if (!o) {
     for (const c of Object.values(loop.state.characters)) if (c.driver === 'ai') loop.submit({ kind: 'set_driver', characterId: c.id, driver: 'routine' });
     say('Minds are off: the residents live by habit. To switch them on, put a DeepSeek API key in the file .deepseek-key and start again.');
@@ -25,13 +28,19 @@ export function startThinking(loop: WorldLoop, store: Store, o: MindSettings | u
     const town = new Minds({ line, store: minds, now, generation: id => loop.generation(id), submit: (id, g, inputs) => loop.submitBatch(id, g, inputs) });
     loop.onTick((s, events) => town.onTick(s, events));
     loop.onFail(() => town.stop());
+    // It spends from the same budget. The residents' line already tells the owner when DeepSeek is in trouble.
+    const world = o.world === false ? null : new WorldMind({
+      line: new Line({ ask: deepseek({ key, model: WORLD_MODEL, timeoutMs: WORLD_TIMEOUT_MS, ...(url ? { url } : {}) }), budget, store: minds, model: WORLD_MODEL, now, say, quiet: true }),
+      history, trial: runTrial, unusable: id => minds.unusable(id), submit: i => loop.submit(i), say,
+    });
+    if (world) { loop.onTick((s, events) => world.onTick(s, events)); loop.onFail(() => world.stop()); }
     say(`Minds are on (${model}): ${usd(billing.spent('town', utcDay(now())))} of $${cap} spent today.${run ? ` This run: ${usd(billing.runSpent(run.id))} of $${run.limit}.` : ''}`);
     return {
       close: async () => {
-        town.stop();
+        town.stop(); world?.stop();
         // What a call under way costs is known only once it ends. After a moment, its full reservation stands.
         let timer: NodeJS.Timeout | undefined;
-        await Promise.race([town.idle(), new Promise(r => { timer = setTimeout(r, LAST_ANSWERS_MS); })]);
+        await Promise.race([Promise.all([town.idle(), world?.idle()]), new Promise(r => { timer = setTimeout(r, LAST_ANSWERS_MS); })]);
         clearTimeout(timer);
         billing.close();
       },

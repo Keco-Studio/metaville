@@ -28,7 +28,8 @@ export class Line {
   private readonly refused = new Set<string>();
   private readonly paid: Paid;
 
-  constructor(private readonly o: { ask: Ask; budget: Budget; store: Billing; model: Model; now(): number; say(line: string): void }) { this.paid = paid(o); }
+  /** `quiet` leaves news about DeepSeek to another line. */
+  constructor(private readonly o: { ask: Ask; budget: Budget; store: Billing; model: Model; now(): number; say(line: string): void; quiet?: boolean }) { this.paid = paid(o); }
 
   say(line: string): void { this.o.say(line); }
   pace(): 'full' | 'half' | 'stop' { return this.o.budget.pace(); }
@@ -61,7 +62,7 @@ export class Line {
         if (from < this.lastFailure) return;
         this.failures = 0; this.quietUntil = 0;
         // Under the cap a small question may still fit now and then; that does not make it a new day.
-        if (this.trouble && this.trouble !== 'run' && !(this.trouble === 'cap' && this.capDay === utcDay(now))) { this.trouble = null; this.say('DeepSeek answers again. The residents think for themselves.'); }
+        if (this.trouble && this.trouble !== 'run' && !(this.trouble === 'cap' && this.capDay === utcDay(now))) { this.trouble = null; this.news('DeepSeek answers again. The residents think for themselves.'); }
         return;
       case 'off': this.quietUntil = Infinity; return;
       case 'budget': case 'run':
@@ -85,6 +86,7 @@ export class Line {
     if (this.trouble === t) return;
     this.trouble = t;
     this.capDay = utcDay(this.o.now());
-    this.say(NEWS[t](this.o.budget.cap));
+    this.news(NEWS[t](this.o.budget.cap));
   }
+  private news(line: string): void { if (!this.o.quiet) this.say(line); }
 }

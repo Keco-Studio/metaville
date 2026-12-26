@@ -2,7 +2,7 @@ import type { Input, RuleChange, WorldEvent, WorldState } from '@metaville/share
 import { InputSchema, TICKS_PER_DAY } from '@metaville/shared';
 import { expect, test } from 'vitest';
 import { applyTick, audit, createItem, defaultRules, deserialize, serialize } from '../src/index';
-import { plan, run, testWorld } from './helpers';
+import { marketWorld, plan, run, testWorld } from './helpers';
 
 const law = (title: string, ...changes: RuleChange[]): Input => ({ kind: 'announce_law', title, reason: 'Because.', prediction: 'More.', changes });
 const tax: RuleChange = { in: 'values', key: 'tax.sale_percent', to: 20 }, growth: RuleChange = { in: 'values', key: 'nature.growth', to: 2 };
@@ -92,4 +92,12 @@ test('an old saved world gets an empty list of laws and may petition', () => {
   const back = deserialize(serialize(s)); expect(back.laws).toEqual({}); expect(back.rules.actions.petition.enabled).toBe(true);
   back.rules.actions.petition.enabled = false; expect(deserialize(serialize(back)).rules.actions.petition.enabled).toBe(false);
   expect(defaultRules().actions.petition.enabled).toBe(true);
+});
+test('what a law brings in appears when it takes effect, not before', () => {
+  const s = marketWorld(), to = { item: 'berries', max: 5, regrowPerDay: 1, ticks: 100, skill: 'foraging', tool: null };
+  applyTick(s, [{ kind: 'announce_law', title: 'T', reason: 'R', prediction: 'P', changes: [{ in: 'nodes', key: 'reeds', to }], place: { count: 3 } }]);
+  const l = Object.values(s.laws)[0]!, reeds = () => Object.values(s.nodes).filter(n => n.kind === 'reeds').length;
+  expect(l.place).toEqual({ count: 3 }); expect(reeds()).toBe(0); s.tick = l.effectTick;
+  const ev = applyTick(s, [{ kind: 'enact_law', lawId: l.id }]);
+  expect(reeds()).toBe(3); expect(ev).toContainEqual(expect.objectContaining({ type: 'placed', data: { what: 'reeds', count: 3 } })); expect(audit(s)).toEqual([]);
 });
