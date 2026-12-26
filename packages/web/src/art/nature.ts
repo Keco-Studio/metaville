@@ -176,6 +176,36 @@ export function slabs(long: number, seed: number): Sprite {
   return s;
 }
 
+/** Worn cobbles over one tile, thinning out toward sides that have none next to them (up, right, down, left). */
+export function cobbles(seed: number, open: readonly boolean[]): Sprite {
+  const w = 48, h = 32, s = new Sprite(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const c = cells(x, y, 12, seed, 8), edge = Math.min(open[0] ? y : 99, open[1] ? w - 1 - x : 99, open[2] ? h - 1 - y : 99, open[3] ? x : 99);
+    if (c.edge < 1.3 || (edge < 13 && c.id * 13 > edge)) continue;
+    s.px(x, y, at(P.stone, cl(0.8 - (c.dx + c.dy) * 0.3 + (c.id - 0.5) * 0.2)));
+  }
+  return s;
+}
+/** One tile of a bridge. `along` is true if the road over it runs left and right; `rails` says which of its two sides are over the water. */
+export function bridge(along: boolean, rails: readonly [boolean, boolean], seed: number): Sprite {
+  const w = 48, h = 32, rail = 14, s = new Sprite(w, h + rail), n = along ? 8 : 6;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = along ? x : y, id = hash(fl(k / n), seed, 9); s.px(x, y + rail, k % n === 0 ? P.wood[1]! : at(P.wood, cl(0.7 + (id - 0.5) * 0.26 - (k % n === n - 1 ? 0.12 : 0) + (noise(along ? x : x / 9, along ? y / 9 : y, seed) - 0.5) * 0.2))); }
+  if (along) rails.forEach((on, i) => { if (!on) return; const y = i ? h - 2 : 0; for (const x of [2, 24]) s.rect(x, y + 2, 4, rail, P.wood[2]!); s.rect(0, y, w, 3, P.wood[4]!); s.rect(0, y, w, 1, P.wood[5]!); s.rect(0, y + 3, w, 1, P.wood[1]!); });
+  else rails.forEach((on, i) => { if (!on) return; const x = i ? w - 4 : 0; s.rect(x, 0, 4, h + 2, P.wood[3]!); s.rect(x, 0, 1, h + 2, P.wood[5]!); s.rect(x + 3, 0, 1, h + 2, P.wood[1]!); s.rect(x, h, 4, rail, P.wood[2]!); });
+  return s;
+}
+/** A bed of vegetables, three tiles by two. */
+export function garden(v: number): Sprite {
+  const w = 128, h = 54, s = new Sprite(w, h + 12), kinds = [[P.leaf, P.red], [P.leaf2, P.gold], [P.green, P.violet], [P.leaf, P.plaster]] as const;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const e = Math.min(x, w - 1 - x, y, h - 1 - y) + (noise(x / 5, y / 5, v) - 0.5) * 5; if (e > 0) s.px(x, y + 10, e < 2 ? P.soil[1]! : at(P.soil, cl(0.62 - (y % 17 > 12 ? 0.3 : 0) + (hash(fl(x / 2), y, v) - 0.5) * 0.2))); }
+  for (let r = 0; r < 3; r++) for (let i = 0; i < 8; i++) {
+    const [green, fruit] = kinds[(r + v) % 4]!, x = 12 + i * 15 + hash(i, r, v) * 3, y = 18 + r * 17;
+    foliage(s, [[x - 3, y, 3.6], [x + 3, y, 3.6], [x, y - 3, 4]], green, v + i, 3.5);
+    if (hash(i, r, v + 1) < 0.75) { s.ball(x - 2, y - 1, 1.9, 1.9, fruit, 0.75); s.ball(x + 3, y - 3, 1.6, 1.6, fruit, 0.8); }
+  }
+  return s;
+}
+
 // ---------- animals
 
 export function creature(species: string, f: number): Sprite {

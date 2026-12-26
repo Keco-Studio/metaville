@@ -1,6 +1,6 @@
 import { own, type Look, type Season } from '@metaville/shared';
 import { FALL, RISE, plan } from './angle';
-import { P, Sprite, at, cells, cl, fbm, fl, foliage, hash, noise, rgb, tones, type Ramp } from './pixels';
+import { P, Sprite, at, blend, cells, cl, fbm, fl, foliage, hash, noise, ramp, rgb, tones, type Ramp } from './pixels';
 import { seasoned, snowed } from './season';
 import { blossom } from './nature';
 
@@ -8,19 +8,58 @@ import { blossom } from './nature';
 const EDGE = 24;
 const FLOWERS = [['#fbb0c0', '#fff1c0'], ['#fffaf0', '#f7bd3e'], ['#f2787a', '#ffe08a']];
 
-type Style = { roof: Ramp; paint: Ramp; stone?: boolean; storeys?: 1 | 2; sign?: 'bread' | 'cross' | 'bed' | 'hammer' | 'wheat'; vines?: Ramp; open?: boolean; snow?: boolean };
+type Style = {
+  roof: Ramp; paint: Ramp; storeys?: 1 | 2; sign?: 'bread' | 'cross' | 'bed' | 'hammer' | 'wheat'; vines?: Ramp; open?: boolean; snow?: boolean;
+  /** What the walls are made of, and their color if it is not their own. */
+  walls?: 'plaster' | 'stone' | 'logs' | 'boards' | 'brick'; tint?: Ramp;
+  cover?: 'tiles' | 'thatch' | 'shingles';
+  /** How high the walls are, how steep the roof is, and how much of its ground the front takes up. */
+  eaves?: number; pitch?: number; wide?: number;
+  porch?: boolean;
+  /** What stands against the end wall: see `beside`. */
+  yard?: number;
+};
+const STRAW = ramp('#573a35', '#80583a', '#a87f42', '#c9a354', '#e2c472', '#f4e09c'), MOSSY = ramp('#36402f', '#55603a', '#7d8446', '#a3a457', '#c6c273', '#e3dc9a'), GREY = ramp('#352f45', '#544d60', '#777080', '#99929a', '#b9b1b0', '#d8d0c4');
 
 const STYLES: Record<string, Style> = {
-  bakery: { roof: P.gold.slice(0, 5), paint: P.red, sign: 'bread', open: true, vines: P.leaf },
-  workshop: { roof: P.slate, paint: P.blue, sign: 'hammer', open: true },
+  bakery: { roof: P.gold.slice(0, 5), paint: P.red, sign: 'bread', open: true, vines: P.leaf, walls: 'brick', yard: 1 },
+  workshop: { roof: P.slate, paint: P.blue, sign: 'hammer', open: true, walls: 'boards', tint: P.wood, yard: 0 },
   inn: { roof: P.blue, paint: P.red, storeys: 2, sign: 'bed', open: true, vines: P.leaf },
-  healer: { roof: P.green, paint: P.violet, sign: 'cross', open: true, vines: P.pink },
-  mill: { roof: P.red, paint: P.teal, stone: true, sign: 'wheat', open: true },
+  healer: { roof: P.green, paint: P.violet, sign: 'cross', open: true, vines: P.pink, yard: 2 },
+  mill: { roof: P.red, paint: P.teal, walls: 'stone', sign: 'wheat', open: true },
 };
-const HOUSES: Style[] = [
-  { roof: P.red, paint: P.teal, vines: P.leaf, open: true }, { roof: P.red, paint: P.blue, open: true }, { roof: P.teal, paint: P.red, vines: P.leaf, open: true },
-  { roof: P.violet, paint: P.green, open: true }, { roof: P.red, paint: P.green, vines: P.pink, open: true },
-];
+/** A house shows what whoever lives there does for a living. */
+const HOUSES: Record<string, Style[]> = {
+  farmer: [
+    { cover: 'thatch', roof: STRAW, paint: P.green, tint: tones('#e8bd78'), eaves: 82, pitch: 0.6, yard: 4, vines: P.leaf },
+    { walls: 'boards', tint: tones('#b8483c'), roof: P.slate, paint: P.plaster, pitch: 0.52, yard: 4 },
+    { cover: 'thatch', roof: MOSSY, paint: P.red, eaves: 82, pitch: 0.6, yard: 4 },
+  ],
+  fisher: [
+    { walls: 'boards', tint: tones('#5f97bd'), cover: 'shingles', roof: GREY, paint: P.red, eaves: 84, pitch: 0.34, wide: 0.9, yard: 3 },
+    { walls: 'boards', tint: tones('#e4dcc8'), cover: 'shingles', roof: P.teal, paint: P.blue, eaves: 84, pitch: 0.4, wide: 0.86, yard: 3, porch: true },
+    { walls: 'boards', tint: tones('#58a394'), cover: 'shingles', roof: GREY, paint: P.gold, eaves: 84, pitch: 0.34, wide: 0.9, yard: 3 },
+  ],
+  woodcutter: [
+    { walls: 'logs', cover: 'shingles', roof: P.green, paint: P.red, eaves: 84, pitch: 0.54, porch: true, yard: 0 },
+    { walls: 'logs', cover: 'shingles', roof: P.bark, paint: P.green, eaves: 84, pitch: 0.48, porch: true, yard: 0 },
+  ],
+  miner: [
+    { walls: 'stone', roof: P.slate, paint: P.gold, wide: 0.84, pitch: 0.46, yard: 5 },
+    { walls: 'stone', cover: 'shingles', roof: P.bark, paint: P.blue, wide: 0.88, eaves: 82, pitch: 0.38, yard: 5 },
+  ],
+  forager: [
+    { cover: 'thatch', roof: MOSSY, paint: P.violet, tint: tones('#e6a99a'), eaves: 82, pitch: 0.66, wide: 0.84, vines: P.pink, yard: 2 },
+    { cover: 'thatch', roof: STRAW, paint: P.teal, tint: tones('#a9c08a'), eaves: 82, pitch: 0.66, wide: 0.84, vines: P.leaf, yard: 2 },
+  ],
+  miller: [{ walls: 'stone', roof: P.red, paint: P.teal, storeys: 2, wide: 0.82, pitch: 0.5, yard: 4 }],
+  baker: [{ walls: 'brick', roof: P.gold.slice(0, 5), paint: P.green, storeys: 2, wide: 0.84, pitch: 0.46, yard: 1 }],
+  carpenter: [{ walls: 'boards', tint: P.wood, roof: P.red, paint: P.teal, storeys: 2, wide: 0.9, porch: true, yard: 0 }],
+  cook: [{ tint: tones('#efc765'), roof: P.teal, paint: P.red, storeys: 2, wide: 0.86, pitch: 0.5, vines: P.leaf, yard: 1 }],
+  healer: [{ tint: tones('#c9b3dc'), roof: P.green, paint: P.violet, pitch: 0.58, wide: 0.92, vines: P.pink, yard: 2 }],
+};
+const ANY_HOUSE = Object.values(HOUSES).flat();
+const houseOf = (trade: string | undefined, seed: number): Style => { const all = own(HOUSES, trade) ?? ANY_HOUSE; return { ...all[seed % all.length]!, open: true }; };
 
 /** A place on a building: along the front wall, forward from the back wall, and up. */
 type To = (x: number, y: number, z: number) => [number, number];
@@ -33,23 +72,23 @@ export type Painted = { sprite: Sprite; base: [number, number]; shadow: Sprite; 
 /** How a building invented later is built, from its shape and its two colours. */
 function styled({ shape: s, colour, accent }: Look): Style {
   const o: Style = { roof: tones(colour), paint: tones(accent), open: true };
-  return s === 'tower' ? { ...o, storeys: 2, stone: true } : s === 'hall' ? { ...o, stone: true } : { ...o, vines: P.leaf };
+  return s === 'tower' ? { ...o, storeys: 2, walls: 'stone' } : s === 'hall' ? { ...o, walls: 'stone' } : { ...o, vines: P.leaf };
 }
-/** Any kind at any size: kinds invented later get a plain cottage. */
-export function building(kind: string, w: number, h: number, seed: number, look?: Look, season: Season = 'summer'): Painted {
-  const made = raise(kind, w, h, seed, look, season === 'winter');
+/** Any kind at any size: kinds invented later get a plain cottage. `trade` is the work of whoever lives there. */
+export function building(kind: string, w: number, h: number, seed: number, look?: Look, season: Season = 'summer', trade?: string): Painted {
+  const made = raise(kind, w, h, seed, look, season === 'winter', trade);
   // What climbs the walls and stands in tubs turns with the season too.
   seasoned(made.sprite, season, seed);
   return made;
 }
-function raise(kind: string, w: number, h: number, seed: number, look: Look | undefined, snow: boolean): Painted {
+function raise(kind: string, w: number, h: number, seed: number, look: Look | undefined, snow: boolean, trade?: string): Painted {
   const roofed = (o: Style): Style => (snow ? { ...o, roof: snowed(o.roof), snow } : o);
   const { front, side } = plan(w, h);
   if (kind === 'well') { const sprite = well(snow), at = place(24 - front / 2 + side / 2, sprite.h - 10 + (front * RISE + side * FALL) / 2, side); return { sprite, base: [24, sprite.h - 10], shadow: cast(sprite, at, front, side, 34, 0) }; }
   if (kind === 'market') return market(front, side, undefined, snow);
   if (look?.shape === 'stall') return market(front, side, [tones(look.colour), tones(look.accent)], snow);
   if (look) return cottage(roofed(styled(look)), kind, h, front, side, seed);
-  return cottage(roofed(own(STYLES, kind) ?? HOUSES[seed % HOUSES.length]!), kind, h, front, side, seed);
+  return cottage(roofed(own(STYLES, kind) ?? houseOf(trade, seed)), kind, h, front, side, seed);
 }
 /** Lays a building out with its nearest corner at cx, cy. */
 const place = (cx: number, cy: number, D: number): To => (x, y, z) => [cx + x - (D - y), cy - x * RISE - (D - y) * FALL - z];
@@ -133,6 +172,31 @@ function tiles(r: Ramp, seed: number, w: number, h: number, dim: number, snow = 
   return s;
 }
 
+/** Long straw in thick layers, ragged where each one ends. */
+function thatch(r: Ramp, seed: number, w: number, h: number, dim: number, snow = false): Sprite {
+  const s = new Sprite(Math.max(1, fl(w)), Math.max(1, fl(h)));
+  for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
+    const v = y + hash(fl(x / 2), 1, seed) * 5 + noise(x / 9, 2, seed) * 5, k = v % 19;
+    const t = 0.7 - dim + (hash(x, fl(v / 6), seed) - 0.5) * 0.24 + (noise(x / 3, y / 14, seed) - 0.5) * 0.26 - (k > 15 ? 0.24 : k < 3 ? -0.1 : 0) - (y / s.h) * 0.06, c = at(r, cl(t));
+    s.px(x, y, !snow && fbm(x / 21, y / 13, seed + 40) > 0.68 ? blend(c, at(P.leaf, cl(t)), 0.4) : c);
+  }
+  return s;
+}
+/** Split wood in rows, no two pieces alike. */
+function shingles(r: Ramp, seed: number, w: number, h: number, dim: number, snow = false): Sprite {
+  const s = new Sprite(Math.max(1, fl(w)), Math.max(1, fl(h)));
+  for (let y = 0; y < s.h; y++) {
+    const row = fl(y / 9), k = y % 9; let x = -fl(hash(row, 1, seed) * 7), n = 0;
+    while (x < s.w) {
+      const wide = 5 + fl(hash(n, row, seed) * 6), id = hash(n, row, seed + 1), short = hash(n, row, seed + 2) < 0.3 ? 1 : 0;
+      for (let i = 0; i < wide; i++) if (x + i >= 0 && x + i < s.w) { const t = 0.64 - dim + (id - 0.5) * 0.36 - (i === wide - 1 ? 0.2 : 0) - (k >= 8 - short ? 0.3 : k === 0 ? 0.16 : 0) + (noise((x + i) / 2, y / 9, seed) - 0.5) * 0.14, c = at(r, cl(t)); s.px(x + i, y, !snow && fbm((x + i) / 17, y / 12, seed + 40) > 0.72 ? blend(c, at(P.leaf, cl(t)), 0.5) : c); }
+      x += wide; n++;
+    }
+  }
+  return s;
+}
+const covering = (o: Style, seed: number, w: number, h: number, dim: number): Sprite => (o.cover === 'thatch' ? thatch : o.cover === 'shingles' ? shingles : tiles)(o.roof, seed, w, h, dim, o.snow);
+
 function barrel(s: Sprite, x: number, base: number, plants: boolean, seed: number): void {
   for (let y = 0; y < 17; y++) { const hw = 7 + Math.sin((y / 16) * 3.14) * 1.4; for (let i = -hw; i < hw; i++) s.px(x + i, base - 17 + y, y === 3 || y === 13 ? P.iron[i < -2 ? 4 : 2] : fl(i + 20) % 4 === 0 ? P.wood[1] : at(P.wood, cl(0.66 - (i / hw) * 0.34))); }
   if (!plants) { s.ball(x, base - 17, 7, 2.4, P.wood, 0.8); return; }
@@ -156,8 +220,8 @@ function sign(s: Sprite, what: NonNullable<Style['sign']>, x: number, y: number)
 
 const BROW = 5;
 /** How high the walls and the roof of a building show in the picture, for a building `h` tiles deep. */
-export function shape(kind: string, h: number, storeys = own(STYLES, kind)?.storeys): { eaves: number; ridge: number; walls: number; roof: number } {
-  const D = plan(1, h).side, eaves = storeys === 2 ? 128 : kind === 'mill' ? 96 : 88, ridge = D * 0.42, p = ridge / (D / 2), hang = BROW * (p + FALL);
+export function shape(kind: string, h: number, o: Pick<Style, 'storeys' | 'eaves' | 'pitch'> = own(STYLES, kind) ?? {}): { eaves: number; ridge: number; walls: number; roof: number } {
+  const D = plan(1, h).side, eaves = o.storeys === 2 ? 128 : kind === 'mill' ? 96 : o.eaves ?? 88, ridge = D * (o.pitch ?? 0.42), p = ridge / (D / 2), hang = BROW * (p + FALL);
   return { eaves, ridge, walls: eaves - hang, roof: (D / 2) * (p + FALL) + hang };
 }
 
@@ -166,17 +230,37 @@ function bricks(s: Sprite, x: number, y: number, seed: number): void {
   for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) if (hash(i, j, seed) < 0.72 && !(j % 3 === 0 && i % 3 === 0)) { const X = x + i * 6 + (j & 1) * 3, Y = y + j * 4; s.rect(X, Y, 5, 3, P.red[hash(i, j, seed + 1) < 0.5 ? 2 : 3]); s.rect(X, Y, 5, 1, P.red[4]); }
 }
 
+/** Walls of logs, painted boards or bricks. */
+function clad(s: Sprite, o: Style, w: number, H: number, seed: number): void {
+  const { walls, tint = P.wood } = o;
+  for (let y = 0; y < H; y++) for (let x = 0; x < w; x++) {
+    // Counted from the ground, so that the courses of both walls meet at the corner.
+    const up = H - 1 - y;
+    if (walls === 'logs') { const k = up % 10, id = hash(fl(up / 10), 3, seed); s.px(x, y, k === 0 ? P.wood[0]! : at(P.wood, cl(0.36 + Math.sin((k / 10) * 3.1) * 0.24 + (k > 6 ? 0.08 : 0) + (id - 0.5) * 0.14 + (noise(x / 13, up / 2, seed) - 0.5) * 0.26))); }
+    else if (walls === 'boards') { const k = up % 7, id = hash(fl(up / 7), fl((x + hash(fl(up / 7), 1, seed) * 60) / 46), seed + 2); s.px(x, y, at(tint, cl(k === 0 ? 0.2 : (k === 6 ? 0.78 : 0.62) + (id - 0.5) * 0.16 - (x / w) * 0.06 + (noise(x / 9, up, seed) - 0.5) * 0.14))); }
+    else { const row = fl(up / 5), q = x + (row & 1) * 5, id = hash(fl(q / 10), row, seed); s.px(x, y, up % 5 === 0 || q % 10 === 0 ? P.plaster[0]! : at(P.red, cl(0.42 + (id - 0.5) * 0.3 + (up % 5 === 4 ? 0.12 : 0)))); }
+  }
+  // Corners: the ends of the logs, white posts, or blocks of stone.
+  for (const x of [0, w - 6]) {
+    if (walls === 'logs') for (let y = H - 5; y > 0; y -= 10) { s.ball(x + 3, y, 3.6, 4.4, P.wood, 0.95); s.px(x + 3, y, P.wood[2]!); }
+    else if (walls === 'boards') { s.rect(x, 0, 6, H, P.plaster[3]!); s.rect(x, 0, 1, H, P.plaster[4]!); s.rect(x + 5, 0, 1, H, P.plaster[1]!); }
+    else for (let y = H - 9; y > -9; y -= 9) { const wide = ((H - y) / 9) & 1 ? 9 : 6, X = x === 0 ? 0 : w - wide; s.rect(X, y, wide, 8, P.stone[4]!); s.rect(X, y, wide, 1, P.stone[5]!); s.rect(X, y + 8, wide, 1, P.stone[1]!); }
+  }
+}
+
 /** Draws a wall flat, as if seen straight on. The end wall is the gable, so it rises to a point. */
 function wall(o: Style, w: number, eaves: number, peak: number, seed: number, front: boolean, feature = 0): { s: Sprite; door: number } {
   const H = eaves + (front ? 0 : peak), s = new Sprite(w, H), top = H - eaves, broad = !front && w >= 64, up = eaves > 100 ? 42 : 0;
-  if (o.stone) masonry(s, 0, 0, w, H, seed, 13);
-  else for (let y = 0; y < H; y++) for (let x = 0; x < w; x++) s.px(x, y, at(P.plaster, cl(0.88 - (x / w) * 0.1 + (fbm(x / 11, y / 8, seed) - 0.5) * 0.42)));
+  const framed = (o.walls ?? 'plaster') === 'plaster', coat = o.tint ?? P.plaster;
+  if (o.walls === 'stone') masonry(s, 0, 0, w, H, seed, 13);
+  else if (!framed) clad(s, o, w, H, seed);
+  else for (let y = 0; y < H; y++) for (let x = 0; x < w; x++) s.px(x, y, at(coat, cl(0.88 - (x / w) * 0.1 + (fbm(x / 11, y / 8, seed) - 0.5) * 0.42)));
   masonry(s, 0, H - 13, w, 13, seed + 4);
   const slots: number[] = [], row = (a: number, b: number): void => { const n = fl((b - a + 6) / 32); for (let i = 0; i < n; i++) slots.push(fl(a + ((b - a) * (i + 0.5)) / n - 8)); };
   const wide = w >= 84, dx = fl((w - DOOR.w) / 2) - (wide ? 5 : 0), end = dx + DOOR.w + (o.open ? DOOR.leaf + 1 : 4);
   if (front) { row(8, dx - 6); row(end, w - 5); } else if (broad) { slots.push(fl(w * 0.27 - 8)); if (feature === 1) slots.push(fl(w * 0.74 - 8)); } else row(4, w - 4);
-  if (!o.stone && broad) bricks(s, w * 0.56, H - 34, seed);
-  if (!o.stone) {
+  if (framed && broad) bricks(s, w * 0.56, H - 34, seed);
+  if (framed) {
     if (!front) {
       // The gable: a post up the middle, and struts leaning in to it.
       beam(s, fl(w / 2) - 2, 0, 4, top); beam(s, fl(w * 0.24), top - fl(peak * 0.46), fl(w * 0.52), 4);
@@ -207,30 +291,32 @@ function wall(o: Style, w: number, eaves: number, peak: number, seed: number, fr
   return { s: cut, door: 0 };
 }
 
-function cottage(o: Style, kind: string, h: number, W: number, D: number, seed: number): Painted {
-  const R = (n: number): number => hash(n, 5, seed), { eaves, ridge } = shape(kind, h, o.storeys), over = 8, brow = BROW, p = ridge / (D / 2);
+function cottage(o: Style, kind: string, h: number, across: number, D: number, seed: number): Painted {
+  const W = Math.round(across * (o.wide ?? 1));
+  const R = (n: number): number => hash(n, 5, seed), { eaves, ridge } = shape(kind, h, o), over = 8, brow = BROW, p = ridge / (D / 2);
   const cx = D + EDGE, cy = Math.ceil(W * RISE + D * FALL + eaves + ridge + 20), s = new Sprite(W + D + EDGE * 2, cy + 22), to = place(cx, cy, D);
-  const front = wall(o, W, eaves, 0, seed, true), mill = kind === 'mill', feature = fl(seed / 2) % 3, side = wall(o, D, eaves, ridge, seed + 3, false, feature);
+  const front = wall(o, W, eaves, 0, seed, true), mill = kind === 'mill', feature = o.yard ?? fl(seed / 2) % 3, side = wall(o, D, eaves, ridge, seed + 3, false, feature);
   const long = W + over * 2, half = D / 2 + brow, steps = fl(half * (p + FALL) * 1.05), k = half / steps, roofAt = (y: number): number => eaves + ridge - Math.abs(y - D / 2) * p;
   // The far slope first, then both walls, then the near slope over the top of them.
   const [rx, ry] = to(-over, D / 2, eaves + ridge);
-  s.lay(tiles(o.roof, seed + 1, long, steps, o.snow ? 0.16 : 0.3, o.snow), rx, ry, [1, -RISE], [-k, k * (p - FALL)]);
+  s.lay(covering(o, seed + 1, long, steps, o.snow ? 0.16 : 0.3), rx, ry, [1, -RISE], [-k, k * (p - FALL)]);
   s.slant(side.s, cx - D, cy - D * FALL - side.s.h, FALL, 0.1);
   // Shade under the overhanging gable.
   for (let y = 0; y < D; y++) { const [X, Y] = to(0, y, roofAt(y)); for (let j = 0; j < 14; j++) if (s.on(X, Y + j)) s.px(X, Y + j, [48, 24, 72], j < 10 ? 0.3 : 0.14); }
   if (D >= 64) beside(s, o, to, D, feature, seed);
   s.slant(front.s, cx, cy - front.s.h, -RISE);
   // The ends of the rafters, under the eaves.
-  s.lay(tiles(o.roof, seed, long, steps, 0, o.snow), rx, ry, [1, -RISE], [k, k * (p + FALL)]);
+  s.lay(covering(o, seed, long, steps, 0), rx, ry, [1, -RISE], [k, k * (p + FALL)]);
   // Boards along the end of the roof, and a cap of tiles along the ridge.
   for (let i = 0; i <= half; i += 0.25) for (const n of [-1, 1]) {
     const [X, Y] = to(-over, D / 2 + n * i, eaves + ridge - i * p);
+    if (o.cover === 'thatch') { for (let j = -4; j < 7; j++) for (let m = 0; m < 2; m++) s.px(X + m - 1, Y + j, at(o.roof, cl(0.86 - (j + 4) * 0.06 + (hash(fl(X), fl((Y + j) / 2), seed) - 0.5) * 0.3))); continue; }
     for (let j = -2; j < 5; j++) for (let m = 0; m < 2; m++) s.px(X + m - 1, Y + j, j < 0 ? at(o.roof, 0.85) : j < 1 ? P.wood[5] : j < 4 ? P.wood[3] : P.wood[1]);
   }
-  for (let i = 0; i < long; i++) { const [X, Y] = to(i - over, D / 2, eaves + ridge); for (let j = -3; j < 3; j++) s.px(X, Y + j, i % 9 === 0 ? o.roof[0] : j === -3 ? o.roof[o.roof.length - 1] : j > 1 ? o.roof[1] : o.roof[Math.min(3, o.roof.length - 1)]); }
-  for (let i = 0; i < long; i++) { const [X, Y] = to(i - over, D + brow, eaves - brow * p); s.px(X, Y, P.wood[3]); s.px(X, Y + 1, P.wood[2]); s.px(X, Y + 2, P.wood[0]); }
+  for (let i = 0; i < long; i++) { const [X, Y] = to(i - over, D / 2, eaves + ridge); if (o.cover === 'thatch') { const low = 7 + Math.abs((i % 16) - 8) * 0.8; for (let j = -5; j < low; j++) s.px(X, Y + j, j > low - 2 ? o.roof[1] : at(o.roof, cl(0.9 - (j + 5) * 0.035 + (hash(i, fl(j / 4), seed) - 0.5) * 0.24))); continue; } for (let j = -3; j < 3; j++) s.px(X, Y + j, i % 9 === 0 ? o.roof[0] : j === -3 ? o.roof[o.roof.length - 1] : j > 1 ? o.roof[1] : o.roof[Math.min(3, o.roof.length - 1)]); }
+  for (let i = 0; i < long; i++) { const [X, Y] = to(i - over, D + brow, eaves - brow * p); if (o.cover === 'thatch') { const deep = 6 + fl(hash(i, 4, seed) * 3); for (let j = 0; j < deep; j++) s.px(X, Y + j, at(o.roof, cl(0.62 - j * 0.07 + (hash(i, 5, seed) - 0.5) * 0.24))); continue; } s.px(X, Y, P.wood[3]); s.px(X, Y + 1, P.wood[2]); s.px(X, Y + 2, P.wood[0]); }
   for (let i = 4; i < W - 4; i += 10) { const [X, Y] = to(i, D + brow - 1, eaves - brow * p - 3); s.rect(X, Y, 3, 3, P.wood[1]); s.rect(X, Y, 3, 1, P.wood[4]); }
-  if (W >= 100 && ridge > 30 && !mill) for (const m of W > 160 ? [0.42, 0.76] : [0.68]) dormer(s, o, to, roofAt, W * m, D * 0.9, seed);
+  if (W >= 100 && ridge > 30 && !mill && o.cover === undefined) for (const m of W > 160 ? [0.42, 0.76] : [0.68]) dormer(s, o, to, roofAt, W * m, D * 0.9, seed);
   // The chimney stands on the near slope, close to the end wall.
   const hx = W * 0.14, hy = D * 0.5, cz = eaves + ridge + 15, brick = new Sprite(14, 80), paint = (x: number, y: number, z: number, i: number, dim: number): void => { const [X, Y] = to(x, y, z), c = brick.color(i, fl(cz - z) % 80); s.px(X, Y, c.map((v, n) => v * (1 - dim) + [52, 26, 92][n] * dim)); };
   masonry(brick, 0, 0, 14, 80, seed + 2, 8);
@@ -238,8 +324,8 @@ function cottage(o: Style, kind: string, h: number, W: number, D: number, seed: 
   for (let i = 0; i < 14; i++) for (let z = cz; z > roofAt(hy + 10); z--) paint(hx + i, hy + 10, z, i, 0);
   slab(s, to, hx - 2, hy - 2, cz, 18, 14, 4, P.stone); const [mx, my] = to(hx + 7, hy + 5, cz + 4); s.ball(mx, my, 5, 3, P.slate, 0.1);
   // Steps at the door, tubs of flowers, and vines up the far end of the front.
-  const door = front.door, step = to(door, D + 12, 0);
-  slab(s, to, door - 20, D, 0, 40, 12, 3, P.stone); slab(s, to, door - 17, D, 3, 34, 7, 3, P.stone);
+  const door = front.door, step = to(door, D + (o.porch ? 30 : 12), 0);
+  if (!o.porch) { slab(s, to, door - 20, D, 0, 40, 12, 3, P.stone); slab(s, to, door - 17, D, 3, 34, 7, 3, P.stone); }
   if (o.vines) {
     const balls: number[][] = [], high = eaves - 14;
     for (let i = 0; i < 12; i++) { const [X, Y] = to(W - 3, D + 1, (i * high) / 12); balls.push([X + (R(i + 20) - 0.5) * 10, Y, 4.6 + R(i + 40) * 2.4]); }
@@ -247,15 +333,29 @@ function cottage(o: Style, kind: string, h: number, W: number, D: number, seed: 
     foliage(s, balls, o.vines, seed, 4);
     if (o.vines === P.leaf) for (let i = 0; i < 9; i++) { const b = balls[fl(R(i + 60) * balls.length)]; blossom(s, fl(b[0]), fl(b[1]), FLOWERS[(seed + 1) % 3]); }
   }
+  if (o.porch) porch(s, o, to, D, door, seed);
   const tub = (x: number, plants: boolean, n: number): void => { const [X, Y] = to(x, D + 4, 0); barrel(s, X, Y + 4, plants, n); };
-  if (W >= 84) { if (W > 120) tub(door + 34, R(8) < 0.7, seed + 1); tub(door - 30, true, seed); }
+  if (W >= 84 && !o.porch) { if (W > 120) tub(door + 34, R(8) < 0.7, seed + 1); tub(door - 30, true, seed); }
   if (D >= 40) { const [X, Y] = to(-3, D * (D >= 64 ? 0.24 : 0.6), 0); foliage(s, [[X - 7, Y - 8, 5], [X + 7, Y + 1, 5], [X, Y - 5, 6]], P.leaf, seed, 4); for (let i = 0; i < 5; i++) blossom(s, fl(X - 9 + i * 4.5), fl(Y - 10 + i * 2.4 - (i & 1) * 3), FLOWERS[seed % 3]); }
   const out: Painted = { sprite: s.outline(0.4), base: to(W / 2, D / 2, 0), shadow: cast(s, to, W, D, eaves, ridge), smoke: to(hx + 7, hy + 5, cz + 8), door: step };
   if (mill) out.sails = to(W * 0.2, D + brow + 4, eaves + 12);
   return out;
 }
 
-/** What stands against the end wall: a wood store, a window awning over a planter, or a bench under roses. */
+/** A wooden floor before the door, under a roof of its own. */
+function porch(s: Sprite, o: Style, to: To, D: number, door: number, seed: number): void {
+  const half = 38, out = 22, high = 71;
+  slab(s, to, door - half, D, 0, half * 2, out, 4, P.wood); slab(s, to, door - 15, D + out, 0, 30, 7, 2, P.stone);
+  const post = (x: number): void => { for (let z = 4; z < high - 13; z++) { const [X, Y] = to(x, D + out - 3, z); for (let i = 0; i < 4; i++) s.px(X + i, Y, P.wood[4 - i]!); } };
+  for (const x of [door - half + 2, door + half - 5]) post(x);
+  // A rail on either side of the way in.
+  for (const [a, b] of [[door - half + 4, door - 17], [door + 17, door + half - 4]] as const) { for (let x = a; x < b; x++) for (const z of [20, 21, 10]) { const [X, Y] = to(x, D + out - 3, z); s.px(X, Y, P.wood[z === 21 ? 5 : 3]!); } for (let x = a; x <= b; x += 6) for (let z = 4; z < 20; z++) { const [X, Y] = to(x, D + out - 3, z); s.px(X, Y, P.wood[2]!); } }
+  const long = half * 2 + 10, sheet = covering(o, seed + 9, long, out + 5, 0), [X, Y] = to(door - half - 5, D, high);
+  s.lay(sheet, X, Y, [1, -RISE], [1, FALL + 0.55]);
+  for (let i = 0; i < long; i++) { const [U, V] = to(door - half - 5 + i, D + out + 5, high - (out + 5) * 0.55); s.px(U, V, P.wood[4]!); s.px(U, V + 1, P.wood[2]!); s.px(U, V + 2, P.wood[0]!); }
+}
+
+/** What stands against the end wall: 0 a wood store, 1 a window awning over a planter, 2 a bench under roses, 3 fish drying by a boat's gear, 4 sheaves and pumpkins, 5 ore and a pick. */
 function beside(s: Sprite, o: Style, to: To, D: number, feature: number, seed: number): void {
   const y0 = D * 0.54, long = D * 0.42, out = 15;
   const cover = (cloth: Sprite, z: number, drop: number): void => { const [X, Y] = to(0, y0 - 2, z); s.lay(cloth, X, Y, [1, FALL], [-1, RISE + drop]); };
@@ -263,7 +363,7 @@ function beside(s: Sprite, o: Style, to: To, D: number, feature: number, seed: n
     const pile = new Sprite(long, 30); for (let row = 0; row < 4; row++) for (let i = 0; i < fl(long / 8) - (row & 1); i++) { const X = 4 + i * 8 + (row & 1) * 4, Y = 26 - row * 6.6; pile.ball(X, Y, 4, 3.8, P.wood, 0.4); pile.ball(X, Y, 3, 2.8, P.wood, 0.92); pile.px(X, Y, P.wood[2]); }
     const [X, Y] = to(-9, y0, 0); s.slant(pile, X, Y - 30, FALL);
     for (const y of [y0, y0 + long]) for (let z = 0; z < 34; z++) { const [U, V] = to(-out + 2, y, z); s.rect(U, V, 3, 1, P.wood[3]); s.px(U + 2, V, P.wood[1]); }
-    cover(tiles(o.roof, seed + 7, long + 5, out, 0.04, o.snow), 45, 0.7);
+    cover(covering(o, seed + 7, long + 5, out, 0.04), 45, 0.7);
     for (let i = 0; i < long + 5; i++) { const [U, V] = to(-out, y0 - 2 + i, 45 - out * 0.7); s.px(U, V, P.wood[4]); s.px(U, V + 1, P.wood[1]); }
   } else if (feature === 1) {
     const cloth = new Sprite(long + 2, 12); for (let y = 0; y < 12; y++) for (let x = 0; x < cloth.w; x++) if (y < 10 || x % 6 < 4) cloth.px(x, y, at(fl(x / 6) & 1 ? P.plaster : o.paint, cl(0.88 - y * 0.02)));
@@ -271,6 +371,23 @@ function beside(s: Sprite, o: Style, to: To, D: number, feature: number, seed: n
     slab(s, to, -10, y0 + 2, 0, 9, long - 4, 7, P.wood);
     const balls: number[][] = []; for (let i = 0; i < 7; i++) { const [X, Y] = to(-6, y0 + 4 + (i * (long - 8)) / 6, 10); balls.push([X, Y, 4.2]); }
     foliage(s, balls, P.leaf, seed, 4); balls.forEach(([x, y], i) => blossom(s, fl(x) + (i & 1), fl(y) - 3, FLOWERS[(seed + (i & 1)) % 3]));
+  } else if (feature === 3) {
+    for (const y of [y0, y0 + long - 3]) for (let z = 0; z < 48; z++) { const [X, Y] = to(-9, y, z); for (let i = 0; i < 3; i++) s.px(X + i, Y, P.wood[4 - i]!); }
+    for (const z of [46, 30]) for (let i = 0; i < long; i++) { const [X, Y] = to(-9, y0 + i, z); s.px(X, Y, P.wood[5]!); s.px(X, Y + 1, P.wood[2]!); }
+    for (const z of [45, 29]) for (let i = 5; i < long - 5; i += 7) { const [X, Y] = to(-9, y0 + i, z), r = hash(i, z, seed) < 0.5 ? P.blue : P.iron; s.ball(X, Y + 6, 2.3, 4.4, r, 0.8); s.rect(X - 1, Y + 10, 3, 2, r[2]!); s.px(X, Y + 3, P.iron[0]!); }
+    const [X, Y] = to(-13, y0 + long * 0.55, 0); s.ball(X, Y - 4, 7, 5, P.red, 0.7); s.rect(X - 6, Y - 5, 12, 2, P.plaster[4]!); s.ball(X + 11, Y + 2, 5, 4, P.hay, 0.5); s.ball(X + 11, Y + 1, 2.4, 1.8, P.wood, 0.2);
+  } else if (feature === 4) {
+    for (const [i, n] of [[4, 0], [16, 1], [28, 2]] as const) {
+      const [X, Y] = to(-8, y0 + i, 0);
+      for (let j = 0; j < 27; j++) { const hw = j < 10 ? 3 + (10 - j) * 0.5 : 2.6 + Math.abs(j - 14) * 0.26; for (let k = -hw; k <= hw; k++) s.px(X + k, Y - 26 + j, at(P.hay, cl(0.7 - k * 0.05 + (hash(fl(k), fl(j / 4), seed + n) - 0.5) * 0.4))); }
+      s.rect(X - 3, Y - 13, 6, 2, P.red[2]!);
+    }
+    for (const [i, r] of [[8, 6], [21, 7], [33, 5]] as const) { const [X, Y] = to(-19, y0 + i, 0); s.ball(X, Y - r * 0.7, r, r * 0.8, P.gold, 0.55); s.ball(X, Y - r * 0.7, r * 0.45, r * 0.76, P.gold, 0.72); s.rect(X, Y - r * 1.6, 2, 3, P.leaf[2]!); }
+  } else if (feature === 5) {
+    slab(s, to, -17, y0 + 2, 0, 15, long - 8, 14, P.wood);
+    for (let i = 0; i < 11; i++) { const [X, Y] = to(-14 + hash(i, 1, seed) * 10, y0 + 5 + (i * (long - 14)) / 10, 15); s.ball(X, Y - 1, 4, 3.6, P.stone, 0.62); if (i % 2) s.rect(X - 1, Y - 3, 3, 2, i % 4 === 1 ? P.gold[4]! : P.teal[4]!); }
+    for (let z = 0; z < 40; z++) { const [X, Y] = to(-3, y0 - 6 + z * 0.14, z); s.px(X, Y, P.wood[4]!); s.px(X + 1, Y, P.wood[2]!); }
+    { const [X, Y] = to(-3, y0, 40); for (let i = -9; i < 10; i++) for (let j = 0; j < 3; j++) s.px(X + i, Y + fl((i * i) / 22) + j, P.iron[j === 0 ? 4 : 2]!); }
   } else {
     // Roses on a trellis.
     for (let i = 0; i <= 4; i++) for (let z = 14; z < 62; z++) { const [X, Y] = to(-1, y0 + 2 + (i * (long - 6)) / 4, z); s.px(X, Y, P.wood[5]); s.px(X + 1, Y, P.wood[2]); }

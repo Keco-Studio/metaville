@@ -1,6 +1,6 @@
 import { parseRules } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { applyTick, audit, countItem, createWorld, findPath, hashState, isWalkable, RESIDENTS } from '../src/index';
+import { applyTick, audit, countItem, createWorld, findPath, hashState, footprint, isWalkable, RESIDENTS } from '../src/index';
 import { C, give, plan, run, testWorld } from './helpers';
 
 test.each([1, 2, 3, 4, 5])('seed %i gives a usable world', seed => {
@@ -21,6 +21,10 @@ test.each([1, 2, 3, 4, 5])('seed %i gives a usable world', seed => {
     const at = [...Object.values(s.nodes)].map(x => `${x.pos.x},${x.pos.y}`);
     expect(new Set(at).size).toBe(at.length);
   }
+});
+test.each([1, 2, 3, 4, 5])('seed %i: wheat grows on ploughed soil only', seed => {
+  const s = createWorld(seed, 25);
+  for (const n of Object.values(s.nodes)) if (n.kind === 'field') for (let j = 0; j < 2; j++) for (let i = -2; i < 3; i++) expect(s.terrain[(n.pos.y + j) * s.width + n.pos.x + i], `${n.pos.x + i},${n.pos.y + j}`).toBe('soil');
 });
 test('same seed, same world', () => {
   expect(hashState(createWorld(7, 25))).toBe(hashState(createWorld(7, 25)));
@@ -75,4 +79,22 @@ test('new worlds use them, and nobody wants something from a person who is not t
   }
   const { terrain, nodes, buildings } = createWorld(1, 10);
   expect({ terrain, nodes, buildings }).toEqual((({ terrain, nodes, buildings }) => ({ terrain, nodes, buildings }))(createWorld(1, 10)));
+});
+test('buildings stand on dry ground clear of the roads and of each other, but for the market and the well on the green', () => {
+  for (const seed of [1, 2, 3]) for (const n of [10, 25] as const) {
+    const s = createWorld(seed, n), used = new Set<string>();
+    for (const b of Object.values(s.buildings)) {
+      const f = footprint(s.rules, b), green = b.kind === 'market' || b.kind === 'well';
+      for (let y = f.y; y < f.y + f.h; y++) for (let x = f.x; x < f.x + f.w; x++) {
+        expect(green ? ['grass', 'path'] : ['grass'], `${b.kind} at ${x},${y}`).toContain(s.terrain[y * s.width + x]);
+        expect(used.has(`${x},${y}`), `${b.kind} at ${x},${y}`).toBe(false); used.add(`${x},${y}`);
+      }
+    }
+  }
+});
+test('homes are not in rows, and people live near their work', () => {
+  const s = createWorld(1, 25), homes = Object.values(s.buildings).filter(b => b.kind === 'house'), jobs = new Map(Object.values(s.characters).map(c => [c.homeId, c.job]));
+  for (const line of ['x', 'y'] as const) for (const at of homes.map(b => b.pos[line])) expect(homes.filter(b => b.pos[line] === at).length).toBeLessThan(6);
+  const of = (job: string) => homes.filter(b => jobs.get(b.id) === job).map(b => b.pos);
+  expect(of('fisher').every(p => p.x > 60)).toBe(true); expect(of('woodcutter').every(p => p.x < 35)).toBe(true); expect(of('miner').every(p => p.y < 32)).toBe(true); expect(of('farmer').every(p => p.y > 55)).toBe(true);
 });

@@ -2,7 +2,7 @@ import type { CharacterView, Disaster, Look, Season } from '@metaville/shared';
 import type Phaser from 'phaser';
 import { SAIL_FRAMES, building, lamp, sack, sails, type Painted } from './art/buildings';
 import { CHUNK, waterSheet } from './art/ground';
-import { apples, boulder, bush, cat, chicken, creature, fishing, flowers, herbs, lean, lily, pine, reeds, slabs, stump, sunflowers, tree, wheat } from './art/nature';
+import { apples, boulder, bridge, bush, cat, chicken, cobbles, creature, fishing, flowers, garden, herbs, lean, lily, pine, reeds, slabs, stump, sunflowers, tree, wheat } from './art/nature';
 import { inventedCreature, inventedPlant } from './art/invented';
 import { controlFeather, outfit, person, type Outfit, type Pose, type View } from './art/people';
 import { P, hash, seedOf, type Halo, type Sprite } from './art/pixels';
@@ -83,9 +83,9 @@ export class Pictures {
   dot(): string { return this.raw('dot', 1, 1, () => new Uint8ClampedArray([255, 255, 255, 255])); }
   puff(): string { return this.raw('puff', 16, 16, () => { const d = new Uint8ClampedArray(1024); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if ((x - 7.5) ** 2 + (y - 7.5) ** 2 < 58) d.set(x + y < 15 ? [255, 252, 244, 255] : [226, 214, 226, 255], (y * 16 + x) * 4); return d; }); }
 
-  building(kind: string, w: number, h: number, seed: number, look?: Look): string {
-    const key = `building-${kind}-${w}x${h}-${kind === 'house' ? seed % 20 : 0}${tag(look)}${this.suffix}`;
-    return this.make(key, () => { const { sprite, shadow, ...rest } = building(kind, w, h, kind === 'house' ? seed % 20 : seed, look, this.season); extras.set(key, rest); this.textures.addCanvas(`shadow-${key}`, canvas(shadow.w, shadow.h, shadow.d)); return sprite; });
+  building(kind: string, w: number, h: number, seed: number, look?: Look, trade?: string): string {
+    const key = `building-${kind}-${w}x${h}-${kind === 'house' ? `${trade ?? ''}${seed % 20}` : 0}${tag(look)}${this.suffix}`;
+    return this.make(key, () => { const { sprite, shadow, ...rest } = building(kind, w, h, kind === 'house' ? seed % 20 : seed, look, this.season, trade); extras.set(key, rest); this.textures.addCanvas(`shadow-${key}`, canvas(shadow.w, shadow.h, shadow.d)); return sprite; });
   }
   slabs(long: number): string { return this.make(`slabs-${long}`, () => slabs(long, long)); }
   sails(now: number): string { const f = Math.floor(now / 90) % SAIL_FRAMES; return this.make(`sails-${f}`, () => sails(f)); }
@@ -108,9 +108,12 @@ export class Pictures {
     }
   }
   /** Things that are only there to be looked at. */
-  decor(kind: string, v: number, wind: number): string {
+  decor(kind: string, v: number, wind: number, sides: readonly boolean[] = []): string {
     const sway = (s: Sprite, still: number): Sprite => (wind ? lean(s, wind * 1.4, still) : s);
     switch (kind) {
+      case 'cobbles': return this.outdoors(`cobbles-${v}-${sides.map(Number).join('')}`, () => cobbles(v, sides), 0);
+      case 'bridge-along': case 'bridge-down': return this.outdoors(`${kind}-${v}-${sides.map(Number).join('')}`, () => bridge(kind === 'bridge-along', [!!sides[0], !!sides[1]], v), 1);
+      case 'garden': return this.outdoors(`garden-${v}`, () => garden(v));
       case 'edge': return this.outdoors(`edge-${v}`, () => (v % 3 === 0 ? pine(v, 118 + (v % 2) * 14) : tree(v + 50, [P.leaf, P.leaf2, P.leaf, P.pink, P.leaf2, P.gold][Math.floor(hash(v, 1, 8) * 6)])));
       case 'flowers': return this.outdoors(`flowers-${v}-${wind}`, () => sway(flowers(v, v + 1), 0.3));
       case 'sunflowers': return this.outdoors(`sunflowers-${v}-${wind}`, () => sway(sunflowers(v), 0.3));

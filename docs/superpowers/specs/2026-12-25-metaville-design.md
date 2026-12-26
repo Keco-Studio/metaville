@@ -109,7 +109,10 @@ second. The world mind reviews once per real hour, so four times a day.
 **Map.** 96 x 96 tiles at the start: a town, farms, forest, hills with a mine,
 lake and tall grass. The world mind can open regions at the edges, up to
 192 x 192. Open passages through the former boundary wall while preserving
-all other existing terrain and positions. **[call]**
+all other existing terrain and positions. **[call]** Winding roads lead from a
+green in the middle, a stream runs through the village, and people live near
+their work: farmers by the fields, fishers by the lake, woodcutters by the
+forest, miners below the hills.
 
 **Characters.** Each has a position, hunger, energy, health, inventory, coins,
 skills, home, job, relationships, personality, goals and memory. Skills improve
@@ -338,7 +341,9 @@ drawing is turned: the world itself stays a square grid.
 
 Warm, detailed pixel art with sunlit tops and violet shadows. Light follows the
 town clock. All of it is original and painted in code (`packages/web/src/art`),
-so buildings of any size and kinds invented later can be drawn too. Decoration
+so buildings of any size and kinds invented later can be drawn too. A house
+shows the trade of whoever lives there: thatched farmhouses, boarded fishing
+huts, log cabins, stone cottages for miners, tall town houses for craftspeople. Decoration
 that residents cannot use is kept in the page and never enters the world.
 
 New creatures, items and buildings are assembled from prepared parts with

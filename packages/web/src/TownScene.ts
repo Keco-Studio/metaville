@@ -111,7 +111,7 @@ export class TownScene extends Phaser.Scene {
     this.sky = this.add.rectangle(-W, -H, W * 3, H * 3, 0xffffff).setOrigin(0).setDepth(DEPTH.sky).setBlendMode(Phaser.BlendModes.MULTIPLY);
     this.cameras.main.setBounds(0, 0, W, H);
     this.placeBlocks(w);
-    decorate(w).forEach((d, i) => this.stand(`decor-${i}`, d.x, d.y, wind => (d.kind === 'lamp' ? this.pics.lamp() : this.pics.decor(d.kind, d.v, wind)), { flat: d.flat ?? false, moves: ['flowers', 'sunflowers', 'reeds'].includes(d.kind), tall: d.kind === 'edge', shade: d.kind !== 'edge', bare: ['flowers', 'sunflowers', 'lily'].includes(d.kind) }));
+    decorate(w).forEach((d, i) => this.stand(`decor-${i}`, d.x, d.y, wind => (d.kind === 'lamp' ? this.pics.lamp() : this.pics.decor(d.kind, d.v, wind, d.sides)), { flat: d.flat ?? false, moves: ['flowers', 'sunflowers', 'reeds'].includes(d.kind), tall: d.kind === 'edge', shade: d.kind !== 'edge', bare: ['flowers', 'sunflowers', 'lily'].includes(d.kind) }));
     this.setThings(w);
     this.addPets(w);
     for (let n = 0; n < 40; n++) this.motes.push({ image: this.add.image(0, 0, this.pics.dot()).setDepth(DEPTH.glow + 1), x: Math.random(), y: Math.random(), n });
@@ -203,14 +203,15 @@ export class TownScene extends Phaser.Scene {
       }
       seen.add(id);
       // Trees and rocks stand a little off the middle of their tile, so that they never look planted in rows.
-      const loose = n.kind !== 'fishing_spot', dx = loose ? (hash(n.pos.x, n.pos.y, 5) - 0.5) * 0.6 : 0, dy = loose ? (hash(n.pos.x, n.pos.y, 6) - 0.5) * 0.6 : 0;
+      const loose = n.kind !== 'fishing_spot', dx = loose ? (hash(n.pos.x, n.pos.y, 5) - 0.5) * 0.9 : 0, dy = loose ? (hash(n.pos.x, n.pos.y, 6) - 0.5) * 0.9 : 0;
       this.stand(id, n.pos.x + 0.5 + dx, n.pos.y + 0.5 + dy, wind => this.pics.node(n.kind, part, seed, wind, own(w.looks.nodes, n.kind)),
         { flat: n.kind === 'fishing_spot', moves: ['tree', 'herb_patch', 'fishing_spot'].includes(n.kind) && !(n.kind === 'tree' && part === 0), tall: n.kind === 'tree', note: String(part), foot: n.kind === 'rock' || n.kind === 'ore_vein' ? 7 : 3 });
     }
     for (const b of t.buildings) {
       const d = own(w.sizes, b.kind) ?? { w: 1, h: 1, look: undefined }, id = `building-${b.id}`, broken = b.condition <= 0, block = this.blocks.find(k => k.x === b.pos.x && k.y === b.pos.y)!;
       seen.add(id);
-      const draw = (): string => this.pics.building(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look), { base, smoke, sails, door } = (draw(), extraOf(draw()));
+      const trade = b.kind === 'house' ? w.characters.find(c => c.id === b.ownerId)?.job : undefined;
+      const draw = (): string => this.pics.building(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade), { base, smoke, sails, door } = (draw(), extraOf(draw()));
       const o = this.stand(id, b.pos.x + d.w / 2, b.pos.y + d.h / 2, draw, { tall: true, note: String(broken), base, depth: block.depth });
       if (!o) continue;
       if (broken) { this.shine(o.image, 0x8f86a0); continue; }
@@ -247,6 +248,8 @@ export class TownScene extends Phaser.Scene {
   /** Tiles of open grass between a door and the street below it, or 0 if there is no street close by. */
   private toStreet(x: number, y: number): number {
     const w = this.world!;
+    // A trodden way that begins beside the steps is enough.
+    if ([-1, 1].some(d => w.terrain[y * w.width + x + d] === 'path')) return 0;
     for (let n = 0; n < 7; n++) { const t = w.terrain[(y + n) * w.width + x]; if (t === 'path') return n; if (t !== 'grass') return 0; }
     return 0;
   }

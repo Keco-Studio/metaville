@@ -73,6 +73,8 @@ export function place(s: WorldState, what: { node: string } | { species: string 
   const at = (p: Pos): Terrain | undefined => s.terrain[p.y * s.width + p.x], beyond = (p: Pos, by: Pos): Pos => ({ x: p.x + by.x, y: p.y + by.y });
   // More of a kind goes where that kind already is; something new goes on any natural ground.
   const alike = Object.values(s.nodes).filter(n => plant && n.kind === kind), ground = new Set(alike.map(n => at(n.pos)));
+  // What stands in the way goes only where most of its kind is: trees in the woods, not in front of the houses.
+  if (rule?.tool && ground.size > 1) { const many = (t: Terrain | undefined): number => alike.filter(n => at(n.pos) === t).length, most = [...ground].sort((a, b) => many(b) - many(a))[0]; ground.clear(); ground.add(most); }
   const near = reachable(s), key = (p: Pos): number => p.y * s.width + p.x;
   const taken = new Set([s.nodes, s.piles, s.characters, s.creatures].flatMap(x => Object.values(x)).map(x => key(x.pos)));
   const grows = new Set(Object.values(s.nodes).map(n => key(n.pos)));

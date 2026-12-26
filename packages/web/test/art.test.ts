@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import { building } from '../src/art/buildings';
 import { CHUNK, Land, waterSheet } from '../src/art/ground';
 import { creature } from '../src/art/nature';
+import { decorate } from '../src/decor';
 import { FOOT, outfit, person, type Pose, type View } from '../src/art/people';
 import { rgb, tones, type Sprite } from '../src/art/pixels';
 
@@ -59,4 +60,19 @@ test('people stand about sixty pixels tall', () => {
   const s = person({ ...outfit({ id: 'c1', name: 'Mira', job: 'farmer', look, pos: { x: 0, y: 0 }, facing: 'down', status: 'awake', driver: 'routine', thought: '', doing: 'resting' }), hat: null }, 'down', { kind: 'still' });
   let top = 0; while (!Array.from({ length: s.w }, (_, x) => x).some(x => s.on(x, top))) top++;
   expect(FOOT.y - top).toBeGreaterThan(56);
+});
+
+test('a house shows the trade of whoever lives there', () => {
+  const pic = (trade?: string, seed = 0): string => { const s = building('house', 4, 3, seed, undefined, 'summer', trade).sprite; return `${s.w} ${s.d.join()}`; };
+  const trades = ['farmer', 'fisher', 'woodcutter', 'miner', 'forager', 'miller', 'baker', 'carpenter', 'cook', 'healer'];
+  expect(new Set(trades.map(t => pic(t))).size).toBe(trades.length);
+  expect(new Set([0, 1, 2].map(seed => pic('farmer', seed))).size).toBe(3);
+  for (const odd of [undefined, 'wizard', 'constructor']) expect(pic(odd).length).toBeGreaterThan(300);
+});
+test('a road has a bridge over a stream, and nowhere else', () => {
+  // A road across the middle, with a stream running down through it.
+  const terrain = Array.from({ length: 20 * 20 }, (_, i): Terrain => { const x = i % 20, y = Math.floor(i / 20); return y === 10 || y === 11 ? 'path' : x === 8 || x === 9 ? 'water' : 'grass'; });
+  const spans = decorate({ width: 20, height: 20, terrain, nodes: [], buildings: [], sizes: {} }).filter(d => d.kind.startsWith('bridge'));
+  expect(spans.map(d => [d.kind, Math.floor(d.x), Math.floor(d.y)]).sort()).toEqual([[8, 10], [8, 11], [9, 10], [9, 11]].map(p => ['bridge-along', ...p]).sort());
+  expect(spans.every(d => d.flat)).toBe(true);
 });
