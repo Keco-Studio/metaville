@@ -84,7 +84,8 @@ function applyToCharacter(s: WorldState, events: WorldEvent[], input: Exclude<Ex
   }
 }
 
-function hush(s: WorldState, ch: Character, text: string): void {
+/** Takes a line out of everything that can still be seen of them. */
+export function hush(s: WorldState, ch: Character, text: string): void {
   if (ch.thought === text) ch.thought = '';
   const says = (a: Action): boolean => 'text' in a && a.text === text;
   ch.plan = ch.plan.filter(a => !says(a));

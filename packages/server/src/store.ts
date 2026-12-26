@@ -2,8 +2,8 @@ import { actedMyself } from '@metaville/minds';
 import { randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { Id, Input, WorldEvent, WorldState } from '@metaville/shared';
-import { applyTick, deserialize, serialize } from '@metaville/sim';
+import { TICKS_PER_DAY, own, type Id, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
+import { applyTick, deserialize, hush, serialize } from '@metaville/sim';
 import Database from 'better-sqlite3';
 
 const KEEP_SNAPSHOTS = 144;
@@ -126,6 +126,8 @@ export class Store {
       this.forgetAfter(row.tick);
       // Those laws must not simply take effect again. The next start withdraws them.
       if (lawIds.length > 0) this.setAttempt({ lawIds, reason: 'The world was taken back to before it.' });
+      const s = this.restore()!;
+      if (this.hideAgain(s)) this.saveSnapshot(s);
     });
     return row.tick;
   }
@@ -148,9 +150,14 @@ export class Store {
         if (!row) this.db.prepare('INSERT INTO control_intervals SELECT ?, ?, COALESCE(MAX(id),0), NULL FROM events').run(id, s.tick);
       } else if (row) {
         this.db.prepare('UPDATE control_intervals SET ended=? WHERE character=? AND ended IS NULL').run(s.tick, id);
-        const records = this.db.prepare(`SELECT body FROM events WHERE id > ? AND (json_extract(body,'$.actorId') = ? OR json_extract(body,'$.targetId') = ?) ORDER BY id`).pluck().all(row.cursor, id, id) as string[];
-        const text = actedMyself(s, id, row.tick, s.tick, [...records.map(x => JSON.parse(x) as WorldEvent), ...events]);
-        if (text) this.db.prepare("INSERT INTO memories(character,tick,kind,text) VALUES (?,?,'own',?)").run(id, s.tick, text);
+        const lived = (cursor: number): WorldEvent[] => (this.db.prepare(`SELECT id, body FROM events WHERE json_extract(body,'$.actorId') = @id AND tick >= @from AND id > @cursor
+          UNION SELECT id, body FROM events WHERE json_extract(body,'$.targetId') = @id AND tick >= @from AND id > @cursor ORDER BY id`).all({ id, cursor, from: s.tick - TICKS_PER_DAY }) as { body: string }[]).map(x => JSON.parse(x.body) as WorldEvent);
+        if (!actedMyself(s, id, row.tick, s.tick, [...lived(row.cursor), ...events])) continue;
+        // Turns at the wheel that they have not thought about yet are told together, so that a short one does not hide what was promised before.
+        const thought = this.db.prepare("SELECT MAX(tick) FROM events WHERE json_extract(body,'$.actorId') = ? AND type = 'thought'").pluck().get(id) as number | null;
+        const turns = this.db.prepare('SELECT tick, cursor, ended FROM control_intervals WHERE character = ? AND ended > ? ORDER BY tick').all(id, Math.max(thought ?? -1, s.tick - TICKS_PER_DAY)) as { tick: number; cursor: number; ended: number }[];
+        const all = [...lived(turns[0]!.cursor), ...events].filter(e => turns.some(t => e.tick >= t.tick && e.tick <= t.ended));
+        this.db.prepare("INSERT INTO memories(character,tick,kind,text) VALUES (?,?,'own',?)").run(id, s.tick, actedMyself(s, id, turns[0]!.tick, s.tick, all));
       }
     }
   }
@@ -161,6 +168,14 @@ export class Store {
   keepPrivate(): void { for (const p of [this.db.name, `${this.db.name}-wal`, `${this.db.name}-shm`]) if (existsSync(p)) chmodSync(p, 0o600); }
   /** Empties the log of changes, so that what was deleted is not still in it. */
   tidy(): void { this.db.pragma('wal_checkpoint(TRUNCATE)'); }
+
+  /** A world taken back holds again what was hidden since. It goes before anyone can see it. */
+  private hideAgain(s: WorldState): boolean {
+    if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'reports'").get()) return false;
+    const rows = this.db.prepare("SELECT character, text FROM reports WHERE state = 'hidden' AND tick <= ? AND tick > ?").all(s.tick, s.tick - TICKS_PER_DAY) as { character: Id; text: string }[];
+    for (const r of rows) { const c = own(s.characters, r.character); if (c) hush(s, c, r.text); }
+    return rows.length > 0;
+  }
 
   private forgetAfter(tick: number): void {
     // What was given after that moment is not in the world any more, so it may be given once more.
@@ -183,6 +198,7 @@ export class Store {
     this.transaction(() => {
       this.forgetAfter(tick);
       s = this.restore()!;
+      this.hideAgain(s);
       this.saveSnapshot(s);
     });
     return s;

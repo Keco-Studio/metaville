@@ -15,13 +15,15 @@ const takeButton = $<HTMLButtonElement>('take'), actionsButton = $<HTMLButtonEle
 const hud = $('control-bar'), pad = $('pad'), notice = $('control-status');
 let controlled: Id | null = null, idleAt = 0, noticeTimer: ReturnType<typeof setTimeout>, tried = false, hasCharacter = false;
 const wanted = new URLSearchParams(location.search).has('play');
+// Loading the page again is not asking again.
+if (wanted) { const url = new URL(location.href); url.searchParams.delete('play'); history.replaceState(null, '', url); }
 const drive = new Drive(message => net?.send(message));
 const menu = new ActionMenu($<HTMLDialogElement>('control-menu'), actionsButton, action => net?.send({ t: 'act', action }));
-const storeLease = (on: boolean) => {
-  try { if (on) sessionStorage.setItem('playing', '1'); else sessionStorage.removeItem('playing'); } catch { /* Optional after a reload. */ }
+const storeLease = (lease: string | null) => {
+  try { if (lease) sessionStorage.setItem('playing', lease); else sessionStorage.removeItem('playing'); } catch { /* Optional after a reload. */ }
 };
-const wantsResume = (): boolean => {
-  try { return sessionStorage.getItem('playing') === '1'; } catch { return false; }
+const lease = (): string | null => {
+  try { return sessionStorage.getItem('playing'); } catch { return null; }
 };
 takeButton.onclick = () => net?.send({ t: controlled ? 'release' : 'take' });
 actionsButton.onclick = () => { drive.stop(); menu.open(); };
@@ -104,6 +106,14 @@ void fetch('/api/joining').then(r => r.json()).then((j: { open: boolean; signedI
 const visits = away(() => Number(page.tick));
 let net: ReturnType<typeof connect> | undefined;
 
+/** Whoever came here by "Take control" takes it, once. */
+function takeAsAsked(): boolean {
+  if (!wanted || tried) return false;
+  tried = true;
+  net?.send({ t: 'take' });
+  return true;
+}
+
 function start(): void {
   net = connect(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`, receive, status => {
     page.status = status;
@@ -111,22 +121,18 @@ function start(): void {
     $('lost').hidden = status === 'live';
     takeButton.disabled = status !== 'live';
     if (status === 'reconnecting' && controlled) control(null);
-    if (status === 'live' && wantsResume() && !controlled) net?.send({ t: 'take', resume: true });
-    else if (status === 'live' && wanted && !tried) {
-      tried = true;
-      const url = new URL(location.href);
-      url.searchParams.delete('play');
-      history.replaceState(null, '', url);
-      net?.send({ t: 'take' });
-    }
+    const mine = lease();
+    if (status === 'live' && mine && !controlled) net?.send({ t: 'take', resume: mine });
+    else if (status === 'live') takeAsAsked();
   });
 }
 
 function receive(m: ServerMessage): void {
   switch (m.t) {
     case 'control':
-      if (m.state === 'yours' && m.id) { idleAt = m.idleAt ?? 0; storeLease(true); control(m.id); feedback(''); }
-      else { storeLease(false); control(null); feedback(m.message ?? ''); }
+      if (m.state === 'yours' && m.id) { idleAt = m.idleAt ?? 0; storeLease(m.lease ?? null); control(m.id); feedback(''); tried = true; }
+      // An old turn that has run out is no answer to someone who asks for a new one.
+      else { storeLease(null); control(null); if (m.state !== 'ended' || !takeAsAsked()) feedback(m.message ?? ''); }
       return;
     case 'options':
       if (controlled) { idleAt = m.idleAt; showHud(m, hud); menu.update(m); }

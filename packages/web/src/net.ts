@@ -39,6 +39,13 @@ export function connect(
     ws.onclose = lost;
   };
   open();
-  setInterval(() => { if (performance.now() - heard > QUIET_MS) lost(); }, 1000);
+  let looked = performance.now();
+  setInterval(() => {
+    const now = performance.now();
+    // If the page itself stood still, what was said meanwhile has not been read yet. Listen afresh before giving up.
+    if (now - looked > 2500) heard = Math.max(heard, now);
+    looked = now;
+    if (now - heard > QUIET_MS) lost();
+  }, 1000);
   return { send: m => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); } };
 }

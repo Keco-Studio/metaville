@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+import { oneLine } from '@metaville/minds';
 import { TICKS_PER_SECOND, type Action, type ActionError, type Character, type ClientMessage, type Direction, type Id, type Pos, type ServerMessage, type WorldEvent } from '@metaville/shared';
 import { actionError, explain, isWalkable, optionsFor } from '@metaville/sim';
 import type { WorldLoop } from './loop';
@@ -10,17 +12,20 @@ type Send = (m: ServerMessage) => void;
 type Client = { session: string; send: Send };
 type Command = Exclude<ClientMessage, { t: 'follow' }>;
 type Lease = {
-  id: Id; client: Client; idleAt: number; lostAt?: number;
+  id: Id; client: Client; /** Known to the page that holds it, so that it can come back before its old line is known to be dead. */ token: string; idleAt: number; lostAt?: number;
   pending?: Action; last?: Action; dir?: Direction; /** Where they stood when the key went down. */ from?: Pos; heldUntil: number; stop?: boolean;
   nextUpdate: number; lastPanel?: string;
 };
+
+/** Why nobody can drive them just now. Null if they can. */
+const cannot = (c: Character | undefined): string | null => !c?.joined ? 'They are not in town any more.' : c.lodged ? 'They are resting at the inn. Your page says why.' : c.status === 'collapsed' ? 'They have collapsed and will be back on their feet at dawn.' : null;
 
 /** One live connection per body. Only the tick can turn a pending intention into a logged plan. */
 export class Controls {
   private leases = new Map<Id, Lease>();
 
   constructor(private loop: WorldLoop, private character: (session: string) => Id | null,
-    private hasMind: (id: Id) => boolean, private now = Date.now) {
+    private hasMind: (id: Id) => boolean, private now = Date.now, /** Why a session has nobody to drive. */ private why: (session: string) => string = () => 'Sign in to play.') {
     loop.control(this);
     loop.onTick((_, events) => this.report(events));
     loop.onLoad(() => { for (const l of this.leases.values()) this.end(l, 'The town went back in time.'); });
@@ -55,8 +60,8 @@ export class Controls {
     const now = this.now();
     for (const l of this.leases.values()) {
       const c = this.loop.state.characters[l.id];
-      if (!c?.joined || c.lodged || c.status === 'collapsed' || this.character(l.client.session) !== l.id)
-        this.end(l, 'Control is no longer available.');
+      const no = this.character(l.client.session) !== l.id ? this.why(l.client.session) : cannot(c);
+      if (no) this.end(l, no);
       else if (now >= l.idleAt) this.end(l, 'Control ended after five minutes without input.');
       else if (l.lostAt && now >= l.lostAt) this.end(l, 'Disconnected.');
       else if (l.dir && now >= l.heldUntil) { l.dir = undefined; l.stop = true; }
@@ -71,13 +76,12 @@ export class Controls {
   private receive(client: Client, m: Command, now: number): void {
     this.expire();
     const id = this.character(client.session), c = id && this.loop.state.characters[id];
-    if (!id || !c || !c.joined || c.lodged || c.status === 'collapsed') {
-      client.send({ t: 'control', state: 'ended', message: c && c.status === 'collapsed' ? 'Wait until you recover at dawn.' : 'Check your character and sign-in on your page.' });
-      return;
-    }
+    const no = id ? cannot(c || undefined) : this.why(client.session);
+    if (no || !id || !c) return client.send({ t: 'control', state: 'ended', message: no ?? '' });
     let l = this.leases.get(id);
     if (m.t === 'take') {
-      if (l && l.client !== client && (!l.lostAt || l.client.session !== client.session)) {
+      const back = l !== undefined && l.client.session === client.session && (l.lostAt !== undefined || m.resume === l.token);
+      if (l && l.client !== client && !back) {
         client.send({ t: 'control', state: 'elsewhere', message: 'Already playing in another window.' }); return;
       }
       if (!l && m.resume) {
@@ -85,11 +89,16 @@ export class Controls {
       }
       if (!l) {
         this.loop.drop(id);
-        l = { id, client, idleAt: now + IDLE, heldUntil: 0, nextUpdate: 0 };
+        l = { id, client, token: randomBytes(18).toString('base64url'), idleAt: now + IDLE, heldUntil: 0, nextUpdate: 0 };
         this.leases.set(id, l);
       }
+      if (l.client !== client) {
+        // The old line may still be open somewhere. Nothing it asked for goes on.
+        if (!l.lostAt) l.client.send({ t: 'control', state: 'elsewhere', message: 'You are playing in another window now.' });
+        l.dir = undefined; l.pending = undefined; l.stop = true;
+      }
       l.client = client; l.lostAt = undefined; l.lastPanel = undefined; l.nextUpdate = 0;
-      client.send({ t: 'control', state: 'yours', id, idleAt: l.idleAt });
+      client.send({ t: 'control', state: 'yours', id, lease: l.token, idleAt: l.idleAt });
       return;
     }
     if (!l || l.client !== client) return;
@@ -108,10 +117,16 @@ export class Controls {
       if (l.dir !== m.dir) l.from = { ...c.pos };
       l.dir = m.dir; l.heldUntil = now + HOLD; l.stop = false;
     } else {
-      if (clean({ kind: 'plan', characterId: id, actions: [m.action] }).removed.length) {
+      let { action } = m;
+      if ('text' in action) {
+        const text = oneLine(action.text, 200);
+        if (!text) { client.send({ t: 'feedback', message: 'Write something first.' }); return; }
+        action = { ...action, text };
+      }
+      if (clean({ kind: 'plan', characterId: id, actions: [action] }).removed.length) {
         client.send({ t: 'feedback', message: 'Please reword that before sharing it.' }); return;
       }
-      l.dir = undefined; l.stop = false; l.pending = m.action;
+      l.dir = undefined; l.stop = false; l.pending = action;
     }
     l.idleAt = now + IDLE;
   }
@@ -173,7 +188,8 @@ export class Controls {
     const s = this.loop.state;
     for (const l of this.leases.values()) {
       const c = s.characters[l.id];
-      if (!c || c.lodged || c.status === 'collapsed') { this.end(l, 'Control is no longer available.'); continue; }
+      const no = cannot(c);
+      if (no || !c) { this.end(l, no ?? ''); continue; }
       if (l.lostAt) continue;
       const failure = events.find(e => e.actorId === l.id && e.type === 'action_failed');
       if (failure) {

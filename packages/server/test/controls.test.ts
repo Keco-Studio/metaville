@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'vitest';
-import type { ServerMessage } from '@metaville/shared';
-import { applyTick, audit, createWorld, isWalkable } from '@metaville/sim';
-import { Store, WorldLoop } from '../src';
+import type { Action, ServerMessage } from '@metaville/shared';
+import { applyTick, audit, createItem, createWorld, distance, footprint, isWalkable, optionsFor } from '@metaville/sim';
+import { MemoryBook, Store, WorldLoop } from '../src';
 import { Controls } from '../src/controls';
 
 const stores: Store[] = [];
@@ -62,7 +62,7 @@ test('revoking a disconnected lease clears its walk and bars automatic reconnect
   loop.step();
   expect(c.pos).toEqual(before);
   expect(c.driver).toBe('routine');
-  connect().receive({ t: 'take', resume: true });
+  connect().receive({ t: 'take', resume: 'an old one' });
   expect(messages.at(-1)).toMatchObject({ state: 'ended' });
 });
 
@@ -115,4 +115,66 @@ test('a quick tap is always one tile, wherever in the tick it falls', () => {
     a.receive({ t: 'walk', dir: null }); for (let n = 0; n < 12; n++) loop.step();
     expect(Math.abs(c.pos.x - from.x) + Math.abs(c.pos.y - from.y), `held for ${held} ticks`).toBe(1); expect(c.current).toBeNull();
   }
+});
+
+const yours = (m: ServerMessage[]) => m.findLast(x => x.t === 'control' && x.state === 'yours') as Extract<ServerMessage, { t: 'control' }>;
+test('a line that died without a word is taken over by its own page, and its late close changes nothing', () => {
+  const { loop, a, c, controls, env } = setup(), first: ServerMessage[] = [], second: ServerMessage[] = [], other: ServerMessage[] = [];
+  const old = controls.connect('same', m => first.push(m)); old.receive({ t: 'take' }); loop.step(); old.receive({ t: 'walk', dir: 'right' }); const { lease } = yours(first); expect(lease).toMatch(/^.{20,}$/);
+  // Nobody has told the server that the old line is dead.
+  a.receive({ t: 'take' }); controls.connect('other', m => other.push(m)).receive({ t: 'take', resume: lease! }); expect(other.at(-1)).toMatchObject({ state: 'elsewhere' });
+  const fresh = controls.connect('same', m => second.push(m)); fresh.receive({ t: 'take', resume: 'made up' }); expect(second.at(-1)).toMatchObject({ state: 'elsewhere' });
+  fresh.receive({ t: 'take', resume: lease! }); expect(second.at(-1)).toMatchObject({ state: 'yours', id: 'j1', lease }); expect(first.at(-1)).toMatchObject({ state: 'elsewhere' });
+  old.receive({ t: 'walk', dir: 'up' }); old.receive({ t: 'release' }); old.drop(); env.now += 16_000; for (let n = 0; n < 8; n++) loop.step(); expect(c.driver).toBe('human'); const at = { ...c.pos }; for (let n = 0; n < 6; n++) loop.step(); expect(c.pos).toEqual(at);
+  fresh.receive({ t: 'act', action: { type: 'eat', item: 'bread' } }); loop.step(); loop.step(); expect(c.current?.action.type).toBe('eat');
+});
+test('a collapsed or lodged character says why it cannot be driven yet, before and during', () => {
+  for (const [how, why] of [['collapsed', /collapsed.*dawn/i], ['lodged', /resting at the inn/i]] as const) {
+    const { loop, a, c, messages } = setup(), hit = () => { if (how === 'lodged') c.lodged = true; else c.status = 'collapsed'; }; a.receive({ t: 'take' }); loop.step(); hit(); loop.step(); expect(messages.at(-1)).toMatchObject({ t: 'control', state: 'ended', message: expect.stringMatching(why) });
+    a.receive({ t: 'take' }); expect(messages.at(-1)).toMatchObject({ state: 'ended', message: expect.stringMatching(why) });
+  }
+});
+test('a held key stops within two seconds and three tiles once nothing more is heard, and a closed line at once', () => {
+  const free = (s: ReturnType<typeof setup>['s'], c: ReturnType<typeof setup>['c']) => { for (let y = c.pos.y - 1; y <= c.pos.y + 1; y++) for (let x = c.pos.x; x < c.pos.x + 25; x++) { s.terrain[y * s.width + x] = 'grass'; } s.buildings = {}; s.nodes = {}; };
+  { const { s, loop, a, c, env } = setup(); free(s, c); const from = c.pos.x; a.receive({ t: 'take' }); loop.step(); a.receive({ t: 'walk', dir: 'right' }); for (let n = 0; n < 10; n++) { env.now += 200; loop.step(); } const then = c.pos.x; expect(then).toBeGreaterThan(from + 3); for (let n = 0; n < 20; n++) { env.now += 200; loop.step(); } expect(c.pos.x - then).toBeLessThanOrEqual(3); expect(c.current).toBeNull(); }
+  { const { s, loop, a, c } = setup(); free(s, c); a.receive({ t: 'take' }); loop.step(); a.receive({ t: 'walk', dir: 'right' }); for (let n = 0; n < 6; n++) loop.step(); const then = c.pos.x; a.drop(); for (let n = 0; n < 10; n++) loop.step(); expect(c.pos.x - then).toBeLessThanOrEqual(1); }
+});
+test('walking into a wall turns to it without a word', () => {
+  const { s, loop, a, c, messages } = setup(); s.terrain[(c.pos.y - 1) * s.width + c.pos.x] = 'water'; a.receive({ t: 'take' }); loop.step(); const from = { ...c.pos }; a.receive({ t: 'walk', dir: 'up' }); for (let n = 0; n < 6; n++) loop.step(); expect(c.pos).toEqual(from); expect(c.facing).toBe('up'); expect(messages.filter(m => m.t === 'feedback')).toEqual([]);
+});
+test('taking over in the middle of a trade completes it once, and a sold-out offer is told in plain words', () => {
+  const { s, loop, a, c, messages, store } = setup(), sellers = Object.values(s.characters).filter(x => x !== c), [one] = sellers; for (const x of Object.values(s.characters)) { x.driver = 'human'; x.plan = []; x.current = null; }
+  const board = Object.values(s.buildings).find(b => b.kind === 'market')!, spot = (() => { for (let y = board.pos.y - 1; y < board.pos.y + 6; y++) for (let x = board.pos.x - 1; x < board.pos.x + 8; x++) if (isWalkable(s, { x, y }) && distance({ x, y }, footprint(s.rules, board)) === 1) return { x, y }; throw new Error('no place'); })(); c.pos = { ...spot }; one!.pos = { ...spot };
+  createItem(s, { kind: 'character', id: one!.id }, 'berries', 3); loop.submit({ kind: 'plan', characterId: one!.id, actions: [{ type: 'post_offer', item: 'berries', side: 'sell', qty: 1, unitPrice: 2 }] }); for (let n = 0; n < 30 && Object.keys(s.offers).length === 0; n++) loop.step(); const offer = Object.values(s.offers).find(o => o.by === one!.id)!, coins = c.coins;
+  // The mind has begun to buy it.
+  loop.submit({ kind: 'plan', characterId: c.id, actions: [{ type: 'take_offer', offerId: offer.id, qty: 1 }] }); loop.submit({ kind: 'set_driver', characterId: c.id, driver: 'ai' }); loop.submit({ kind: 'plan', characterId: c.id, actions: [{ type: 'take_offer', offerId: offer.id, qty: 1 }] }); loop.step(); expect(c.current?.phase).toBe('doing');
+  a.receive({ t: 'take' }); for (let n = 0; n < 40; n++) loop.step(); expect(c.driver).toBe('human'); expect(c.coins).toBe(coins - 2); expect(store.db.prepare("SELECT COUNT(*) FROM events WHERE type = 'item_sold'").pluck().get()).toBe(1);
+  a.receive({ t: 'act', action: { type: 'take_offer', offerId: offer.id, qty: 1 } }); loop.step(); expect(messages.findLast(m => m.t === 'feedback')).toEqual({ t: 'feedback', message: 'That offer has sold out or expired.' }); expect(audit(s)).toEqual([]);
+});
+test('taking over in the middle of a job finishes the job and its pay once', () => {
+  const { s, loop, a, c, store } = setup(); s.treasury += 500; s.ledger.coins += 500; const market = Object.values(s.buildings).find(b => b.kind === 'market')!; market.condition = 40; for (const x of Object.values(s.characters)) { x.driver = 'human'; x.plan = []; x.current = null; } c.driver = 'ai';
+  loop.submit({ kind: 'plan', characterId: c.id, actions: [{ type: 'work_for', employerId: 'treasury', wage: 1 }] }); for (let n = 0; n < 400 && c.current?.phase !== 'doing'; n++) loop.step(); expect(c.current?.phase).toBe('doing'); const coins = c.coins; a.receive({ t: 'take' }); for (let n = 0; n < 1700 && c.current; n++) loop.step(); const paid = store.db.prepare("SELECT body FROM events WHERE type = 'public_work' AND json_extract(body, '$.actorId') = 'j1'").pluck().all() as string[]; expect(paid).toHaveLength(1); expect(c.coins).toBe(coins + JSON.parse(paid[0]!).data.wage); expect(audit(s)).toEqual([]);
+});
+test('what is typed by hand is tidied as what an AI says is', () => {
+  const { s, loop, a, c, messages } = setup(), friend = Object.values(s.characters).find(x => x !== c)!; friend.pos = { ...c.pos }; friend.driver = 'human'; friend.plan = []; friend.current = null; a.receive({ t: 'take' }); loop.step(); const said: unknown[] = []; loop.onTick((_, es) => { for (const e of es) if (e.type === 'talked') said.push(e.data.text); });
+  a.receive({ t: 'act', action: { type: 'talk', targetId: friend.id, text: ' \n\t ' } }); expect(messages.at(-1)).toMatchObject({ t: 'feedback', message: expect.stringMatching(/write/i) }); a.receive({ t: 'act', action: { type: 'talk', targetId: friend.id, text: 'Good\n\nday \u202Eto you' } }); for (let n = 0; n < 12; n++) loop.step(); expect(said).toEqual(['Good day to you']);
+});
+test('a promise is still known after a second short turn at the wheel and a lot of small things', () => {
+  const { s, loop, a, c, store } = setup(), book = new MemoryBook(store), friend = Object.values(s.characters).find(x => x !== c)!; for (const x of Object.values(s.characters)) { x.driver = 'human'; x.plan = []; x.current = null; } const act = (action: Action, n = 14) => { friend.pos = { ...c.pos }; a.receive({ t: 'act', action }); for (let i = 0; i < n; i++) loop.step(); }; c.driver = 'routine';
+  createItem(s, { kind: 'character', id: c.id }, 'berries', 40); a.receive({ t: 'take' }); loop.step(); act({ type: 'talk', targetId: friend.id, text: 'I promise to bring you three planks tomorrow.' }); act({ type: 'give', targetId: friend.id, item: 'berries', qty: 2 }); a.receive({ t: 'release' }); loop.step(); c.plan = [];
+  a.receive({ t: 'take' }); loop.step(); for (let n = 0; n < 6; n++) act({ type: 'talk', targetId: friend.id, text: `Nice weather, number ${'abcdef'[n]}, and I went on about it at some length so that this line is a really long one, as people do when they have the time for it.` }); a.receive({ t: 'release' }); loop.step();
+  const [m] = [book.handover(c.id)]; expect(m!.text).toContain('three planks tomorrow'); expect(m!.text).toContain('You gave 2 berries'); expect(m!.text.length).toBeLessThanOrEqual(600);
+  // Once they have thought about it, it is not told as new again.
+  loop.submit({ kind: 'plan', characterId: c.id, actions: [], thought: 'What a day.' }); loop.step(); expect(book.handover(c.id)).toBeUndefined();
+  a.receive({ t: 'take' }); loop.step(); act({ type: 'eat', item: 'bread' }, 30); a.receive({ t: 'release' }); loop.step(); expect(book.handover(c.id)!.text).not.toContain('planks');
+});
+test('taking over for a moment and doing nothing leaves no memory', () => { const { loop, a, store } = setup(); a.receive({ t: 'take' }); loop.step(); loop.step(); a.receive({ t: 'release' }); loop.step(); expect(store.db.prepare("SELECT COUNT(*) FROM memories").pluck().get()).toBe(0); });
+test('100 handovers at random moments lose nothing', () => {
+  const { s, loop, a, c, env, store } = setup(); let r = 7, holds = false, handovers = 0; const rnd = (n: number) => { r = (r * 1103515245 + 12345) % 2147483648; return Math.floor(r / 65536) % n; };
+  while (handovers < 100) {
+    env.now += 200; const k = rnd(8); if (k === 0) { a.receive({ t: holds ? 'release' : 'take' }); holds = !holds; handovers++; } else if (k === 1) a.receive({ t: 'walk', dir: (['up', 'down', 'left', 'right', null] as const)[rnd(5)]! }); else if (k === 2) { const all = optionsFor(s, c.id).filter(o => !o.why && !o.needs); if (all.length > 0) a.receive({ t: 'act', action: all[rnd(all.length)]!.action }); }
+    if (k === 3) loop.submitBatch(c.id, loop.generation(c.id) - 1, [{ kind: 'plan', characterId: c.id, actions: [], thought: 'stale' }]);
+    loop.step(); expect(audit(s)).toEqual([]); if (c.status !== 'collapsed') expect(c.driver).toBe(holds ? 'human' : 'routine');
+  }
+  expect(c.thought).not.toBe('stale'); expect(store.restore()).toEqual(s);
 });

@@ -99,7 +99,10 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     controls = new Controls(loop, session => {
       const who = auth.activeAccount(session);
       return who && players ? players.controlledCharacter(who.id) : null;
-    }, id => !!players?.mindOf(id));
+    }, id => !!players?.mindOf(id), Date.now, session => {
+      const who = auth.activeAccount(session), p = who && players?.forAccount(who.id);
+      return !p ? 'Sign in to play.' : !p.characterId || p.state === 'waiting' ? 'You have nobody in town.' : 'You have paused them. Press "Go on" on your page first.';
+    });
     auth.onRevoked(session => controls?.revoke(session));
     routes = new Routes({ sessions, moderation, mine, open, characterOf: a => door.characterOf(a), mode, publicUrl, addressOf: whence });
     const page = `http://127.0.0.1:${(http.address() as AddressInfo).port}/admin.html`;

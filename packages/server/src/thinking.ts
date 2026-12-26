@@ -63,7 +63,8 @@ export function startThinking(loop: WorldLoop, store: Store, history: History, o
     const town = new Minds({ mindOf: id => (loop.state.characters[id]?.joined ? players?.mindOf(id) ?? null : own), say, store: minds, now, generation: id => loop.generation(id), submit: (id, g, inputs) => loop.submitBatch(id, g, inputs), proper });
     loop.onTick((s, events) => town.onTick(s, events));
     loop.onFail(() => town.stop());
-    if (players) { players.everyHour(); hourly = setInterval(() => players.everyHour(), HOUR_MS); hourly.unref(); }
+    // Suspensions and pauses outlast a world that is taken back.
+    if (players) { loop.onLoad(() => players.everyHour()); players.everyHour(); hourly = setInterval(() => players.everyHour(), HOUR_MS); hourly.unref(); }
     // It spends from the same budget. The residents' line already tells the owner when DeepSeek is in trouble.
     const worldLine = o ? new Line({ ask: deepseek({ key: o.key, model: WORLD_MODEL, timeoutMs: WORLD_TIMEOUT_MS, ...(o.url ? { url: o.url } : {}) }), budget, store: minds, model: WORLD_MODEL, now, say, quiet: true }) : null;
     const world = !worldLine || o?.world === false ? null : new WorldMind({

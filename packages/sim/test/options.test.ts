@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import { ActionSchema } from '@metaville/shared';
-import { actionError, applyTick, audit, createWorld, hashState, optionsFor } from '../src';
+import { ACTION_NAMES, ActionSchema, type ActionError, type Driver, type Pos } from '@metaville/shared';
+import { actionError, applyTick, audit, createWorld, explain, hashState, optionsFor } from '../src';
 import { field, give, plan, testWorld } from './helpers';
 
 test('options are pure and every enabled choice passes the simulation check', () => {
@@ -44,10 +44,7 @@ test('the controls cover the ordinary action types available to inhabitants', ()
   const near = optionsFor(s, c.id);
   c.pos = { x: 1, y: 3 };
   const away = optionsFor(s, c.id);
-  expect([...new Set([...near, ...away].map(o => o.action.type))].sort()).toEqual([
-    'befriend', 'build', 'craft', 'eat', 'gather', 'give', 'move', 'petition',
-    'post_offer', 'sleep', 'take_offer', 'talk', 'trade', 'wait', 'work_for',
-  ]);
+  expect([...new Set([...near, ...away].map(o => o.action.type))].sort()).toEqual([...ACTION_NAMES].sort());
   delete s.offers.o1;
   expect(actionError(s, c.id, { type: 'take_offer', offerId: 'o1', qty: 1 })).toBe('bad_target');
 });
@@ -58,4 +55,19 @@ test('an unaffordable step stops before entry and preserves the ledger', () => {
   applyTick(s, [plan('c1', { type: 'move', to: { x: 6, y: 2 } })]);
   for (let t = 0; t < 10; t++) applyTick(s, []);
   expect(c.pos).toEqual({ x: 5, y: 2 }); expect(c.coins).toBe(0); expect(audit(s)).toEqual([]);
+});
+
+test('every failure has a sentence', () => {
+  const all: Record<ActionError, true> = { not_enabled: true, not_allowed: true, unreachable: true, bad_target: true, no_item: true, no_coins: true, no_tool: true, empty: true, invalid: true };
+  for (const e of Object.keys(all) as ActionError[]) expect(explain(e), e).toMatch(/^[A-Z][^_]+\.$/);
+});
+test('walking costs and takes the same for every driver, however it is asked for', () => {
+  const walk = (driver: Driver, how: 'whole' | 'held'): { trail: Pos[]; coins: number; treasury: number } => {
+    const s = testWorld(), c = s.characters.c1!, trail: Pos[] = []; s.rules.actions.move.coins = 5; c.driver = driver;
+    for (let t = 0; t < 9; t++) { applyTick(s, how === 'held' ? [plan('c1', { type: 'move', to: { x: Math.min(6, c.pos.x + 3), y: 2 } })] : t === 0 ? [plan('c1', { type: 'move', to: { x: 6, y: 2 } })] : []); trail.push({ ...c.pos }); }
+    expect(audit(s)).toEqual([]); return { trail, coins: c.coins, treasury: s.treasury };
+  };
+  const ai = walk('ai', 'whole'); expect(ai).toMatchObject({ coins: 80 }); expect(ai.trail.at(-1)).toEqual({ x: 6, y: 2 }); for (const d of ['ai', 'human', 'routine'] as const) for (const how of ['whole', 'held'] as const) expect(walk(d, how), `${d} ${how}`).toEqual(ai);
+  // One tile at a time takes a moment more to decide, but costs no more.
+  const s = testWorld(), c = s.characters.c1!; s.rules.actions.move.coins = 5; applyTick(s, [plan('c1', ...[3, 4, 5, 6].map(x => ({ type: 'move' as const, to: { x, y: 2 } })))]); for (let t = 0; t < 20; t++) applyTick(s, []); expect(c.pos.x).toBe(6); expect(c.coins).toBe(80);
 });

@@ -83,10 +83,16 @@ export function actedMyself(s: WorldState, id: Id, from: number, to: number, eve
     else if (['item_gathered', 'item_crafted', 'item_eaten', 'picked_up', 'building_built', 'repaired', 'befriended', 'public_work'].includes(e.type))
       chores.set(line, (chores.get(line) ?? 0) + 1);
   }
-  let text = '';
-  for (const line of [...spoken.reverse(), ...deals.reverse(), ...[...chores].map(([l, n]) => n === 1 ? l : l + ' (' + n + ' times)')]) {
-    const next = (text || 'You decided for yourself.') + ' ' + line;
-    if (next.length <= 600) text = next;
-  }
-  return text;
+  // Each kind has room of its own first. What is left over goes to whatever did not fit.
+  const vows = spoken.filter(l => VOW.test(l)).reverse(), chat = spoken.filter(l => !VOW.test(l)).reverse(), kept: string[] = [];
+  let used = START.length;
+  const add = (lines: string[], upTo: number): void => { for (const l of lines) if (!kept.includes(l) && used + 1 + l.length <= upTo) { kept.push(l); used += 1 + l.length; } };
+  const groups: [string[], number][] = [[vows, 300], [often(deals.reverse()), 440], [often([...chores].flatMap(([l, n]) => Array<string>(n).fill(l))), 500], [chat, 600]];
+  for (const [lines, upTo] of groups) add(lines, upTo);
+  for (const [lines] of groups) add(lines, 600);
+  return kept.length > 0 ? `${START} ${kept.join(' ')}` : '';
 }
+const START = 'You decided for yourself.';
+/** Words that bind someone. A guess, and only used to choose what is told first. */
+const VOW = /\b(promis\w*|will|shall|won't|owe|swear|tomorrow|tonight|deal|agreed?|lend|pay|bring)\b|\b(i|we)'ll\b/i;
+const often = (lines: string[]): string[] => [...new Set(lines)].map(l => { const n = lines.filter(x => x === l).length; return n > 1 ? `${l} (${n} times)` : l; });

@@ -16,6 +16,8 @@ export default defineConfig({
   testDir: 'packages/web/e2e',
   timeout: 45_000,
   fullyParallel: true,
+  // Every page draws a whole town without a graphics card. More at once than this only slow each other down.
+  workers: 8,
   use: { baseURL: `http://127.0.0.1:${PORT}`, browserName: 'chromium' },
   projects: [
     { name: 'desktop', use: { viewport: { width: 1280, height: 800 } } },

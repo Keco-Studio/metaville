@@ -119,14 +119,13 @@ export class Moderation {
       open: db.prepare("SELECT r.*, (SELECT COUNT(*) FROM reported_by b WHERE b.event = r.event) AS times FROM reports r WHERE state = 'open' ORDER BY times DESC, event DESC LIMIT ?"), one: db.prepare('SELECT * FROM reports WHERE event = ?'), close: db.prepare('UPDATE reports SET state = ? WHERE event = ?'),
       blank: db.prepare(`UPDATE events SET body = json_set(body, '$.data.text', '', '$.data.hidden', json('true')) WHERE id = ?`), forget: db.prepare('DELETE FROM memories WHERE instr(text, ?) > 0'),
       forgetHandover: db.prepare("DELETE FROM memories WHERE kind = 'own' AND character = ? AND tick >= ?"),
-      later: db.prepare('DELETE FROM reports WHERE tick > ?'), orphans: db.prepare('DELETE FROM reported_by WHERE event NOT IN (SELECT event FROM reports)'), hidden: db.prepare("SELECT * FROM reports WHERE state = 'hidden' AND tick > ?"),
+      later: db.prepare('DELETE FROM reports WHERE tick > ?'), orphans: db.prepare('DELETE FROM reported_by WHERE event NOT IN (SELECT event FROM reports)'),
       suspend: db.prepare('INSERT OR REPLACE INTO suspensions VALUES (?, ?, ?, ?)'), lift: db.prepare('DELETE FROM suspensions WHERE account = ?'), suspended: db.prepare('SELECT * FROM suspensions ORDER BY at DESC'),
     };
-    // A world taken back holds again what was hidden after that moment.
+    // The world itself was cleared of what is hidden as it was taken back.
     o.loop.onLoad(() => {
       const { tick } = o.loop.state;
       this.sql.later.run(tick); this.sql.orphans.run();
-      for (const r of this.sql.hidden.all(tick - LONG_AGO) as Row[]) o.loop.submit({ kind: 'hush', characterId: r.character, text: r.text });
     });
   }
 

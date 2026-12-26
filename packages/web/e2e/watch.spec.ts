@@ -96,3 +96,9 @@ test("a person's plan, feelings and past are in their card, and the picture stay
   await card.getByText('Their past').click(); await expect(card).toContainText('I bought it all.'); await expect(card).toContainText('sold 2 flour'); say(m(8)); await expect(card).toContainText('8 coins'); await expect(card.getByText('I bought it all.')).toBeVisible();
   expect(await page.evaluate(() => { const s = document.getElementById('stage')!.getBoundingClientRect(), p = document.getElementById('panel')!; return s.height >= innerHeight * 0.5 && p.scrollWidth <= p.clientWidth; })).toBe(true);
 });
+
+test('a page that stood still for a while does not hang up on a line that is well', async ({ page }) => {
+  let lines = 0; page.on('websocket', () => { lines++; }); await page.goto('/'); await expect(page.locator('body')).toHaveAttribute('data-status', 'live', { timeout: 20_000 }); const n = lines;
+  await page.evaluate(() => { const until = performance.now() + 6500; while (performance.now() < until); }); await page.waitForTimeout(2500);
+  expect(lines).toBe(n); await expect(page.locator('body')).toHaveAttribute('data-status', 'live');
+});

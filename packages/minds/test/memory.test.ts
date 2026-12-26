@@ -1,6 +1,6 @@
 import type { WorldEvent } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { plainSummary, recall, retell, tellAll } from '../src/index';
+import { actedMyself, plainSummary, recall, retell, tellAll } from '../src/index';
 import { marketWorld } from '../../sim/test/helpers';
 import { testStore } from './memoryStore';
 
@@ -40,4 +40,13 @@ test('without the AI, a day is still remembered', () => {
   const lines = tellAll(s, Array.from({ length: 60 }, (_, i) => e('talked', { text: `line ${i}` })), 'c1'), text = plainSummary(7, lines);
   expect(text).toContain('7'); expect(text.length).toBeLessThanOrEqual(400); expect(text).toContain('line 59');
   expect(plainSummary(2, [])).toContain('2');
+});
+
+test('an hour of gathering is one line, and a promise and a gift are not lost among it', () => {
+  const at = (n: number, x: WorldEvent): WorldEvent => ({ ...x, tick: 1000 + n }), many = Array.from({ length: 60 }, (_, n) => at(n + 5, { ...e('item_gathered', { item: 'berries', qty: 2 }), targetId: undefined as never }));
+  const long = Array.from({ length: 8 }, (_, n) => at(n + 80, e('talked', { text: `${'abcdefgh'[n]} is what I say, and then I go on about the weather and the price of fish for as long as anyone will listen to me, which is not all that long.` })));
+  const text = actedMyself(s, 'c1', 1000, 2000, [at(1, e('talked', { text: 'I will bring you bread at noon.' })), at(2, e('gave', { item: 'plank', qty: 3 })), at(3, e('item_sold', { item: 'ore', qty: 2, total: 12, unitPrice: 6 })), ...many, ...long]);
+  expect(text.length).toBeLessThanOrEqual(600); for (const x of ['I will bring you bread at noon.', 'You gave 3 plank to Fenn.', 'You sold 2 ore to Fenn', 'You gathered 2 berries. (60 times)']) expect(text).toContain(x); expect(text.match(/gathered/g)).toHaveLength(1);
+  // It is their own life, whoever was at the wheel.
+  expect(text).not.toMatch(/player|owner|human|person|\bAI\b|control/i); expect(actedMyself(s, 'c1', 1000, 2000, [])).toBe('');
 });

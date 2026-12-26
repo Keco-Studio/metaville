@@ -116,3 +116,8 @@ test('going back to before a law also forgets later memories', () => {
   store.recover(`${path}.backup`);
   expect(book.days('c1', 9).map(m => m.text)).toEqual(['before']);
 });
+test('a world recovered from before a law does not show again what was hidden', () => {
+  const path = file(), s = createWorld(1, 10), store = new Store(path), c = s.characters.c11!; c.driver = 'human'; c.thought = 'Something mean.'; store.saveSnapshot(s); const loop = new WorldLoop(s, store), tick = s.tick;
+  store.db.exec('CREATE TABLE reports (event INTEGER PRIMARY KEY, character TEXT NOT NULL, tick INTEGER NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL)'); store.db.prepare("INSERT INTO reports VALUES (1, 'c11', ?, 'Something mean.', 'hidden')").run(tick);
+  loop.submit({ kind: 'set_rules', rules: structuredClone(s.rules) }); loop.step(); expect(store.recover(`${path}.backup`)).toBe(tick); expect(store.restore()!.characters.c11!.thought).toBe(''); expect(store.restore()!.tick).toBe(tick);
+});

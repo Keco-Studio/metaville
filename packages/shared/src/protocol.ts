@@ -30,7 +30,7 @@ export type Option = {
   needs?: 'text' | 'qty' | 'price' | 'trade' | 'wage' | 'site';
 };
 export type ControlStatus = {
-  t: 'control'; state: 'yours' | 'ended' | 'elsewhere' | 'free'; id?: Id; idleAt?: number; message?: string;
+  t: 'control'; state: 'yours' | 'ended' | 'elsewhere' | 'free'; id?: Id; /** To come back with after the line was lost. */ lease?: string; idleAt?: number; message?: string;
 };
 export type Dashboard = {
   t: 'options'; options: Option[]; items: string[]; bag: Record<string, number>; coins: number;
@@ -71,7 +71,7 @@ export type ServerMessage =
 
 export const ClientMessageSchema = z.discriminatedUnion('t', [
   z.strictObject({ t: z.literal('follow'), id: z.string().min(1).max(40).nullable() }),
-  z.strictObject({ t: z.literal('take'), resume: z.literal(true).optional() }),
+  z.strictObject({ t: z.literal('take'), resume: z.string().max(64).optional() }),
   z.strictObject({ t: z.literal('release') }),
   z.strictObject({ t: z.literal('walk'), dir: z.enum(['up', 'down', 'left', 'right']).nullable() }),
   z.strictObject({ t: z.literal('act'), action: ActionSchema }),
