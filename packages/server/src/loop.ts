@@ -19,7 +19,24 @@ export class WorldLoop {
   private failed = false;
   private keeper: LawKeeper | null = null;
 
-  constructor(readonly state: WorldState, private readonly store: Store) { store.saveSnapshot(state); }
+  /** The owner has stopped the world. It stays stopped through a restart. */
+  paused: boolean;
+  /** How late the last tick was. */
+  behindMs = 0;
+  private loadListeners = new Set<() => void>();
+
+  constructor(readonly state: WorldState, private readonly store: Store) { store.saveSnapshot(state); this.paused = store.paused(); }
+
+  pause(): void { this.paused = true; this.store.setPaused(true); }
+  resume(): void { this.paused = false; this.store.setPaused(false); }
+  /** Puts another world in place of this one, in the same object, so that everyone who holds it sees the new one. */
+  load(s: WorldState): void {
+    this.inbox.dropAll();
+    for (const k of Object.keys(this.state)) delete (this.state as Record<string, unknown>)[k];
+    Object.assign(this.state, s);
+    for (const fn of this.loadListeners) fn();
+  }
+  onLoad(fn: () => void): void { this.loadListeners.add(fn); }
 
   /** Applied on the next tick. */
   submit(input: Input): void { this.inbox.submit(input); }
@@ -36,11 +53,11 @@ export class WorldLoop {
   onFail(fn: (e: unknown) => void): void { this.failListeners.add(fn); }
 
   step(): void {
-    if (this.failed) return;
+    if (this.failed || this.paused) return;
     const s = this.state, tick = s.tick + 1, inputs = [...(this.keeper?.beforeTick(s, tick) ?? []), ...this.inbox.drain(s)];
     const laws = inputs.flatMap(x => (x.kind === 'enact_law' ? [x.lawId] : []));
     if (laws.length > 0) return this.enact(tick, inputs, laws);
-    if (inputs.some(x => x.kind === 'set_rules')) this.store.saveSnapshot(s);
+    if (inputs.some(x => x.kind === 'set_rules' || x.kind === 'repeal_law')) this.store.saveSnapshot(s);
     if (inputs.length > 0) this.store.logInputs(tick, inputs);
     let events: WorldEvent[];
     try {
@@ -98,6 +115,8 @@ export class WorldLoop {
   start(): void {
     let due = performance.now() + TICK_MS;
     this.timer = setInterval(() => {
+      if (this.paused) { due = performance.now() + TICK_MS; this.behindMs = 0; return; }
+      this.behindMs = Math.max(0, performance.now() - due);
       for (let n = 0; n < MAX_CATCH_UP && performance.now() >= due && !this.failed; n++) { this.step(); due += TICK_MS; }
       if (performance.now() >= due + MAX_CATCH_UP * TICK_MS) due = performance.now() + TICK_MS;
     }, TICK_MS / 4);

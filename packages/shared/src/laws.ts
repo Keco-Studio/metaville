@@ -44,6 +44,8 @@ export const LAW_INPUTS = [
   z.strictObject({ kind: z.literal('withdraw_law'), lawId, reason }),
   z.strictObject({ kind: z.literal('delay_law'), lawId }),
   z.strictObject({ kind: z.literal('enact_law'), lawId }),
+  /** By the owner only: `changes` put the rules back as they were. */
+  z.strictObject({ kind: z.literal('repeal_law'), lawId, title: z.string().min(1).max(60), changes }),
 ] as const;
 
 export const NATURE_INPUTS = [

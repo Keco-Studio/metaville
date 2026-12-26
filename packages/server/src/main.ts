@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -5,19 +6,22 @@ import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Input } from '@metaville/shared';
 import { createWorld } from '@metaville/sim';
+import { Admin, type AdminSettings } from './admin';
 import { History } from './history';
 import { LawKeeper, resume } from './lawKeeper';
 import { WorldLoop } from './loop';
 import type { MindSettings } from './settings';
 import { serveViewers } from './sockets';
 import { Store, lockWorld } from './store';
-import { startThinking } from './thinking';
+import { startThinking, type Thinking } from './thinking';
 import { runTrial, stopTrials } from './trial';
 
 export type ServerOptions = {
   port: number; dbPath: string; seed: number; residents: 10 | 25; host?: string; onFail?: (e: unknown) => void;
   /** Without it, everyone lives by habit. */
   minds?: MindSettings;
+  /** For the owner's page. Without a password, one is made up and told at each start. */
+  admin?: AdminSettings;
   /** Where to tell the owner things. */
   say?: (line: string) => void;
 };
@@ -27,17 +31,21 @@ export type RunningServer = { port: number; tick(): number; submit(input: Input)
 export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const lock = lockWorld(o.dbPath);
   const store = new Store(o.dbPath), history = new History(store);
-  let thinking: ReturnType<typeof startThinking> | undefined;
+  let thinking: Thinking | undefined;
   const loop = new WorldLoop(resume(store, history) ?? createWorld(o.seed, o.residents), store);
   const keeper = new LawKeeper({ history, trial: runTrial, submit: i => loop.submit(i) });
   loop.keep(keeper);
   if (o.onFail) loop.onFail(o.onFail);
-  const http = createServer(serveFiles);
+  const password = o.admin?.password ?? randomBytes(9).toString('base64url'), admin = new Admin(password, o.admin?.origin, { loop, store, history, keeper, thinking: () => thinking, path: o.dbPath });
+  const say = (line: string): void => { admin.heard(line); o.say?.(line); };
+  const http = createServer((req, res) => { if (!admin.handle(req, res)) serveFiles(req, res); });
   const viewers = serveViewers(http, loop, store);
   try {
     await new Promise<void>((ok, no) => { http.once('error', no); http.listen(o.port, o.host ?? '127.0.0.1', ok); });
     // Last, so that nothing is spent by a server that could not start.
-    thinking = startThinking(loop, store, history, o.minds, o.say ?? (() => {}));
+    thinking = startThinking(loop, store, history, o.minds, say);
+    const page = `http://127.0.0.1:${(http.address() as AddressInfo).port}/admin.html`;
+    o.say?.(o.admin?.password ? `The owner's page: ${page}` : `The owner's page: ${page}, password for this run: ${password}`);
   } catch (e) { viewers.close(); http.close(); store.close(); lock.release(); throw e; }
   loop.start();
   return {

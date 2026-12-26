@@ -36,6 +36,7 @@ export class WorldMind {
   private readonly deciding = new Set<Id>();
   private readonly underWay = new Set<Promise<void>>();
   private stopped = false;
+  private era = 0;
 
   constructor(private readonly o: { line: Line; history: WorldHistory; trial: Trial; submit(i: Input): void; unusable(reservationId: string): void; say(line: string): void }) {}
 
@@ -44,14 +45,17 @@ export class WorldMind {
     try {
       for (const e of events) if ((e.type === 'law_amended' || e.type === 'law_refused') && this.deciding.delete(String(e.data.law))) this.o.history.decide(String(e.data.law), s.tick);
       for (const id of this.deciding) if (!s.laws[id]) this.deciding.delete(id);
-      for (const l of Object.values(s.laws)) if (l.effectTick - s.tick <= DECIDE_BEFORE && !this.deciding.has(l.id) && !this.o.history.decided(l.id)) { this.deciding.add(l.id); this.start(this.decide(s, l)); }
+      for (const l of Object.values(s.laws)) if (l.effectTick - s.tick <= DECIDE_BEFORE && !this.deciding.has(l.id) && !this.o.history.decided(l.id)) { this.deciding.add(l.id); const era = this.era; this.start(this.decide(s, l, () => this.stopped || era !== this.era)); }
       if (s.tick % REVIEW_EVERY !== 0) return;
       if (this.reviewing) return this.note(s, 'Skipped: the last review is still under way.');
       if (this.o.line.state() !== 'open') return this.note(s, `Skipped: ${this.o.line.pace() === 'stop' ? "today's money is used up" : 'DeepSeek is not answering'}.`);
       this.reviewing = true;
-      this.start(this.review(s).finally(() => { this.reviewing = false; }));
+      const era = this.era;
+      this.start(this.review(s, () => this.stopped || era !== this.era).finally(() => { if (era === this.era) this.reviewing = false; }));
     } catch (e) { this.fault(e); }
   }
+  /** Another world has taken the place of this one. What was begun in the old one is dropped. */
+  reset(): void { this.era++; this.reviewing = false; this.deciding.clear(); }
   /** Lets go of calls under way; their answers are ignored. */
   stop(): void { this.stopped = true; }
   /** Resolves when nothing is under way. */
@@ -65,20 +69,21 @@ export class WorldMind {
     };
   }
 
-  private async review(s: WorldState): Promise<void> {
+  /** `gone` says whether the world has moved on without us. */
+  private async review(s: WorldState, gone: () => boolean): Promise<void> {
     let last = 'nothing usable came back';
-    const failure = await this.ask(s, 'review', REVIEW_TOKENS, reviewPrompt(s, this.digest(s)), async (text, reservation) => {
+    const failure = await this.ask(s, 'review', REVIEW_TOKENS, reviewPrompt(s, this.digest(s)), gone, async (text, reservation) => {
       const r = readProposal(s, text);
       if (!r.ok) { this.o.unusable(reservation); return last = r.why; }
-      const no = await this.carryOut(s, r.proposal);
+      const no = await this.carryOut(s, r.proposal, gone);
       if (no) last = no;
       return no;
     });
-    if (failure && !this.stopped) this.note(s, failure === 'refused' ? `Changed nothing: ${last}` : `Skipped: DeepSeek gave no answer (${failure}).`);
+    if (failure && !gone()) this.note(s, failure === 'refused' ? `Changed nothing: ${last}` : `Skipped: DeepSeek gave no answer (${failure}).`);
   }
 
   /** Does what was proposed, or says why not. */
-  private async carryOut(s: WorldState, p: WorldProposal): Promise<string | null> {
+  private async carryOut(s: WorldState, p: WorldProposal, gone: () => boolean): Promise<string | null> {
     const { history, submit } = this.o;
     switch (p.do) {
       case 'nothing': this.note(s, `Did nothing: ${p.reason}`); return null;
@@ -87,10 +92,10 @@ export class WorldMind {
     }
     const { title, reason, prediction, changes } = p, place = p.do === 'content' ? p.place : undefined, tick = s.tick;
     // A law that broke the town once is not given another chance to.
-    const before = history.laws(PAST).find(x => (x.outcome === 'refused' || x.outcome === 'failed') && same(x.law.changes, changes));
+    const before = history.laws(PAST).find(x => (x.outcome === 'refused' || x.outcome === 'failed' || x.outcome === 'repealed') && same(x.law.changes, changes));
     if (before) return `you already proposed exactly this as "${before.law.title}", and it did not work`;
     const r = await this.o.trial(s, changes, place ? { place } : {});
-    if (this.stopped) return null;
+    if (gone()) return null;
     if (!r.ok) {
       const law: Law = { id: `r${tick}.${history.laws(1e6).length}`, title, reason, prediction, changes, announced: changes, major: false, announcedTick: tick, effectTick: tick, petitions: [], delayed: false };
       history.record({ law, outcome: 'refused', tick, undo: [], before: null, after: { day1: null, day3: null } });
@@ -104,11 +109,11 @@ export class WorldMind {
     return null;
   }
 
-  private async decide(s: WorldState, l: Law): Promise<void> {
+  private async decide(s: WorldState, l: Law, gone: () => boolean): Promise<void> {
     const { history, submit } = this.o;
-    const settled = (): void => { this.deciding.delete(l.id); if (!this.stopped) history.decide(l.id, s.tick); };
+    const settled = (): void => { if (gone()) return; this.deciding.delete(l.id); history.decide(l.id, s.tick); };
     try {
-      const failure = await this.ask(s, 'decision', DECISION_TOKENS, decisionPrompt(s, l, this.digest(s)), async (text, reservation) => {
+      const failure = await this.ask(s, 'decision', DECISION_TOKENS, decisionPrompt(s, l, this.digest(s)), gone, async (text, reservation) => {
         const r = readDecision(s, l, text);
         if (!r.ok) { this.o.unusable(reservation); return r.why; }
         const d = r.decision;
@@ -124,14 +129,14 @@ export class WorldMind {
   }
 
   /** Asks until an answer is taken, telling each time what was wrong. Returns why it gave up, or null. */
-  private async ask(s: WorldState, kind: 'review' | 'decision', tokens: number, messages: Message[], take: (text: string, reservation: string) => Promise<string | null>): Promise<string | null> {
+  private async ask(s: WorldState, kind: 'review' | 'decision', tokens: number, messages: Message[], gone: () => boolean, take: (text: string, reservation: string) => Promise<string | null>): Promise<string | null> {
     for (let i = 0; i < TRIES; i++) {
       if (this.o.line.state() !== 'open') return i > 0 ? 'refused' : 'unreachable';
       const a = await this.o.line.call(messages, tokens, { characterId: null, tick: s.tick, kind });
-      if (this.stopped) return 'stopped';
+      if (gone()) return 'stopped';
       if (!a.ok && a.failure !== 'cut' && a.failure !== 'blank') return a.failure;
       const wrong = a.ok ? await take(a.text, a.reservationId) : a.failure === 'cut' ? 'it was too long' : 'it was empty';
-      if (this.stopped) return 'stopped';
+      if (gone()) return 'stopped';
       if (wrong === null) return null;
       messages = revisePrompt(messages, a.ok ? a.text : '{}', wrong);
     }

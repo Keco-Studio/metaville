@@ -32,6 +32,7 @@ export class BillingStore implements Billing {
       CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, cap INTEGER NOT NULL, amount INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS reservations (id TEXT PRIMARY KEY, scope TEXT NOT NULL, day TEXT NOT NULL, run TEXT, amount INTEGER NOT NULL, settled INTEGER);
       CREATE TABLE IF NOT EXISTS calls (reservation TEXT PRIMARY KEY, at INTEGER NOT NULL, result TEXT NOT NULL, body TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS caps (scope TEXT PRIMARY KEY, setting REAL NOT NULL, cap REAL NOT NULL);
       CREATE INDEX IF NOT EXISTS calls_at ON calls (at);`);
     this.sql = {
       spent: this.db.prepare('SELECT amount FROM spending WHERE scope = ? AND day = ?').pluck(),
@@ -86,6 +87,18 @@ export class BillingStore implements Billing {
     if ((this.sql.run.get(id) as { cap: number }).cap !== nano(cap)) throw new Error(`The run "${id}" was started with another limit`);
   }
   runSpent(id: string): number { return ((this.sql.run.get(id) as { amount: number } | undefined)?.amount ?? 0) / 1e9; }
+
+  /** The daily cap the owner chose on their page, as long as the setting it replaced is still the same. */
+  cap(scope: string, setting: number): number {
+    const row = this.db.prepare('SELECT setting, cap FROM caps WHERE scope = ?').get(scope) as { setting: number; cap: number } | undefined;
+    return row?.setting === setting ? row.cap : setting;
+  }
+  setCap(scope: string, setting: number, cap: number): void { this.db.prepare('INSERT OR REPLACE INTO caps VALUES (?, ?, ?)').run(scope, setting, cap); }
+  /** Dollars since a moment, by what the calls were for. */
+  spentOn(since: number): Record<string, number> {
+    const rows = this.db.prepare("SELECT json_extract(body, '$.kind') AS kind, SUM(json_extract(body, '$.cost')) AS cost FROM calls WHERE at >= ? GROUP BY kind").all(since) as { kind: string; cost: number }[];
+    return Object.fromEntries(rows.map(r => [r.kind, r.cost]));
+  }
 
   logCall(c: CallRecord): void { this.sql.call.run(c.reservationId, c.at, c.result, JSON.stringify(c)); }
   unusable(reservationId: string): void { this.sql.unusable.run(reservationId); }

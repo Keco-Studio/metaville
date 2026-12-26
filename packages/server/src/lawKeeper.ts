@@ -22,10 +22,13 @@ export class LawKeeper {
   private before: { laws: Record<Id, Law>; undo: Map<Id, RuleChange[]>; numbers: Measures | null } = { laws: {}, undo: new Map(), numbers: null };
   private measuring: PastLaw[] | null = null;
   private stopped = false;
+  private era = 0;
 
   constructor(private readonly o: { history: History; trial: Trial; submit(i: Input): void }) {}
 
   stop(): void { this.stopped = true; }
+  /** Another world has taken the place of this one. */
+  reset(): void { this.era++; this.running.clear(); this.leaving.clear(); this.measuring = null; }
 
   /** What the laws ask of the coming tick. At most one takes effect in a tick; the next is then tried again on the new rules. */
   beforeTick(s: WorldState, tick: number): Input[] {
@@ -48,6 +51,12 @@ export class LawKeeper {
   /** Writes down what became of laws. Saved together with the events it is told. */
   record(s: WorldState, events: WorldEvent[]): void {
     for (const e of events) {
+      if (e.type === 'law_repealed') {
+        const p = this.o.history.laws(1e6).find(x => x.law.id === e.data.law);
+        if (p) this.o.history.record({ ...p, outcome: 'repealed', tick: s.tick });
+        this.measuring = null;
+        continue;
+      }
       const law = own(this.before.laws, String(e.data.law));
       if (!law || (e.type !== 'law_enacted' && e.type !== 'law_withdrawn')) continue;
       const enacted = e.type === 'law_enacted';
@@ -77,9 +86,11 @@ export class LawKeeper {
     }
     if (this.running.get(l.id) === key || (!this.o.history.decided(l.id) && l.effectTick - s.tick > LATEST)) return;
     this.running.set(l.id, key);
+    const era = this.era;
     void this.o.trial(s, l.changes, l.place ? { place: l.place } : {}).then(r => {
+      if (this.stopped || era !== this.era) return;
       if (this.running.get(l.id) === key) this.running.delete(l.id);
-      if (!this.stopped) this.o.history.setVerdict(l.id, s.tick, { key, ok: r.ok, reason: r.ok ? '' : r.reason });
+      this.o.history.setVerdict(l.id, s.tick, { key, ok: r.ok, reason: r.ok ? '' : r.reason });
     });
   }
 

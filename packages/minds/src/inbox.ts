@@ -17,9 +17,14 @@ export class Inbox {
   private batches: Batch[] = [];
   private readonly generations = new Map<Id, number>();
 
-  generation(id: Id): number { return this.generations.get(id) ?? 0; }
+  /** Goes up when the world is replaced, and every generation with it. */
+  private era = 0;
+
+  generation(id: Id): number { return this.era + (this.generations.get(id) ?? 0); }
   /** Makes every answer still on its way for this character worthless. */
-  drop(id: Id): void { this.generations.set(id, this.generation(id) + 1); }
+  drop(id: Id): void { this.generations.set(id, (this.generations.get(id) ?? 0) + 1); }
+  /** Forgets all that waits, and makes everything still on its way worthless. */
+  dropAll(): void { this.batches = []; this.era += 1e6; }
 
   /** From anyone but a mind. Kept in the form it is saved in, so a replay sees exactly the same. */
   submit(input: Input): void {

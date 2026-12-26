@@ -31,6 +31,7 @@ let net: ReturnType<typeof connect> | undefined;
 function start(): void {
   net = connect(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`, receive, status => {
     page.status = status;
+    $('lost').textContent = 'Reconnecting';
     $('lost').hidden = status === 'live';
   });
 }
@@ -61,6 +62,7 @@ function receive(m: ServerMessage): void {
       if (!pinned && id && id !== watching && performance.now() - since > STAY_MS) watch(id); else caption();
       return;
     }
+    case 'paused': $('lost').textContent = 'Paused'; $('lost').hidden = !m.paused; return;
     case 'laws': coming = m; return showComing(m, Number(page.tick), name);
     case 'detail': if (m.character.id === pinned) { detail = m.character; drawDetail(); }
   }

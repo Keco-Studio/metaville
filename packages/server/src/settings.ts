@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 import { checkModel } from '@metaville/minds';
+import type { AdminSettings } from './admin';
 import { billingPath } from './billing';
 
 export type MindSettings = {
@@ -25,6 +26,12 @@ export function settings(env: NodeJS.ProcessEnv, folder: string, say: (line: str
   if (file && process.platform !== 'win32' && (statSync(join(folder, '.deepseek-key')).mode & 0o077) !== 0) say('Others on this computer can read .deepseek-key. To keep it to yourself: chmod 600 .deepseek-key');
   if (!out.DEEPSEEK_API_KEY?.trim()) out.DEEPSEEK_API_KEY = file;
   return out;
+}
+
+/** For the owner's page. */
+export function adminFrom(env: NodeJS.ProcessEnv): AdminSettings {
+  const password = env.METAVILLE_ADMIN_PASSWORD?.trim(), origin = env.METAVILLE_ORIGIN?.trim();
+  return { ...(password ? { password } : {}), ...(origin ? { origin } : {}) };
 }
 
 function dollars(name: string, text: string | undefined): number {

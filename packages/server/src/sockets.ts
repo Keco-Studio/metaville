@@ -40,6 +40,7 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store): { clo
     following.set(ws, null);
     send(ws, JSON.stringify(wholeWorld(s, store)));
     send(ws, lawsOf(s));
+    if (loop.paused) send(ws, STILL);
     ws.on('close', () => following.delete(ws));
     ws.on('error', () => ws.terminate());
     ws.on('message', raw => {
@@ -52,6 +53,18 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store): { clo
       following.set(ws, m.data.id);
       detail(ws, m.data.id);
     });
+  });
+
+  // Ticks stop with the world, but viewers must still hear from us, or they would think the line is dead.
+  let paused = loop.paused;
+  const beat = setInterval(() => {
+    if (loop.paused || paused) all({ t: 'paused', paused: loop.paused });
+    paused = loop.paused;
+  }, 1000);
+  loop.onLoad(() => {
+    sent.clear(); things = ''; land = landOf(s); laws = lawsOf(s);
+    all(wholeWorld(s, store));
+    for (const [ws, id] of following) { send(ws, laws); send(ws, STILL); detail(ws, id); }
   });
 
   const off = loop.onTick((_, events) => {
@@ -73,9 +86,10 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store): { clo
     for (const [ws, id] of following) detail(ws, id);
   });
 
-  return { close: () => { off(); for (const ws of wss.clients) ws.terminate(); wss.close(); } };
+  return { close: () => { off(); clearInterval(beat); for (const ws of wss.clients) ws.terminate(); wss.close(); } };
 }
 
+const STILL = JSON.stringify({ t: 'paused', paused: true } satisfies ServerMessage);
 const landOf = (s: WorldState): string => `${s.ruleVersion} ${s.terrain.join()}`;
 /** Thoughts travel with the character instead. */
 const newsworthy = (e: WorldEvent): boolean => e.type !== 'action_failed' && e.type !== 'thought';

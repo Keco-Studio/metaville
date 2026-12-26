@@ -37,8 +37,13 @@ export const utcDay = (ms: number): string => new Date(ms).toISOString().slice(0
 const SLOW_AT = 0.8;
 
 export class Budget {
-  constructor(private readonly store: Billing, readonly cap: number, private readonly now: () => number, readonly scope = 'town', private readonly runId?: string) {
-    if (!Number.isFinite(cap) || cap <= 0) throw new Error(`The daily cap must be more than 0 dollars, not ${cap}`);
+  constructor(private readonly store: Billing, private limit: number, private readonly now: () => number, readonly scope = 'town', private readonly runId?: string) {
+    this.cap = limit;
+  }
+  get cap(): number { return this.limit; }
+  set cap(dollars: number) {
+    if (!Number.isFinite(dollars) || dollars <= 0) throw new Error(`The daily cap must be more than 0 dollars, not ${dollars}`);
+    this.limit = dollars;
   }
   /** Or the limit it does not fit under. */
   reserve(worst: number): Reservation | 'day' | 'run' { return this.store.tryReserve(this.scope, utcDay(this.now()), this.cap, worst, this.runId); }

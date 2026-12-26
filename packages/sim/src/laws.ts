@@ -50,6 +50,14 @@ export function applyLaw(s: WorldState, events: WorldEvent[], input: LawInput): 
     };
     return tell('law_announced', { law: id, title, reason, days: major ? 6 : 1 });
   }
+  if (input.kind === 'repeal_law') {
+    const about = { law: input.lawId, title: input.title }, next = lawful(s, input.changes);
+    if (!next.ok) return tell('law_refused', { ...about, reason: next.reason });
+    s.rules = next.rules; s.ruleVersion++;
+    releaseDisabled(s);
+    tell('law_repealed', about);
+    return tell('rules_changed', { version: s.ruleVersion });
+  }
   const l = own(s.laws, input.lawId);
   if (!l) return;
   const about = { law: l.id, title: l.title };

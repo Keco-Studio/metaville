@@ -237,3 +237,7 @@ test('a run that has used up its own limit says so, not that the day is over', a
   const t = town(ai(), () => say(wait)); t.store.tryReserve = () => 'run';
   await t.run(700); expect(t.said).toHaveLength(1); expect(t.said[0]).toContain('METAVILLE_RUN_LIMIT'); expect(t.said[0]).not.toContain('Today');
 });
+test('a diary written before a reset is not kept', async () => {
+  const s = ai(), h = held(); s.tick = 22 * TICKS_PER_HOUR; s.characters.c1!.driver = 'human'; const t = town(s, h.ask); await t.run(1); expect(h.waiting).toBeGreaterThan(0);
+  t.minds.reset(); const n = h.waiting; for (let i = 0; i < n; i++) h.let({ ok: true, text: '{"summary":"I was there."}', usage }); await t.flush(); expect(t.store.memories).toEqual([]);
+});

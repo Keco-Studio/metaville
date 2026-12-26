@@ -1,5 +1,5 @@
 import { startServer } from './main';
-import { mindsFrom, settings, type MindSettings } from './settings';
+import { adminFrom, mindsFrom, settings, type MindSettings } from './settings';
 
 const say = (line: string): void => console.log(line);
 const env = settings(process.env, process.cwd(), say);
@@ -13,6 +13,7 @@ const server = await startServer({
   seed: Number(env.METAVILLE_SEED ?? 1),
   residents: env.METAVILLE_RESIDENTS === '25' ? 25 : 10,
   ...(minds ? { minds } : {}),
+  admin: adminFrom(env),
   say,
   onFail: e => {
     console.error('The world stopped:', e);

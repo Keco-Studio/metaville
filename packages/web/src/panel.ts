@@ -45,6 +45,7 @@ export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): s
     case 'law_delayed': return `The law "${d.title}" is put off by a minute`;
     case 'law_withdrawn': return `The law "${d.title}" is dropped. ${d.reason}`;
     case 'law_enacted': return `The law "${d.title}" is now in force`;
+    case 'law_repealed': return `The law "${d.title}" is repealed`;
     case 'weather_changed': return WEATHER[String(d.weather)] ?? 'The weather is changing';
     case 'season_changed': return `It is ${d.season} now`;
     case 'disaster_warned': return `A ${d.disaster} is coming in a day. ${d.reason}`;
@@ -60,7 +61,7 @@ export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): s
 export function addNews(events: WorldEvent[], name: (id: Id | undefined) => string): void {
   const list = $('news');
   list.querySelector('.none')?.remove();
-  const enacted = new Set(events.filter(e => e.type === 'law_enacted').map(e => e.tick));
+  const enacted = new Set(events.filter(e => e.type === 'law_enacted' || e.type === 'law_repealed').map(e => e.tick));
   for (const e of events) {
     // A law in force says more than that some rule has changed.
     const text = e.type === 'rules_changed' && enacted.has(e.tick) ? null : sentence(e, name);

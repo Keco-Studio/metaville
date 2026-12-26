@@ -94,3 +94,8 @@ test('a law that no longer fits when its trial ends is not announced', async () 
   await t.step(2); expect(t.laws()).toEqual([]); expect(t.asked(1)).toContain('changes nothing');
 });
 test('once stopped it does nothing more', async () => { const t = town([law()]); t.mind.stop(); await t.step(3); expect(t.calls).toEqual([]); });
+test('a review from before a reset changes nothing, and the next one is not held up by it', async () => {
+  const t = town([law()]); let go = (_: TrialResult): void => {}; (t.mind as unknown as { o: { trial: unknown } }).o.trial = () => new Promise<TrialResult>(r => { go = r; });
+  const once = () => { t.mind.onTick(t.s, []); return new Promise(r => setTimeout(r, 5)); }; t.s.tick = 18_000; await once(); const first = go; t.mind.reset(); const notes = t.h.notes.length; first(good); await new Promise(r => setTimeout(r, 5));
+  expect(t.h.notes).toHaveLength(notes); t.s.tick = 36_000; await once(); expect(t.calls).toHaveLength(2); t.mind.onTick(t.s, []); expect(t.h.notes.at(-1)!.text).toContain('still'); go(good); await t.mind.idle();
+});

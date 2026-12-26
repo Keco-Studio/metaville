@@ -10,3 +10,5 @@ export * from './thinking';
 export * from './trial';
 export * from './history';
 export * from './lawKeeper';
+export * from './admin';
+export * from './http';

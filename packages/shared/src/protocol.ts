@@ -21,6 +21,8 @@ export type ServerMessage =
   | { t: 'events'; events: WorldEvent[] }
   /** On connecting, and when any of it changes. */
   | { t: 'laws'; laws: Law[]; weather: Weather; season: Season; disasters: Disaster[] }
+  /** Every second while the world stands still, and once when it goes on. */
+  | { t: 'paused'; paused: boolean }
   /** Once a second for the character being followed. */
   | { t: 'detail'; character: Character };
 

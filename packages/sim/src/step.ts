@@ -34,7 +34,7 @@ function applyInput(s: WorldState, events: WorldEvent[], input: Input): void {
   if (input.kind === 'set_rules') return setRules(s, events, input.rules);
   if ('characterId' in input) return applyToCharacter(s, events, input);
   switch (input.kind) {
-    case 'announce_law': case 'amend_law': case 'withdraw_law': case 'delay_law': case 'enact_law': return applyLaw(s, events, input);
+    case 'announce_law': case 'amend_law': case 'withdraw_law': case 'delay_law': case 'enact_law': case 'repeal_law': return applyLaw(s, events, input);
     default: return applyNature(s, events, input);
   }
 }

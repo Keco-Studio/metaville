@@ -35,6 +35,7 @@ export function townNews(s: WorldState, events: WorldEvent[]): string[] {
       case 'law_delayed': out.push(`The law ${title} was put off by a minute.`); break;
       case 'law_withdrawn': out.push(`The law ${title} was withdrawn: ${because}`); break;
       case 'law_enacted': out.push(`The law ${title} took effect.`); break;
+      case 'law_repealed': out.push(`The owner of the world repealed the law ${title}.`); break;
       case 'announcement': out.push(`It was announced: "${quoted(String(d.text))}"`);
     }
   }

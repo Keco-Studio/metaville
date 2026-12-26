@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { Id, Input, WorldEvent, WorldState } from '@metaville/shared';
@@ -101,21 +102,53 @@ export class Store {
    * A full copy is written first. Returns the tick it went back to, or null if the rules have not changed.
    */
   recover(backupPath: string): number | null {
-    const changed = this.db.prepare("SELECT MAX(tick) AS tick FROM inputs WHERE json_extract(body, '$.kind') IN ('set_rules', 'enact_law')").get() as { tick: number | null };
+    const changed = this.db.prepare("SELECT MAX(tick) AS tick FROM inputs WHERE json_extract(body, '$.kind') IN ('set_rules', 'enact_law', 'repeal_law')").get() as { tick: number | null };
     const row = this.db.prepare('SELECT tick FROM snapshots WHERE tick < ? ORDER BY tick DESC LIMIT 1').get(changed.tick) as { tick: number } | undefined;
     if (!row) return null;
     const enacted = this.db.prepare("SELECT json_extract(body, '$.lawId') AS id FROM inputs WHERE tick = ? AND json_extract(body, '$.kind') = 'enact_law'").all(changed.tick) as { id: Id }[];
     const lawIds = [...enacted.map(x => x.id), ...(this.attempting()?.lawIds ?? [])];
     this.db.prepare('VACUUM INTO ?').run(backupPath);
     this.transaction(() => {
-      for (const table of ['snapshots', 'inputs', 'events', 'memories', 'stats', 'laws', 'ideas', 'reviews', 'decisions', 'verdicts']) this.db.prepare(`DELETE FROM ${table} WHERE tick > ?`).run(row.tick);
-      this.setLastTick(row.tick);
+      this.forgetAfter(row.tick);
       // Those laws must not simply take effect again. The next start withdraws them.
-      this.endAttempt();
       if (lawIds.length > 0) this.setAttempt({ lawIds, reason: 'The world was taken back to before it.' });
     });
     return row.tick;
   }
+
+  private forgetAfter(tick: number): void {
+    for (const table of ['snapshots', 'inputs', 'events', 'memories', 'stats', 'laws', 'ideas', 'reviews', 'decisions', 'verdicts']) this.db.prepare(`DELETE FROM ${table} WHERE tick > ?`).run(tick);
+    this.setLastTick(tick);
+    this.endAttempt();
+    this.db.prepare("DELETE FROM meta WHERE key = 'world_id'").run();
+  }
+
+  /** The earliest moment the world can be taken back to. */
+  oldest(): number { return (this.db.prepare('SELECT MIN(tick) AS tick FROM snapshots').get() as { tick: number }).tick; }
+
+  /** Takes the world back to a moment, and forgets all that came after. A full copy is written first. What was spent is kept elsewhere, and stays spent. */
+  rewind(tick: number, backupPath: string): WorldState {
+    if (tick < this.oldest()) throw new Error(`Nothing is known from before tick ${this.oldest()}`);
+    this.db.prepare('VACUUM INTO ?').run(backupPath);
+    let s!: WorldState;
+    this.transaction(() => {
+      this.forgetAfter(tick);
+      s = this.restore()!;
+      this.saveSnapshot(s);
+    });
+    return s;
+  }
+
+  /** Names this course of events. A world that was taken back gets a new one. */
+  worldId(): string {
+    const row = this.db.prepare("SELECT value FROM meta WHERE key = 'world_id'").get() as { value: string } | undefined, id = row?.value ?? randomUUID();
+    if (!row) this.db.prepare("INSERT INTO meta VALUES ('world_id', ?)").run(id);
+    return id;
+  }
+
+  /** Whether the owner has stopped the world. */
+  paused(): boolean { return this.db.prepare("SELECT 1 FROM meta WHERE key = 'paused'").get() !== undefined; }
+  setPaused(yes: boolean): void { this.db.prepare(yes ? "INSERT OR REPLACE INTO meta VALUES ('paused', '1')" : "DELETE FROM meta WHERE key = 'paused'").run(); }
 
   /** The latest news. Thoughts are kept too, but are not news. */
   recentEvents(limit: number): WorldEvent[] {

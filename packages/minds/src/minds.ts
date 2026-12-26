@@ -47,6 +47,7 @@ export class Minds {
   private readonly minds = new Map<Id, Mind>();
   private readonly underWay = new Set<Promise<void>>();
   private stopped = false;
+  private era = 0;
   private last: number;
   private lastFault = '';
 
@@ -56,6 +57,8 @@ export class Minds {
     if (this.stopped) return;
     try { this.look(s, events); } catch (e) { this.fault(e); }
   }
+  /** Another world has taken the place of this one. What was thought in the old one is forgotten. */
+  reset(): void { this.minds.clear(); this.era++; this.last = this.o.now(); }
   /** Lets go of calls under way; their answers are ignored. */
   stop(): void { this.stopped = true; }
   /** Resolves when nothing is under way. */
@@ -171,14 +174,14 @@ export class Minds {
     if (state !== 'full') this.start(this.write(s, c.id, m, day, state === 'open'));
   }
   private async write(s: WorldState, id: Id, m: Mind, day: number, ask: boolean): Promise<void> {
-    const { line, store } = this.o, tick = s.tick, generation = this.o.generation(id);
+    const { line, store } = this.o, tick = s.tick, generation = this.o.generation(id), era = this.era;
     m.writing = true; m.written = day;
     try {
       const lines = tellAll(s, store.eventsAbout(id, (day - 1) * TICKS_PER_DAY, DAY_EVENTS), id).slice(-DAY_LINES);
       const a = ask ? await line.call(summaryPrompt(s, id, day, lines, store.notes(id)), SUMMARY_TOKENS, { characterId: id, tick, kind: 'summary' }) : null;
       const got = a?.ok && own(s.characters, id) ? readSummary(s, id, a.text) : null;
       if (a?.ok && !got) store.unusable(a.reservationId);
-      if (this.stopped || !own(s.characters, id)) return;
+      if (this.stopped || era !== this.era || !own(s.characters, id)) return;
       const keep = this.o.generation(id) === generation ? got : null;
 
       store.remember({ characterId: id, tick, kind: 'day', about: null, text: keep?.summary ?? plainSummary(day, lines) });

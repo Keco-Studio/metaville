@@ -44,6 +44,7 @@ by habit until the next day begins at 00:00 UTC. They do the same whenever DeepS
 | `METAVILLE_MODEL` | `deepseek-flash` | Or `deepseek-v4-pro`, which costs over three times as much |
 | `METAVILLE_RUN`, `METAVILLE_RUN_LIMIT` | none | A name and a limit in dollars for one stretch of running, across days and restarts |
 | `METAVILLE_BILLING_DB` | `~/.metaville/billing.db` | What has been spent. It is outside this folder so that a fresh world does not reset it |
+| `METAVILLE_ADMIN_PASSWORD` | made up at each start | For the owner's page, `/admin.html`: pause, spending, laws, going back in time |
 | `METAVILLE_WORLD_MIND` | on | `off` keeps the world mind from changing anything; the residents still think |
 
 ```

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metaville: owner</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #2b1f33; color: #3b2436; font: 15px/1.5 ui-monospace, Menlo, Consolas, monospace; }
+  main { max-width: 760px; margin: auto; padding: 12px; display: grid; gap: 12px; }
+  h1 { color: #fff3d6; font-size: 18px; margin: 4px 0; }
+  h2 { font-size: 15px; margin: 0 0 6px; color: #a8392f; }
+  section { background: #fff3d6; border: 4px solid #6b3f35; border-radius: 8px; box-shadow: inset 0 0 0 2px #dba965; padding: 10px 14px; min-width: 0; overflow-wrap: anywhere; }
+  p { margin: 4px 0; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { padding: 6px 0; }
+  li + li { border-top: 1px dashed #dba965; }
+  .title { font-weight: bold; }
+  form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-top: 8px; }
+  label { display: grid; gap: 2px; }
+  input, button { font: inherit; color: inherit; min-height: 44px; padding: 6px 12px; border: 2px solid #6b3f35; border-radius: 6px; background: #fffaf0; min-width: 0; }
+  input[type="number"] { width: 110px; }
+  button { cursor: pointer; background: #ffe3a1; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #e09a2c; outline-offset: 2px; }
+  #error { background: #a8392f; color: #fff; border-radius: 6px; padding: 8px 12px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Metaville: owner</h1>
+  <p id="error" role="alert" hidden></p>
+  <section id="enter" hidden><form><label>Password <input id="password" type="password" autocomplete="current-password" required></label><button>Log in</button></form></section>
+  <div id="inside" hidden style="display: grid; gap: 12px; min-width: 0">
+    <section aria-labelledby="h1"><h2 id="h1">Health</h2><div id="health"></div><button id="pause" type="button">Pause</button></section>
+    <section aria-labelledby="h2"><h2 id="h2">Spending</h2><div id="spending"></div><form id="cap"><label>Most dollars a day <input id="dollars" type="number" min="0.01" max="1000" step="0.01" required></label><button>Set</button></form></section>
+    <section aria-labelledby="h3"><h2 id="h3">Coming laws</h2><ul id="pending"></ul></section>
+    <section aria-labelledby="h4"><h2 id="h4">Past laws</h2><ul id="past"></ul></section>
+    <section aria-labelledby="h5"><h2 id="h5">Reviews by the world mind</h2><ul id="reviews"></ul></section>
+    <section aria-labelledby="h6"><h2 id="h6">Ideas for you</h2><ul id="ideas"></ul></section>
+    <section aria-labelledby="h7"><h2 id="h7">Go back in time</h2><p id="range"></p><p>Everything after that moment is undone. A full copy is kept, money spent stays spent, and the world waits until you press Resume.</p>
+      <form id="rewind"><label>Day <input id="day" type="number" min="1" required></label><label>Hour <input id="hour" type="number" min="0" max="23" required></label><label>Type rewind <input id="confirm" autocomplete="off" required></label><button>Go back</button></form></section>
+  </div>
+</main>
+<script type="module" src="/src/admin.ts"></script>
+</body>
+</html>
