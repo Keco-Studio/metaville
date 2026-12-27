@@ -8,6 +8,7 @@ import { breed } from './beasts';
 import { growthFactor } from './nature';
 import { distance, footprint, isWalkable, type Rect } from './path';
 import { next } from './rng';
+import { mend } from './sickbed';
 import { townBuys } from './town';
 
 const NEEDS_EVERY = 50;
@@ -36,6 +37,7 @@ function tireAndHunger(s: WorldState, events: WorldEvent[], ch: Character): void
   if (n.health === 0) return collapse(s, events, ch);
   n.fed = clampNeed(n.fed - num(s.rules, 'needs.fed_per_day') * part);
   if (ch.status !== 'asleep') n.energy = clampNeed(n.energy - num(s.rules, 'needs.energy_per_day') * part);
+  mend(s, ch, NEEDS_EVERY);
   if (ch.illUntil !== undefined && s.tick >= ch.illUntil) { delete ch.illUntil; note(context(s, events, ch.id), 'got_well'); }
   if (ch.hurtUntil !== undefined && s.tick >= ch.hurtUntil) { delete ch.hurtUntil; note(context(s, events, ch.id), 'healed'); }
   if (n.fed === 0) n.health = clampNeed(n.health - num(s.rules, 'needs.starve_per_day') * part);

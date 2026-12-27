@@ -1,6 +1,7 @@
 import { TICKS_PER_DAY, isNight, own, type Action, type ActionError, type ActionName, type Character, type Cond, type Expr, type Id, type Pos, type Proposal, type WorldEvent, type WorldState } from '@metaville/shared';
 import { hunt } from './beasts';
 import { befriend, helpFactor } from './creatures';
+import { inSickbed, poorly, sickbedFor } from './sickbed';
 import { FURNISH_PLANKS, PIECES, plainHome, sleepShare } from './furnish';
 import { CURES, HANDIER, HANDY, trained, UNTRAINED, learn } from './trades';
 import { clampNeed, emit, limitNote, note, relate, runEffects } from './effects';
@@ -401,9 +402,10 @@ function table(s: WorldState, ch: Character, a: { item: string }): { rect: Rect;
   const near = Object.values(s.buildings).filter(b => b.kind === 'inn' && usable(s, b)).map(b => footprint(s.rules, b)).sort((x, y) => distance(ch.pos, x) - distance(ch.pos, y))[0];
   return near && distance(ch.pos, near) <= NEAR_INN ? { rect: near, range: 1 } : null;
 }
-/** In front of their own house. Whoever has none, or can go no further, sleeps where they are. */
+/** In front of their own house, or of the healing house for whoever is ill or wounded. Whoever has none, or can go no further, sleeps where they are. */
 function bed(s: WorldState, ch: Character): { rect: Rect; range: number } | null {
-  const home = own(s.buildings, ch.homeId), r = home && footprint(s.rules, home);
+  if (inSickbed(s, ch)) return null;
+  const home = sickbedFor(s, ch) ?? own(s.buildings, ch.homeId), r = home && footprint(s.rules, home);
   if (!r || ch.needs.energy === 0 || distance(ch.pos, r) <= 1 || !s.rules.actions.move.enabled) return null;
   const front = { x: r.x, y: r.y + r.h, w: r.w, h: 1 };
   return Array.from({ length: r.w }, (_, i) => ({ x: r.x + i, y: front.y })).some(p => isWalkable(s, p)) ? { rect: front, range: 0 } : { rect: r, range: 1 };
@@ -416,6 +418,7 @@ const illScale = (ch: Character, a: Action): number => ((ch.illUntil ?? ch.hurtU
 function sleepScale(s: WorldState, ch: Character, a: Action): number {
   if (a.type !== 'sleep') return 1;
   const home = own(s.buildings, ch.homeId);
+  if (inSickbed(s, ch)) return 1;
   return home && distance(ch.pos, footprint(s.rules, home)) <= 1 ? sleepShare(home.comfort) : 2;
 }
 
@@ -424,7 +427,9 @@ function complete(s: WorldState, events: WorldEvent[], ch: Character, a: Action)
     ch.needs.energy = clampNeed(ch.needs.energy + 1);
     // Whoever is rested before dawn stays in bed at home, unless hunger wakes them.
     const home = own(s.buildings, ch.homeId), abed = isNight(s.tick) && ch.needs.fed >= 25 && home && distance(ch.pos, footprint(s.rules, home)) <= 1;
-    if (ch.needs.energy < 100 || abed) return begin(s, events, ch, a);
+    // Those who go by habit get up in the morning, well or not: they have a living to earn.
+    const lyingIn = inSickbed(s, ch) && ch.needs.fed >= 25 && (isNight(s.tick) || (poorly(ch) && ch.driver !== 'routine'));
+    if (ch.needs.energy < 100 || abed || lyingIn) return begin(s, events, ch, a);
     ch.status = 'awake';
   }
   const job = jobOf(s, ch, a), bound = ch.current?.agreementId;

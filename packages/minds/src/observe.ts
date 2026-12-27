@@ -1,5 +1,5 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Building, type Character, type Id, type Law, type Offer, type Pos, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness } from '@metaville/sim';
+import { actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
 
 export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[] };
@@ -48,6 +48,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
       `You have ${me.coins} coins and carry ${items || 'nothing'}.`,
       me.illUntil !== undefined && `You have a cold, which will pass ${inTime(me.illUntil - s.tick)}. Medicine cures it at once.${remedy(s, me)}`,
       me.hurtUntil !== undefined && `A beast wounded you. The wound will close ${inTime(me.hurtUntil - s.tick)}. Medicine heals it at once.${remedy(s, me)}`,
+      sickbedFor(s, me) && s.rules.actions.sleep.enabled && 'The bed at the healing house is free and costs nothing: sleep, and it passes three times as fast.',
       home && `Home: your ${home.kind} ${home.id}, at x ${home.pos.x}, y ${home.pos.y}, ${far(home.pos)} tiles away. You stand at x ${me.pos.x}, y ${me.pos.y}.${furnished(home)}`,
       (mine.length > 0 || fields.length > 0) && `You own ${[...mine.map(b => `${kindName(b.kind)} ${b.id}${b.condition < 60 ? ` (condition ${Math.round(b.condition)}, repair it)` : ''}`), ...fields.map(n => `${n.kind} ${n.id} (${n.amount} left)`)].slice(0, 12).join(', ')}.`,
       job && `You are hired by ${nameOf(s, job.to)} for ${job.coins} coins, paid when the work is done: {"type":"work_for","employerId":"${job.to}","wage":${job.coins}}`,

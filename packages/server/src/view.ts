@@ -1,9 +1,9 @@
 import type { MemoryStore } from '@metaville/minds';
-import { countItem, distance, footprint, holderOf, jobSite, tile, WORK_TICKS } from '@metaville/sim';
+import { countItem, distance, footprint, holderOf, inSickbed, jobSite, sickbed, tile, WORK_TICKS } from '@metaville/sim';
 import { own, type Action, type Character, type CharacterView, type Detail, type WorldState } from '@metaville/shared';
 
 export function characterView(s: WorldState, c: Character): CharacterView {
-  const home = c.status === 'asleep' && !c.lodged ? own(s.buildings, c.homeId) : undefined, a = c.status === 'awake' && c.current?.phase === 'doing' ? c.current.action : undefined;
+  const home = inSickbed(s, c) ? sickbed(s) : c.status === 'asleep' && !c.lodged ? own(s.buildings, c.homeId) : undefined, a = c.status === 'awake' && c.current?.phase === 'doing' ? c.current.action : undefined;
   const site = a?.type === 'work_for' ? jobSite(s, c, a.employerId) : null, shop = site && 'building' in site ? site : undefined;
   const recipe = a?.type === 'craft' ? own(s.rules.recipes, a.recipe) : shop ? own(s.rules.recipes, shop.recipe) : undefined, maker = shop && a?.type === 'work_for' ? own(s.characters, a.employerId) ?? c : c,
     spot = site && 'node' in site ? site.node : a?.type === 'gather' ? own(s.nodes, a.targetId) : undefined,
@@ -36,7 +36,7 @@ export function detailOf(s: WorldState, c: Character, book: MemoryStore): Detail
 /** Follows "is". */
 export function doing(s: WorldState, c: Character): string {
   if (c.status === 'collapsed') return 'collapsed';
-  if (c.status === 'asleep') return 'sleeping';
+  if (c.status === 'asleep') return inSickbed(s, c) ? 'sleeping in the healer\'s bed' : 'sleeping';
   if (!c.current) return 'thinking';
   const what = describe(s, c.current.action), a = c.current.action;
   // They stand still for it, unless someone else is steering them.

@@ -109,3 +109,8 @@ test('whoever holds enough for a dozen of what they make is told to buy no more 
   expect(told('miller')).toContain('You carry 89 grain, enough for 44 flour. Buy and gather no more of it until that is used.');
   hold('cook', 'berries', 45); expect(told('cook')).toContain('You carry 45 berries, enough for 45 meal.'); hold('fisher', 'grain', 89); expect(told('fisher')).not.toContain('enough for');
 });
+test('whoever is wounded or ill hears of the bed at the healing house while it is free', () => {
+  const s = createWorld(1, 11), [a, b] = Object.values(s.characters).filter(c => ['miner', 'woodcutter'].includes(c.job)) as [typeof s.characters[string], typeof s.characters[string]], says = 'The bed at the healing house is free and costs nothing: sleep, and it passes three times as fast.';
+  expect(observe(s, a.id, none)).not.toContain(says); a.hurtUntil = s.tick + 9000; expect(observe(s, a.id, none)).toContain(says);
+  const h = Object.values(s.buildings).find(x => x.kind === 'healer')!, d = s.rules.buildings.healer!; b.status = 'asleep'; b.pos = { x: h.pos.x, y: h.pos.y + d.h }; expect(observe(s, a.id, none)).not.toContain(says);
+});

@@ -154,6 +154,7 @@ export function room(kind: string, w: number, h: number, seed: number, trade?: s
       { const [X, Y] = to(W - 24, 16, 0); s.rect(X - 9, Y - 4, 3, 5, P.iron[1]!); s.rect(X + 7, Y - 4, 3, 5, P.iron[1]!); s.ball(X, Y - 12, 13, 11, P.slate, 0.56); s.ball(X, Y - 20, 11, 3.6, P.green, 0.75); out.steam = [X, Y - 22]; out.fire = [fl(X), fl(Y)]; }
       // A bed for the sick.
       slab(s, to, 6, 5, 0, 46, 22, 9, P.wood); slab(s, to, 7, 6, 9, 44, 20, 4, P.plaster); slab(s, to, 20, 5, 11, 32, 22, 3, P.teal); slab(s, to, 8, 9, 13, 9, 14, 3, P.plaster);
+      out.bed = to(15, 17, 14).map(Math.round) as [number, number];
     } else { shelf(s, to, W * 0.5, 42, 40, jar); { const [X, Y] = to(16, 14, 0); barrel(s, X, Y, false, seed); } }
     if (kind === 'inn') rug(s, to, W * 0.2, D * 0.62, 44, 22, P.red);
     table(s, to, tx, ty, wide, deep, tall, kind === 'healer' ? P.plaster : P.wood);

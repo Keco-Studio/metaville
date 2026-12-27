@@ -43,3 +43,4 @@ test('the inn has room for guests at its table', () => { const r = room('inn', 5
 test('a home fills up as it is furnished', () => {
   const at = (n: number) => room('house', 4, 3, 1, 'fisher', false, false, n).sprite.d.join(); expect(new Set([0, 1, 2, 3].map(at)).size).toBe(4); expect(at(0)).toBe(room('house', 4, 3, 1, 'fisher').sprite.d.join());
 });
+test('the healing house has a bed to lie in', () => { expect(room('healer', 4, 3, 1).bed).toBeDefined(); });

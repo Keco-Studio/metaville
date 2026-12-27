@@ -43,3 +43,7 @@ test('a hired hand is shown at the work itself, and asking for work is not yet w
   const bakery = Object.values(s.buildings).find(b => b.kind === 'bakery')!, r = footprint(s.rules, bakery); bakery.ownerId = baker.id; createItem(s, { kind: 'character', id: baker.id }, 'flour', 4); hand.pos = { x: r.x, y: r.y + r.h }; hire(baker);
   expect(go(baker)).toMatchObject({ doing: `making bread for ${baker.name}`, indoors: bakery.id, making: { item: 'bread', part: 1 } });
 });
+test('the page is told who lies in the bed at the healing house', () => {
+  const s = createWorld(1, 11), c = Object.values(s.characters).find(x => x.job === 'woodcutter')!, b = Object.values(s.buildings).find(x => x.kind === 'healer')!, r = footprint(s.rules, b);
+  c.pos = { x: r.x, y: r.y + r.h }; c.status = 'asleep'; c.hurtUntil = s.tick + 9000; expect(characterView(s, c)).toMatchObject({ indoors: b.id, doing: "sleeping in the healer's bed" });
+});
