@@ -395,6 +395,11 @@ export class TownScene extends Phaser.Scene {
     // Phaser leaves the size it gave the canvas for the finer picture.
     if (this.density === 1 && this.game.canvas.style.width) { this.game.canvas.style.width = this.game.canvas.style.height = ''; this.scale.refresh(); }
   }
+  /** The date and the buttons on top of the picture, in its dots. */
+  private covers(): { x: number; y: number; w: number; h: number }[] {
+    const o = this.game.canvas.getBoundingClientRect(), d = this.density;
+    return [...document.querySelectorAll('#top > .box, #doors > .box')].map(e => e.getBoundingClientRect()).filter(r => r.width > 0).map(r => ({ x: (r.x - o.x) * d, y: (r.y - o.y) * d, w: r.width * d, h: r.height * d }));
+  }
   private houses(w: World): { x: number; y: number; w: number; h: number }[] { return w.buildings.map(b => { const d = w.sizes[b.kind] ?? { w: 1, h: 1 }; return { x: b.pos.x * TW, y: b.pos.y * TH, w: d.w * TW, h: d.h * TH }; }); }
 
   private whole = false;
@@ -402,7 +407,7 @@ export class TownScene extends Phaser.Scene {
   private frameUp(): void {
     const { width, height } = this.scale, cam = this.cameras.main;
     const close = Math.max(1, Math.round(Math.max(width, height * 0.8) / (TILES_ACROSS * TW)));
-    const w = this.world, all = this.close || !w ? null : fitTown(this.houses(w), width, height, (this.last ?? w).nodes.filter(n => n.kind === 'field').map(n => ({ x: (n.pos.x - 2) * TW, y: n.pos.y * TH, w: 5 * TW, h: 2 * TH })), this.density > 1);
+    const w = this.world, all = this.close || !w ? null : fitTown(this.houses(w), width, height, (this.last ?? w).nodes.filter(n => n.kind === 'field').map(n => ({ x: (n.pos.x - 2) * TW, y: n.pos.y * TH, w: 5 * TW, h: 2 * TH })), this.density > 1, this.covers());
     this.whole = !!all; document.body.toggleAttribute('data-whole', this.whole); cam.setZoom(this.close ? close : all ? all.zoom : width >= 900 ? 1 : 0.5);
     if (all) cam.centerOn(Math.round(all.x), Math.round(all.y));
     else if (!this.followed && this.world) cam.centerOn(...spot(this.world.width / 2, this.world.height / 2));

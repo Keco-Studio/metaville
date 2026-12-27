@@ -29,3 +29,10 @@ test('with the finer dots the town is as large as the view allows', () => {
   const f = fitTown(houses, 1000, 1367, [], true)!, even = fitTown(houses, 1000, 1367)!; expect(f.zoom).toBeGreaterThan(even.zoom); expect(f.zoom).toBeLessThanOrEqual(0.5);
   const left = (480 - f.x) * f.zoom + 500, right = (2592 - f.x) * f.zoom + 500; expect(left).toBeGreaterThan(0); expect(right).toBeLessThan(1000); expect(left).toBeLessThan(30); expect(fitTown(houses, 500, 500, [], true)).toBeNull();
 });
+test('no house lies under what is on top of the picture, if there is room to move it', () => {
+  const box = [{ x: 0, y: 0, w: 300, h: 150 }], plain = fitTown(houses, 750, 720, [], true)!, moved = fitTown(houses, 750, 720, [], true, box)!;
+  const top = (f: { y: number; zoom: number }, b: { y: number }): number => (b.y - 150 - f.y) * f.zoom + 360, low = (f: { y: number; zoom: number }): number => (1596 - f.y) * f.zoom + 360;
+  expect(top(plain, houses[0]!)).toBeLessThan(150); expect(top(moved, houses[0]!)).toBeGreaterThanOrEqual(150); expect(moved.zoom).toBe(plain.zoom); expect(low(moved)).toBeLessThanOrEqual(720);
+  // Nothing under it: nothing moves. And no house is pushed out below for the sake of another.
+  expect(fitTown(houses, 750, 720, [], true, [{ x: 500, y: 0, w: 250, h: 100 }])).toEqual(plain); expect(low(fitTown(houses, 750, 500, [], true, box)!) - 110).toBeLessThanOrEqual(500);
+});
