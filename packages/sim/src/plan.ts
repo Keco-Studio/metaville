@@ -5,7 +5,7 @@ import { countItem } from './inventory';
 import { holderOf } from './kinds';
 import { whyPlan } from './needs';
 import { officeWith } from './offices';
-import { footprint, isWalkable, type Rect } from './path';
+import { footprint, isRoad, isWalkable, type Rect } from './path';
 
 // Ground set aside for one use, by whoever may plan the town. Whether anybody may is the world mind's to say.
 // Without a plan people build where they like, and outside of what is set aside they still do.
@@ -53,7 +53,7 @@ function holdsMarket(s: WorldState, r: Rect): boolean {
 /** Where there is room for this use. Paths, and what stands there for everyone, are part of a square; elsewhere they are in the way. */
 function room(s: WorldState, use: AreaUse): (x: number, y: number) => boolean {
   const own = use === 'square' ? Object.values(s.buildings).filter(b => useFor(b.kind) === 'square').map(b => footprint(s.rules, b)) : [];
-  return (x, y) => own.some(r => within({ x, y, w: 1, h: 1 }, r)) || ((use === 'square' || s.terrain[y * s.width + x] !== 'path') && isWalkable(s, { x, y }));
+  return (x, y) => own.some(r => within({ x, y, w: 1, h: 1 }, r)) || ((use === 'square' || !isRoad(s, y * s.width + x)) && isWalkable(s, { x, y }));
 }
 
 type Marking = Rect & { use: AreaUse };

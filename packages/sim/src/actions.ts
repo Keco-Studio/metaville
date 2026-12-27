@@ -17,7 +17,7 @@ import { STAKES, markRefusal, meantFor, setAside } from './plan';
 import { STEP_TICKS, leastTicks } from './principles';
 import { walkFactor } from './nature';
 import { agreement, closeProposal, postOffer, takeOffer, trade, workFor } from './market';
-import { cutsOff, distance, footprint, isWalkable, pathTo, paved, tile, type Rect } from './path';
+import { cutsOff, distance, footprint, isRoad, isWalkable, pathTo, paved, tile, type Rect } from './path';
 import { PAVE_TICKS, beginRoad, counts, nextTile, pave, paveRefusal, remember, roadComing, roadRefusal } from './roads';
 
 // Every action goes: check it, walk into reach, do it for a while, check again, finish.
@@ -42,7 +42,7 @@ function buildingAt(s: WorldState, p: Pos): Rect | undefined {
 }
 function siteFree(s: WorldState, r: Rect): boolean {
   for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++)
-    if (!isWalkable(s, { x, y }) || s.terrain[y * s.width + x] === 'path') return false;
+    if (!isWalkable(s, { x, y }) || isRoad(s, y * s.width + x)) return false;
   const taken = [...Object.values(s.characters), ...Object.values(s.nodes), ...Object.values(s.piles)];
   return !taken.some(t => distance(t.pos, r) === 0);
 }
@@ -405,13 +405,15 @@ function applyEffects(c: RuleContext, action: ActionName): void {
   }
 }
 const needsRoom = (a: Action): a is Extract<Action, { at: Pos }> => a.type === 'build' && 'at' in a;
+/** Near enough to do it, and not standing on ground that has to be clear for it. Asked again at the end: a law may have made that ground larger. */
+const inPlace = (ch: Character, a: Action, at: { rect: Rect; range: number }): boolean => { const d = distance(ch.pos, at.rect); return d <= at.range && !(needsRoom(a) && d === 0); };
 
 /** Starts doing the action if close enough, or finds a way there. */
 function approach(s: WorldState, events: WorldEvent[], ch: Character): void {
   const cur = ch.current!, a = cur.action, kind = kindOf(a);
   const reach = kind.reach?.(s, ch, a) ?? null;
   const d = reach ? distance(ch.pos, reach.rect) : 0;
-  if (!reach || (d <= reach.range && !(needsRoom(a) && d === 0))) return begin(s, events, ch, a);
+  if (!reach || inPlace(ch, a, reach)) return begin(s, events, ch, a);
   if (cur.repaths++ >= MAX_REPATHS) return a.type === 'sleep' ? begin(s, events, ch, a) : fail(s, events, ch, 'unreachable', a);
   const path = needsRoom(a) && d === 0 ? stepOff(s, ch.pos, reach.rect) : pathTo(s, ch.pos, reach.rect, reach.range);
   // Whoever cannot get to a bed lies down where they are.
@@ -498,7 +500,7 @@ function complete(s: WorldState, events: WorldEvent[], ch: Character, a: Action)
   const c = context(s, events, ch, a), kind = kindOf(a), error = refusal(c, ch, a);
   if (error) return fail(s, events, ch, error, a);
   const reach = a.type === 'sleep' ? null : kind.reach?.(s, ch, a);
-  if (reach && distance(ch.pos, reach.rect) > reach.range) return approach(s, events, ch);
+  if (reach && !inPlace(ch, a, reach)) return approach(s, events, ch);
   const from = ch.current?.from; if (from) remember(s, ch, from);
   ch.current = null;
   if (a.type !== 'wait') ch.lastError = null;

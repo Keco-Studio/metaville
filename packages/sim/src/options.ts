@@ -3,6 +3,7 @@ import { FURNISH_PLANKS, PIECES, plainHome } from './furnish';
 import { actionError } from './actions';
 import { distance, footprint, isWalkable, tile } from './path';
 import { causeFor, isNewLand } from './needs';
+import { againstRoad, nextRoad, tilePay } from './roads';
 import { STAKES, areasOf, nextArea, opposed } from './plan';
 import { SITE_STEPS, fee, forAll, isBuilder, missing } from './sites';
 import { hired, recentPrice } from './market';
@@ -60,6 +61,9 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
   if (plan) add('here', `Mark out ${s.rules.buildings[plan.kind]!.name.toLowerCase()} for everyone · ${plan.why}`, plan);
   const next = nextArea(s, c);
   if (next) add('here', `Set ground aside for ${AREA_NAMES[next.use]} · ${next.why} · ${STAKES} wood`, { type: 'build', area: next.use, at: { x: next.x, y: next.y }, w: next.w, h: next.h, why: next.why });
+  const road = nextRoad(s, c), going = s.roads?.going;
+  if (road) add('here', `Have a road of ${road.tiles.length} stones laid to the ${s.rules.buildings[s.buildings[road.to]!.kind]!.name.toLowerCase()} · ${road.why}`, { type: 'build', roadTo: road.to, why: road.why });
+  if (going) { add('here', `Lay a stone for the road · ${going.tiles.length} to go · the town pays ${coins(tilePay(s))}`, { type: 'build', pave: true }); const no = going.against.includes(id); add('people', `${no ? 'No longer speak' : 'Speak'} against the road being laid · ${againstRoad(s, going).length} against it`, { type: 'petition', road: true, stance: no ? 'for' : 'against', text: 'Why' }, 'text'); }
   for (const [use, a] of areasOf(s)) { const no = a.against.includes(id); add('people', `${no ? 'No longer speak' : 'Speak'} against the ground for ${AREA_NAMES[use]} · ${opposed(s, a).length} against it`, { type: 'petition', area: use, stance: no ? 'for' : 'against', text: 'Why' }, 'text'); }
   for (const [officeId, o] of Object.entries(s.offices ?? {})) if (s.rules.offices?.[officeId]?.chosenBy === 'vote') for (const p of nearby(s.characters)) if (p !== c)
     add('people', `Put ${p.name} forward as ${s.rules.offices[officeId]!.name}${o.votes[id] === p.id ? ' · your choice now' : ''}`, { type: 'petition', officeId, choiceId: p.id, text: 'Why' }, 'text');

@@ -64,7 +64,7 @@ function describe(s: WorldState, a: Action, by?: string): [aim: string, now: str
       return [`gather ${x}`, `gathering ${x}`];
     }
     case 'craft': { const x = item(own(s.rules.recipes, a.recipe)?.out); return [`make ${x}`, `making ${x}`]; }
-    case 'build': return 'repairId' in a ? ['repair a building', 'repairing a building'] : 'furnishId' in a ? ['furnish their home', 'furnishing their home'] : 'area' in a ? [`mark out ground for ${AREA_NAMES[a.area]}`, `marking out ground for ${AREA_NAMES[a.area]}`] : ['build', 'building'];
+    case 'build': return 'pave' in a ? ['lay a road', 'laying a road'] : 'roadTo' in a ? ['mark out a road', 'marking out a road'] : 'repairId' in a ? ['repair a building', 'repairing a building'] : 'furnishId' in a ? ['furnish their home', 'furnishing their home'] : 'area' in a ? [`mark out ground for ${AREA_NAMES[a.area]}`, `marking out ground for ${AREA_NAMES[a.area]}`] : ['build', 'building'];
     case 'eat': { const x = item(a.item), cure = !own(s.rules.items, a.item)?.feeds; if (a.item === 'meal') return [`eat a ${x}`, `eating a ${x}`]; return cure ? [`take ${x}`, `taking ${x}`] : [`eat ${x}`, `eating ${x}`]; }
     case 'sleep': return ['sleep', 'sleeping'];
     case 'give': return [`give ${who(a.targetId)} ${item(a.item)}`, `giving ${who(a.targetId)} ${item(a.item)}`];
@@ -79,7 +79,7 @@ function describe(s: WorldState, a: Action, by?: string): [aim: string, now: str
     case 'work_for': return a.employerId === 'treasury' ? ['work for the town', 'working for the town'] : [`work for ${who(a.employerId)}`, `working for ${who(a.employerId)}`];
     case 'befriend': return ['befriend a creature', 'befriending a creature'];
     case 'hunt': { const x = `hunt a ${(own(s.rules.species, own(s.creatures, a.targetId)?.species)?.name ?? 'beast').toLowerCase()}`; return [x, x.replace('hunt', 'hunting')]; }
-    case 'petition': { const whom = 'choiceId' in a ? `${who(a.choiceId)} as ${own(s.rules.offices, a.officeId)?.name ?? 'leader'}` : ''; return whom ? [`speak for ${whom}`, `speaking for ${whom}`] : 'area' in a ? [`speak ${a.stance} the ground for ${AREA_NAMES[a.area]}`, `speaking ${a.stance} the ground for ${AREA_NAMES[a.area]}`] : ['petition', 'petitioning']; }
+    case 'petition': { const whom = 'choiceId' in a ? `${who(a.choiceId)} as ${own(s.rules.offices, a.officeId)?.name ?? 'leader'}` : ''; return whom ? [`speak for ${whom}`, `speaking for ${whom}`] : 'area' in a ? [`speak ${a.stance} the ground for ${AREA_NAMES[a.area]}`, `speaking ${a.stance} the ground for ${AREA_NAMES[a.area]}`] : 'road' in a ? [`speak ${a.stance} the road`, `speaking ${a.stance} the road`] : ['petition', 'petitioning']; }
     case 'wait': return ['rest', 'resting'];
   }
 }

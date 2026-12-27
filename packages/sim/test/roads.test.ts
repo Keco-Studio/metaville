@@ -1,0 +1,77 @@
+import type { Input, WorldState } from '@metaville/shared';
+import { afterEach, expect, test, vi } from 'vitest';
+import * as actions from '../src/actions';
+import { EXPERIMENTS, actionError, applyTick, audit, createItem, createWorld, deserialize, footprint, hashState, isWalkable, nextRoad, pathTo, probe, roadsWanted, serialize, tile, tilePay } from '../src/index';
+afterEach(() => vi.restoreAllMocks());
+
+const OFFICE = { planner: { name: 'Planner', chosenBy: 'vote' as const, seats: 1, days: 30, powers: ['plan' as const] } };
+/** A settled town whose ways to work have been counted: six people between the market and the mill, four times each. */
+function town(people = 6, times = 4): { s: WorldState; ids: string[]; mill: string } {
+  const s = createWorld(4, 11, 'settled'), ids = Object.keys(s.characters), find = (kind: string) => Object.values(s.buildings).find(b => b.kind === kind)!, front = (kind: string) => { const r = footprint(s.rules, find(kind)); return { x: r.x + (r.w >> 1), y: r.y + r.h }; };
+  for (const c of Object.values(s.characters)) { c.driver = 'human'; c.plan = []; c.current = null; }
+  s.rules = { ...s.rules, offices: OFFICE }; s.offices = { planner: { holders: [ids[0]!], votes: {}, until: 30 * 72_000 } }; s.treasury += 500; s.ledger.coins += 500;
+  s.journeys = ids.slice(0, people).flatMap(by => Array.from({ length: times }, () => ({ by, from: front('market'), to: front('mill'), tick: s.tick })));
+  return { s, ids, mill: find('mill').id };
+}
+const run = (s: WorldState, n: number, input: Input[] = []): string[] => { const out: string[] = []; for (let i = 0; i < n; i++) out.push(...applyTick(s, i === 0 ? input : []).map(e => e.type)); return out; };
+const doing = (characterId: string, ...list: Extract<Input, { kind: 'plan' }>['actions']): Input[] => [{ kind: 'plan', characterId, actions: list }];
+/** A road under way with this many tiles still to come, on open ground beside somebody. */
+function begun(): ReturnType<typeof town> { const t = town(); run(t.s, 2500, doing(t.ids[0]!, { type: 'build', roadTo: t.mill })); expect(t.s.roads?.going?.to).toBe(t.mill); return t; }
+
+test('a road is called for only where enough different people really went, and often enough', () => {
+  expect(roadsWanted(town().s)[0]?.why).toBe('6 people went this way 24 times in the last 3 days');
+  expect(roadsWanted(town(2, 30).s)).toEqual([]); expect(roadsWanted(town(6, 2).s)).toEqual([]);
+  const old = town().s; for (const j of old.journeys!) j.tick -= 4 * 72_000; expect(roadsWanted(old)).toEqual([]);
+});
+test('only whoever plans the town has a road laid, and only for a reason', () => {
+  const { s, ids, mill } = town(); expect(actionError(s, ids[0]!, { type: 'build', roadTo: mill })).toBeNull(); expect(actionError(s, ids[1]!, { type: 'build', roadTo: mill })).toBe('not_allowed');
+  expect(actionError(s, ids[0]!, { type: 'build', roadTo: 'b0' })).toBe('bad_target'); const none = town(1); expect(actionError(none.s, ids[0]!, { type: 'build', roadTo: none.mill })).toBe('no_reason');
+});
+test('a road is no longer than the town can pay for, and none is begun by a poor town', () => {
+  const { s, ids } = town(), all = nextRoad(s, s.characters[ids[0]!]!)!.tiles.length, pay = tilePay(s); s.ledger.coins += 60 + pay * 12 - s.treasury; s.treasury = 60 + pay * 12; run(s, 1);
+  expect(all).toBeGreaterThan(12); expect(nextRoad(s, s.characters[ids[0]!]!)?.tiles).toHaveLength(12);
+  s.ledger.coins -= s.treasury - 60; s.treasury = 60; run(s, 1); expect(nextRoad(s, s.characters[ids[0]!]!)).toBeNull();
+});
+test('each stone is brought by somebody, used up, and paid for by the town once it lies there', () => {
+  const { s, ids } = begun(), ch = s.characters[ids[1]!]!, stones = s.ledger.items.stone ?? 0; createItem(s, { kind: 'character', id: ch.id }, 'stone', 2);
+  const coins = ch.coins, bank = s.treasury, pay = tilePay(s), left = s.roads!.going!.tiles.length; run(s, 3000, doing(ch.id, { type: 'build', pave: true }));
+  expect(s.roads!.laid).toHaveLength(1); expect(s.roads!.going!.tiles).toHaveLength(left - 1); expect(ch.coins).toBe(coins + pay); expect(s.treasury).toBe(bank - pay); expect(s.ledger.items.stone).toBe(stones + 1); expect(audit(s)).toEqual([]);
+  // With no stone nothing is laid, and an interrupted one costs nothing.
+  expect(actionError(s, ids[2]!, { type: 'build', pave: true })).toBe('no_item'); const c2 = ch.coins; run(s, 60, doing(ch.id, { type: 'build', pave: true })); run(s, 5, [{ kind: 'set_rules', rules: { ...s.rules, actions: { ...s.rules.actions, build: { ...s.rules.actions.build, enabled: false } } } }]);
+  expect(s.roads!.laid).toHaveLength(1); expect(ch.coins).toBe(c2); expect(ch.items.find(k => k.item === 'stone')?.qty).toBe(1); expect(audit(s)).toEqual([]);
+});
+test('a town without money pays for nothing, and gets nothing', () => {
+  const { s, ids } = begun(); createItem(s, { kind: 'character', id: ids[1]! }, 'stone', 1); s.ledger.coins -= s.treasury; s.treasury = 0; expect(actionError(s, ids[1]!, { type: 'build', pave: true })).toBe('no_coins');
+});
+test('people go twice as fast on laid stones, and go round by them when that is quicker', () => {
+  const s = createWorld(1, 11, 'wild'), row = Array.from({ length: s.height }, (_, y) => y).find(y => y > 3 && Array.from({ length: 17 }, (_, i) => [0, 1, 2].every(j => isWalkable(s, { x: 20 + i, y: y + j }))).every(Boolean))!, from = { x: 20, y: row }, to = { x: 36, y: row };
+  const c = Object.values(s.characters)[0]!; for (const x of Object.values(s.characters)) { x.driver = 'human'; x.plan = []; x.current = null; }
+  const walk = (): number => { c.pos = { ...from }; run(s, 1, doing(c.id, { type: 'move', to })); let n = 1; for (; c.current && n < 500; n++) applyTick(s, []); expect(c.pos).toEqual(to); return n; };
+  const plain = walk(); s.roads = { laid: Array.from({ length: 17 }, (_, i) => (row + 2) * s.width + 20 + i) };
+  expect(pathTo(s, from, tile(to), 0)!.filter(p => p.y === row + 2).length).toBeGreaterThan(12); expect(walk()).toBeLessThan(plain * 0.8);
+  // For a short way it is not worth going round.
+  expect(pathTo(s, from, tile({ x: 23, y: row }), 0)).toHaveLength(3);
+});
+test('nothing is built on a road, nor where one is about to be laid', () => {
+  const { s, ids } = begun(), g = s.roads!.going!, at = g.tiles.find(p => Object.values(s.characters).every(c => Math.abs(c.pos.x - p.x) + Math.abs(c.pos.y - p.y) > 6)) ?? g.tiles.at(-1)!; for (const p of g.tiles) s.terrain[p.y * s.width + p.x] = 'grass';
+  const tryIt = (): unknown => actionError(s, ids[1]!, { type: 'build', kind: 'well', at }); expect(tryIt()).toBe('planned');
+  s.roads = { laid: [at.y * s.width + at.x] }; expect(tryIt()).toBe('bad_target'); delete s.roads; expect(tryIt()).not.toBe('bad_target');
+});
+test('more than half of the town stops a road, what lies there stays, and it is not begun again at once', () => {
+  const { s, ids, mill } = begun(); s.roads!.laid.push(5); for (const id of ids.slice(3, 9)) run(s, 1, doing(id, { type: 'petition', road: true, stance: 'against', text: 'Too dear.' })); run(s, 400);
+  expect(s.roads).toEqual({ laid: [5], rest: expect.any(Number) }); expect(actionError(s, ids[0]!, { type: 'build', roadTo: mill })).toBe('not_allowed');
+});
+test('without anybody who may plan, no ways are kept and no more is laid', () => {
+  const { s } = begun(); s.roads!.laid.push(5); delete s.rules.offices; run(s, 3001); expect(s.journeys).toBeUndefined(); expect(s.roads).toEqual({ laid: [5] });
+});
+test('a half-laid road goes on after the town is saved and opened, just as it would have', () => {
+  const { s, ids } = begun(); createItem(s, { kind: 'character', id: ids[1]! }, 'stone', 2); const t = deserialize(serialize(s)); for (const w of [s, t]) run(w, 1500, doing(ids[1]!, { type: 'build', pave: true }, { type: 'build', pave: true })); expect(s.roads!.laid.length).toBeGreaterThan(0); expect(hashState(t)).toBe(hashState(s));
+});
+test('the morning checks would find a road laid from nothing', () => {
+  const only = EXPERIMENTS.filter(e => e.id === 'pave_with_nothing'), s = createWorld(1, 11, 'wild'), real = actions.actionError; expect(probe(s, only)).toEqual({ tried: 1, skipped: [], findings: [] });
+  vi.spyOn(actions, 'actionError').mockImplementation((w, id, a) => { const e = real(w, id, a); return e === 'no_item' ? null : e; }); expect(probe(s, only).findings.map(f => f.id)).toEqual(['pave_with_nothing']);
+});
+test('a free town that lets somebody plan lays a road by itself, and pays for no more than lies there', () => {
+  const s = createWorld(7, 11, 'wild'), told: string[] = []; for (let i = 0; i < 72_000 * 2.8; i++) told.push(...applyTick(s, i === 3000 ? [{ kind: 'set_rules', rules: { ...s.rules, offices: OFFICE } }] : []).filter(e => e.type.startsWith('road_')).map(e => e.type));
+  expect(told.slice(0, 2)).toEqual(['road_begun', 'road_finished']); expect(s.roads!.laid.length).toBeGreaterThanOrEqual(5); expect(audit(s)).toEqual([]); expect(probe(s).findings).toEqual([]);
+}, 30_000);

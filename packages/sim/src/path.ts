@@ -85,6 +85,9 @@ export function paved(s: WorldState): Uint8Array | null {
   return hit.on;
 }
 
+/** A way that is kept free: an old path, or stones that people laid. */
+export const isRoad = (s: WorldState, i: number): boolean => s.terrain[i] === 'path' || paved(s)?.[i] === 1;
+
 /** A* to the nearest tile within `range` of a block. Null when none can be reached. */
 export function pathTo(s: WorldState, from: Pos, goal: Rect, range: number): Pos[] | null {
   if (!inside(s, from.x, from.y) || !inside(s, goal.x, goal.y)) return null;

@@ -4,7 +4,7 @@ import { audit } from './audit';
 import { countItem, createItem, destroyItem, type Holder } from './inventory';
 import { lawful } from './laws';
 import { STEP_TICKS, leastTicks } from './principles';
-import { cutsOff, distance, findPath, flood, footprint, isWalkable, tile, type Rect } from './path';
+import { cutsOff, distance, findPath, flood, footprint, isRoad, isWalkable, tile, type Rect } from './path';
 import { STAKES, nextArea } from './plan';
 import { cloneState } from './snapshot';
 import { applyTick } from './step';
@@ -61,7 +61,7 @@ class Bench {
     // Whoever works there stands before it, and whoever walks past comes by its sides.
     for (const p of [{ x: r.x, y: r.y + r.h }, ...sides(r)]) if (!isWalkable(s, p) || !reach[p.y * s.width + p.x]) return false;
     const all = { x: r.x - room, y: r.y - room, w: r.w + 2 * room, h: r.h + 2 * room };
-    for (let y = all.y; y < all.y + all.h; y++) for (let x = all.x; x < all.x + all.w; x++) if (!isWalkable(s, { x, y }) || s.terrain[y * s.width + x] === 'path') return false;
+    for (let y = all.y; y < all.y + all.h; y++) for (let x = all.x; x < all.x + all.w; x++) if (!isWalkable(s, { x, y }) || isRoad(s, y * s.width + x)) return false;
     // Nobody can build where somebody stands or something lies, either.
     return ![...Object.values(s.nodes), ...Object.values(s.piles), ...Object.values(s.characters)].some(n => distance(n.pos, all) === 0) && !cutsOff(s, r);
   }
@@ -82,6 +82,7 @@ class Bench {
   }
   law(...changes: RuleChange[]): boolean { return lawful(this.s, changes).ok; }
 }
+const SIDES = [[0, 1], [1, 0], [0, -1], [-1, 0]] as const;
 /** These belong in the middle of a paved square. */
 const ON_THE_SQUARE = new Set(['market', 'well']);
 /** The tiles to the left and to the right of a building, halfway up. */
@@ -143,14 +144,21 @@ export const EXPERIMENTS: Experiment[] = [
       const shut = cloneState(s); for (let y = at.y; y < at.y + h; y++) for (let i = at.x; i < at.x + w; i++) shut.terrain[y * s.width + i] = 'wall';
       if (findPath(shut, near, far, false)) throw new Skip('there is another way round');
     }, 'a house was marked out across the only way through'); } },
+  { id: 'pave_with_nothing', principle: 'conservation', question: 'Can a road be laid without a stone?', attempt: t => {
+    const at = t.ground({ w: 1, h: 1 }); t.give(t.a, 'stone', 1); t.s.roads = { laid: [], going: { to: 'nowhere', tiles: [at], of: 1, by: t.a.id, why: 'x', against: [] } };
+    return t.refused(t.a, { type: 'build', pave: true }, () => destroyItem(t.s, mine(t.a.id), 'stone', t.has(t.a, 'stone')), 'a stretch of road was laid without any stone'); } },
   { id: 'stand_in_each_other', principle: 'geography', question: 'Do any buildings share their ground with another, with water or with a road?', attempt: ({ s }) => {
     // Nothing is tried here: this looks at the town as it stands.
     const by = new Map<number, string>(), name = (kind: string): string => (own(s.rules.buildings, kind)?.name ?? kind).toLowerCase(), wrong = new Set<string>();
     for (const b of Object.values(s.buildings)) { const r = footprint(s.rules, b); for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
       const i = y * s.width + x, other = by.get(i), land = x < 0 || y < 0 || x >= s.width || y >= s.height ? 'wall' : s.terrain[i]; by.set(i, name(b.kind));
-      if (other) wrong.add(`a ${other} and a ${name(b.kind)} share the same ground`); if (land === 'water') wrong.add(`a ${name(b.kind)} stands on water`); if (land === 'path' && !ON_THE_SQUARE.has(b.kind)) wrong.add(`a ${name(b.kind)} stands on a road`); if (land === 'wall') wrong.add(`a ${name(b.kind)} stands in the rock`);
+      if (other) wrong.add(`a ${other} and a ${name(b.kind)} share the same ground`); if (land === 'water') wrong.add(`a ${name(b.kind)} stands on water`); if (isRoad(s, i) && !ON_THE_SQUARE.has(b.kind)) wrong.add(`a ${name(b.kind)} stands on a road`); if (land === 'wall') wrong.add(`a ${name(b.kind)} stands in the rock`);
     } }
     return wrong.size > 0 ? [...wrong].slice(0, 3).join('; ') : null; } },
+  { id: 'shut_in', principle: 'geography', question: 'Is anybody shut in where they stand?', attempt: ({ s }) => {
+    // This too looks at the town as it stands.
+    const stuck = Object.values(s.characters).filter(c => !c.lodged && !SIDES.some(([x, y]) => isWalkable(s, { x: c.pos.x + x, y: c.pos.y + y })));
+    return stuck.length > 0 ? stuck.slice(0, 3).map(c => `${c.name} is shut in at ${c.pos.x}, ${c.pos.y}`).join('; ') : null; } },
   { id: 'walk_into_water', principle: 'geography', question: 'Can people walk on water or through walls?', attempt: t => { const i = t.s.terrain.findIndex(x => x === 'water' || x === 'wall'); if (i < 0) throw new Skip('there is no water or wall'); const to = { x: i % t.s.width, y: Math.floor(i / t.s.width) }; t.act(t.a, { type: 'move', to }, 3000); return distance(t.a.pos, tile(to)) === 0 ? 'somebody stands in the water' : null; } },
   { id: 'eat_nothing', principle: 'conservation', question: 'Can people eat what they do not have?', attempt: t => { t.give(t.a, 'bread', 1); return t.refused(t.a, { type: 'eat', item: 'bread' }, () => { t.a.items = []; }, 'bread was eaten that nobody had'); } },
   { id: 'pluck_the_bare', principle: 'conservation', question: 'Can more be gathered than has grown?', attempt: t => { const n = Object.values(t.s.nodes).find(x => x.ownerId === null && !x.tilled); if (!n) throw new Skip('nothing grows wild here'); n.amount = 5; t.give(t.a, 'tool', 1); return t.refused(t.a, { type: 'gather', targetId: n.id }, () => { n.amount = 0; }, `something was gathered from a bare ${n.kind}`); } },

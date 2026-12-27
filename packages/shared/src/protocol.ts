@@ -37,6 +37,8 @@ export type Dashboard = {
   needs: Character['needs']; doing: string; remaining: number; idleIn: number;
 };
 export type AreaView = { use: AreaUse; x: number; y: number; w: number; h: number; why: string; against: number };
+/** Tiles by number: those that are paved, and those where stones are still to be laid. */
+export type RoadView = { laid: number[]; coming: number[] };
 export type ServerMessage =
   | ControlStatus | Dashboard | { t: 'feedback'; message: string }
   /** Everything, on connecting. */
@@ -50,7 +52,7 @@ export type ServerMessage =
     season: Season;
     /** Disasters of the last day, whose traces can still be seen. */
     scars: { kind: Disaster['kind']; tick: number }[];
-    buildings: Building[]; nodes: ResourceNode[]; characters: CharacterView[]; creatures: Creature[]; piles: Pile[]; events: WorldEvent[];
+    buildings: Building[]; nodes: ResourceNode[]; characters: CharacterView[]; creatures: Creature[]; piles: Pile[]; road?: RoadView; events: WorldEvent[];
   }
   /** Those that changed since the last frame. */
   | { t: 'frame'; tick: number; characters: CharacterView[]; creatures: Creature[] }
@@ -59,7 +61,7 @@ export type ServerMessage =
   /** Something they said or thought is not to be shown any more. */
   | { t: 'hidden'; id: Id; tick: number; what: 'talked' | 'petitioned' | 'thought' }
   /** Full lists, at most once a second. */
-  | { t: 'things'; nodes: ResourceNode[]; buildings: Building[]; piles: Pile[] }
+  | { t: 'things'; nodes: ResourceNode[]; buildings: Building[]; piles: Pile[]; road?: RoadView }
   | { t: 'events'; events: WorldEvent[] }
   /** On connecting, and when any of it changes. */
   | { t: 'laws'; laws: Law[]; weather: Weather; season: Season; disasters: Disaster[]; /** Who decides for the town, and how many want whom. */ offices?: { name: string; holders: Id[]; until: number; votes: [Id, number][] }[]; /** Ground set aside, and how many speak against it. */ areas?: AreaView[] }

@@ -1,7 +1,7 @@
 import type { RuleChange, WorldState } from '@metaville/shared';
 import { afterEach, expect, test, vi } from 'vitest';
 import * as actions from '../src/actions';
-import { EXPERIMENTS, createItem, createWorld, hashState, lawful, probe } from '../src/index';
+import { applyTick, EXPERIMENTS, createItem, createWorld, hashState, lawful, probe } from '../src/index';
 import * as offices from '../src/offices';
 import { run } from './helpers';
 
@@ -44,7 +44,7 @@ for (const cost of [{ grain: 4, wood: 6, stone: 3 }, { ore: 4, plank: 6 }, { ber
 });
 test('a house that really costs nothing is found', () => { expect(broken(s => { s.rules.buildings.house!.cost = {}; })).toContain('build_with_nothing'); });
 /** The town after a law, or null if no such law can be made. */
-function under(changes: RuleChange[], seed = 1, land: 'settled' | 'wild' = 'wild'): WorldState | null { const s = createWorld(seed, 11, land), r = lawful(s, changes); if (!r.ok) return null; s.rules = r.rules; return s; }
+function under(changes: RuleChange[], seed = 1, land: 'settled' | 'wild' = 'wild'): WorldState | null { const s = createWorld(seed, 11, land), r = lawful(s, changes); if (!r.ok) return null; applyTick(s, [{ kind: 'set_rules', rules: r.rules }]); return s; }
 test('whatever size the laws give a house, no false alarm, and roads and ways through are still tried', () => {
   const only = EXPERIMENTS.filter(e => ['build_on_road', 'block_the_way', 'build_against_the_plan', 'build_with_nothing'].includes(e.id)), house = createWorld(1, 11, 'wild').rules.buildings.house!; let n = 0;
   for (const land of ['settled', 'wild'] as const) for (const w of [1, 2, 3, 4, 5]) for (const h of [1, 2, 3, 4]) { const s = under([{ in: 'buildings', key: 'house', to: { ...house, w, h } }], 4, land); if (!s) continue; n++; expect(probe(s, only), `${land} ${w}x${h}`).toEqual({ tried: only.length, skipped: [], findings: [] }); }

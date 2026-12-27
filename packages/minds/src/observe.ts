@@ -1,5 +1,5 @@
 import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Building, type Character, type Id, type Law, type Offer, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { beastBy, SITE_STEPS, has, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
+import { beastBy, SITE_STEPS, has, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
 
 export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[]; /** Coins and goods handed over for nothing back, within a day. */ paid?: string[] };
@@ -113,15 +113,18 @@ function offices(s: WorldState, me: Character): string {
 }
 /** What ground is meant for, and what this one can say or do about it. */
 function planning(s: WorldState, me: Character): string {
-  const may = officeWith(s, me.id, 'plan') !== undefined, all = areasOf(s); if (!may && all.length === 0) return '';
+  const may = officeWith(s, me.id, 'plan') !== undefined, all = areasOf(s), g = s.roads?.going; if (!may && all.length === 0 && !s.roads) return '';
   // Shown how to object only where there is something to object to: small models copy whatever example they see.
   const touched = homeOn(s, me), about = [touched, ...all.filter(([, a]) => opposed(s, a).length > 0).map(([u]) => u)].find(u => u && !s.plan!.areas[u]!.against.includes(me.id));
-  const next = may ? nextArea(s, me) : null, petition = s.rules.actions.petition.enabled, wood = me.items.reduce((n, k) => n + (k.item === 'wood' ? k.qty : 0), 0);
+  const next = may ? nextArea(s, me) : null, road = may ? nextRoad(s, me) : null, petition = s.rules.actions.petition.enabled, wood = me.items.reduce((n, k) => n + (k.item === 'wood' ? k.qty : 0), 0);
   return section('Ground set aside', [
     ...all.map(([use, a]) => `For ${AREA_NAMES[use]}: x ${a.x} to ${a.x + a.w - 1}, y ${a.y} to ${a.y + a.h - 1}, set aside because ${a.why}. ${use === 'farms' ? 'Nothing may be built there.' : `Of the known kinds only ${belongsIn(s, use).map(kindName).join(' and ')} may be built there; so may new kinds.`} What stands there already may stay and be repaired.${a.against.length > 0 ? ` ${opposed(s, a).length} ${opposed(s, a).length === 1 ? 'speaks' : 'speak'} against it${a.against.includes(me.id) ? ', you among them' : ''}.` : ''}`),
     all.length > 0 && 'Outside of it anybody builds where they like.',
     touched && `Your home stands on the ground for ${AREA_NAMES[touched]}: it may stay, but you could not build a new one there.`,
     about && petition && `If more than half of the town speaks against it, that ground is free again. Only for a true reason of your own: {"type":"petition","area":"${about}","stance":"against","text":"why"}`,
+    s.roads && s.roads.laid.length > 0 && 'On the paved roads people walk twice as fast.',
+    g && `A road is being laid from the market towards the ${kindName(own(s.buildings, g.to)?.kind ?? 'house')}, because ${g.why}: ${g.tiles.length} of ${g.of} stones to go.${againstRoad(s, g).length > 0 ? ` ${againstRoad(s, g).length} against it.` : ''}${canPay(s) ? ` The town pays anybody ${tilePay(s)} coins for each stone brought and laid: {"type":"build","pave":true}` : ' The town has no money for more of it now.'}`,
+    road && `People need a road: ${road.why}. You may have ${road.tiles.length} stones laid from the market towards the ${kindName(s.buildings[road.to]!.kind)}, at ${tilePay(s)} coins each from the town's money: ${JSON.stringify({ type: 'build', roadTo: road.to, why: road.why })}`,
     may && `You may set ground aside for one use each: square, homes, works or farms, ${SMALLEST} to ${LARGEST} tiles a side.${Object.values(s.buildings).some(b => b.kind === 'market') ? ' A square has to hold the market and at least half of the free ground right beside it.' : ''} It takes ${STAKES} wood for the posts${wood < STAKES ? `, and you have ${wood}` : ''}.${next ? ` Called for now: ${AREA_NAMES[next.use]}, because ${next.why}. There or elsewhere: ${JSON.stringify({ type: 'build', area: next.use, at: { x: next.x, y: next.y }, w: next.w, h: next.h, why: next.why })}` : ' Nothing more is called for now.'}`,
   ]);
 }

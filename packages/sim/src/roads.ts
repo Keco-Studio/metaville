@@ -102,7 +102,7 @@ export const paveRefusal = (s: WorldState, ch: Character): 'bad_target' | 'no_it
 export function pave(s: WorldState, ch: Character): boolean {
   const g = s.roads!.going!, p = nextTile(s)!, pay = tilePay(s);
   destroyItem(s, holderOf(ch), 'stone', 1); moveCoins(s, { kind: 'treasury' }, holderOf(ch), pay);
-  const i = p.y * s.width + p.x; s.roads!.laid.push(i); s.terrain[i] = 'path';
+  const i = p.y * s.width + p.x; s.roads!.laid.push(i);
   g.tiles = g.tiles.filter(q => q !== p && free(s, q));
   if (g.tiles.length > 0) return false;
   delete s.roads!.going; return true;

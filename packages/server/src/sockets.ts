@@ -3,7 +3,7 @@ import { isIP, isIPv6 } from 'node:net';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { areasOf, opposed, tally } from '@metaville/sim';
 import { speedOf } from './night';
-import { ClientMessageSchema, TICKS_PER_DAY, TICKS_PER_SECOND, own, type Disaster, type Id, type Look, type ServerMessage, type WorldEvent, type WorldState } from '@metaville/shared';
+import { ClientMessageSchema, TICKS_PER_DAY, TICKS_PER_SECOND, own, type Disaster, type Id, type Look, type ServerMessage, type WorldEvent, type WorldState, type RoadView } from '@metaville/shared';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
 import type { Controls } from './controls';
 import { Director } from './director';
@@ -144,7 +144,7 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
     const scene = director.onTick(s, events);
     if (scene) all({ t: 'scene', scene });
     if (s.tick % TICKS_PER_SECOND !== 0) return;
-    const now = JSON.stringify({ t: 'things', nodes: Object.values(s.nodes), buildings: Object.values(s.buildings), piles: Object.values(s.piles) } satisfies ServerMessage);
+    const now = JSON.stringify({ t: 'things', nodes: Object.values(s.nodes), buildings: Object.values(s.buildings), piles: Object.values(s.piles), ...roadOf(s) } satisfies ServerMessage);
     if (now !== things) { things = now; allText(now); }
     // The map and building sizes only travel with the whole world, so a change to either sends it all again. Last, because it holds this tick's news.
     const ground = landOf(s);
@@ -165,6 +165,8 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
 }
 
 const STILL = JSON.stringify({ t: 'paused', paused: true } satisfies ServerMessage);
+/** What is laid of the roads, and what is still to come. */
+const roadOf = (s: WorldState): { road?: RoadView } => (s.roads ? { road: { laid: s.roads.laid, coming: (s.roads.going?.tiles ?? []).map(p => p.y * s.width + p.x) } } : {});
 const landOf = (s: WorldState): string => `${s.ruleVersion} ${s.terrain.join()}`;
 /** Thoughts travel with the character instead. */
 const newsworthy = (e: WorldEvent): boolean => e.type !== 'action_failed' && e.type !== 'thought' && e.type !== 'arrival_refused';
@@ -179,7 +181,7 @@ function wholeWorld(s: WorldState, store: Store): ServerMessage {
   return {
     t: 'world', world: store.worldId(), tick: s.tick, width: s.width, height: s.height, terrain: s.terrain, sizes, looks: { nodes: looksOf(s.rules.nodes), species: looksOf(s.rules.species) },
     season: s.season, scars: store.since(s.tick - TICKS_PER_DAY, ['disaster_struck']).map(e => ({ kind: e.data.disaster as Disaster['kind'], tick: e.tick })),
-    buildings: Object.values(s.buildings), nodes: Object.values(s.nodes), piles: Object.values(s.piles),
+    buildings: Object.values(s.buildings), nodes: Object.values(s.nodes), piles: Object.values(s.piles), ...roadOf(s),
     characters: Object.values(s.characters).map(c => characterView(s, c)), creatures: Object.values(s.creatures),
     events: store.recentEvents(NEWS_ON_ARRIVAL),
   };

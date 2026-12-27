@@ -1,6 +1,6 @@
 import type { Input, RuleChange, WorldState } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { applyTick, audit, createWorld, deserialize, footprint, isWalkable, probe, serialize } from '../src/index';
+import { applyTick, audit, createWorld, deserialize, distance, footprint, isWalkable, probe, serialize } from '../src/index';
 
 const wider = (s: WorldState, w: number, h = 3): RuleChange[] => [{ in: 'buildings', key: 'house', to: { ...s.rules.buildings.house!, w, h } }];
 const boxes = (s: WorldState, ids = Object.keys(s.buildings)) => ids.map(id => footprint(s.rules, s.buildings[id]!));
@@ -46,3 +46,27 @@ test('a day with wider houses goes by as it should', () => {
   const s = createWorld(4, 11, 'settled'), ids = Object.keys(s.buildings), before = boxes(s); enact(s, wider(s, 5)); for (let i = 0; i < 72_000; i++) applyTick(s, []);
   expect(audit(s)).toEqual([]); expect(boxes(s, ids)).toEqual(before); expect(probe(s)).toMatchObject({ findings: [], skipped: [] });
 }, 30_000);
+/** Fenn marks out a house from its right-hand side, and halfway through it the law makes houses larger. */
+function marking(shut = false): { s: WorldState; ch: WorldState['characters'][string]; events: string[] } {
+  const s = createWorld(4, 11, 'settled'), ch = Object.values(s.characters)[6]!, at = { x: 53, y: 61 }, events: string[] = [];
+  for (const c of Object.values(s.characters)) { c.driver = 'human'; c.plan = []; c.current = null; }
+  ch.pos = { x: at.x + 4, y: at.y + 1 }; const go = (n: number, input: Input[] = []): void => { for (let i = 0; i < n; i++) events.push(...applyTick(s, i === 0 ? input : []).filter(e => e.actorId === ch.id).map(e => `${e.type} ${e.data.error ?? ''}`.trim())); };
+  go(100, [{ kind: 'plan', characterId: ch.id, actions: [{ type: 'build', kind: 'house', at }] }]); expect(ch.current?.phase).toBe('doing'); expect(distance(ch.pos, { ...at, w: 4, h: 3 })).toBe(1);
+  // With water all round the larger site there is no way off it.
+  if (shut) for (let y = at.y - 1; y <= at.y + 4; y++) for (let x = at.x - 1; x <= at.x + 6; x++) if (distance({ x, y }, { ...at, w: 6, h: 4 }) === 1) s.terrain[y * s.width + x] = 'water';
+  go(1500, [{ kind: 'set_rules', rules: { ...s.rules, buildings: { ...s.rules.buildings, house: { ...s.rules.buildings.house!, w: 6, h: 4 } } } }]); return { s, ch, events };
+}
+const exits = (s: WorldState, p: { x: number; y: number }): number => [[0, 1], [1, 0], [0, -1], [-1, 0]].filter(([x, y]) => isWalkable(s, { x: p.x + x!, y: p.y + y! })).length;
+test('whoever is marking out a house when a law makes houses larger steps off the ground first', () => {
+  const { s, ch } = marking(), site = Object.values(s.buildings).find(b => b.site)!; expect(footprint(s.rules, site)).toEqual({ x: 53, y: 61, w: 6, h: 4 });
+  expect(distance(ch.pos, footprint(s.rules, site))).toBeGreaterThan(0); expect(isWalkable(s, ch.pos)).toBe(true); expect(exits(s, ch.pos)).toBeGreaterThan(0);
+  const to = { x: 60, y: 62 }; applyTick(s, [{ kind: 'plan', characterId: ch.id, actions: [{ type: 'move', to }] }]); for (let i = 0; i < 100; i++) applyTick(s, []); expect(ch.pos).toEqual(to); expect(audit(s)).toEqual([]);
+});
+test('if there is no way off the larger ground, nothing is marked out and nothing is paid', () => {
+  const { s, ch, events } = marking(true), coins = createWorld(4, 11, 'settled').characters[ch.id]!.coins;
+  expect(Object.values(s.buildings).some(b => b.site)).toBe(false); expect(events).toContain('action_failed unreachable'); expect(ch.coins).toBe(coins);
+});
+test('the morning checks name whoever is shut in, and where', () => {
+  const s = createWorld(4, 11, 'settled'), c = Object.values(s.characters)[2]!, b = Object.values(s.buildings).find(x => x.kind === 'house')!; c.pos = { x: b.pos.x + 1, y: b.pos.y + 1 };
+  expect(probe(s).findings).toEqual([expect.objectContaining({ id: 'shut_in', evidence: `${c.name} is shut in at ${c.pos.x}, ${c.pos.y}` })]);
+});

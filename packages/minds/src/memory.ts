@@ -53,6 +53,7 @@ export function retell(s: WorldState, e: WorldEvent, id: Id): string | null {
     case 'healed': return d.by ? `The ${d.by} healed your wound.` : 'Your wound has closed.';
     case 'hunted': return `You hunted down a ${d.species} and got ${d.qty} ${d.item}.`;
     case 'hunt_failed': return `The ${d.species} you hunted got away.`;
+    case 'road_begun': return `You had a road laid from the market towards the ${kindName(String(d.to))}, because ${d.why}.`;
     case 'area_marked': return `You set ground aside for ${AREA_NAMES[d.use as AreaUse]}, because ${d.why}.`;
     case 'elected': return `You were chosen as ${quoted(String(d.office), 40)}, for ${d.days} days.`;
     case 'recovered': return 'You woke at the healer.';

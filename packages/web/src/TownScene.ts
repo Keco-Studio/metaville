@@ -91,7 +91,7 @@ export class TownScene extends Phaser.Scene {
   private jobs: (() => void)[] = [];
   private scars: { kind: Disaster['kind']; tick: number }[] = [];
   private light = lightAt(12);
-  private last: Pick<Things, 'nodes' | 'buildings' | 'piles'> | null = null;
+  private last: Pick<Things, 'nodes' | 'buildings' | 'piles' | 'road'> | null = null;
   private wind = 0;
   private followed: Id | null = null;
   private close = true;
@@ -229,7 +229,7 @@ export class TownScene extends Phaser.Scene {
   private areas: AreaView[] = [];
   private shownAreas = '[]';
 
-  setThings(t: Pick<Things, 'nodes' | 'buildings' | 'piles'>): void {
+  setThings(t: Pick<Things, 'nodes' | 'buildings' | 'piles' | 'road'>): void {
     const w = this.world;
     if (!w) return;
     const seen = new Set<string>();
@@ -273,6 +273,14 @@ export class TownScene extends Phaser.Scene {
       const street = this.toStreet(Math.floor((x + door[0]) / TW), b.pos.y + d.h), long = Math.round((b.pos.y + d.h + street) * TH - y - door[1]);
       if (street && long > 8) { const p = this.add.image(x + door[0], y + door[1], this.pics.slabs(long)).setOrigin(0.5, 0).setDepth(DEPTH.shadow - 0.5).setData('stays', true); o.parts.push(p); }
     }
+    if (t.road) {
+      const all = new Set([...t.road.laid, ...t.road.coming]), width = w.width;
+      const lay = (i: number, laid: boolean, n: number): void => {
+        const x = i % width, y = Math.floor(i / width), open = [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([dx, dy]) => !all.has((y + dy!) * width + x + dx!)), id = `road-${i}`, v = (x * 7 + y * 3) % 4;
+        seen.add(id); this.stand(id, x + 0.5, y + 0.5, () => (laid ? this.pics.paving(v, open) : this.pics.roadbed(v, open, n % 2 === 0)), { flat: true, note: `${laid}` })?.image.setDepth(DEPTH.shadow - 0.55);
+      };
+      t.road.laid.forEach((i, n) => lay(i, true, n)); t.road.coming.forEach((i, n) => lay(i, false, n));
+    }
     for (const a of this.areas) {
       const right = a.x + a.w, low = a.y + a.h, edge: [number, number, boolean][] = [];
       for (const [x, y] of [[a.x, a.y], [right, a.y], [a.x, low], [right, low]] as const) edge.push([x, y, true]);
@@ -302,7 +310,7 @@ export class TownScene extends Phaser.Scene {
     const sky = i.getData('flat') ? 0xffffff : this.light.sky, part = (n: number): number => Math.round((((own >> n) & 255) * ((sky >> n) & 255)) / 255) << n;
     i.setData('own', own).setTint(part(16) | part(8) | part(0));
   }
-  private placeBlocks(t: Pick<Things, 'buildings'>): void {
+  private placeBlocks(t: Pick<Things, 'buildings' | 'road'>): void {
     this.blocks = t.buildings.map(b => { const d = sizeOf(this.world!.sizes, b); return { ...b.pos, w: d.w, h: d.h, depth: DEPTH.standing + (b.pos.y + d.h / 2) * TH }; });
   }
   /** What is nearer the viewer is drawn later. Beside a building that depends on which side of it you are, not only on how far down. */

@@ -28,6 +28,9 @@ export function townNews(s: WorldState, events: WorldEvent[]): string[] {
       case 'elected': out.push(`${who(e.actorId)} was chosen as ${quoted(String(d.office), 40)}${d.votes ? ` with ${d.votes} ${d.votes === 1 ? 'vote' : 'votes'}` : ' by lot'}.`); break;
       case 'area_marked': out.push(`${who(e.actorId)} set ground aside for ${areaName(d.use)}, because ${quoted(String(d.why), 120)}.`); break;
       case 'area_lifted': out.push(`The ground for ${areaName(d.use)} is free again: ${d.by === 'many' ? 'more than half of the town was against it' : 'whoever plans the town thought better of it'}.`); break;
+      case 'road_begun': out.push(`${who(e.actorId)} is having a road laid from the market towards the ${d.to}, because ${quoted(String(d.why), 120)}.`); break;
+      case 'road_finished': out.push(`The road towards the ${d.to} is finished.`); break;
+      case 'road_stopped': out.push('No more is laid of the road.'); break;
       case 'plan_ended': out.push('No ground is set aside any more.'); break;
       case 'petitioned': if (d.area && !d.hidden) out.push(`${who(e.actorId)} speaks ${d.stance} ${quoted(String(d.title), 80)}: "${quoted(String(d.text), 120)}"`); if (d.office && !d.hidden) out.push(`${who(e.actorId)} wants ${quoted(String(d.title), 80)}: "${quoted(String(d.text), 120)}"`); break;
       case 'site_marked': out.push(`${who(e.actorId)} began a ${d.kind}${d.office ? ` for everyone, as ${quoted(String(d.office), 40)}` : ''}${d.why ? `, because ${quoted(String(d.why), 120)}` : ''}.`); break;
