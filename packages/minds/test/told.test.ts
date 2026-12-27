@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
-import { createItem, createWorld, wearTool } from '@metaville/sim';
+import { countItem, createItem, createWorld, wearTool } from '@metaville/sim';
 import { lawsText } from '../src/laws';
-import { observe, placeName } from '../src/observe';
+import { observe, placeName, plenty } from '../src/observe';
 import { retell } from '../src/memory';
 import { thoughtPrompt } from '../src/prompt';
 
@@ -118,4 +118,16 @@ test('sellers are told how to change a price', () => {
   const s = createWorld(1, 11), c = Object.values(s.characters)[0]!; s.offers.o1 = { id: 'o1', by: c.id, side: 'sell', item: 'grain', qty: 3, unitPrice: 5, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 9000 };
   expect(observe(s, c.id, none)).toContain('Yours: o1 selling 3 grain at 5. Post again at a new price, or take_offer to take it back.');
   expect(retell(s, { tick: 1, type: 'offer_withdrawn', actorId: c.id, data: { item: 'grain', qty: 3 } }, c.id)).toBe('You took back 3 grain from the market.');
+});
+test('medicine and tools sell slowly, so a few unsold are enough', () => {
+  const s = createWorld(1, 11), h = Object.values(s.characters).find(c => c.job === 'healer')!, me = { kind: 'character', id: h.id } as const, told = () => observe(s, h.id, none), have = countItem(s, me, 'medicine');
+  createItem(s, me, 'medicine', 3 - have); expect(told()).not.toContain('medicine unsold'); createItem(s, me, 'medicine', 1); expect(told()).toContain('You have 4 medicine unsold'); expect(plenty(s, h, 'medicine')).toBe(4);
+  createItem(s, me, 'bread', 5); expect(told()).not.toContain('bread unsold');
+  const big = createWorld(1, 25), b = Object.values(big.characters).find(c => c.job === 'healer')!; createItem(big, { kind: 'character', id: b.id }, 'medicine', 5 - countItem(big, { kind: 'character', id: b.id }, 'medicine')); expect(plenty(big, b, 'medicine')).toBe(0);
+});
+test('the healthy are told when they carry medicine already, the ill are not put off', () => {
+  const s = createWorld(1, 11), [c, h] = [Object.values(s.characters).find(x => x.job === 'miner')!, Object.values(s.characters).find(x => x.job === 'healer')!], line = () => observe(s, c.id, none).split('\n').find(l => l.startsWith('For sale') && l.includes('medicine'));
+  s.offers.o1 = { id: 'o1', by: h.id, side: 'sell', item: 'medicine', qty: 2, unitPrice: 7, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 9000 };
+  expect(line()).not.toContain('already'); createItem(s, { kind: 'character', id: c.id }, 'medicine', 1); expect(line()).toContain(', you carry some already');
+  c.hurtUntil = s.tick + 9000; expect(line()).not.toContain('already');
 });

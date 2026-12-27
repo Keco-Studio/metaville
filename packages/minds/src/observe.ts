@@ -128,7 +128,7 @@ function useful(s: WorldState, me: Character, item: string): boolean {
 function lacking(s: WorldState, me: Character): string[] {
   const have = (i: string): number => countItem(s, holderOf(me), i);
   return (own(TRADES, me.job) ?? []).flatMap(name => {
-    if (stockOf(s, me, own(s.rules.recipes, name)?.out ?? name) >= PILE) return [];
+    if (plenty(s, me, own(s.rules.recipes, name)?.out ?? name)) return [];
     const short = Object.entries(own(s.rules.recipes, name)?.in ?? {}).filter(([i, n]) => have(i) < n);
     if (short.length === 0) return [];
     const first = short.flatMap(([i]) => Object.entries(s.rules.recipes).filter(([, r]) => r.out === i && Object.entries(r.in).every(([x, n]) => have(x) >= n)).flatMap(([k, r]) => {
@@ -158,14 +158,17 @@ const empty = (b: { item: string | null; coins: number }): boolean => b.item ===
 const stockOf = (s: WorldState, me: Character, item: string): number =>
   countItem(s, holderOf(me), item) + Object.values(s.offers).reduce((n, o) => n + (o.by === me.id && o.side === 'sell' && o.item === item ? o.qty : 0), 0);
 /** Enough of it that nobody would make more. One cook had thirty meals unsold, knew it, and cooked on. */
-export const plenty = (s: WorldState, me: Character, item: string): number => { const n = stockOf(s, me, item); return n >= PILE ? n : 0; };
+export const plenty = (s: WorldState, me: Character, item: string): number => { const n = stockOf(s, me, item); return n >= pileOf(s, item) ? n : 0; };
 /** A dozen gathered things are a morning's work; this many are more than anybody is buying. */
 const HEAP = 40;
 const PILE = 12, HUNGRY_ENOUGH = 70, WELL_OFF = 30;
+/** What is bought one at a time and seldom. A healer brewed on to ten unsold while nobody was ill, and the price fell from twenty to six. */
+const SELDOM = new Set(['medicine', HANDY]);
+const pileOf = (s: WorldState, item: string): number => (SELDOM.has(item) ? Math.max(4, Math.floor(Object.keys(s.characters).length / 4)) : PILE);
 /** What they make and nobody buys. */
 function unsold(s: WorldState, me: Character): string | false {
   const made = new Set(Object.values(s.rules.recipes).map(r => r.out));
-  const piles = [...made].map(item => ({ item, n: stockOf(s, me, item) })).filter(x => x.n >= PILE);
+  const piles = [...made].map(item => ({ item, n: stockOf(s, me, item) })).filter(x => x.n >= pileOf(s, x.item));
   return piles.length > 0 && `You have ${piles.map(x => `${x.n} ${x.item}`).join(' and ')} unsold. Buy nothing to make more of it: ask less, offer it to somebody by name, or earn in another way.`;
 }
 /** What they have plenty of for their own trade. A miller spent his last coin on grain with enough for 44 flour in hand, in a town that bought 17. */
@@ -173,7 +176,7 @@ function stocked(s: WorldState, me: Character): string | false {
   const most = new Map<string, string>();
   for (const name of own(TRADES, me.job) ?? []) {
     const r = own(s.rules.recipes, name);
-    for (const [i, n] of Object.entries(r?.in ?? {})) { const held = countItem(s, holderOf(me), i), makes = Math.floor(held / n) * r!.qty; if (makes >= PILE) most.set(i, `You carry ${held} ${i}, enough for ${makes} ${r!.out}. Buy and gather no more of it until that is used.`); }
+    for (const [i, n] of Object.entries(r?.in ?? {})) { const held = countItem(s, holderOf(me), i), makes = Math.floor(held / n) * r!.qty; if (makes >= pileOf(s, r!.out)) most.set(i, `You carry ${held} ${i}, enough for ${makes} ${r!.out}. Buy and gather no more of it until that is used.`); }
   }
   return most.size > 0 && [...most.values()].join(' ');
 }
@@ -279,9 +282,9 @@ function market(s: WorldState, me: Character): string {
     return [...first.values(), ...sorted.filter(o => first.get(o.item) !== o)];
   };
   const prices = Object.keys(s.rules.items).flatMap(i => { const p = recentPrice(s, i); return p === null ? [] : [`${i} ${Math.round(p * 10) / 10}`]; });
-  const own = all.filter(o => o.by === me.id);
+  const own = all.filter(o => o.by === me.id), sound = me.illUntil === undefined && me.hurtUntil === undefined;
   return section('Market', [
-    ...best(others.filter(o => o.side === 'sell'), 1).slice(0, SELL).map(o => { const n = Math.floor(me.coins / o.unitPrice); return `For sale, ${line(o)}${!useful(s, me, o.item) ? ', no use to you' : n >= o.qty ? '' : n > 0 ? `, you can pay for ${n}` : ', too dear'}`; }),
+    ...best(others.filter(o => o.side === 'sell'), 1).slice(0, SELL).map(o => { const n = Math.floor(me.coins / o.unitPrice); return `For sale, ${line(o)}${!useful(s, me, o.item) ? ', no use to you' : o.item === 'medicine' && sound && countItem(s, holderOf(me), o.item) > 0 ? ', you carry some already' : n >= o.qty ? '' : n > 0 ? `, you can pay for ${n}` : ', too dear'}`; }),
     ...best(others.filter(o => o.side === 'buy'), -1).slice(0, BUY).map(o => `Wanted, ${line(o)}`),
     own.length > 0 && `Yours: ${own.slice(0, 6).map(o => `${o.id} ${o.side === 'sell' ? 'selling' : 'buying'} ${o.qty} ${o.item} at ${o.unitPrice}`).join(', ')}. Post again at a new price, or take_offer to take it back.`,
     prices.length > 0 && `Sold lately for: ${prices.join(', ')}`,
