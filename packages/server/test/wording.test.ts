@@ -1,7 +1,8 @@
+import type { MemoryStore } from '@metaville/minds';
 import { createWorld } from '@metaville/sim';
 import type { Action } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { doing } from '../src/view';
+import { detailOf, doing } from '../src/view';
 
 test('things that can be counted are spoken of as one or as several, and the rest as they are', () => {
   const s = createWorld(1, 11), [a, b] = Object.values(s.characters), ways: [Action, string, string][] = [
@@ -19,4 +20,10 @@ test('things that can be counted are spoken of as one or as several, and the res
   for (const [action, aim, now] of ways) for (const phase of ['walking', 'doing'] as const) {
     a!.current = { action, path: [], phase, ticksLeft: 9, repaths: 0 }; expect(doing(s, a!)).toBe(phase === 'walking' ? `on the way to ${aim}` : now);
   }
+});
+test('what somebody means to do several times over is said once', () => {
+  const s = createWorld(1, 11), c = Object.values(s.characters)[0]!, book = { days: () => [], eventsAbout: () => [] } as unknown as MemoryStore, pave: Action = { type: 'build', pave: true }, bread: Action = { type: 'craft', recipe: 'bread', targetId: null }, sleep: Action = { type: 'sleep' };
+  const said = (...plan: Action[]): string[] => { c.plan = plan; return detailOf(s, c, book).plan; };
+  expect(said()).toEqual([]); expect(said(pave)).toEqual(['lay a road']); expect(said(pave, pave)).toEqual(['lay 2 stones for the road']);
+  expect(said(bread, bread, sleep)).toEqual(['make bread twice', 'sleep']); expect(said(bread, bread, bread, sleep, bread)).toEqual(['make bread 3 times', 'sleep', 'make bread']);
 });

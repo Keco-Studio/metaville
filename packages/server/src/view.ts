@@ -22,11 +22,18 @@ const FEELINGS = 6, DAYS = 3, PAST = 10, LOOK_BACK = 200;
 const SMALL = new Set(['item_gathered', 'item_crafted', 'item_eaten', 'action_failed', 'picked_up', 'offer_posted', 'offer_expired', 'offer_withdrawn', 'trade_proposed', 'work_proposed', 'character_day']);
 const feeling = (n: number): string => (n >= 30 ? 'a friend' : n >= 8 ? 'liked' : n <= -30 ? 'an enemy' : 'disliked');
 
+/** What they mean to do next. The same thing several times over is said once. */
+function intentions(s: WorldState, c: Character): string[] {
+  const all: { aim: string; stone: boolean; n: number }[] = [];
+  for (const a of c.plan) { const aim = describe(s, a, c.id)[0], last = all.at(-1); if (last?.aim === aim) last.n++; else all.push({ aim, stone: a.type === 'build' && 'pave' in a, n: 1 }); }
+  return all.map(({ aim, stone, n }) => (n === 1 ? aim : stone ? `lay ${n} stones for the road` : `${aim} ${n === 2 ? 'twice' : `${n} times`}`));
+}
+
 export function detailOf(s: WorldState, c: Character, book: MemoryStore): Detail {
   const { id, name, job, driver, status, needs, items, coins, skills, goals, thought } = c;
   return {
     character: { id, name, job, driver, status, needs, items, coins, skills, goals, thought, ...(c.illUntil !== undefined ? { ill: true as const } : {}), ...(c.hurtUntil !== undefined ? { hurt: true as const } : {}) },
-    plan: c.plan.map(a => describe(s, a, c.id)[0]),
+    plan: intentions(s, c),
     feelings: Object.entries(c.relationships).flatMap(([who, n]) => { const other = own(s.characters, who); return other && Math.abs(n) >= 8 ? [{ n, name: other.name }] : []; })
       .sort((a, b) => Math.abs(b.n) - Math.abs(a.n)).slice(0, FEELINGS).map(x => ({ name: x.name, how: feeling(x.n) })),
     // Days that no AI wrote about are notes for its next thought ("You sold..."), not a diary. The events say the same.
