@@ -173,7 +173,10 @@ export function showDetail(d: Detail | null, doing: string, name: (id: Id | unde
     const button = el('button', 'Stop following', 'box') as HTMLButtonElement, past = el('details');
     button.type = 'button'; button.onclick = stop;
     past.append(el('summary', 'Their past'), el('div'));
-    card.append(el('h2', `${c.name}, ${c.job}`), el('div'), past, button);
+    // The way back stands beside the name, where a phone shows it without scrolling.
+    const top = el('header'); top.style.cssText = 'display:flex;align-items:start;justify-content:space-between;gap:8px'; button.style.cssText = 'flex:none;min-height:40px';
+    top.append(el('h2', `${c.name}, ${c.job}`), button);
+    card.append(top, el('div'), past);
     at.replaceChildren(card);
   }
   const goods = new Map<string, number>();

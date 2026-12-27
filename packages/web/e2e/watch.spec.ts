@@ -102,3 +102,9 @@ test('a page that stood still for a while does not hang up on a line that is wel
   await page.evaluate(() => { const until = performance.now() + 6500; while (performance.now() < until); }); await page.waitForTimeout(2500);
   expect(lines).toBe(n); await expect(page.locator('body')).toHaveAttribute('data-status', 'live');
 });
+test('on a phone, the way back from a person is in sight at once', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 }); await page.goto('/');
+  await page.getByRole('button', { name: 'Whole town' }).click(); await page.getByRole('button', { name: 'Tobin', exact: true }).click();
+  const back = page.getByRole('button', { name: 'Stop following' }); await expect(back).toBeInViewport({ ratio: 1 });
+  await back.click(); await expect(page.getByRole('region', { name: 'Tobin' })).toHaveCount(0); await expect(page.getByRole('tab', { name: 'Prices' })).toBeVisible();
+});
