@@ -18,11 +18,13 @@ export function runTrial(s: WorldState, changes: RuleChange[], { timeoutMs = TIM
   return result;
 }
 /** Tries silly things on a copy of the town, in the same way: in a thread of its own, after any trial under way. Null if it could not be done. */
-export function runProbe(s: WorldState): Promise<Probe | null> {
-  const mine = round, state = structuredClone(s), result = last.then(() => (mine === round ? work<Probe | null>({ state, probe: true }, TIMEOUT_MS, () => null) : null));
+/** Null if it was called off, 'failed' if it broke down or took too long. */
+export function runProbe(s: WorldState): Promise<Probe | 'failed' | null> {
+  const mine = round, state = structuredClone(s), result = last.then(() => (mine === round ? work<Probe | 'failed' | null>({ state, probe: true }, TIMEOUT_MS, why => (why === STOPPED ? null : 'failed')) : null));
   last = result;
   return result;
 }
+const STOPPED = 'the trial was stopped';
 /** Ends the trial under way and those waiting. */
 export function stopTrials(): void { round++; stopNow?.(); }
 
@@ -34,7 +36,7 @@ function work<T>(workerData: object, timeoutMs: number, no: (reason: string) => 
     const end = (r: T): void => { if (over) return; over = true; clearTimeout(timer); stopNow = null; ok(r); void worker.terminate(); };
     const worker = new Worker(new URL('./trialBoot.mjs', import.meta.url), { workerData });
     timer = setTimeout(() => end(no('the trial took too long')), timeoutMs);
-    stopNow = () => end(no('the trial was stopped'));
+    stopNow = () => end(no(STOPPED));
     worker.once('message', end);
     worker.once('error', e => end(no(`the trial broke down: ${e instanceof Error ? e.message : String(e)}`)));
     worker.once('exit', () => end(no('the trial broke down')));

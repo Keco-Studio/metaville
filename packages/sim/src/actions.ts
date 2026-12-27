@@ -150,6 +150,8 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         const owner = own(s.characters, b.ownerId);
         const before = own(s.buildings, owner?.homeId ?? null);
         if (b.kind === 'house' && owner && (before?.ownerId !== owner.id || before.kind === 'hut')) { owner.homeId = b.id; if (before?.ownerId === owner.id) pullDown(s, before); }
+        // Whoever had no home of their own has one now, however plain. A bed at the inn is not theirs.
+        if (b.kind === 'hut' && owner && before?.ownerId !== owner.id) owner.homeId = b.id;
         // What everyone uses belongs to nobody, unless a town of the old kind has it otherwise.
         if (isNewLand(s) && isShared(b.kind)) b.ownerId = null;
         delete b.forTown;

@@ -66,6 +66,9 @@ test('they judge a builder by what they built, not by the lessons they watched',
 });
 test('a player can put somebody forward too, and have something built if they hold the office', () => {
   const t = town(), [a, b] = [t.all[0]!, t.all[1]!]; b.pos = { ...a.pos }; const has = (label: RegExp) => optionsFor(t.s, a.id).find(o => label.test(o.label)); expect(has(new RegExp(`Put ${b.name} forward as Planner`))).toMatchObject({ needs: 'text', action: { officeId: 'planner', choiceId: b.id } });
+  // They can change their mind until the votes are counted, whatever became of their first choice.
+  t.now().votes[a.id] = b.id; expect(has(new RegExp(`${b.name} forward.*your choice now`))).toBeDefined(); const other = t.all[2]!; other.pos = { ...a.pos }; expect(has(new RegExp(`Put ${other.name} forward as Planner$`))).toMatchObject({ action: { choiceId: other.id } });
+  b.lodged = true; expect(has(new RegExp(`Put ${other.name} forward as Planner$`))?.why).toBeUndefined(); b.lodged = false;
   expect(has(/for everyone/)).toBeUndefined(); t.now().holders = [a.id]; for (const c of t.all) c.troubles = { cold_meal: 5 }; expect(has(/for everyone/)).toMatchObject({ action: { kind: 'inn', town: true } });
 });
 test('nobody on new land wishes for more of what is not there yet', () => {

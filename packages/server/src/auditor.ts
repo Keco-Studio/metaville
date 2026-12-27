@@ -3,7 +3,7 @@ import type { Finding, Probe } from '@metaville/sim';
 import type { History } from './history';
 
 /** What one morning's experiments showed. */
-export type Audit = { tick: number; tried: number; skipped: number; findings: Finding[] };
+export type Audit = { tick: number; tried: number; skipped: number; findings: Finding[]; /** The checks broke down before they had an answer. */ failed?: true };
 
 /** The hour of the town at which it looks for nonsense, once a day. */
 const HOUR = 6;
@@ -12,7 +12,7 @@ const HOUR = 6;
 export class Auditor {
   private busy = false;
   private era = 0;
-  constructor(private readonly o: { history: History; probe(s: WorldState): Promise<Probe | null> }) {}
+  constructor(private readonly o: { history: History; probe(s: WorldState): Promise<Probe | 'failed' | null> }) {}
   /** Another world has taken the place of this one: what is still being tried is about the old one. */
   reset(): void { this.era++; this.busy = false; }
 
@@ -23,7 +23,8 @@ export class Auditor {
     void this.o.probe(s).then(p => {
       if (era !== this.era) return;
       this.busy = false;
-      if (p) this.o.history.addAudit({ tick, tried: p.tried, skipped: p.skipped.length, findings: p.findings });
+      if (p === 'failed') this.o.history.addAudit({ tick, tried: 0, skipped: 0, findings: [], failed: true });
+      else if (p) this.o.history.addAudit({ tick, tried: p.tried, skipped: p.skipped.length, findings: p.findings });
     });
   }
 }

@@ -55,8 +55,8 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
   }
   const plan = townPlan(s, c);
   if (plan) add('here', `Mark out ${s.rules.buildings[plan.kind]!.name.toLowerCase()} for everyone · ${plan.why}`, plan);
-  for (const [officeId, o] of Object.entries(s.offices ?? {})) if (s.rules.offices?.[officeId]?.chosenBy === 'vote' && !o.votes[id]) for (const p of nearby(s.characters)) if (p !== c)
-    add('people', `Put ${p.name} forward as ${s.rules.offices[officeId]!.name}`, { type: 'petition', officeId, choiceId: p.id, text: 'Why' }, 'text');
+  for (const [officeId, o] of Object.entries(s.offices ?? {})) if (s.rules.offices?.[officeId]?.chosenBy === 'vote') for (const p of nearby(s.characters)) if (p !== c)
+    add('people', `Put ${p.name} forward as ${s.rules.offices[officeId]!.name}${o.votes[id] === p.id ? ' · your choice now' : ''}`, { type: 'petition', officeId, choiceId: p.id, text: 'Why' }, 'text');
   for (const b of buildings) if (!b.site && b.condition < 100) add('here', 'Repair ' + s.rules.buildings[b.kind]!.name, { type: 'build', repairId: b.id });
   const home = plainHome(s, s.characters[id]!);
   if (home && buildings.includes(home)) add('here', `Furnish your home with ${PIECES[home.comfort ?? 0]!} · ${FURNISH_PLANKS} planks`, { type: 'build', furnishId: home.id });

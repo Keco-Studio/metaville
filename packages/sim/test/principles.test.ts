@@ -32,6 +32,9 @@ test('a law gives out only what was really used up, whoever has it', () => {
 test('a law cannot teach building at all, nor any trade to those who do not work at it', () => {
   const teach = (n: 'wait' | 'gather', skill: string): RuleChange => ({ in: 'actions', key: n, to: { ...r.actions[n], effects: [...r.actions[n].effects, { do: 'change_skill', who: 'actor', skill, by: 1 }] } });
   expect(no(teach('wait', 'building'))).toContain('beside a builder'); expect(no(teach('gather', 'building'))).toContain('beside a builder'); expect(no(teach('wait', 'baking'))).toContain('by doing'); expect(no(teach('gather', 'farming'))).toBeNull();
+  // What a law is called changes nothing about it.
+  const named = (key: string, on: string): RuleChange => ({ in: 'triggers', key, to: { id: key, on, when: true, effects: [{ do: 'change_skill', who: 'actor', skill: 'healing', by: 1 }] } });
+  for (const key of ['gift', 'craft', 'item_crafted', 'gather']) { expect(no(named(key, 'item_eaten')), key).toContain('by doing'); expect(no(named(key, 'item_crafted')), key).toBeNull(); }
 });
 test('ordinary laws still pass, and rules from before are not held against a new law', () => {
   expect(no(recipe({}))).toBeNull(); expect(no({ in: 'values', key: 'work.public_wage', to: 6 })).toBeNull(); expect(no({ in: 'buildings', key: 'house', to: { ...r.buildings.house, cost: { wood: 20 } } })).toBeNull();
