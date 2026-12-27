@@ -104,8 +104,8 @@ function heal(s: WorldState, ch: Character): Action[] | null {
 function feed(s: WorldState, ch: Character): Action[] | null {
   if (ch.needs.fed >= 50) return null;
   const foods = Object.entries(s.rules.items).filter(([, d]) => d.feeds > 0);
-  // A proper dish they did not have last time comes first, then whatever feeds best.
-  const change = ([i, d]: typeof foods[number]): boolean => i !== ch.ate && d.feeds >= PROPER;
+  // A proper dish they did not have last time comes first, then whatever feeds best. Whoever has plenty has the best every time.
+  const plenty = isNewLand(s) && ch.coins >= PLENTY, change = ([i, d]: typeof foods[number]): boolean => !plenty && i !== ch.ate && d.feeds >= PROPER;
   foods.sort((a, b) => Number(change(b)) - Number(change(a)) || b[1].feeds - a[1].feeds);
   const carried = foods.find(([i]) => holds(s, ch, i) > 0);
   if (carried && ch.ate && change(carried)) return [{ type: 'eat', item: carried[0] }];
