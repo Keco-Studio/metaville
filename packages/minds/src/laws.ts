@@ -18,7 +18,7 @@ export function lawsText(r: RuleSet): string {
   if (Number(v['health.cold_percent']) > 0) out.push('Sleeping away from home, and wet weather, can give you a cold. It lasts two days, costs health and makes work half as slow again. Medicine cures it at once.');
   if (r.items[HANDY]) out.push(`A tool makes all gathering faster${r.items[HANDY]!.wearLimit ? `, and wears out after ${r.items[HANDY]!.wearLimit} uses` : ''}.`);
   out.push(`Offers stay on the market for ${v['offer.days']} day(s). The town pays ${v['work.public_wage']} coins for repair work while it has money.`);
-  if (Number(v['town.spend_percent']) > 0) out.push(`At nine each morning the town spends ${v['town.spend_percent']}% of what it can spare at the market, from the poorest sellers first: medicine for the ill, bread or meals for the poor, planks for repairs. It buys only what is on offer at a fair price.`);
+  if (Number(v['town.spend_percent']) > 0) out.push(`At nine each morning the town spends ${v['town.spend_percent']}% of what it can spare at the market, from the poorest sellers first: medicine for the ill and for homes without, bread or meals for the poor, planks for repairs, all at a fair price.`);
   for (const [name, a] of Object.entries(r.actions)) if (a.enabled && a.coins !== 0) out.push(`"${name}" costs ${amount(a.coins)}.`);
   for (const [k, x] of Object.entries(v)) if (!TOLD.has(k)) out.push(`${k} is ${x}.`);
   for (const t of r.triggers) if (t.id !== 'sale_tax') out.push(`Law "${t.id}": when ${t.on}, ${JSON.stringify(t.effects).slice(0, 200)}`);

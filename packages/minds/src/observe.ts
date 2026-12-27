@@ -114,7 +114,7 @@ export function barred(s: WorldState, me: Character, b: Building): boolean {
 function useful(s: WorldState, me: Character, item: string): boolean {
   const i = own(s.rules.items, item);
   if (!i || i.feeds > 0 || i.heals > 0 || item === HANDY || Object.values(s.rules.nodes).some(n => n.tool === item)) return true;
-  if (Object.values(s.rules.buildings).some(b => Object.hasOwn(b.cost, item)) || Object.values(s.rules.species).some(x => x.eats === item)) return true;
+  if (Object.values(s.rules.buildings).some(b => Object.hasOwn(b.cost, item))) return true;
   return Object.values(s.rules.recipes).some(r => Object.hasOwn(r.in, item) && (!r.building || Object.values(s.buildings).some(b => b.kind === r.building && usable(s, b) && !barred(s, me, b))));
 }
 /** What their own trade lacks right now, and what they could make it from. Bakers planned to bake for hours without any flour. */
