@@ -110,6 +110,13 @@ export function barred(s: WorldState, me: Character, b: Building): boolean {
   const recipe = Object.keys(s.rules.recipes).find(r => s.rules.recipes[r]!.building === b.kind);
   return recipe !== undefined && actionError(s, me.id, { type: 'craft', recipe, targetId: b.id }) === 'not_allowed';
 }
+/** Whether they could do something with it but sell it on. A healer spent half of all they had on wood that only the carpenter can saw. */
+function useful(s: WorldState, me: Character, item: string): boolean {
+  const i = own(s.rules.items, item);
+  if (!i || i.feeds > 0 || i.heals > 0 || item === HANDY || Object.values(s.rules.nodes).some(n => n.tool === item)) return true;
+  if (Object.values(s.rules.buildings).some(b => Object.hasOwn(b.cost, item)) || Object.values(s.rules.species).some(x => x.eats === item)) return true;
+  return Object.values(s.rules.recipes).some(r => Object.hasOwn(r.in, item) && (!r.building || Object.values(s.buildings).some(b => b.kind === r.building && usable(s, b) && !barred(s, me, b))));
+}
 /** What their own trade lacks right now, and what they could make it from. Bakers planned to bake for hours without any flour. */
 function lacking(s: WorldState, me: Character): string[] {
   const have = (i: string): number => countItem(s, holderOf(me), i);
@@ -227,7 +234,7 @@ function market(s: WorldState, me: Character): string {
   const prices = Object.keys(s.rules.items).flatMap(i => { const p = recentPrice(s, i); return p === null ? [] : [`${i} ${Math.round(p * 10) / 10}`]; });
   const own = all.filter(o => o.by === me.id);
   return section('Market', [
-    ...best(others.filter(o => o.side === 'sell'), 1).slice(0, SELL).map(o => { const n = Math.floor(me.coins / o.unitPrice); return `For sale, ${line(o)}${n >= o.qty ? '' : n > 0 ? `, you can pay for ${n}` : ', too dear'}`; }),
+    ...best(others.filter(o => o.side === 'sell'), 1).slice(0, SELL).map(o => { const n = Math.floor(me.coins / o.unitPrice); return `For sale, ${line(o)}${!useful(s, me, o.item) ? ', no use to you' : n >= o.qty ? '' : n > 0 ? `, you can pay for ${n}` : ', too dear'}`; }),
     ...best(others.filter(o => o.side === 'buy'), -1).slice(0, BUY).map(o => `Wanted, ${line(o)}`),
     own.length > 0 && `Yours: ${own.slice(0, 6).map(o => `${o.id} ${o.side === 'sell' ? 'selling' : 'buying'} ${o.qty} ${o.item} at ${o.unitPrice}`).join(', ')}`,
     prices.length > 0 && `Sold lately for: ${prices.join(', ')}`,

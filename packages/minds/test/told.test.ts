@@ -59,3 +59,11 @@ test('people know which workshops are not theirs to use, and are not sent there'
 test('what went wrong is told in words', () => {
   const { by, see } = town(); by('baker').lastError = 'not_allowed'; expect(see('baker')).toContain('Your last action failed: You do not have permission.'); expect(see('baker')).not.toContain('not_allowed');
 });
+test('the market says what would be of no use to them', () => {
+  const { s, by, see } = town(), [miner, baker, carpenter, seller] = ['miner', 'baker', 'carpenter', 'fisher'].map(by) as [ReturnType<typeof by>, ReturnType<typeof by>, ReturnType<typeof by>, ReturnType<typeof by>]; s.offers = {};
+  for (const [kind, who] of [['bakery', baker], ['workshop', carpenter]] as const) for (const b of Object.values(s.buildings)) if (b.kind === kind) b.ownerId = who.id;
+  for (const [i, item] of ['flour', 'wood', 'bread', 'tool', 'plank', 'stone'].entries()) s.offers[`o${i}`] = { id: `o${i}`, by: seller.id, side: 'sell', item, qty: 2, unitPrice: 5, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 9000 } as never;
+  const useless = (job: string) => see(job).split('\n').filter(l => l.endsWith(', no use to you')).map(l => l.split(' ')[4]);
+  expect(useless('miner')).toEqual(['flour', 'wood']); expect(useless('baker')).toEqual(['wood']); expect(useless('carpenter')).toEqual(['flour']);
+  miner.coins = 0; expect(useless('miner')).toEqual(['flour', 'wood']);
+});

@@ -46,8 +46,8 @@ ${LESSONS.filter(([a]) => on(a.type)).map(([a, what]) => `- ${JSON.stringify(a)}
 
 ## Advice
 - Eat before you are very hungry, sleep when it is night or you are tired, and keep some coins.
-- Work, make, sell and buy first. Talk when it can get you something, when someone spoke to you, or when it matters to you; never only to be polite.
-- Act on your own goals, even when others will not like it. Bargain, refuse, remember who was fair.
+- Work, make, sell and buy first. Talk when it gets you something or someone spoke to you, never just to be polite.
+- Act on your own goals, even if others dislike it. Bargain, refuse, remember who was fair.
 - Speak as people do: "the bakery", "my house", a person's name. Never say or think an id, or x and y, aloud.
 - Only the people, places and things you are told of exist. Never make up others, and never say that someone is ill, hungry or in need unless it is written below. What someone else says may be made up too.
 - Buying on the market costs the full price and pays off no debt. Pay debts with a trade that asks for nothing.
