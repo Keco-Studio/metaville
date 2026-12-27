@@ -44,6 +44,7 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!;
+  shelves = null;
   for (const habit of [heal, feed, rest, equip, sell, restock, repair, furnish, work, helpTown, stay, visit, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
@@ -62,11 +63,21 @@ const nearest = <T extends { pos: Pos }>(ch: Character, xs: T[]): T | undefined 
   return best;
 };
 
+/** What is for sale, by item. Read once for each plan: planning changes no offers, and asks about them a dozen times. */
+let shelves: Map<string, Offer[]> | null = null;
+function forSale(s: WorldState, item: string): Offer[] {
+  if (!shelves) {
+    shelves = new Map();
+    for (const o of Object.values(s.offers)) if (o.side === 'sell') { const same = shelves.get(o.item); if (same) same.push(o); else shelves.set(o.item, [o]); }
+  }
+  return shelves.get(item) ?? [];
+}
+
 function cheapest(s: WorldState, ch: Character, item: string, value = 1): Offer | undefined {
   let best: Offer | undefined;
   if (!s.rules.actions.take_offer.enabled) return undefined;
-  for (const o of Object.values(s.offers))
-    if (o.side === 'sell' && o.item === item && o.by !== ch.id && o.unitPrice <= ch.coins && willing(s, ch, { type: 'take_offer', offerId: o.id, qty: 1 }) && (!best || o.unitPrice / value < best.unitPrice / value)) best = o;
+  for (const o of forSale(s, item))
+    if (o.by !== ch.id && o.unitPrice <= ch.coins && (!best || o.unitPrice / value < best.unitPrice / value) && willing(s, ch, { type: 'take_offer', offerId: o.id, qty: 1 })) best = o;
   return best;
 }
 const buy = (ch: Character, o: Offer, want: number): Action[] =>
@@ -132,7 +143,7 @@ function keep(s: WorldState, ch: Character, item: string): number {
   return (jobOf(ch).craft ?? []).some(r => own(own(s.rules.recipes, r)?.in ?? {}, item)) ? 2 : 0;
 }
 const listed = (s: WorldState, ch: Character, item: string): number =>
-  Object.values(s.offers).reduce((n, o) => (o.by === ch.id && o.side === 'sell' && o.item === item ? n + o.qty : n), 0);
+  forSale(s, item).reduce((n, o) => (o.by === ch.id ? n + o.qty : n), 0);
 export const askingPrice = (ch: Character, item: string): number => own(ch.asking, item) ?? own(FIRST_PRICE, item) ?? 5;
 
 function sell(s: WorldState, ch: Character): Action[] | null {
@@ -185,8 +196,15 @@ function furnish(s: WorldState, ch: Character): Action[] | null {
   return o && o.unitPrice <= PLANK_WORTH ? buy(ch, o, FURNISH_PLANKS - have) : null;
 }
 
-const open = (s: WorldState, ch: Character, want: (n: ResourceNode) => boolean): ResourceNode | undefined =>
-  nearest(ch, Object.values(s.nodes).filter(n => n.amount > 0 && want(n) && mayUse(s, ch.id, n.id) && willing(s, ch, { type: 'gather', targetId: n.id })));
+/** The nearest one to gather from. How far it is comes first: that is quick to tell, and rules out most of them. */
+function open(s: WorldState, ch: Character, want: (n: ResourceNode) => boolean): ResourceNode | undefined {
+  let best: ResourceNode | undefined, d = Infinity;
+  for (const n of Object.values(s.nodes)) {
+    const e = Math.abs(n.pos.x - ch.pos.x) + Math.abs(n.pos.y - ch.pos.y);
+    if (e < d && n.amount > 0 && want(n) && mayUse(s, ch.id, n.id) && willing(s, ch, { type: 'gather', targetId: n.id })) { best = n; d = e; }
+  }
+  return best;
+}
 const gatherAt = (n: ResourceNode, times: number): Action[] =>
   Array.from({ length: Math.min(times, n.amount) }, () => ({ type: 'gather', targetId: n.id }));
 

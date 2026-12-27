@@ -23,7 +23,10 @@ const AVOID_TICKS = 1500;
 export const WALKING = 'walking';
 const REPAIR = 25;
 
-const buildingAt = (s: WorldState, p: Pos): Rect | undefined => Object.values(s.buildings).map(b => footprint(s.rules, b)).find(r => distance(p, r) === 0);
+function buildingAt(s: WorldState, p: Pos): Rect | undefined {
+  for (const id in s.buildings) { const r = footprint(s.rules, s.buildings[id]!); if (distance(p, r) === 0) return r; }
+  return undefined;
+}
 /** The row before the door, or any side of it if that row is taken up. */
 function inFront(s: WorldState, r: Rect): { rect: Rect; range: number } {
   const row = { x: r.x, y: r.y + r.h, w: r.w, h: 1 };

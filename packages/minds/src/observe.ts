@@ -283,7 +283,7 @@ function market(s: WorldState, me: Character): string {
   return section('Market', [
     ...best(others.filter(o => o.side === 'sell'), 1).slice(0, SELL).map(o => { const n = Math.floor(me.coins / o.unitPrice); return `For sale, ${line(o)}${!useful(s, me, o.item) ? ', no use to you' : n >= o.qty ? '' : n > 0 ? `, you can pay for ${n}` : ', too dear'}`; }),
     ...best(others.filter(o => o.side === 'buy'), -1).slice(0, BUY).map(o => `Wanted, ${line(o)}`),
-    own.length > 0 && `Yours: ${own.slice(0, 6).map(o => `${o.id} ${o.side === 'sell' ? 'selling' : 'buying'} ${o.qty} ${o.item} at ${o.unitPrice}`).join(', ')}`,
+    own.length > 0 && `Yours: ${own.slice(0, 6).map(o => `${o.id} ${o.side === 'sell' ? 'selling' : 'buying'} ${o.qty} ${o.item} at ${o.unitPrice}`).join(', ')}. Post again at a new price, or take_offer to take it back.`,
     prices.length > 0 && `Sold lately for: ${prices.join(', ')}`,
   ]);
 }

@@ -7,19 +7,19 @@ import type { Plan } from './reply';
 
 const LESSONS: [Action, string][] = [
   [{ type: 'gather', targetId: 'n12' }, 'take one unit from a field, tree or rock, or pick up what lies on the ground (g7)'],
-  [{ type: 'craft', recipe: 'bread', targetId: 'b5' }, 'make something from what you carry, at the right building; targetId is null if none is needed'],
+  [{ type: 'craft', recipe: 'bread', targetId: 'b5' }, 'make something from what you carry, at the right building; targetId null if none is needed'],
   [{ type: 'eat', item: 'bread' }, 'eat or use medicine you carry'],
   [{ type: 'sleep' }, 'go home and sleep until rested: from 21:00, or when your energy is under 30'],
   [{ type: 'take_offer', offerId: 'o31', qty: 2 }, 'buy from, or sell to, an offer on the market'],
-  [{ type: 'post_offer', side: 'sell', item: 'grain', qty: 6, unitPrice: 3 }, 'put up an offer; side is "sell" or "buy"; the goods or coins are set aside'],
-  [{ type: 'trade', targetId: 'c4', give: { item: 'fish', qty: 2, coins: 0 }, want: { item: null, qty: 0, coins: 9 } }, 'propose a swap to someone, who has five minutes to accept'],
+  [{ type: 'post_offer', side: 'sell', item: 'grain', qty: 6, unitPrice: 3 }, 'put up an offer, side "sell" or "buy"; the goods or coins are set aside'],
+  [{ type: 'trade', targetId: 'c4', give: { item: 'fish', qty: 2, coins: 0 }, want: { item: null, qty: 0, coins: 9 } }, 'propose a swap; they have five minutes to accept'],
   [{ type: 'trade', accept: 'p77' }, 'accept a request that waits for your answer'],
   [{ type: 'talk', targetId: 'c4', text: 'Grain is 5 today, not 3.' }, 'speak to someone in your own voice, at most 200 letters'],
   [{ type: 'give', targetId: 'c4', item: 'bread', qty: 1 }, 'make a gift'],
-  [{ type: 'work_for', employerId: 'c4', wage: 6 }, 'ask someone who owns a field or a workshop to hire you; or "treasury" for town work'],
+  [{ type: 'work_for', employerId: 'c4', wage: 6 }, 'ask the owner of a field or workshop to hire you, or "treasury" for town work'],
   [{ type: 'build', kind: 'house', at: { x: 40, y: 60 } }, 'build on free ground'],
   [{ type: 'build', repairId: 'b5' }, 'repair a building, for 1 plank'],
-  [{ type: 'build', furnishId: 'b7' }, 'add furniture to your home, for 8 planks: you sleep faster and catch fewer colds'],
+  [{ type: 'build', furnishId: 'b7' }, 'furnish your home, for 8 planks: faster sleep, fewer colds'],
   [{ type: 'befriend', targetId: 'a3' }, 'offer a wild creature the food it likes'],
   [{ type: 'hunt', targetId: 'a9' }, 'hunt a beast, with a tool; it may wound you'],
   [{ type: 'petition', lawId: 'l2', stance: 'against', text: 'It would ruin the bakers.' }, 'speak for or against a coming law'],
@@ -46,7 +46,7 @@ Give`} 1 to ${MAX_PLAN} actions, done in order. One that cannot be done is skipp
 ${LESSONS.filter(([a]) => on(a.type)).map(([a, what]) => `- ${JSON.stringify(a)}: ${what}`).join('\n')}
 
 ## Advice
-- Eat before you are very hungry, sleep when it is night or you are tired, and keep some coins.
+- Eat before you are very hungry, sleep at night or when tired, and keep some coins.
 - Work, make, sell and buy first. Talk when it gets you something or someone spoke to you, never just to be polite.
 - Act on your own goals, even if others dislike it. Bargain, refuse, remember who was fair.
 - Speak as people do: "the bakery", "my house", a person's name. Never say or think an id, or x and y, aloud.

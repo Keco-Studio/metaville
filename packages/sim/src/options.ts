@@ -71,8 +71,8 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
     const to = edges.sort((a, b) => far(a) - far(b))[0];
     if (to) add('market', 'Walk to the market', { type: 'move', to });
   } else if (board) {
-    for (const o of Object.values(s.offers)) if (o.by !== id)
-      add('market', (o.side === 'sell' ? 'Buy ' : 'Sell ') + itemName(o.item) + ' · ' + o.unitPrice + ' coins each · ' + o.qty + ' left', { type: 'take_offer', offerId: o.id, qty: 1 }, 'qty');
+    for (const o of Object.values(s.offers))
+      add('market', (o.by === id ? 'Take back ' : o.side === 'sell' ? 'Buy ' : 'Sell ') + itemName(o.item) + ' · ' + o.unitPrice + ' coins each · ' + o.qty + ' left', { type: 'take_offer', offerId: o.id, qty: 1 }, 'qty');
     for (const side of ['sell', 'buy'] as const) for (const item of side === 'sell' ? bag : Object.keys(s.rules.items))
       add('market', (side === 'sell' ? 'Offer to sell ' : 'Offer to buy ') + itemName(item), { type: 'post_offer', item, side, qty: 1, unitPrice: 1 }, 'price');
   }

@@ -47,10 +47,10 @@ test('two buyers finishing on the same tick cannot both get the last one', () =>
   expect(s.characters.c3).toMatchObject({ coins: 100, items: [], lastError: 'bad_target' });
   expect(audit(s)).toEqual([]);
 });
-test('nobody can take their own offer or overspend', () => {
+test('nobody can buy from themselves or overspend', () => {
   const s = marketWorld(), o = sell(s, 'bread', 10, 40);
   applyTick(s, [plan('c1', { type: 'take_offer', offerId: o.id, qty: 1 }), plan('c2', { type: 'take_offer', offerId: o.id, qty: 5 })]); run(s, 100);
-  expect(s.characters.c1!.lastError).toBe('bad_target');
+  expect(s.characters.c1).toMatchObject({ lastError: null, coins: 100 }); expect(s.sales).toEqual([]);
   expect(s.characters.c2).toMatchObject({ lastError: 'no_coins', coins: 100 });
 });
 test('an expired offer returns its goods', () => {

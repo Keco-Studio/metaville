@@ -17,14 +17,14 @@ export function characterView(s: WorldState, c: Character): CharacterView {
 
 const FEELINGS = 6, DAYS = 3, PAST = 10, LOOK_BACK = 200;
 /** Too small to be worth a line in someone's life. */
-const SMALL = new Set(['item_gathered', 'item_crafted', 'item_eaten', 'action_failed', 'picked_up', 'offer_posted', 'offer_expired', 'trade_proposed', 'work_proposed', 'character_day']);
+const SMALL = new Set(['item_gathered', 'item_crafted', 'item_eaten', 'action_failed', 'picked_up', 'offer_posted', 'offer_expired', 'offer_withdrawn', 'trade_proposed', 'work_proposed', 'character_day']);
 const feeling = (n: number): string => (n >= 30 ? 'a friend' : n >= 8 ? 'liked' : n <= -30 ? 'an enemy' : 'disliked');
 
 export function detailOf(s: WorldState, c: Character, book: MemoryStore): Detail {
   const { id, name, job, driver, status, needs, items, coins, skills, goals, thought } = c;
   return {
     character: { id, name, job, driver, status, needs, items, coins, skills, goals, thought, ...(c.illUntil !== undefined ? { ill: true as const } : {}), ...(c.hurtUntil !== undefined ? { hurt: true as const } : {}) },
-    plan: c.plan.map(a => describe(s, a)[0]),
+    plan: c.plan.map(a => describe(s, a, c.id)[0]),
     feelings: Object.entries(c.relationships).flatMap(([who, n]) => { const other = own(s.characters, who); return other && Math.abs(n) >= 8 ? [{ n, name: other.name }] : []; })
       .sort((a, b) => Math.abs(b.n) - Math.abs(a.n)).slice(0, FEELINGS).map(x => ({ name: x.name, how: feeling(x.n) })),
     // Days that no AI wrote about are notes for its next thought ("You sold..."), not a diary. The events say the same.
@@ -38,7 +38,7 @@ export function doing(s: WorldState, c: Character): string {
   if (c.status === 'collapsed') return 'collapsed';
   if (c.status === 'asleep') return inSickbed(s, c) ? 'sleeping in the healer\'s bed' : 'sleeping';
   if (!c.current) return 'thinking';
-  const what = describe(s, c.current.action), a = c.current.action;
+  const what = describe(s, c.current.action, c.id), a = c.current.action;
   // They stand still for it, unless someone else is steering them.
   const speaker = c.current.phase === 'walking' && c.driver !== 'human' ? Object.values(s.characters).find(o => o.current?.phase === 'doing' && o.current.action.type === 'talk' && o.current.action.targetId === c.id && distance(c.pos, tile(o.pos)) <= 10) : undefined;
   if (speaker && a.type !== 'talk' && a.type !== 'give' && a.type !== 'trade') return `listening to ${speaker.name}`;
@@ -51,7 +51,7 @@ export function doing(s: WorldState, c: Character): string {
 }
 
 /** The same action as an aim ("buy bread") and as something under way ("buying bread"). */
-function describe(s: WorldState, a: Action): [aim: string, now: string] {
+function describe(s: WorldState, a: Action, by?: string): [aim: string, now: string] {
   const item = (id: string | undefined): string => (own(s.rules.items, id)?.name ?? 'something').toLowerCase();
   const who = (id: string): string => own(s.characters, id)?.name ?? 'someone';
   switch (a.type) {
@@ -69,6 +69,7 @@ function describe(s: WorldState, a: Action): [aim: string, now: string] {
     case 'post_offer': return a.side === 'sell' ? [`sell ${item(a.item)}`, `selling ${item(a.item)}`] : [`ask for ${item(a.item)}`, `asking for ${item(a.item)}`];
     case 'take_offer': {
       const o = own(s.offers, a.offerId), x = item(o?.item);
+      if (o && o.by === by) return [`take back ${x}`, `taking back ${x}`];
       return o?.side === 'buy' ? [`sell ${x}`, `selling ${x}`] : [`buy ${x}`, `buying ${x}`];
     }
     case 'talk': return [`talk to ${who(a.targetId)}`, `talking to ${who(a.targetId)}`];

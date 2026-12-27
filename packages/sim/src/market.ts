@@ -49,17 +49,30 @@ function marketReach(s: WorldState, ch: Character): Reach | null {
   return markets[0] ? { rect: markets[0], range: 1 } : null;
 }
 
+/** What someone has up for sale of one kind, the dearest first. */
+const listings = (s: WorldState, by: Id, item: string): Offer[] => Object.values(s.offers).filter(o => o.by === by && o.side === 'sell' && o.item === item).sort((a, b) => b.unitPrice - a.unitPrice);
+/** Goods, or the coins put aside for them, go back to whoever made the offer. */
+function takeBack(s: WorldState, o: Offer, qty: number): void {
+  if (qty >= o.qty) return closeOffer(s, o);
+  const from = { kind: 'offer' as const, id: o.id }, to = { kind: 'character' as const, id: o.by };
+  if (o.side === 'sell') moveItem(s, from, to, o.item, qty); else moveCoins(s, from, to, qty * o.unitPrice);
+  o.qty -= qty;
+}
 export const postOffer: ActionKind<'post_offer'> = {
   reach: marketReach,
   check: (s, ch, a) => {
     if (!marketReach(s, ch)) return 'bad_target';
     if (!own(s.rules.items, a.item) || !isWhole(a.qty) || !isWhole(a.unitPrice) || !isWhole(a.qty * a.unitPrice)) return 'invalid';
-    if (a.side === 'sell') return countItem(s, holderOf(ch), a.item) >= a.qty ? null : 'no_item';
+    if (a.side === 'sell') return countItem(s, holderOf(ch), a.item) + listings(s, ch.id, a.item).reduce((n, o) => n + o.qty, 0) >= a.qty ? null : 'no_item';
     return ch.coins >= a.qty * a.unitPrice ? null : 'no_coins';
   },
   coins: (_s, _ch, a) => (a.side === 'buy' ? a.qty * a.unitPrice : 0),
   finish: (c, ch, a) => {
-    const s = c.state, id = newId(s, 'o');
+    const s = c.state;
+    // Offering again what is up already is how a price is changed. People tried to for days, and could not.
+    let short = a.side === 'sell' ? a.qty - countItem(s, holderOf(ch), a.item) : 0;
+    for (const o of listings(s, ch.id, a.item)) { if (short <= 0) break; const n = Math.min(short, o.qty); takeBack(s, o, n); short -= n; }
+    const id = newId(s, 'o');
     s.offers[id] = {
       id, by: ch.id, side: a.side, item: a.item, qty: a.qty, unitPrice: a.unitPrice, items: [], coins: 0,
       postedTick: s.tick, expiresTick: s.tick + Math.round(num(s.rules, 'offer.days') * TICKS_PER_DAY),
@@ -74,18 +87,20 @@ export const takeOffer: ActionKind<'take_offer'> = {
   reach: marketReach,
   check: (s, ch, a) => {
     const o = own(s.offers, a.offerId);
-    if (!o || o.by === ch.id || !own(s.characters, o.by)) return 'bad_target';
+    if (!o || !own(s.characters, o.by)) return 'bad_target';
     if (!isWhole(a.qty)) return 'invalid';
+    if (o.by === ch.id) return null;
     const qty = Math.min(a.qty, o.qty);
     if (o.side === 'sell') return ch.coins >= qty * o.unitPrice ? null : 'no_coins';
     return countItem(s, holderOf(ch), o.item) >= qty ? null : 'no_item';
   },
-  coins: (s, _ch, a) => {
+  coins: (s, ch, a) => {
     const o = own(s.offers, a.offerId);
-    return o?.side === 'sell' ? Math.min(a.qty, o.qty) * o.unitPrice : 0;
+    return o?.side === 'sell' && o.by !== ch.id ? Math.min(a.qty, o.qty) * o.unitPrice : 0;
   },
   finish: (c, ch, a) => {
     const s = c.state, o = s.offers[a.offerId]!, qty = Math.min(a.qty, o.qty), total = qty * o.unitPrice;
+    if (o.by === ch.id) { takeBack(s, o, qty); return note(c, 'offer_withdrawn', { item: o.item, qty }); }
     const me = holderOf(ch), poster = { kind: 'character' as const, id: o.by }, held = { kind: 'offer' as const, id: o.id };
     if (o.side === 'sell') { moveItem(s, held, me, o.item, qty); moveCoins(s, me, poster, total); }
     else { moveItem(s, me, poster, o.item, qty); moveCoins(s, held, me, total); }
@@ -293,13 +308,22 @@ export function closeProposal(s: WorldState, p: Proposal): void {
   delete s.proposals[p.id];
 }
 
+/** When the next offer runs out. An offer never changes its end, and a new one takes a new id, so until then there is nothing to look for. */
+const nextEnd = new WeakMap<WorldState['offers'], { nextId: number; tick: number }>();
 export function expireOffers(s: WorldState, events: WorldEvent[]): void {
+  const known = nextEnd.get(s.offers);
+  if (known?.nextId !== s.nextId || known.tick <= s.tick) {
+    endOffers(s, events);
+    nextEnd.set(s.offers, { nextId: s.nextId, tick: Object.values(s.offers).reduce((t, o) => Math.min(t, o.expiresTick), Infinity) });
+  }
+  for (const p of Object.values(s.proposals)) if (p.expiresTick <= s.tick) closeProposal(s, p);
+}
+function endOffers(s: WorldState, events: WorldEvent[]): void {
   for (const o of Object.values(s.offers)) if (o.expiresTick <= s.tick) {
     closeOffer(s, o);
     if (o.side === 'sell') askMore(s, o, -1);
     events.push({ tick: s.tick, type: 'offer_expired', actorId: o.by, data: { item: o.item, qty: o.qty } });
   }
-  for (const p of Object.values(s.proposals)) if (p.expiresTick <= s.tick) closeProposal(s, p);
 }
 
 /** Returns everything held by offers and proposals whose action has been switched off. */

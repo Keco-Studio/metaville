@@ -56,14 +56,14 @@ export function flood(s: WorldState, from: Pos): Uint8Array {
 /** A* to the nearest tile within `range` of a block. Null when none can be reached. */
 export function pathTo(s: WorldState, from: Pos, goal: Rect, range: number): Pos[] | null {
   if (!inside(s, from.x, from.y) || !inside(s, goal.x, goal.y)) return null;
-  const { width: w } = s, blocked = obstacles(s);
+  const { width: w, height: h, terrain } = s, blocked = obstacles(s), right = goal.x + goal.w - 1, bottom = goal.y + goal.h - 1;
   const start = from.y * w + from.x;
   const cost = new Int32Array(w * s.height).fill(-1), came = new Int32Array(w * s.height).fill(-1);
-  const left = (i: number): number => Math.max(0, distance({ x: i % w, y: Math.floor(i / w) }, goal) - range);
+  const left = (x: number, y: number): number => Math.max(0, Math.max(goal.x - x, 0, x - right) + Math.max(goal.y - y, 0, y - bottom) - range);
   // Every step costs 1 and the estimate is exact on open ground, so buckets by total cost beat a heap.
   const buckets: number[][] = [];
-  const push = (i: number): void => { (buckets[cost[i]! + left(i)] ??= []).push(i); };
-  cost[start] = 0; push(start);
+  const push = (i: number, x: number, y: number): void => { (buckets[cost[i]! + left(x, y)] ??= []).push(i); };
+  cost[start] = 0; push(start, from.x, from.y);
   const done = new Uint8Array(w * s.height);
   for (let f = 0; f < buckets.length; f++) {
     const bucket = buckets[f];
@@ -71,18 +71,19 @@ export function pathTo(s: WorldState, from: Pos, goal: Rect, range: number): Pos
       const i = bucket.pop()!;
       if (done[i]) continue;
       done[i] = 1;
-      if (left(i) === 0) {
+      const x = i % w, y = (i - x) / w;
+      if (left(x, y) === 0) {
         const path: Pos[] = [];
         for (let j = i; j !== start; j = came[j]!) path.push({ x: j % w, y: Math.floor(j / w) });
         return path.reverse();
       }
-      const x = i % w, y = Math.floor(i / w);
-      for (const [dx, dy] of STEPS) {
-        if (!inside(s, x + dx, y + dy)) continue;
-        const j = i + dy * w + dx;
-        if (blocked[j] || solid(s.terrain[j]!)) continue;
-        const next = cost[i]! + 1;
-        if (cost[j] === -1 || next < cost[j]!) { cost[j] = next; came[j] = i; push(j); }
+      const next = cost[i]! + 1;
+      for (let k = 0; k < STEPS.length; k++) {
+        const nx = x + STEPS[k]![0], ny = y + STEPS[k]![1];
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        const j = ny * w + nx;
+        if (blocked[j] || solid(terrain[j]!)) continue;
+        if (cost[j] === -1 || next < cost[j]!) { cost[j] = next; came[j] = i; push(j, nx, ny); }
       }
     }
   }

@@ -114,3 +114,8 @@ test('whoever is wounded or ill hears of the bed at the healing house while it i
   expect(observe(s, a.id, none)).not.toContain(says); a.hurtUntil = s.tick + 9000; expect(observe(s, a.id, none)).toContain(says);
   const h = Object.values(s.buildings).find(x => x.kind === 'healer')!, d = s.rules.buildings.healer!; b.status = 'asleep'; b.pos = { x: h.pos.x, y: h.pos.y + d.h }; expect(observe(s, a.id, none)).not.toContain(says);
 });
+test('sellers are told how to change a price', () => {
+  const s = createWorld(1, 11), c = Object.values(s.characters)[0]!; s.offers.o1 = { id: 'o1', by: c.id, side: 'sell', item: 'grain', qty: 3, unitPrice: 5, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 9000 };
+  expect(observe(s, c.id, none)).toContain('Yours: o1 selling 3 grain at 5. Post again at a new price, or take_offer to take it back.');
+  expect(retell(s, { tick: 1, type: 'offer_withdrawn', actorId: c.id, data: { item: 'grain', qty: 3 } }, c.id)).toBe('You took back 3 grain from the market.');
+});

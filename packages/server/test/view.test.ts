@@ -47,3 +47,7 @@ test('the page is told who lies in the bed at the healing house', () => {
   const s = createWorld(1, 11), c = Object.values(s.characters).find(x => x.job === 'woodcutter')!, b = Object.values(s.buildings).find(x => x.kind === 'healer')!, r = footprint(s.rules, b);
   c.pos = { x: r.x, y: r.y + r.h }; c.status = 'asleep'; c.hurtUntil = s.tick + 9000; expect(characterView(s, c)).toMatchObject({ indoors: b.id, doing: "sleeping in the healer's bed" });
 });
+test('taking back an offer is not called buying', () => {
+  const s = createWorld(1, 11), c = Object.values(s.characters)[0]!; s.offers.o1 = { id: 'o1', by: c.id, side: 'sell', item: 'grain', qty: 3, unitPrice: 5, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 };
+  c.current = { action: { type: 'take_offer', offerId: 'o1', qty: 3 }, path: [], phase: 'doing', ticksLeft: 5, repaths: 0 }; expect(characterView(s, c).doing).toBe('taking back grain');
+});

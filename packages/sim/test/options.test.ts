@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { ACTION_NAMES, ActionSchema, type ActionError, type Driver, type Pos } from '@metaville/shared';
-import { actionError, applyTick, audit, createWorld, explain, hashState, optionsFor } from '../src';
+import { actionError, applyTick, audit, beside, createWorld, footprint, explain, hashState, optionsFor } from '../src';
 import { field, give, plan, testWorld } from './helpers';
 
 test('options are pure and every enabled choice passes the simulation check', () => {
@@ -71,4 +71,9 @@ test('walking costs and takes the same for every driver, however it is asked for
   const ai = walk('ai', 'whole'); expect(ai).toMatchObject({ coins: 80 }); expect(ai.trail.at(-1)).toEqual({ x: 6, y: 2 }); for (const d of ['ai', 'human', 'routine'] as const) for (const how of ['whole', 'held'] as const) expect(walk(d, how), `${d} ${how}`).toEqual(ai);
   // One tile at a time takes a moment more to decide, but costs no more.
   const s = testWorld(), c = s.characters.c1!; s.rules.actions.move.coins = 5; applyTick(s, [plan('c1', ...[3, 4, 5, 6].map(x => ({ type: 'move' as const, to: { x, y: 2 } })))]); for (let t = 0; t < 20; t++) applyTick(s, []); expect(c.pos.x).toBe(6); expect(c.coins).toBe(80);
+});
+test('at the market one may take back what one offered', () => {
+  const s = createWorld(1, 11), c = Object.values(s.characters)[0]!, m = Object.values(s.buildings).find(b => b.kind === 'market')!, r = footprint(s.rules, m); c.pos = beside(s, r)!;
+  s.offers.o1 = { id: 'o1', by: c.id, side: 'sell', item: 'grain', qty: 3, unitPrice: 5, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 9000 };
+  expect(optionsFor(s, c.id)).toContainEqual(expect.objectContaining({ label: 'Take back Grain · 5 coins each · 3 left', action: { type: 'take_offer', offerId: 'o1', qty: 1 } }));
 });
