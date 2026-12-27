@@ -18,7 +18,7 @@ test('once each town morning, and what it shows is kept for the owner', async ()
   const { path, store, history } = open(), asked: number[] = [], s = createWorld(1, 11), finding = { id: 'x', principle: 'labor' as const, question: 'Q?', evidence: 'E' };
   const a = new Auditor({ history, probe: async (t: WorldState): Promise<Probe> => { asked.push(t.tick); return { tried: 3, skipped: ['y'], findings: [finding] }; } });
   for (s.tick = 0; s.tick < 72_000 * 2; s.tick += 100) { a.onTick(s); await Promise.resolve(); } await settle();
-  expect(asked).toEqual([18_000, 90_000]); store.close(); expect(new History(new Store(path)).audits(10)).toEqual([18_000, 90_000].map(tick => ({ tick, tried: 3, skipped: 1, findings: [finding] })));
+  expect(asked).toEqual([18_000, 90_000]); store.close(); expect(new History(new Store(path)).audits(10)).toEqual([18_000, 90_000].map(tick => ({ tick, tried: 3, skipped: 1, missed: ['y'], findings: [finding] })));
 });
 test('what was tried on a world that is gone is not written down for the new one', async () => {
   const { history } = open(), s = createWorld(1, 11); let done = (_: Probe): void => {}; const a = new Auditor({ history, probe: () => new Promise<Probe>(r => { done = r; }) });

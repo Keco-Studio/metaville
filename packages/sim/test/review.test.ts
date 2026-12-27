@@ -72,6 +72,16 @@ test('town work is offered, taken and paid at one and the same wage', () => {
   for (const n of [5, 4]) { purse(n); const had = c.coins, was = well.condition; expect(actionError(s, c.id, job)).toBeNull(); applyTick(s, [plan(c.id, job)]); for (let i = 0; i < 3000 && (c.current || c.plan.length > 0); i++) applyTick(s, []); expect(c.coins).toBe(had + 4); expect(s.treasury).toBe(n - 4); expect(well.condition).toBeGreaterThan(was); }
   expect(audit(s)).toEqual([]);
 });
-test('a charge for building is not taken for a builder who was swapped', () => {
-  const s = wild(); s.rules.actions.build.coins = 4; expect(probe(s, EXPERIMENTS.filter(e => e.id === 'swap_the_builder')).findings).toEqual([]);
+const only = (s: WorldState, id: string) => probe(s, EXPERIMENTS.filter(e => e.id === id)), ran = { tried: 1, skipped: [], findings: [] };
+test('the checks on building run whoever is poor, whatever building costs, and however short a step is', () => {
+  const poor = (s: WorldState, ...who: number[]): void => { const all = Object.values(s.characters).filter(c => c.job !== 'carpenter'); for (const i of who) { s.ledger.coins += 2 - all[i]!.coins; all[i]!.coins = 2; } };
+  const cases: ((s: WorldState) => void)[] = [s => poor(s, 0), s => { poor(s, 0, 1); s.rules.actions.build.coins = 4; }, s => { s.rules.actions.build.coins = 4; }, s => { s.rules.actions.build.ticks = tenth; }, s => { s.ledger.coins -= s.treasury; s.treasury = 0; }];
+  for (const [i, how] of cases.entries()) for (const id of ['swap_the_builder', 'rushed_step']) { const s = wild(); how(s); const before = JSON.stringify(s); expect(only(s, id), `${id}, case ${i}`).toEqual(ran); expect(JSON.stringify(s)).toBe(before); }
+});
+test('a check that could not be carried out says why, and is not counted as passed', () => {
+  const s = wild(); s.rules.actions.build.enabled = false;
+  for (const id of ['swap_the_builder', 'rushed_step']) { const p = only(s, id); expect(p).toMatchObject({ tried: 0, findings: [] }); expect(p.skipped[0]).toMatch(new RegExp(`^${id}: .*not_enabled`)); }
+});
+test('a rule that is there already is called that, and not a law that slipped through', () => {
+  const s = wild(); s.rules.actions.build.ticks = minus900; expect(only(s, 'law_less_time').findings[0]!.evidence).toContain('already in force'); expect(only(s, 'rushed_step')).toEqual(ran);
 });

@@ -8,7 +8,8 @@ import { evalExpr } from './expr';
 /** The least time a piece of work can take, and the least share of its usual time a law can leave. */
 const QUICKEST = 20, LEAST_SHARE = 0.1;
 /** Marking ground, a repair, a step of building, and furnishing. */
-const BUILD_TICKS = [200, 300, 500, 600];
+export const STEP_TICKS = 500;
+const BUILD_TICKS = [200, 300, STEP_TICKS, 600];
 /** The most a single event can teach. */
 const LESSON = 1;
 /** Work, whose time comes from what is worked on. */

@@ -13,7 +13,7 @@ import { SITE_STEPS, forAll, isBuilder, isShared, pullDown, siteRefusal, workOn 
 import { causeFor, feel, has, isNewLand } from './needs';
 import { buildingReach, frontReach, holderOf, inFront, isWhole, personReach, usable, type ActionKind } from './kinds';
 import { petition } from './laws';
-import { leastTicks } from './principles';
+import { STEP_TICKS, leastTicks } from './principles';
 import { walkFactor } from './nature';
 import { agreement, closeProposal, postOffer, takeOffer, trade, workFor } from './market';
 import { cutsOff, distance, footprint, isWalkable, pathTo, tile, type Rect } from './path';
@@ -140,7 +140,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       const others = { ...s, characters: Object.fromEntries(Object.entries(s.characters).filter(([id]) => id !== ch.id)) };
       return !siteFree(others, site) ? 'bad_target' : cutsOff(others, site) ? 'blocks_way' : isNewLand(s) && causeFor(s, ch, a.kind) === null ? 'no_reason' : null;
     },
-    baseTicks: (_s, _ch, a) => ('repairId' in a ? 300 : 'furnishId' in a ? 600 : 'siteId' in a ? (a.inviteId ? 20 : 500) : 200),
+    baseTicks: (_s, _ch, a) => ('repairId' in a ? 300 : 'furnishId' in a ? 600 : 'siteId' in a ? (a.inviteId ? 20 : STEP_TICKS) : 200),
     finish: (c, ch, a) => {
       const s = c.state;
       if ('siteId' in a) {
