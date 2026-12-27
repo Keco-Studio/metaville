@@ -1,0 +1,65 @@
+import type { WorldState } from '@metaville/shared';
+import { beforeAll, expect, test } from 'vitest';
+import { applyTick, audit, createItem, createWorld, isBuilder, reasonToBuild, routinePlan } from '../src/index';
+import { C, plan, run } from './helpers';
+
+const town = () => { const s = createWorld(1, 11, 'wild'); return { s, by: (job: string) => Object.values(s.characters).find(c => c.job === job)! }; };
+const sites = (s: WorldState) => Object.values(s.buildings).filter(b => b.kind !== 'hut');
+test('on the first morning nobody has a reason to build anything, and nobody does', () => {
+  const { s } = town(); for (const c of Object.values(s.characters)) { expect(reasonToBuild(s, c)).toBeNull(); expect(routinePlan(s, c.id)).not.toContainEqual(expect.objectContaining({ type: 'build' })); }
+});
+test('what went badly for someone is what they build against', () => {
+  const { s, by } = town(), miner = by('miner'), miller = by('miller'), carpenter = by('carpenter');
+  miner.troubles = { rough_night: 7, wet_night: 1 }; expect(reasonToBuild(s, miner)).toEqual({ kind: 'house', why: '7 bad nights in a hut, 1 of them with the rain coming in' });
+  // Grinding is the miller's trade, whoever had to do it by hand.
+  miner.troubles = { bread_by_hand: 4 }; expect(reasonToBuild(s, miner)).toBeNull(); expect(reasonToBuild(s, miller)).toMatchObject({ kind: 'mill' }); expect(reasonToBuild(s, carpenter)).toBeNull();
+  miner.troubles = { plank_by_hand: 10 }; expect(reasonToBuild(s, carpenter)).toMatchObject({ kind: 'workshop' });
+});
+test('nothing is begun without a reason, and the reason stays with the building', () => {
+  const { s, by } = town(), c = by('miner'), at = { x: 48, y: 47 }; c.driver = 'human';
+  applyTick(s, [plan(c.id, { type: 'build', kind: 'house', at })]); run(s, 900); expect(sites(s)).toHaveLength(0); expect(c.lastError).toBe('invalid');
+  c.avoid = {}; applyTick(s, [plan(c.id, { type: 'build', kind: 'house', at, why: 'my hut leaks' })]); run(s, 900); expect(sites(s)).toMatchObject([{ kind: 'house', why: 'my hut leaks' }]);
+});
+test('a night in the rain in a hut is remembered, and goods that cannot be sold are too', () => {
+  const { s, by } = town(), c = by('fisher'); createItem(s, C(c.id), 'fish', 20); s.weather = { kind: 'rain', untilTick: s.tick + 200000 };
+  c.driver = 'human'; const home = s.buildings[c.homeId!]!; c.pos = { x: home.pos.x, y: home.pos.y + 3 }; c.needs.energy = 5; s.tick = 63000 + 72000 * Math.floor(s.tick / 72000);
+  applyTick(s, [plan(c.id, { type: 'sleep' })]); run(s, 26000);
+  expect(c.troubles).toMatchObject({ rough_night: 1, wet_night: 1, unsold: 1 });
+});
+let later: WorldState;
+beforeAll(() => { later = createWorld(1, 11, 'wild'); run(later, 72000 * 4); }, 120000);
+test('left to themselves they farm, live, and build what they had reasons for', () => {
+  const s = later, plots = Object.values(s.nodes).filter(n => n.kind === 'field');
+  expect(audit(s)).toEqual([]); expect(plots.filter(n => !n.tilled).length).toBeGreaterThan(plots.length / 2);
+  expect(Object.values(s.characters).filter(c => c.status === 'collapsed')).toHaveLength(0);
+  expect(sites(s).filter(b => !b.site).map(b => b.kind)).toContain('market'); expect(sites(s).every(b => !!b.why)).toBe(true);
+  expect(Object.values(s.characters).some(c => s.buildings[c.homeId!]!.kind === 'house')).toBe(true);
+});
+test('who cannot build brings the materials and invites a builder, is taught by working beside them, and pays', () => {
+  const { s, by } = town(), miner = by('miner'), builder = by('carpenter'), at = { x: 48, y: 47 };
+  for (const c of [miner, builder]) { c.driver = 'human'; c.needs.fed = 100; } miner.pos = { x: 50, y: 50 }; builder.pos = { x: 52, y: 52 };
+  applyTick(s, [plan(miner.id, { type: 'build', kind: 'house', at, why: 'my hut leaks' })]); run(s, 600); const b = sites(s)[0]!;
+  createItem(s, C(miner.id), 'plank', 10); createItem(s, C(miner.id), 'stone', 6);
+  const work = (c: typeof miner): void => { applyTick(s, [plan(c.id, { type: 'build', siteId: b.id })]); run(s, 700); };
+  work(miner); expect(b.site).toMatchObject({ step: 0, has: { plank: 10, stone: 6 } }); work(miner); expect(b.site!.step).toBe(0); expect(miner.lastError).toBe('not_allowed');
+  applyTick(s, [plan(miner.id, { type: 'build', siteId: b.id, inviteId: builder.id })]); run(s, 300); expect(b.site!.builder).toBe(builder.id);
+  const passing = by('fisher'); passing.driver = 'human'; passing.pos = { x: 49, y: 50 };
+  const paid = miner.coins, hut = miner.homeId!; miner.pos = { x: 47, y: 50 };
+  for (let i = 0; i < 5; i++) { passing.needs.fed = miner.needs.fed = builder.needs.fed = 100; work(builder); }
+  expect(b.site).toBeUndefined(); expect(paid - miner.coins).toBe(5 * 4); expect(audit(s)).toEqual([]);
+  expect(isBuilder(miner)).toBe(true); expect(isBuilder(passing)).toBe(false);
+  // The hut has served its time.
+  expect(miner.homeId).toBe(b.id); expect(s.buildings[hut]).toBeUndefined();
+});
+test('without a tool wood and stone are only what lies about: slow, but never out of reach', () => {
+  const { s, by } = town(), c = by('baker'); c.driver = 'human'; expect(c.items.some(k => k.item === 'tool')).toBe(false);
+  const tree = Object.values(s.nodes).filter(n => n.kind === 'tree').sort((a, b) => Math.abs(a.pos.x - c.pos.x) + Math.abs(a.pos.y - c.pos.y) - Math.abs(b.pos.x - c.pos.x) - Math.abs(b.pos.y - c.pos.y))[0]!;
+  applyTick(s, [plan(c.id, { type: 'gather', targetId: tree.id })]); run(s, 500); expect(c.items.some(k => k.item === 'wood')).toBe(false); run(s, 600); expect(c.items.some(k => k.item === 'wood')).toBe(true);
+});
+test('goods are not carried to a market that is not there', () => {
+  const { s, by } = town(), c = by('fisher'); createItem(s, C(c.id), 'fish', 20); expect(routinePlan(s, c.id)).not.toContainEqual(expect.objectContaining({ type: 'post_offer' }));
+});
+test('not everyone loses patience with their hut on the same day', () => {
+  const { s } = town(), all = Object.values(s.characters); const want = (n: number) => all.filter(c => { c.troubles = { rough_night: n }; return reasonToBuild(s, c)?.kind === 'house'; }).length;
+  expect(want(1)).toBe(0); expect(want(3)).toBeGreaterThan(0); expect(want(3)).toBeLessThan(all.length); expect(want(9)).toBe(all.length);
+});

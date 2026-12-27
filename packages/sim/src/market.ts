@@ -46,7 +46,7 @@ function askMore(s: WorldState, o: Offer, by: number): void {
 }
 
 function marketReach(s: WorldState, ch: Character): Reach | null {
-  const markets = Object.values(s.buildings).filter(b => b.kind === 'market').map(b => footprint(s.rules, b));
+  const markets = Object.values(s.buildings).filter(b => b.kind === 'market' && !b.site).map(b => footprint(s.rules, b));
   markets.sort((a, b) => distance(ch.pos, a) - distance(ch.pos, b));
   return markets[0] ? { rect: markets[0], range: 1 } : null;
 }

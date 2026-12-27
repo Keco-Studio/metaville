@@ -87,6 +87,12 @@ function openLand(s: WorldState): void {
 function homestead(s: WorldState, jobs: string[], who: number[]): void {
   // Only these towns know huts: in the others nobody has a use for the straw.
   s.rules.buildings.hut = { name: 'Hut', w: 4, h: 3, cost: { wood: 5, grain: 2 }, decayPerDay: 6 };
+  // What can be done with one's own hands and a fire, slowly, before there is a workshop, a mill or an oven.
+  Object.assign(s.rules.recipes, {
+    plank_by_hand: { in: { wood: 2 }, out: 'plank', qty: 1, building: null, ticks: 400, skill: 'handwork' },
+    bread_by_hand: { in: { grain: 2 }, out: 'bread', qty: 1, building: null, ticks: 500, skill: 'handwork' },
+    tool_by_hand: { in: { wood: 1, stone: 1 }, out: 'tool', qty: 1, building: null, ticks: 1200, skill: 'handwork' },
+  });
   const free: Spot[] = [];
   for (const y of ROWS) for (const x of COLUMNS) if (!(y === 45 && x > 30 && x < 70)) free.push([x, y]);
   free.sort((a, b) => Math.hypot(a[0] - 49, (a[1] - 47) * 0.9) - Math.hypot(b[0] - 49, (b[1] - 47) * 0.9) || a[0] - b[0]);

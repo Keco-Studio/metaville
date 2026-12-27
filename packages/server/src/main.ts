@@ -29,7 +29,7 @@ import { startThinking, type Thinking } from './thinking';
 import { runTrial, stopTrials } from './trial';
 
 export type ServerOptions = {
-  port: number; dbPath: string; seed: number; residents: 10 | 11 | 25; host?: string; onFail?: (e: unknown) => void;
+  port: number; dbPath: string; seed: number; residents: 10 | 11 | 25; /** `wild`: open land where people build everything themselves. */ land?: 'settled' | 'wild'; host?: string; onFail?: (e: unknown) => void;
   /** Without it, everyone lives by habit. */
   minds?: MindSettings;
   /** For the owner's page. Without a password, one is made up and told at each start. */
@@ -63,7 +63,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   try {
     // Asked first, because even waking a world up can change it.
     if (o.expect) store.belongsTo(o.expect);
-    world = resume(store, history) ?? createWorld(o.seed, o.residents);
+    world = resume(store, history) ?? createWorld(o.seed, o.residents, o.land);
     const people = Object.keys(world.characters).length;
     if (o.expect && people !== o.expect.residents) throw new WrongWorld(`This world has ${people} people instead of ${o.expect.residents}`);
   } catch (e) { store.close(); lock.release(); throw e; }

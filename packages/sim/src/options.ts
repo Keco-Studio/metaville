@@ -66,7 +66,7 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
     const r = own(s.rules.items, item);
     if (r?.feeds || r?.heals) add('bag', (r.feeds ? 'Eat ' : 'Use ') + r.name, { type: 'eat', item });
   }
-  const board = Object.values(s.buildings).find(b => b.kind === 'market');
+  const board = Object.values(s.buildings).find(b => b.kind === 'market' && !b.site);
   if (board && distance(c.pos, footprint(s.rules, board)) > 1) {
     const r = footprint(s.rules, board);
     const edges: Pos[] = [];

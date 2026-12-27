@@ -86,6 +86,8 @@ export class Director {
       case 'item_sold': return both(15 + Math.min(20, Math.floor(Number(d.total) / 5)), `${name(a)} sold ${d.qty} ${thing('items', d.item)} to ${name(b)} for ${coins(d.total)}`);
       case 'traded': return both(15, d.got === 'nothing' ? `${name(a)} gave ${name(b)} ${d.gave}` : `${name(a)} and ${name(b)} made a swap`);
       case 'gave': return both(15, `${name(a)} gave ${name(b)} ${d.qty} ${thing('items', d.item)}`);
+      case 'site_marked': return this.add(s, a, 25, () => `${name(a)} is starting a ${thing('buildings', d.kind)}${d.why ? `: ${d.why}` : ''}`);
+      case 'learned_building': return this.add(s, a, 25, () => `${name(a)} has learned how to build from ${name(b)}`);
       case 'building_built': return this.add(s, a, 15, () => `${name(a)} has built a ${thing('buildings', d.kind)}`);
       case 'furnished': return this.add(s, a, 15, () => `${name(a)} has put ${d.thing} in their home`);
       case 'repaired': return this.add(s, a, 15, () => `${name(a)} has repaired a ${thing('buildings', d.kind)}`);

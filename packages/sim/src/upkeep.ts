@@ -10,6 +10,7 @@ import { distance, footprint, isWalkable, type Rect } from './path';
 import { next } from './rng';
 import { isWet } from './shelter';
 import { mend } from './sickbed';
+import { feel, has, isNewLand, siteOf } from './needs';
 import { townBuys } from './town';
 
 const NEEDS_EVERY = 50;
@@ -64,15 +65,30 @@ function dawn(s: WorldState, events: WorldEvent[]): void {
   spoil(s, events);
   regrow(s);
   breed(s);
-  for (const b of Object.values(s.buildings)) b.condition = clampNeed(b.condition - (own(s.rules.buildings, b.kind)?.decayPerDay ?? 0));
+  for (const b of Object.values(s.buildings)) if (!b.site) b.condition = clampNeed(b.condition - (own(s.rules.buildings, b.kind)?.decayPerDay ?? 0));
   for (const p of Object.values(s.piles)) if (dayOf(s.tick) - p.day >= PILE_DAYS) {
     for (const item of new Set(p.items.map(k => k.item))) destroyItem(s, { kind: 'pile', id: p.id }, item, countItem(s, { kind: 'pile', id: p.id }, item));
     delete s.piles[p.id];
   }
   for (const ch of Object.values(s.characters)) if (ch.status === 'collapsed') revive(s, events, ch);
+  if (isNewLand(s)) remember(s);
   catchColds(s, events);
   emit(context(s, events), 'day_start', { day: dayOf(s.tick) });
   for (const ch of Object.values(s.characters)) emit(context(s, events, ch.id), 'character_day');
+}
+
+/** How much of the usual risk of a cold is left under a roof of straw, and how much of one thing is more than anyone can use. */
+const HUT_COLD = 0.5, TOO_MUCH = 8;
+/** What the last day was like, for those who might do something about it. */
+function remember(s: WorldState): void {
+  const wet = isWet(s), market = has(s, 'market'), healer = has(s, 'healer');
+  for (const ch of Object.values(s.characters)) {
+    if (ch.lodged) continue;
+    if (own(s.buildings, ch.homeId)?.kind === 'hut' && ch.status === 'asleep') { feel(ch, 'rough_night'); if (wet) feel(ch, 'wet_night'); }
+    const saved = siteOf(s, ch) ? ['wood', 'plank', 'stone'] : [];
+    if (!market && ch.items.some(k => !saved.includes(k.item) && countItem(s, { kind: 'character', id: ch.id }, k.item) >= TOO_MUCH)) feel(ch, 'unsold');
+    if (!healer && (ch.illUntil ?? ch.hurtUntil) !== undefined && countItem(s, { kind: 'character', id: ch.id }, 'medicine') === 0) feel(ch, 'untreated');
+  }
 }
 
 /** Sleeping rough brings colds, wet weather more of them. At home they are fewer. */
@@ -82,7 +98,7 @@ function catchColds(s: WorldState, events: WorldEvent[]): void {
   for (const ch of Object.values(s.characters)) {
     if (ch.lodged || ch.illUntil !== undefined) continue;
     const home = own(s.buildings, ch.homeId), rough = ch.status === 'asleep' && !(home && distance(ch.pos, footprint(s.rules, home)) <= 1);
-    if (next(s.rng) * 100 >= percent * (rough ? 1 : homeCold(home?.comfort)) * (wet ? 2 : 1)) continue;
+    if (next(s.rng) * 100 >= percent * (rough ? 1 : home?.kind === 'hut' ? HUT_COLD : homeCold(home?.comfort)) * (wet ? 2 : 1)) continue;
     ch.illUntil = s.tick + COLD_DAYS * TICKS_PER_DAY;
     note(context(s, events, ch.id), 'fell_ill', { rough: rough ? 1 : 0 });
   }

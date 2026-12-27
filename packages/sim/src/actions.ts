@@ -8,7 +8,8 @@ import { CURES, HANDIER, HANDY, trained, UNTRAINED, learn, mendsWith } from './t
 import { clampNeed, emit, limitNote, note, relate, runEffects } from './effects';
 import { RULE_WORK, WorkLimit, evalCond, evalExpr, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, wearTool } from './inventory';
-import { SITE_STEPS, canWorkOn, workOn } from './sites';
+import { SITE_STEPS, isBuilder, isShared, pullDown, siteRefusal, workOn } from './sites';
+import { feel, has, isNewLand } from './needs';
 import { buildingReach, frontReach, holderOf, inFront, isWhole, personReach, usable, type ActionKind } from './kinds';
 import { petition } from './laws';
 import { walkFactor } from './nature';
@@ -40,6 +41,8 @@ function siteFree(s: WorldState, r: Rect): boolean {
   return !taken.some(t => distance(t.pos, r) === 0);
 }
 
+/** How much longer it takes to pick up fallen branches and loose stones than to cut them. */
+const BARE_HANDS = 4;
 const KINDS: { [T in ActionName]: ActionKind<T> } = {
   move: {
     // Nobody can stand in a wall: a walk to a building ends in front of it.
@@ -57,12 +60,12 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       const n = own(s.nodes, a.targetId), rule = n && own(s.rules.nodes, n.kind);
       if (!n || !rule) return 'bad_target';
       if (n.tilled) return n.tilled === 'dug' && countItem(s, holderOf(ch), rule.item) === 0 ? 'no_item' : null;
-      if (rule.tool && countItem(s, holderOf(ch), rule.tool) === 0) return 'no_tool';
+      if (rule.tool && !isNewLand(s) && countItem(s, holderOf(ch), rule.tool) === 0) return 'no_tool';
       return n.amount < 1 ? 'empty' : null;
     },
     baseTicks: (s, ch, a) => {
       const rule = own(s.rules.nodes, own(s.nodes, a.targetId)?.kind);
-      return rule ? rule.ticks * helpFactor(s, ch.id, rule.skill) * (!rule.tool && countItem(s, holderOf(ch), HANDY) > 0 ? HANDIER : 1) : 20;
+      return rule ? rule.ticks * helpFactor(s, ch.id, rule.skill) * (countItem(s, holderOf(ch), rule.tool ?? HANDY) > 0 ? (rule.tool ? 1 : HANDIER) : rule.tool ? BARE_HANDS : 1) : 20;
     },
     finish: (c, ch, a) => {
       const s = c.state, me = holderOf(ch), pile = own(s.piles, a.targetId);
@@ -101,15 +104,19 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     finish: (c, ch, a) => {
       const r = c.state.rules.recipes[a.recipe]!;
       for (const [i, n] of Object.entries(r.in)) destroyItem(c.state, holderOf(ch), i, n);
+      if (a.recipe.endsWith('_by_hand')) feel(ch, a.recipe);
       createItem(c.state, holderOf(ch), r.out, r.qty);
       learn(ch, r.skill);
       c.args = { item: r.out, qty: r.qty };
     },
   },
   build: {
-    reach: (s, _ch, a) => ('siteId' in a ? frontReach(s, a.siteId) : 'repairId' in a ? frontReach(s, a.repairId) : 'furnishId' in a ? buildingReach(s, a.furnishId) : { rect: footprint(s.rules, { kind: a.kind, pos: a.at }), range: 1 }),
+    reach: (s, _ch, a) => ('siteId' in a ? (a.inviteId ? personReach(s, a.inviteId, 2) : frontReach(s, a.siteId)) : 'repairId' in a ? frontReach(s, a.repairId) : 'furnishId' in a ? buildingReach(s, a.furnishId) : { rect: footprint(s.rules, { kind: a.kind, pos: a.at }), range: 1 }),
     check: (s, ch, a) => {
-      if ('siteId' in a) { const b = own(s.buildings, a.siteId); return !b?.site ? 'bad_target' : canWorkOn(s, b, ch) ? null : 'no_item'; }
+      if ('siteId' in a) { const b = own(s.buildings, a.siteId); if (!b?.site) return 'bad_target';
+        if (!a.inviteId) return siteRefusal(s, b, ch);
+        const guest = own(s.characters, a.inviteId);
+        return !guest || guest === ch || !isBuilder(guest) ? 'bad_target' : guest.status === 'asleep' ? 'asleep' : b.ownerId === ch.id || isShared(b.kind) ? null : 'not_allowed'; }
       if ('repairId' in a) {
         const b = own(s.buildings, a.repairId);
         if (!b || b.site) return 'bad_target';
@@ -122,21 +129,27 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         return countItem(s, holderOf(ch), 'plank') >= FURNISH_PLANKS ? null : 'no_item';
       }
       const r = own(s.rules.buildings, a.kind);
-      if (!r) return 'invalid';
+      if (!r || (isNewLand(s) && !a.why)) return 'invalid';
       const site = footprint(s.rules, { kind: a.kind, pos: a.at });
       // The builder may be standing on the site; they step off it before starting.
       const others = { ...s, characters: Object.fromEntries(Object.entries(s.characters).filter(([id]) => id !== ch.id)) };
       return siteFree(others, site) ? null : 'bad_target';
     },
-    baseTicks: (_s, _ch, a) => ('repairId' in a ? 300 : 'furnishId' in a ? 600 : 'siteId' in a ? 500 : 200),
+    baseTicks: (_s, _ch, a) => ('repairId' in a ? 300 : 'furnishId' in a ? 600 : 'siteId' in a ? (a.inviteId ? 20 : 500) : 200),
     finish: (c, ch, a) => {
       const s = c.state;
       if ('siteId' in a) {
-        const b = s.buildings[a.siteId]!, { brought, stepped } = workOn(s, b, ch);
+        const b = s.buildings[a.siteId]!;
+        if (a.inviteId) { b.site!.builder = a.inviteId; note({ ...c, targetId: a.inviteId }, 'builder_invited', { kind: b.kind }); return 'reported'; }
+        const { brought, stepped, learned } = workOn(s, b, ch);
+        for (const id of learned) note({ ...c, actorId: id, targetId: ch.id }, 'learned_building', {});
         if (b.site!.step < SITE_STEPS) { note(c, 'site_worked', { kind: b.kind, step: b.site!.step, brought, stepped: stepped ? 1 : 0 }); return 'reported'; }
         delete b.site;
         const owner = own(s.characters, b.ownerId);
-        if (b.kind === 'house' && owner && !own(s.buildings, owner.homeId)) owner.homeId = b.id;
+        const before = own(s.buildings, owner?.homeId ?? null);
+        if (b.kind === 'house' && owner && (!before || before.kind === 'hut')) { owner.homeId = b.id; if (before) pullDown(s, before); }
+        // What everyone uses belongs to nobody, unless a town of the old kind has it otherwise.
+        if (isNewLand(s) && isShared(b.kind)) b.ownerId = null;
         c.targetId = b.id; c.args = { kind: b.kind };
         return;
       }
@@ -155,8 +168,8 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         return 'reported';
       }
       const id = newId(s, 'b');
-      s.buildings[id] = { id, kind: a.kind, pos: { ...a.at }, ownerId: ch.id, condition: 100, site: { step: 0, has: {} } };
-      note({ ...c, targetId: id }, 'site_marked', { kind: a.kind });
+      s.buildings[id] = { id, kind: a.kind, pos: { ...a.at }, ownerId: ch.id, condition: 100, site: { step: 0, has: {} }, ...(a.why ? { why: a.why } : {}) };
+      note({ ...c, targetId: id }, 'site_marked', { kind: a.kind, ...(a.why ? { why: a.why } : {}) });
       return 'reported';
     },
   },
@@ -175,6 +188,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       ch.needs.health = clampNeed(ch.needs.health + i.heals);
       if (i.heals >= CURES && ch.illUntil !== undefined) { delete ch.illUntil; note(c, 'got_well', { by: a.item }); }
       if (i.heals >= CURES && ch.hurtUntil !== undefined) { delete ch.hurtUntil; note(c, 'healed', { by: a.item }); }
+      if (i.feeds > 0 && i.feeds < 20 && isNewLand(c.state) && !has(c.state, 'inn')) feel(ch, 'cold_meal');
       c.args = { item: a.item, qty: 1 };
     },
   },
@@ -440,7 +454,7 @@ function sleepScale(s: WorldState, ch: Character, a: Action): number {
   if (a.type !== 'sleep') return 1;
   const home = own(s.buildings, ch.homeId);
   if (inSickbed(s, ch)) return 1;
-  return home && distance(ch.pos, footprint(s.rules, home)) <= 1 ? sleepShare(home.comfort) : 2;
+  return home && distance(ch.pos, footprint(s.rules, home)) <= 1 ? (home.kind === 'hut' ? 1.3 : sleepShare(home.comfort)) : 2;
 }
 
 function complete(s: WorldState, events: WorldEvent[], ch: Character, a: Action): void {

@@ -21,6 +21,8 @@ export function townNews(s: WorldState, events: WorldEvent[]): string[] {
       case 'arrived': out.push(`${quoted(String(d.name), 30)} came to live in town.`); break;
       case 'left': out.push(`${quoted(String(d.name), 30)} left town.`); break;
       case 'character_collapsed': out.push(`${who(e.actorId)} collapsed.`); break;
+      case 'site_marked': out.push(`${who(e.actorId)} began a ${d.kind}${d.why ? `, because ${quoted(String(d.why), 120)}` : ''}.`); break;
+      case 'learned_building': out.push(`${who(e.actorId)} learned to build from ${who(e.targetId)}.`); break;
       case 'building_built': out.push(`${who(e.actorId)} built a ${d.kind}.`); break;
       case 'befriended': out.push(`${who(e.actorId)} made friends with a ${d.species}.`); break;
       case 'wounded': out.push(`${who(e.actorId)} was wounded by a ${d.by}${d.hunting ? ' while hunting it' : ''}.`); break;

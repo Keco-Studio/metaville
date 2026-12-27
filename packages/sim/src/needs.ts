@@ -1,0 +1,46 @@
+import { own, type Building, type Character, type WorldState } from '@metaville/shared';
+import { usable } from './kinds';
+
+// Nobody builds out of nowhere. What went badly for people is counted as it happens, and only that is a reason to build.
+
+export const feel = (ch: Character, trouble: string, n = 1): void => { const t = (ch.troubles ??= {}); t[trouble] = (own(t, trouble) ?? 0) + n; };
+const had = (ch: Character, trouble: string): number => own(ch.troubles ?? {}, trouble) ?? 0;
+const together = (s: WorldState, trouble: string): number => { let n = 0; for (const id in s.characters) n += had(s.characters[id]!, trouble); return n; };
+const people = (s: WorldState, trouble: string): number => { let n = 0; for (const id in s.characters) if (had(s.characters[id]!, trouble) > 0) n++; return n; };
+
+/** Whether a town began with nothing: only there are things made by hand, and huts slept in. */
+export const isNewLand = (s: WorldState): boolean => own(s.rules.buildings, 'hut') !== undefined;
+export const has = (s: WorldState, kind: string): boolean => Object.values(s.buildings).some(b => b.kind === kind && usable(s, b));
+const begun = (s: WorldState, kind: string): boolean => Object.values(s.buildings).some(b => b.kind === kind);
+
+/** Bad nights before someone wants a house: the most patient bear it for a few more. A night in the rain counts double. People with goods on their hands before someone wants a market. */
+const NIGHTS = 3, PATIENCE = 5, STUCK = 3;
+const patience = (ch: Character): number => NIGHTS + (Number(ch.id.slice(1)) * 7) % PATIENCE;
+/** For each trade: what it would build, the trouble that calls for it, and how much of it. */
+const TRADES: Record<string, [kind: string, trouble: string, times: number, why: (n: number) => string]> = {
+  carpenter: ['workshop', 'plank_by_hand', 10, n => `${n} planks were split by hand, each taking far too long`],
+  miller: ['mill', 'bread_by_hand', 4, n => `grain was ground between stones ${n} times`],
+  baker: ['bakery', 'bread_by_hand', 6, n => `bread was baked over open fires ${n} times`],
+  cook: ['inn', 'cold_meal', 25, n => `${n} meals were eaten raw and cold`],
+  healer: ['healer', 'untreated', 2, n => `${n} times somebody lay ill or hurt and there was nothing to give them`],
+};
+
+export type Reason = { kind: string; why: string };
+/** What someone has a reason to begin now, and the reason. */
+export function reasonToBuild(s: WorldState, ch: Character): Reason | null {
+  if (!isNewLand(s)) return null;
+  const stuck = people(s, 'unsold');
+  if (had(ch, 'unsold') > 0 && stuck >= STUCK && !begun(s, 'market')) return { kind: 'market', why: `${stuck} people have goods and nowhere to sell them` };
+  const nights = had(ch, 'rough_night'), wet = had(ch, 'wet_night');
+  if (nights + wet >= patience(ch) && own(s.buildings, ch.homeId)?.kind === 'hut') return { kind: 'house', why: `${nights} bad nights in a hut${wet ? `, ${wet} of them with the rain coming in` : ''}` };
+  const t = own(TRADES, ch.job);
+  if (!t || begun(s, t[0])) return null;
+  const n = together(s, t[1]);
+  return n >= t[2] ? { kind: t[0], why: t[3](n) } : null;
+}
+/** What someone is in the middle of building, or is needed for: their own site, or a market when they have goods to sell. */
+export function siteOf(s: WorldState, ch: Character): Building | undefined {
+  let mine: Building | undefined;
+  for (const id in s.buildings) { const b = s.buildings[id]!; if (!b.site) continue; if (b.kind === 'market' && had(ch, 'unsold') > 0) return b; if (b.ownerId === ch.id) mine ??= b; }
+  return mine;
+}

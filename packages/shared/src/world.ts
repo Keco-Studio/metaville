@@ -48,6 +48,8 @@ export type Character = {
   illUntil?: number;
   /** Wounded by a beast until this tick, or until they take medicine. */
   hurtUntil?: number;
+  /** What has gone badly for them, and how often: their only reasons to build. */
+  troubles?: Record<string, number>;
   /** The food they ate last. A change does them more good. */
   ate?: string;
 };
@@ -58,7 +60,8 @@ export type ActiveAction = { action: Action; path: Pos[]; phase: 'walking' | 'do
 
 /** ownerId null means public. */
 export type Building = { id: Id; kind: string; pos: Pos; ownerId: Id | null; condition: number; /** Pieces of furniture beyond the plainest, in a home. */ comfort?: number;
-  /** Still being built: how many steps are done, and what has been brought. Gone once it is finished. */ site?: { step: number; has: Record<string, number> } };
+  /** Still being built: how many steps are done, and what has been brought. Gone once it is finished. */ site?: { step: number; has: Record<string, number>; /** The builder who was asked to raise it. */ builder?: Id; /** Who has brought something for it. */ hands?: Id[] };
+  /** What made somebody begin it. */ why?: string };
 export type ResourceNode = { id: Id; kind: string; pos: Pos; amount: number; ownerId: Id | null; /** A plot that is still grass, or dug and not sown. Nothing grows there yet. */ tilled?: 'grass' | 'dug' };
 export type Creature = { id: Id; species: string; pos: Pos; ownerId: Id | null; /** A beast that has just struck keeps its distance until this tick. */ calmUntil?: number };
 /** `day` is when it was dropped. */

@@ -1,33 +1,72 @@
-import { own, type Building, type Character, type WorldState } from '@metaville/shared';
-import { countItem, destroyItem } from './inventory';
+import { dayOf, own, type Building, type Character, type Id, type WorldState } from '@metaville/shared';
+import { clampNeed } from './effects';
+import { num } from './expr';
+import { countItem, createItem, destroyItem, moveCoins, newId } from './inventory';
 import { holderOf } from './kinds';
+import { isNewLand } from './needs';
+import { distance, footprint } from './path';
 
 // Whatever people build begins as marked ground and goes up a step at a time, from what is carried there.
+// In a town that began with nothing it takes a builder: one by trade, or somebody who learned it beside one.
 
 /** Foundation, frame, walls, roof, and the last touches. */
 export const SITE_STEPS = 5;
+/** Steps worked beside a builder before someone can do it alone: one whole building. */
+const LESSONS = 5, BESIDE = 3;
+export const isBuilder = (ch: Character): boolean => ch.job === 'carpenter' || (own(ch.skills, 'building') ?? 0) >= LESSONS;
+const mayRaise = (s: WorldState, ch: Character): boolean => !isNewLand(s) || isBuilder(ch);
+
 const costOf = (s: WorldState, b: Building): [string, number][] => Object.entries(own(s.rules.buildings, b.kind)?.cost ?? {});
 /** What still has to be brought. */
 export const missing = (s: WorldState, b: Building): [string, number][] =>
   costOf(s, b).map(([i, n]): [string, number] => [i, n - (own(b.site?.has ?? {}, i) ?? 0)]).filter(([, n]) => n > 0);
-/** Whether enough is there for the next step, with what they carry. */
-function ready(s: WorldState, b: Building, by?: Character): boolean {
-  const cost = costOf(s, b), all = cost.reduce((t, [, n]) => t + n, 0);
-  const there = cost.reduce((t, [i, n]) => t + Math.min(n, (own(b.site!.has, i) ?? 0) + (by ? countItem(s, holderOf(by), i) : 0)), 0);
+/** Whether enough is there for the next step. */
+export function ready(s: WorldState, b: Building): boolean {
+  const cost = costOf(s, b), all = cost.reduce((t, [, n]) => t + n, 0), there = cost.reduce((t, [i, n]) => t + Math.min(n, own(b.site!.has, i) ?? 0), 0);
   return there >= Math.ceil((all * (b.site!.step + 1)) / SITE_STEPS);
 }
-/** Whether they can do anything there: bring something, or go on with what is there. */
-export const canWorkOn = (s: WorldState, b: Building, by: Character): boolean => ready(s, b) || missing(s, b).some(([i]) => countItem(s, holderOf(by), i) > 0);
+const fee = (s: WorldState): number => num(s.rules, 'work.public_wage');
+/** Who pays an invited builder: whoever is building, or the town for what everyone will use. */
+const paysFor = (s: WorldState, b: Building, by: Character): Character | 'town' | null =>
+  b.site!.builder !== by.id || b.ownerId === by.id ? null : isShared(b.kind) ? 'town' : own(s.characters, b.ownerId) ?? null;
+export const isShared = (kind: string): boolean => kind === 'market' || kind === 'well';
 
-/** Puts down what they carry for it, and does the next step if there is enough. */
-export function workOn(s: WorldState, b: Building, by: Character): { brought: number; stepped: boolean } {
+/** Why they can do nothing there now, or null if they can. */
+export function siteRefusal(s: WorldState, b: Building, by: Character): 'no_item' | 'not_allowed' | 'no_coins' | null {
+  if (missing(s, b).some(([i]) => countItem(s, holderOf(by), i) > 0)) return null;
+  if (!ready(s, b)) return 'no_item';
+  if (!mayRaise(s, by)) return 'not_allowed';
+  const payer = paysFor(s, b, by);
+  return payer && payer !== 'town' && payer.coins < fee(s) ? 'no_coins' : null;
+}
+export const canWorkOn = (s: WorldState, b: Building, by: Character): boolean => siteRefusal(s, b, by) === null;
+
+/** Puts down what they carry for it, and does the next step if there is enough and they know how. Says who learned to build by it. */
+export function workOn(s: WorldState, b: Building, by: Character): { brought: number; stepped: boolean; learned: Id[] } {
   let brought = 0;
   for (const [i, n] of missing(s, b)) {
     const qty = Math.min(n, countItem(s, holderOf(by), i));
     if (qty === 0) continue;
     destroyItem(s, holderOf(by), i, qty); b.site!.has[i] = (own(b.site!.has, i) ?? 0) + qty; brought += qty;
   }
-  const stepped = ready(s, b);
-  if (stepped) b.site!.step++;
-  return { brought, stepped };
+  if (brought > 0 && isNewLand(s) && !b.site!.hands?.includes(by.id)) (b.site!.hands ??= []).push(by.id);
+  const payer = paysFor(s, b, by), wage = fee(s), learned: Id[] = [];
+  if (!ready(s, b) || !mayRaise(s, by) || (payer && payer !== 'town' && payer.coins < wage)) return { brought, stepped: false, learned };
+  if (payer === 'town') { if (s.treasury >= wage) moveCoins(s, { kind: 'treasury' }, holderOf(by), wage); } else if (payer) moveCoins(s, holderOf(payer), holderOf(by), wage);
+  b.site!.step++;
+  // Whoever is building it or brought something for it, and stays to lend a hand, learns by that. Passing by teaches nothing.
+  if (isNewLand(s)) for (const p of Object.values(s.characters)) {
+    if (p === by || (p.id !== b.ownerId && !b.site!.hands?.includes(p.id)) || (isBuilder(p) || p.status !== 'awake' || distance(p.pos, footprint(s.rules, b)) > BESIDE)) continue;
+    p.skills.building = clampNeed((own(p.skills, 'building') ?? 0) + 1);
+    if (isBuilder(p)) learned.push(p.id);
+  }
+  return { brought, stepped: true, learned };
+}
+
+/** What is left of the hut when its owner has a house: some of the wood, for whoever wants it. */
+export function pullDown(s: WorldState, hut: Building): void {
+  delete s.buildings[hut.id];
+  const id = newId(s, 'g');
+  s.piles[id] = { id, pos: { x: hut.pos.x + 1, y: hut.pos.y + 1 }, items: [], day: dayOf(s.tick) };
+  createItem(s, { kind: 'pile', id }, 'wood', 3);
 }
