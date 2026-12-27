@@ -8,7 +8,7 @@ import { distance, footprint, isWalkable, tile, type Rect } from './path';
 import { recentPrice } from './market';
 import { choosing, officeWith, townSite } from './offices';
 import { causeFor, has, isNewLand, reasonToBuild, siteOf } from './needs';
-import { canWorkOn, isBuilder, isShared, missing, ready } from './sites';
+import { canWorkOn, fee, isBuilder, isShared, missing, ready } from './sites';
 import { int, pick } from './rng';
 import { atInn, evening, shelter } from './shelter';
 import { beside } from './upkeep';
@@ -372,7 +372,7 @@ function oddJob(s: WorldState, ch: Character): Action[] | null {
 }
 
 function helpTown(s: WorldState, ch: Character): Action[] | null {
-  if (s.treasury < num(s.rules, 'work.public_wage')) return null;
+  if (s.treasury < fee(s)) return null;
   const worst = Math.min(...Object.values(s.buildings).filter(b => b.ownerId === null).map(b => b.condition));
   return worst < (ch.coins < 10 ? 100 : 70) ? [{ type: 'work_for', employerId: 'treasury', wage: 1 }] : null;
 }

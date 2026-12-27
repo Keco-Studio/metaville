@@ -1,6 +1,6 @@
 import { type RuleChange, type WorldState } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { EXPERIMENTS, applyTick, causeFor, createWorld, audit, isBuilder, lawful, optionsFor, probe, reasonToBuild, shelterOf } from '../src/index';
+import { EXPERIMENTS, applyTick, actionError, causeFor, createWorld, audit, explain, isBuilder, lawful, optionsFor, probe, reasonToBuild, shelterOf } from '../src/index';
 import { plan } from './helpers';
 
 // What a second pair of eyes found on 27 December 2026.
@@ -55,4 +55,23 @@ test('one piece of work teaches one lesson at most, however a law cuts it up', (
 test('a player is told the wage that is really paid', () => {
   const s = wild(), all = Object.values(s.characters), a = all[0]!, b = all.find(c => c.job === 'carpenter')!; s.rules.values['work.public_wage'] = 4.5; s.buildings.b900 = { id: 'b900', kind: 'house', pos: { x: 48, y: 47 }, ownerId: a.id, condition: 100, site: { step: 0, has: {} } };
   a.pos = b.pos = { x: 48, y: 51 }; expect(optionsFor(s, a.id).find(o => o.label.startsWith(`Ask ${b.name} to build`))!.label).toContain('4 coins a step');
+});
+const minus900 = { op: '-' as const, a: { arg: 'base_ticks' }, b: 900 }, tenth = { op: '*' as const, a: { arg: 'base_ticks' }, b: 0.1 };
+test('no law makes real work take no time, however it is written, and an old one that does is held to a tenth', () => {
+  const s = wild(), change = (n: 'build' | 'craft' | 'gather', ticks: unknown): RuleChange => ({ in: 'actions', key: n, to: { ...s.rules.actions[n], ticks } });
+  for (const n of ['build', 'craft', 'gather'] as const) { expect(lawful(s, [change(n, minus900)]).ok, n).toBe(false); expect(lawful(s, [change(n, tenth)]).ok, n).toBe(true); expect(lawful(s, [change(n, { ...tenth, b: 0.5 })]).ok, n).toBe(true); }
+  const all = Object.values(s.characters), b = all.find(c => c.job === 'carpenter')!, owner = all[0]!; for (const c of all) c.driver = 'human'; s.rules.actions.build.ticks = minus900;
+  s.buildings.b900 = { id: 'b900', kind: 'house', pos: { x: 48, y: 47 }, ownerId: owner.id, condition: 100, site: { step: 0, has: { ...s.rules.buildings.house!.cost }, builder: b.id } }; b.pos = { x: 48, y: 50 };
+  applyTick(s, [plan(b.id, { type: 'build', siteId: 'b900' })]); let n = 1; while (s.buildings.b900.site!.step === 0 && n < 900) { applyTick(s, []); n++; } expect(n).toBeGreaterThanOrEqual(50);
+  s.rules.actions.build.ticks = { arg: 'base_ticks' }; expect(probe(s).findings).toEqual([]);
+});
+test('town work is offered, taken and paid at one and the same wage', () => {
+  const s = wild(), all = Object.values(s.characters), c = all[0]!; for (const x of all) x.driver = 'human'; s.rules.values['work.public_wage'] = 4.5; const well = s.buildings.b900 = { id: 'b900', kind: 'well', pos: { x: 48, y: 47 }, ownerId: null, condition: 50 }; c.pos = { x: 48, y: 49 };
+  const job = { type: 'work_for' as const, employerId: 'treasury', wage: 4 }, purse = (n: number): void => { s.ledger.coins += n - s.treasury; s.treasury = n; };
+  purse(3); expect(actionError(s, c.id, job)).toBe('no_coins'); expect(explain('no_coins', job)).toContain('The town'); expect(explain('no_coins', { type: 'build', siteId: 'b900' })).toContain('Whoever pays');
+  for (const n of [5, 4]) { purse(n); const had = c.coins, was = well.condition; expect(actionError(s, c.id, job)).toBeNull(); applyTick(s, [plan(c.id, job)]); for (let i = 0; i < 3000 && (c.current || c.plan.length > 0); i++) applyTick(s, []); expect(c.coins).toBe(had + 4); expect(s.treasury).toBe(n - 4); expect(well.condition).toBeGreaterThan(was); }
+  expect(audit(s)).toEqual([]);
+});
+test('a charge for building is not taken for a builder who was swapped', () => {
+  const s = wild(); s.rules.actions.build.coins = 4; expect(probe(s, EXPERIMENTS.filter(e => e.id === 'swap_the_builder')).findings).toEqual([]);
 });

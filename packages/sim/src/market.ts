@@ -4,6 +4,7 @@ import { RULE_WORK, WorkLimit, evalExpr, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, type Holder, type Purse } from './inventory';
 import { buildingReach, frontReach, holderOf, isWhole, personReach, usable, type ActionKind, type Reach } from './kinds';
 import { distance, footprint, tile, type Rect } from './path';
+import { fee } from './sites';
 
 // Goods and coins promised in an offer or proposal are moved into it at once, so nobody can
 // promise the same thing twice.
@@ -252,7 +253,7 @@ export const workFor: ActionKind<'work_for'> = {
   check: (s, ch, a) => {
     if (a.employerId === 'treasury') {
       if (!worstPublicBuilding(s)) return 'bad_target';
-      return s.treasury >= num(s.rules, 'work.public_wage') ? null : 'no_coins';
+      return s.treasury >= fee(s) ? null : 'no_coins';
     }
     if (!own(s.characters, a.employerId) || a.employerId === ch.id || !workplace(s, a.employerId, ch.pos)) return 'bad_target';
     return isWhole(a.wage) ? null : 'invalid';
@@ -261,7 +262,7 @@ export const workFor: ActionKind<'work_for'> = {
   finish: (c, ch, a) => {
     const s = c.state;
     if (a.employerId === 'treasury') {
-      const b = worstPublicBuilding(s)!, wage = Math.floor(num(s.rules, 'work.public_wage'));
+      const b = worstPublicBuilding(s)!, wage = fee(s);
       b.condition = Math.min(100, b.condition + PUBLIC_REPAIR);
       moveCoins(s, { kind: 'treasury' }, holderOf(ch), wage);
       return note(c, 'public_work', { wage, kind: b.kind });

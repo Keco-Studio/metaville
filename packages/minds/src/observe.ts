@@ -334,5 +334,5 @@ function market(s: WorldState, me: Character): string {
 
 function townWork(s: WorldState): string {
   const worn = Object.values(s.buildings).filter(b => b.ownerId === null && b.condition < 100), wage = fee(s);
-  return section('Town work', [worn.length > 0 && s.treasury >= wage && s.rules.actions.work_for.enabled && `Repair the ${worn[0]!.kind} for ${wage} coins: {"type":"work_for","employerId":"treasury","wage":${wage}}`]);
+  return section('Town work', [worn.length > 0 && wage > 0 && s.treasury >= wage && s.rules.actions.work_for.enabled && `Repair the ${worn[0]!.kind} for ${wage} coins: {"type":"work_for","employerId":"treasury","wage":${wage}}`]);
 }

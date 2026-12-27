@@ -7,10 +7,17 @@ import { evalExpr } from './expr';
 
 /** The least time a piece of work can take, and the least share of its usual time a law can leave. */
 const QUICKEST = 20, LEAST_SHARE = 0.1;
+/** Marking ground, a repair, a step of building, and furnishing. */
+const BUILD_TICKS = [200, 300, 500, 600];
 /** The most a single event can teach. */
 const LESSON = 1;
 /** Work, whose time comes from what is worked on. */
 const WORK = ['gather', 'craft', 'build'] as const;
+
+/** The times a kind of work takes before the law has its say. */
+const usual = (r: RuleSet, n: (typeof WORK)[number]): number[] => (n === 'build' ? BUILD_TICKS : Object.values<{ ticks: number }>(n === 'gather' ? r.nodes : r.recipes).map(x => x.ticks));
+/** The least this can take, whatever the rules say: older worlds may hold rules that no law would pass today. */
+export const leastTicks = (type: string, base: number): number => ((WORK as readonly string[]).includes(type) ? Math.ceil(base * LEAST_SHARE) : 1);
 
 /** Everything wrong with `after` that a change from `before` brought in. */
 export function unnatural(s: WorldState, before: RuleSet, after: RuleSet): string[] {
@@ -26,8 +33,9 @@ export function unnatural(s: WorldState, before: RuleSet, after: RuleSet): strin
   if (recipes.length > 0) { const loop = gain(after); if (loop && !gain(before)) out.push(`recipes: ${loop} could be made into more ${loop}, round and round, from nothing`); }
   for (const n of WORK) {
     if (JSON.stringify(after.actions[n].ticks) === JSON.stringify(before.actions[n].ticks)) continue;
-    const base = 1000, c = { state: { ...s, rules: after }, events: [], actorId: Object.keys(s.characters)[0], args: { base_ticks: base }, work: { left: 500 }, depth: 0 };
-    if (!(evalExpr(c, after.actions[n].ticks) >= base * LEAST_SHARE)) out.push(`actions.${n}: work takes time, at least a tenth of what it takes now`);
+    const c = (base: number) => ({ state: { ...s, rules: after }, events: [], actorId: Object.keys(s.characters)[0], args: { base_ticks: base }, work: { left: 500 }, depth: 0 });
+    // Tried on the times that this work really takes, short and long.
+    if (!usual(after, n).every(base => evalExpr(c(base), after.actions[n].ticks) >= base * LEAST_SHARE)) out.push(`actions.${n}: work takes time, at least a tenth of what it takes now, for short pieces of work and long ones`);
   }
   for (const n of Object.keys(after.actions) as (keyof RuleSet['actions'])[]) if (JSON.stringify(after.actions[n].effects) !== JSON.stringify(before.actions[n].effects)) effects(`actions.${n}`, after.actions[n].effects, out, n);
   lessons(before, after, out);

@@ -17,6 +17,8 @@ const reasons: Record<ActionError, string> = {
 export function explain(error: ActionError, a?: Action): string {
   if (error === 'bad_target' && a?.type === 'take_offer') return 'That offer has sold out or expired.';
   if (error === 'bad_target' && a?.type === 'build') return 'You cannot build there.';
+  if (error === 'no_coins' && a?.type === 'work_for' && a.employerId === 'treasury') return 'The town does not have enough coins to pay for that now.';
+  if (error === 'no_coins' && a?.type === 'build' && 'siteId' in a) return 'Whoever pays for it does not have enough coins for the next step.';
   if (error === 'bad_target' && a?.type === 'work_for') return a.employerId === 'treasury' ? 'Nothing in town needs repair.' : 'They have no work to give right now.';
   return reasons[error];
 }

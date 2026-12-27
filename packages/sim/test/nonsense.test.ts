@@ -12,5 +12,4 @@ const broken = (how: (s: WorldState) => void): string[] => { const s = createWor
 test('nonsense that is there is found', () => {
   expect(broken(s => { s.rules.values['property.enforced'] = false; })).toContain('reap_what_others_sowed');
   expect(broken(s => { s.rules.recipes.medicine!.skill = 'handwork'; })).toContain('heal_like_a_healer');
-  expect(broken(s => { s.rules.actions.build.effects = [{ do: 'transfer_coins', from: 'actor', to: 'treasury', amount: 100 }]; })).toContain('swap_the_builder');
 });

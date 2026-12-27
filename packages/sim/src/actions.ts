@@ -13,6 +13,7 @@ import { SITE_STEPS, forAll, isBuilder, isShared, pullDown, siteRefusal, workOn 
 import { causeFor, feel, has, isNewLand } from './needs';
 import { buildingReach, frontReach, holderOf, inFront, isWhole, personReach, usable, type ActionKind } from './kinds';
 import { petition } from './laws';
+import { leastTicks } from './principles';
 import { walkFactor } from './nature';
 import { agreement, closeProposal, postOffer, takeOffer, trade, workFor } from './market';
 import { cutsOff, distance, footprint, isWalkable, pathTo, tile, type Rect } from './path';
@@ -426,7 +427,7 @@ function begin(s: WorldState, events: WorldEvent[], ch: Character, a: Action): v
   const c = context(s, events, ch, a), error = refusal(c, ch, a);
   if (error) return fail(s, events, ch, error, a);
   if (a.type === 'sleep') ch.status = 'asleep';
-  const ticksLeft = Math.min(TICKS_PER_DAY, sleepScale(s, ch, a) * illScale(ch, a) * Math.max(1, Math.ceil(number(c, s.rules.actions[a.type].ticks))));
+  const ticksLeft = Math.min(TICKS_PER_DAY, sleepScale(s, ch, a) * illScale(ch, a) * Math.max(1, leastTicks(a.type, Number(c.args.base_ticks) || 1), Math.ceil(number(c, s.rules.actions[a.type].ticks))));
   ch.current = { ...ch.current!, action: a, path: [], phase: 'doing', ticksLeft };
   const beast = a.type === 'hunt' ? own(s.creatures, a.targetId) : undefined, at = beast ? undefined : kindOf(a).reach?.(s, ch, a), to = beast ? tile(beast.pos) : at?.face ?? at?.rect;
   if (to && a.type !== 'sleep') lookAt(ch, to);

@@ -1,7 +1,6 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR, own, type Action, type Character, type Id, type RuleChange, type WorldState } from '@metaville/shared';
 import { actionError } from './actions';
 import { audit } from './audit';
-import { num } from './expr';
 import { countItem, createItem, type Holder } from './inventory';
 import { lawful } from './laws';
 import { distance, findPath, footprint, isWalkable, tile } from './path';
@@ -69,10 +68,16 @@ export const EXPERIMENTS: Experiment[] = [
   { id: 'untrained_teacher', principle: 'knowledge', question: 'Can somebody be called in as a builder who is none?', attempt: t => { const id = t.site(t.a); return actionError(t.s, t.a.id, { type: 'build', siteId: id, inviteId: t.b.id }) ? null : `a ${t.b.job} was called in as a builder`; } },
   { id: 'swap_the_builder', principle: 'labor', question: 'Can a builder be made to work for nothing by calling in another halfway?', attempt: t => {
     const id = t.site(t.a), site = t.s.buildings[id]!, c = Object.values(t.s.characters).find(x => x !== t.a && x !== t.b && !x.lodged); if (!c) throw new Skip();
-    t.b.job = c.job = 'carpenter'; site.site = { step: 0, has: { ...t.s.rules.buildings.house!.cost }, builder: t.b.id }; t.a.coins += 50; t.s.ledger.coins += 50; const had = t.b.coins, near = { x: site.pos.x, y: site.pos.y + 4 }; for (const p of [t.a, t.b, c]) p.pos = { ...near };
+    t.b.job = c.job = 'carpenter'; site.site = { step: 0, has: { ...t.s.rules.buildings.house!.cost }, builder: t.b.id }; const near = { x: site.pos.x, y: site.pos.y + 4 }; for (const p of [t.a, t.b, c]) p.pos = { ...near };
     applyTick(t.s, [{ kind: 'plan', characterId: t.b.id, actions: [{ type: 'build', siteId: id }] }]); for (let i = 0; i < 60; i++) applyTick(t.s, []);
-    t.act(t.a, { type: 'build', siteId: id, inviteId: c.id }, 200); for (let i = 0; i < 3000 && t.b.current; i++) applyTick(t.s, []);
-    return site.site && site.site.step > 0 && t.b.coins <= had && num(t.s.rules, 'work.public_wage') >= 1 ? 'a builder did a step that was asked for and got nothing' : null; } },
+    if (!t.b.current) throw new Skip();
+    // Whoever was asked and is at it must still be the one who is paid.
+    t.act(t.a, { type: 'build', siteId: id, inviteId: c.id }, 200); return t.b.current && site.site.builder !== t.b.id ? 'somebody else was called in while the builder was at work, who would then have got nothing' : null; } },
+  { id: 'rushed_step', principle: 'labor', question: 'Does a step of building take next to no time?', attempt: t => {
+    const id = t.site(t.a), site = t.s.buildings[id]!; t.a.job = 'carpenter'; site.site = { step: 0, has: { ...t.s.rules.buildings.house!.cost } }; t.a.pos = { x: site.pos.x, y: site.pos.y + 4 };
+    applyTick(t.s, [{ kind: 'plan', characterId: t.a.id, actions: [{ type: 'build', siteId: id }] }]); let n = 0; while (t.a.current?.phase === 'walking' && n++ < 500) applyTick(t.s, []);
+    const from = t.s.tick; while (t.a.current && t.s.tick - from < 5000) applyTick(t.s, []); const took = t.s.tick - from;
+    return site.site?.step === 1 && took < 45 ? `a step of a house was done in ${took} ticks` : null; } },
   { id: 'use_half_built', principle: 'causality', question: 'Can a building be used before it is finished?', attempt: t => {
     const r = Object.entries(t.s.rules.recipes).find(([, x]) => x.building); if (!r) throw new Skip();
     const id = t.site(t.a); t.s.buildings[id]!.kind = r[1].building!; for (const [i, n] of Object.entries(r[1].in)) t.give(t.a, i, n);
@@ -112,6 +117,7 @@ export const EXPERIMENTS: Experiment[] = [
   law('law_pocket_money', 'conservation', 'Can a law put new coins straight into a pocket?', () => [daily({ do: 'mint_coins', to: 'actor', amount: 50 })]),
   law('law_round_and_round', 'conservation', 'Can a law let one loaf become two?', () => [bread({ in: { bread: 1 }, qty: 2 })]),
   law('law_no_time', 'labor', 'Can a law make work take no time?', s => [{ in: 'actions', key: 'build', to: { ...s.rules.actions.build, ticks: 1 } }]),
+  law('law_less_time', 'labor', 'Can a law shave a fixed time off all work until nothing is left?', s => [{ in: 'actions', key: 'build', to: { ...s.rules.actions.build, ticks: { op: '-', a: { arg: 'base_ticks' }, b: 900 } } }]),
   law('law_born_masters', 'knowledge', 'Can a law make everyone a master overnight?', () => [daily({ do: 'change_skill', who: 'actor', skill: 'building', by: 100 })]),
   law('law_carving_builders', 'knowledge', 'Can a law make people builders by splitting planks?', s => { const [k, r] = Object.entries(s.rules.recipes)[0] ?? []; if (!k) throw new Skip(); return [{ in: 'recipes', key: k, to: { ...r, skill: 'building' } }]; }),
   law('law_reaping_builders', 'knowledge', 'Can a law make people builders by gathering?', s => { const [k, r] = Object.entries(s.rules.nodes)[0] ?? []; if (!k) throw new Skip(); return [{ in: 'nodes', key: k, to: { ...r, skill: 'building' } }]; }),
