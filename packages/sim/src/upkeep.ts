@@ -8,6 +8,7 @@ import { breed } from './beasts';
 import { growthFactor } from './nature';
 import { distance, footprint, isWalkable, type Rect } from './path';
 import { next } from './rng';
+import { isWet } from './shelter';
 import { mend } from './sickbed';
 import { townBuys } from './town';
 
@@ -76,7 +77,7 @@ function dawn(s: WorldState, events: WorldEvent[]): void {
 
 /** Sleeping rough brings colds, wet weather more of them. At home they are fewer. */
 function catchColds(s: WorldState, events: WorldEvent[]): void {
-  const percent = num(s.rules, 'health.cold_percent'), wet = ['rain', 'storm', 'snow'].includes(s.weather.kind);
+  const percent = num(s.rules, 'health.cold_percent'), wet = isWet(s);
   if (percent <= 0) return;
   for (const ch of Object.values(s.characters)) {
     if (ch.lodged || ch.illUntil !== undefined) continue;

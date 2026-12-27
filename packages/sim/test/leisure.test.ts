@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { applyTick, createWorld, distance, footprint, routinePlan } from '../src/index';
 
 test('by habit, people with nothing to do are often on their way somewhere', () => {
-  const s = createWorld(1, 10); while (s.tick < 72_000 + 24_000) applyTick(s, []);
+  const s = createWorld(1, 10); s.weather.untilTick = 200_000; while (s.tick < 72_000 + 24_000) applyTick(s, []);
   let still = 0, all = 0; for (let i = 0; i < 24_000; i++) { applyTick(s, []); if (s.tick % 20 === 0) for (const c of Object.values(s.characters)) { all++; if (!c.current || c.current.action.type === 'wait') still++; } }
   expect(still / all).toBeLessThan(0.68);
 });

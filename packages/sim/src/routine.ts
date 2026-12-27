@@ -6,6 +6,7 @@ import { countItem } from './inventory';
 import { holderOf, usable } from './kinds';
 import { distance, footprint, isWalkable, tile } from './path';
 import { int, pick } from './rng';
+import { shelter } from './shelter';
 import { beside } from './upkeep';
 import { FURNISH_PLANKS, PLENTY, plainHome } from './furnish';
 import { CURES, HANDY, mendsWith } from './trades';
@@ -47,7 +48,7 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!;
   shelves = null;
-  for (const habit of [heal, feed, rest, equip, sell, restock, repair, furnish, work, helpTown, stay, visit, stroll]) {
+  for (const habit of [heal, feed, rest, equip, sell, restock, repair, furnish, work, helpTown, stay, shelter, visit, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
   }

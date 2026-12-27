@@ -26,6 +26,17 @@ test('the page is told how much of it the maker has in stock, on the market or n
   s.offers.o1 = { id: 'o1', by: c.id, side: 'sell', item: 'meal', qty: 50, unitPrice: 9 } as never; expect(characterView(s, c).making!.stock).toBe(20);
 });
 
+test('whoever waits at home or at the inn while it rains is shown inside', () => {
+  const s = createWorld(1, 10), c = Object.values(s.characters)[0]!, at = (b: { id: string }) => { const r = footprint(s.rules, s.buildings[b.id]!); c.pos = { x: r.x, y: r.y + r.h }; return characterView(s, c); };
+  const home = s.buildings[c.homeId!]!, inn = Object.values(s.buildings).find(b => b.kind === 'inn')!, other = Object.values(s.buildings).find(b => b.kind === 'house' && b.id !== home.id)!;
+  c.current = { action: { type: 'wait', ticks: 50 }, path: [], phase: 'doing', ticksLeft: 5, repaths: 0 };
+  expect(at(home)).not.toHaveProperty('indoors'); expect(at(home).doing).toBe('resting');
+  s.weather = { kind: 'rain', untilTick: 9e6 }; expect(at(home)).toMatchObject({ indoors: home.id, doing: 'waiting for the rain to stop' }); expect(at(inn)).toMatchObject({ indoors: inn.id }); expect(at(other)).not.toHaveProperty('indoors');
+  // Whoever has a bite there stays in for it.
+  c.current.action = { type: 'eat', item: 'bread' }; expect(at(home)).toMatchObject({ indoors: home.id, doing: 'eating bread' }); c.current.action = { type: 'wait', ticks: 50 };
+  s.weather.kind = 'snow'; expect(at(home).doing).toBe('waiting for the snow to stop');
+});
+
 test('whoever eats at the inn is shown inside it', () => {
   const s = createWorld(1, 10), c = Object.values(s.characters)[0]!, inn = Object.values(s.buildings).find(b => b.kind === 'inn')!, r = footprint(s.rules, inn);
   c.current = { action: { type: 'eat', item: 'meal' }, path: [], phase: 'doing', ticksLeft: 5, repaths: 0 };

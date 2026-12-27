@@ -1,5 +1,5 @@
 import type { MemoryStore } from '@metaville/minds';
-import { countItem, distance, footprint, holderOf, inSickbed, jobSite, sickbed, tile, WORK_TICKS } from '@metaville/sim';
+import { countItem, distance, footprint, holderOf, inSickbed, jobSite, shelterOf, sickbed, tile, WORK_TICKS } from '@metaville/sim';
 import { own, type Action, type Character, type CharacterView, type Detail, type WorldState } from '@metaville/shared';
 
 export function characterView(s: WorldState, c: Character): CharacterView {
@@ -7,7 +7,7 @@ export function characterView(s: WorldState, c: Character): CharacterView {
   const site = a?.type === 'work_for' ? jobSite(s, c, a.employerId) : null, shop = site && 'building' in site ? site : undefined;
   const recipe = a?.type === 'craft' ? own(s.rules.recipes, a.recipe) : shop ? own(s.rules.recipes, shop.recipe) : undefined, maker = shop && a?.type === 'work_for' ? own(s.characters, a.employerId) ?? c : c,
     spot = site && 'node' in site ? site.node : a?.type === 'gather' ? own(s.nodes, a.targetId) : undefined,
-    place = home ?? shop?.building ?? (recipe?.building && a?.type === 'craft' ? own(s.buildings, a.targetId) : a?.type === 'eat' ? Object.values(s.buildings).find(b => b.kind === 'inn' && distance(c.pos, footprint(s.rules, b)) <= 1) : undefined);
+    place = home ?? shelterOf(s, c) ?? shop?.building ?? (recipe?.building && a?.type === 'craft' ? own(s.buildings, a.targetId) : a?.type === 'eat' ? Object.values(s.buildings).find(b => b.kind === 'inn' && distance(c.pos, footprint(s.rules, b)) <= 1) : undefined);
   return { id: c.id, name: c.name, look: c.look, pos: c.pos,
     // Right on top of it they turn to whoever is watching, or their back would hide the work.
     facing: spot && distance(c.pos, tile(spot.pos)) === 0 ? 'down' : c.facing, status: c.status, driver: c.driver, job: c.job, thought: c.thought, doing: doing(s, c),
@@ -38,6 +38,7 @@ export function doing(s: WorldState, c: Character): string {
   if (c.status === 'collapsed') return 'collapsed';
   if (c.status === 'asleep') return inSickbed(s, c) ? 'sleeping in the healer\'s bed' : 'sleeping';
   if (!c.current) return 'thinking';
+  if (c.current.action.type === 'wait' && shelterOf(s, c)) return `waiting for the ${s.weather.kind} to stop`;
   const what = describe(s, c.current.action, c.id), a = c.current.action;
   // They stand still for it, unless someone else is steering them.
   const speaker = c.current.phase === 'walking' && c.driver !== 'human' ? Object.values(s.characters).find(o => o.current?.phase === 'doing' && o.current.action.type === 'talk' && o.current.action.targetId === c.id && distance(c.pos, tile(o.pos)) <= 10) : undefined;
