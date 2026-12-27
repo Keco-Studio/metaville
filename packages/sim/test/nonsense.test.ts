@@ -1,4 +1,4 @@
-import type { WorldState } from '@metaville/shared';
+import type { RuleChange, WorldState } from '@metaville/shared';
 import { afterEach, expect, test, vi } from 'vitest';
 import * as actions from '../src/actions';
 import { EXPERIMENTS, createItem, createWorld, hashState, lawful, probe } from '../src/index';
@@ -43,3 +43,31 @@ for (const cost of [{ grain: 4, wood: 6, stone: 3 }, { ore: 4, plank: 6 }, { ber
   }
 });
 test('a house that really costs nothing is found', () => { expect(broken(s => { s.rules.buildings.house!.cost = {}; })).toContain('build_with_nothing'); });
+/** The town after a law, or null if no such law can be made. */
+function under(changes: RuleChange[], seed = 1, land: 'settled' | 'wild' = 'wild'): WorldState | null { const s = createWorld(seed, 11, land), r = lawful(s, changes); if (!r.ok) return null; s.rules = r.rules; return s; }
+test('whatever size the laws give a house, no false alarm, and roads and ways through are still tried', () => {
+  const only = EXPERIMENTS.filter(e => ['build_on_road', 'block_the_way', 'build_against_the_plan', 'build_with_nothing'].includes(e.id)), house = createWorld(1, 11, 'wild').rules.buildings.house!; let n = 0;
+  for (const land of ['settled', 'wild'] as const) for (const w of [1, 2, 3, 4, 5]) for (const h of [1, 2, 3, 4]) { const s = under([{ in: 'buildings', key: 'house', to: { ...house, w, h } }], 4, land); if (!s) continue; n++; expect(probe(s, only), `${land} ${w}x${h}`).toEqual({ tried: only.length, skipped: [], findings: [] }); }
+  expect(n).toBe(40);
+}, 30_000);
+test('if houses could be built on roads or across the only way through, it would be found at any size', () => {
+  const only = EXPERIMENTS.filter(e => ['build_on_road', 'block_the_way'].includes(e.id)), house = createWorld(1, 11, 'wild').rules.buildings.house!, real = actions.actionError;
+  vi.spyOn(actions, 'actionError').mockImplementation((s, id, a) => { const e = real(s, id, a); return e === 'bad_target' || e === 'blocks_way' ? null : e; });
+  for (const [w, h] of [[1, 1], [1, 3], [3, 2], [4, 3], [6, 5]] as const) expect(probe(under([{ in: 'buildings', key: 'house', to: { ...house, w, h } }])!, only).findings.map(f => f.id), `${w}x${h}`).toEqual(['build_on_road', 'block_the_way']);
+});
+test('no law that can be made sets off a false alarm', () => {
+  const { rules: r } = createWorld(1, 11, 'wild'), laws: [string, RuleChange[]][] = [];
+  for (const [key, x] of Object.entries(r.recipes)) laws.push([`${key} takes long`, [{ in: 'recipes', key, to: { ...x, ticks: 3000 } }]], [`${key} anywhere`, [{ in: 'recipes', key, to: { ...x, building: null } }]], [`no ${key}`, [{ in: 'recipes', key, to: null }]]);
+  for (const [key, x] of Object.entries(r.actions)) laws.push([`no ${key}`, [{ in: 'actions', key: key as 'move', to: { ...x, enabled: false } }]], [`${key} costs`, [{ in: 'actions', key: key as 'move', to: { ...x, coins: 5 } }]]);
+  for (const [key, x] of Object.entries(r.buildings)) laws.push([`small ${key}`, [{ in: 'buildings', key, to: { ...x, w: 2, h: 2 } }]], [`large ${key}`, [{ in: 'buildings', key, to: { ...x, w: 6, h: 5 } }]]);
+  for (const [key, x] of Object.entries(r.items)) laws.push([`${key} feeds nobody`, [{ in: 'items', key, to: { ...x, feeds: 0 } }]]);
+  for (const [key, x] of Object.entries(r.values)) if (typeof x === 'number') laws.push([`more ${key}`, [{ in: 'values', key, to: x * 3 }]]);
+  let made = 0; for (const [name, changes] of laws) { const s = under(changes); if (!s) continue; made++; expect(probe(s).findings, name).toEqual([]); }
+  expect(made).toBeGreaterThan(50);
+}, 60_000);
+test('ground on which somebody stands is not taken for open ground', () => {
+  const s = createWorld(1, 11, 'wild'), only = EXPERIMENTS.filter(e => ['build_against_the_plan', 'build_on_road'].includes(e.id)), real = actions.actionError, spots: { x: number; y: number }[] = [];
+  vi.spyOn(actions, 'actionError').mockImplementation((w, id, a) => { if (a.type === 'build' && 'kind' in a) spots.push(a.at); return real(w, id, a); }); expect(probe(s, only).tried).toBe(2);
+  // Somebody else goes and stands just where it was tried.
+  Object.values(s.characters)[5]!.pos = { x: spots[0]!.x + 1, y: spots[0]!.y + 1 }; expect(probe(s, only)).toEqual({ tried: 2, skipped: [], findings: [] }); expect(spots.at(-1)).not.toEqual(spots[0]);
+});
