@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { own } from '@metaville/shared';
 import type { PastLaw } from '@metaville/minds';
-import { entryOf, lawful } from '@metaville/sim';
+import { entryNow, entryOf, lawful } from '@metaville/sim';
 import type { History } from './history';
 import { Refusal, answer, cookie, fromOurPage, readJson } from './http';
 import type { LawKeeper } from './lawKeeper';
@@ -86,7 +86,7 @@ export class Admin {
       people: all.length, thinking: all.filter(c => c.driver === 'ai').length, collapsed: all.filter(c => c.status === 'collapsed').length,
       reports: this.o.moderation()?.open() ?? [], suspended: this.o.moderation()?.suspended() ?? [],
       spending: this.o.thinking()?.spending() ?? null, reviews: history.reviews(10), ideas: history.ideas().slice(-20),
-      pending: Object.values(s.laws).map(l => ({ id: l.id, title: l.title, reason: l.reason, prediction: l.prediction, major: l.major, effectTick: l.effectTick, petitions: l.petitions, changes: l.changes })),
+      pending: Object.values(s.laws).map(l => ({ id: l.id, title: l.title, reason: l.reason, prediction: l.prediction, major: l.major, effectTick: l.effectTick, petitions: l.petitions, changes: l.changes.map(c => ({ ...c, was: entryNow(s.rules, c) ?? null })) })),
       waiting: loop.waiting.flatMap(x => ('lawId' in x ? [x.lawId] : [])),
       past: past.reverse().map(({ law, outcome, tick, before, after }) => ({ id: law.id, title: law.title, reason: law.reason, prediction: law.prediction, outcome, tick, before, after })),
     };

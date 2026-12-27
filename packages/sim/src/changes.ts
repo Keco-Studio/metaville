@@ -4,7 +4,8 @@ import { defaultRules } from './defaultRules';
 const NAME = /^[a-z][a-z0-9_.]{0,59}$/;
 export const entryOf = (c: RuleChange): string => `${c.in}.${c.key}`;
 
-function entry(r: RuleSet, c: Pick<RuleChange, 'in' | 'key'>): unknown {
+/** What the rules say there now. Undefined if there is no such entry. */
+export function entryNow(r: RuleSet, c: Pick<RuleChange, 'in' | 'key'>): unknown {
   return c.in === 'triggers' ? r.triggers.find(t => t.id === c.key) : own<unknown>(r[c.in], c.key);
 }
 
@@ -18,7 +19,7 @@ export function applyChanges(r: RuleSet, changes: RuleChange[]): ParsedRules {
     if (seen.has(name)) { errors.push(`${name}: changed twice`); continue; }
     seen.add(name);
     if (c.to === undefined) { errors.push(`${name}: "to" is missing`); continue; }
-    if (c.to === null && entry(r, c) === undefined) { errors.push(`${name}: there is no "${c.key}" to remove`); continue; }
+    if (c.to === null && entryNow(r, c) === undefined) { errors.push(`${name}: there is no "${c.key}" to remove`); continue; }
     if (c.in !== 'triggers') {
       const table = out[c.in] as Record<string, unknown>;
       if (c.to === null) delete table[c.key]; else table[c.key] = c.to;
@@ -36,7 +37,7 @@ export function applyChanges(r: RuleSet, changes: RuleChange[]): ParsedRules {
 /** The changes that put these entries back as they are now. */
 export function undoOf(before: RuleSet, changes: RuleChange[]): RuleChange[] {
   const undo = changes.map((c): RuleChange => {
-    const was = structuredClone(entry(before, c) ?? null), at = c.in === 'triggers' ? before.triggers.findIndex(t => t.id === c.key) : -1;
+    const was = structuredClone(entryNow(before, c) ?? null), at = c.in === 'triggers' ? before.triggers.findIndex(t => t.id === c.key) : -1;
     return { in: c.in, key: c.key, to: was, ...(at >= 0 ? { at } : {}) };
   });
   // What was added goes first, and triggers return in their old order, so each lands in its old place.
@@ -109,7 +110,7 @@ export function isMajor(before: RuleSet, after: RuleSet): boolean {
 export function within(now: RuleSet, announced: RuleChange[], softened: RuleChange[]): boolean {
   return softened.every(c => {
     const said = announced.find(a => entryOf(a) === entryOf(c));
-    return said !== undefined && between(entry(now, c), said.to, c.to);
+    return said !== undefined && between(entryNow(now, c), said.to, c.to);
   });
 }
 function between(now: unknown, said: unknown, x: unknown): boolean {

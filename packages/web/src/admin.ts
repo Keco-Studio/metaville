@@ -1,4 +1,5 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '@metaville/shared';
+import { lawWords, type Changed } from './lawWords';
 import { until, when } from './panel';
 import { whatChanged } from './tabs';
 
@@ -7,7 +8,7 @@ type Status = {
   tick: number; oldest: number; paused: boolean; behindMs: number; messages: { at: number; text: string }[]; people: number; thinking: number; collapsed: number;
   spending: { cap: number; today: number; residents: number; world: number; run: { id: string; limit: number; spent: number } | null } | null;
   reviews: { tick: number; text: string }[]; ideas: { tick: number; text: string }[];
-  pending: { id: string; title: string; reason: string; prediction: string; major: boolean; effectTick: number; petitions: { stance: string }[]; changes: unknown[] }[];
+  pending: { id: string; title: string; reason: string; prediction: string; major: boolean; effectTick: number; petitions: { stance: string }[]; changes: Changed[] }[];
   reports: { event: number; name: string; tick: number; text: string; times: number; sentIn: boolean }[]; suspended: { account: string; name: string; reason: string; at: number }[];
   /** Asked for, and done when the world goes on. */
   waiting: string[];
@@ -47,12 +48,13 @@ async function look(keepError = false): Promise<void> {
 
 const drawn = new Map<string, string>();
 /** Fills a list, but only if it has changed, so a button is never pulled away under a finger. */
-function list(id: string, items: { lines: string[]; button?: [text: string, press: () => void]; more?: [text: string, press: () => void][] }[]): void {
+function list(id: string, items: { lines: string[]; /** For who wants to know to the letter. */ exact?: string; button?: [text: string, press: () => void]; more?: [text: string, press: () => void][] }[]): void {
   const key = JSON.stringify(items.map(i => ({ ...i, more: i.more?.map(b => b[0]) })));
   if (drawn.get(id) === key) return;
   drawn.set(id, key);
-  $(id).replaceChildren(...items.map(({ lines: [first, ...rest], button, more = [] }) => {
+  $(id).replaceChildren(...items.map(({ lines: [first, ...rest], exact, button, more = [] }) => {
     const li = document.createElement('li'); li.append(p(first!, rest.length > 0 ? 'title' : ''), ...rest.map(l => p(l)));
+    if (exact) { const more = document.createElement('details'), title = document.createElement('summary'); title.textContent = 'Exactly'; more.append(title, p(exact)); li.append(more); }
     for (const [text, press] of [...(button ? [button] : []), ...more]) { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.onclick = press; li.append(b, ' '); }
     return li;
   }), ...(items.length === 0 ? [p('None yet.')] : []));
@@ -72,7 +74,8 @@ function show(s: Status): void {
   })));
   list('suspended', s.suspended.map(x => ({ lines: [x.name, `${new Date(x.at).toLocaleDateString()}: ${x.reason}`], button: ['Let them back', () => void act('lift', { account: x.account })] })));
   list('pending', s.pending.map(l => ({
-    lines: [l.title, `${l.major ? 'Major' : 'Small'}, takes effect ${until(l.effectTick - s.tick)}. ${l.reason}`, `Promise: ${l.prediction}`, `${l.petitions.filter(x => x.stance === 'for').length} for, ${l.petitions.filter(x => x.stance === 'against').length} against`, JSON.stringify(l.changes).slice(0, 400), ...(s.waiting.includes(l.id) ? ['Will be withdrawn when the world goes on.'] : [])],
+    lines: [l.title, `${l.major ? 'Major' : 'Small'}, takes effect ${until(l.effectTick - s.tick)}. ${l.reason}`, `Promise: ${l.prediction}`, `${l.petitions.filter(x => x.stance === 'for').length} for, ${l.petitions.filter(x => x.stance === 'against').length} against`, ...l.changes.map(lawWords), ...(s.waiting.includes(l.id) ? ['Will be withdrawn when the world goes on.'] : [])],
+    exact: JSON.stringify(l.changes.map(({ was: _, ...c }) => c)),
     ...(s.waiting.includes(l.id) ? {} : { button: ['Withdraw', () => sure(`Withdraw "${l.title}"?`, 'withdraw', { lawId: l.id })] as [string, () => void] }),
   })));
   list('past', s.past.map(l => ({
