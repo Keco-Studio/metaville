@@ -53,3 +53,7 @@ test('homes and the inn have somewhere to sit, and homes a place for the cat, cl
   // Side by side, whoever stands does not hide the one on the bench.
   const inn = room('inn', 5, 3, 1); for (const [x] of inn.seats!) expect(Math.abs(x - inn.sit!.at[0])).toBeGreaterThan(48);
 });
+test('four at the inn are all seen: nobody stands across another', () => {
+  const inn = room('inn', 5, 3, 1), xs = [inn.sit!.at, ...inn.seats!].map(p => p[0]).sort((a, b) => a - b);
+  for (let n = 1; n < xs.length; n++) expect(xs[n]! - xs[n - 1]!).toBeGreaterThan(42);
+});
