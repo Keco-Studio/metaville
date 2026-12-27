@@ -18,6 +18,9 @@ export const ActionSchema = z.union([
   z.strictObject({ type: z.literal('build'), kind: z.string().max(40), at: pos, why: z.string().min(1).max(120).optional(), town: z.literal(true).optional() }),
   /** Ground set aside for one use, by whoever may plan the town. */
   z.strictObject({ type: z.literal('build'), area: use, at: pos, w: side, h: side, why: z.string().min(1).max(120) }),
+  /** A road from the market to a building, by whoever may plan the town; and one tile of it, laid by anybody with a stone. */
+  z.strictObject({ type: z.literal('build'), roadTo: id, why: z.string().min(1).max(120).optional() }),
+  z.strictObject({ type: z.literal('build'), pave: z.literal(true) }),
   z.strictObject({ type: z.literal('build'), siteId: id, inviteId: id.optional() }),
   z.strictObject({ type: z.literal('build'), repairId: id }),
   z.strictObject({ type: z.literal('build'), furnishId: id }),
@@ -37,6 +40,8 @@ export const ActionSchema = z.union([
   z.strictObject({ type: z.literal('petition'), officeId: id, choiceId: id, text }),
   /** What they think of ground that was set aside. */
   z.strictObject({ type: z.literal('petition'), area: use, stance: z.enum(['for', 'against']), text }),
+  /** What they think of the road being laid. */
+  z.strictObject({ type: z.literal('petition'), road: z.literal(true), stance: z.enum(['for', 'against']), text }),
   z.strictObject({ type: z.literal('wait'), ticks: z.number().int().min(1).max(3000) }),
 ]);
 export type Action = z.infer<typeof ActionSchema>;

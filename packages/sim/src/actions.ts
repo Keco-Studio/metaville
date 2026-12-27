@@ -17,7 +17,8 @@ import { STAKES, markRefusal, meantFor, setAside } from './plan';
 import { STEP_TICKS, leastTicks } from './principles';
 import { walkFactor } from './nature';
 import { agreement, closeProposal, postOffer, takeOffer, trade, workFor } from './market';
-import { cutsOff, distance, footprint, isWalkable, pathTo, tile, type Rect } from './path';
+import { cutsOff, distance, footprint, isWalkable, pathTo, paved, tile, type Rect } from './path';
+import { PAVE_TICKS, beginRoad, counts, nextTile, pave, paveRefusal, remember, roadComing, roadRefusal } from './roads';
 
 // Every action goes: check it, walk into reach, do it for a while, check again, finish.
 // Nothing changes hands until the finish, so an interrupted action costs nothing.
@@ -33,7 +34,7 @@ const REPAIR = 25;
 
 /** The ground a field covers, turned over. */
 function dig(s: WorldState, p: Pos): void {
-  for (let y = p.y; y < p.y + 2; y++) for (let x = p.x - 2; x <= p.x + 2; x++) { const i = y * s.width + x; if (x >= 0 && x < s.width && ['grass', 'tall_grass', 'path'].includes(s.terrain[i] ?? '')) s.terrain[i] = 'soil'; }
+  for (let y = p.y; y < p.y + 2; y++) for (let x = p.x - 2; x <= p.x + 2; x++) { const i = y * s.width + x; if (x >= 0 && x < s.width && ['grass', 'tall_grass', 'path'].includes(s.terrain[i] ?? '') && !s.roads?.laid.includes(i)) s.terrain[i] = 'soil'; }
 }
 function buildingAt(s: WorldState, p: Pos): Rect | undefined {
   for (const id in s.buildings) { const r = footprint(s.rules, s.buildings[id]!); if (distance(p, r) === 0) return r; }
@@ -116,7 +117,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     },
   },
   build: {
-    reach: (s, _ch, a) => ('siteId' in a ? (a.inviteId ? personReach(s, a.inviteId, 2) : frontReach(s, a.siteId)) : 'repairId' in a ? frontReach(s, a.repairId) : 'furnishId' in a ? buildingReach(s, a.furnishId) : 'area' in a ? { rect: { ...a.at, w: a.w, h: a.h }, range: 1 } : { rect: footprint(s.rules, { kind: a.kind, pos: a.at }), range: 1 }),
+    reach: (s, _ch, a) => ('siteId' in a ? (a.inviteId ? personReach(s, a.inviteId, 2) : frontReach(s, a.siteId)) : 'repairId' in a ? frontReach(s, a.repairId) : 'furnishId' in a ? buildingReach(s, a.furnishId) : 'roadTo' in a ? frontReach(s, a.roadTo) : 'pave' in a ? (p => (p ? { rect: tile(p), range: 1 } : null))(nextTile(s)) : 'area' in a ? { rect: { ...a.at, w: a.w, h: a.h }, range: 1 } : { rect: footprint(s.rules, { kind: a.kind, pos: a.at }), range: 1 }),
     check: (s, ch, a) => {
       if ('siteId' in a) { const b = own(s.buildings, a.siteId); if (!b?.site) return 'bad_target';
         if (!a.inviteId) return siteRefusal(s, b, ch);
@@ -133,6 +134,8 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         if (!plainHome(s, ch)) return 'invalid';
         return countItem(s, holderOf(ch), 'plank') >= FURNISH_PLANKS ? null : 'no_item';
       }
+      if ('roadTo' in a) return roadRefusal(s, ch, a.roadTo);
+      if ('pave' in a) return paveRefusal(s, ch);
       if ('area' in a) return markRefusal(s, ch, { ...a.at, w: a.w, h: a.h, use: a.area });
       const r = own(s.rules.buildings, a.kind);
       if (!r || (isNewLand(s) && !a.why)) return 'invalid';
@@ -140,9 +143,9 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       const site = footprint(s.rules, { kind: a.kind, pos: a.at });
       // The builder may be standing on the site; they step off it before starting.
       const others = { ...s, characters: Object.fromEntries(Object.entries(s.characters).filter(([id]) => id !== ch.id)) };
-      return !siteFree(others, site) ? 'bad_target' : meantFor(s, a.kind, site) ? 'planned' : cutsOff(others, site) ? 'blocks_way' : isNewLand(s) && causeFor(s, ch, a.kind) === null ? 'no_reason' : null;
+      return !siteFree(others, site) ? 'bad_target' : meantFor(s, a.kind, site) || roadComing(s, site) ? 'planned' : cutsOff(others, site) ? 'blocks_way' : isNewLand(s) && causeFor(s, ch, a.kind) === null ? 'no_reason' : null;
     },
-    baseTicks: (_s, _ch, a) => ('repairId' in a ? 300 : 'furnishId' in a ? 600 : 'siteId' in a ? (a.inviteId ? 20 : STEP_TICKS) : 200),
+    baseTicks: (_s, _ch, a) => ('repairId' in a ? 300 : 'furnishId' in a ? 600 : 'pave' in a ? PAVE_TICKS : 'siteId' in a ? (a.inviteId ? 20 : STEP_TICKS) : 200),
     finish: (c, ch, a) => {
       const s = c.state;
       if ('siteId' in a) {
@@ -177,6 +180,8 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         note(c, 'furnished', { comfort: b.comfort, thing: PIECES[had]! });
         return 'reported';
       }
+      if ('roadTo' in a) { const r = beginRoad(s, ch, a.roadTo); note(c, 'road_begun', { to: s.buildings[a.roadTo]!.kind, tiles: r.tiles.length, why: r.why }); return 'reported'; }
+      if ('pave' in a) { const { to, of } = s.roads!.going!; if (pave(s, ch)) note(c, 'road_finished', { to: own(s.buildings, to)?.kind ?? 'house', tiles: of }); return 'reported'; }
       if ('area' in a) {
         destroyItem(s, holderOf(ch), 'wood', STAKES);
         const why = setAside(s, ch, { ...a.at, w: a.w, h: a.h, use: a.area });
@@ -373,10 +378,11 @@ export function advance(s: WorldState, events: WorldEvent[], ch: Character): voi
   }
   cur.path.shift();
   if (cur.path.length === 0) approach(s, events, ch);
-  else cur.ticksLeft = stepTicks(s);
+  else cur.ticksLeft = stepTicks(s, cur.path[0]!);
 }
 
-const stepTicks = (s: WorldState): number => Math.max(1, Math.round(num(s.rules, 'move.ticks_per_tile') * walkFactor(s)));
+/** On stones that people laid they go twice as fast. */
+const stepTicks = (s: WorldState, to: Pos): number => Math.max(1, Math.round((num(s.rules, 'move.ticks_per_tile') * walkFactor(s)) / (paved(s)?.[to.y * s.width + to.x] ? 2 : 1)));
 
 /** Enters the next tile. Each step counts the same, whatever the walk is for: it must be allowed, and is paid for on arrival. */
 function step(s: WorldState, events: WorldEvent[], ch: Character, to: Pos): ActionError | null {
@@ -411,7 +417,8 @@ function approach(s: WorldState, events: WorldEvent[], ch: Character): void {
   // Whoever cannot get to a bed lies down where they are.
   if (!path && a.type === 'sleep') return begin(s, events, ch, a);
   if (!path) return fail(s, events, ch, 'unreachable', a);
-  cur.path = path; cur.phase = 'walking'; cur.ticksLeft = stepTicks(s);
+  if (!cur.from && counts(s, a)) cur.from = { ...ch.pos };
+  cur.path = path; cur.phase = 'walking'; cur.ticksLeft = path[0] ? stepTicks(s, path[0]) : 1;
 }
 
 /** The way out of a building site the builder is standing on. */
@@ -492,6 +499,7 @@ function complete(s: WorldState, events: WorldEvent[], ch: Character, a: Action)
   if (error) return fail(s, events, ch, error, a);
   const reach = a.type === 'sleep' ? null : kind.reach?.(s, ch, a);
   if (reach && distance(ch.pos, reach.rect) > reach.range) return approach(s, events, ch);
+  const from = ch.current?.from; if (from) remember(s, ch, from);
   ch.current = null;
   if (a.type !== 'wait') ch.lastError = null;
   if (a.type === 'move') return;

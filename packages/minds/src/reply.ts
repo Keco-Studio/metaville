@@ -116,7 +116,7 @@ function unknownName(s: WorldState, a: Action): string | undefined {
   switch (a.type) {
     case 'gather': return lacks(a.targetId, s.nodes, s.piles);
     case 'craft': return lacks(a.recipe, r.recipes) ?? lacks(a.targetId, s.buildings);
-    case 'build': return 'siteId' in a ? lacks(a.siteId, s.buildings) ?? lacks(a.inviteId ?? null, s.characters) : 'repairId' in a ? lacks(a.repairId, s.buildings) : 'furnishId' in a ? lacks(a.furnishId, s.buildings) : 'area' in a ? undefined : lacks(a.kind, r.buildings);
+    case 'build': return 'pave' in a ? undefined : 'roadTo' in a ? lacks(a.roadTo, s.buildings) : 'siteId' in a ? lacks(a.siteId, s.buildings) ?? lacks(a.inviteId ?? null, s.characters) : 'repairId' in a ? lacks(a.repairId, s.buildings) : 'furnishId' in a ? lacks(a.furnishId, s.buildings) : 'area' in a ? undefined : lacks(a.kind, r.buildings);
     case 'eat': case 'post_offer': return lacks(a.item, r.items);
     case 'give': return lacks(a.targetId, s.characters) ?? lacks(a.item, r.items);
     case 'trade': return 'accept' in a ? lacks(a.accept, s.proposals) : lacks(a.targetId, s.characters) ?? lacks(a.give.item, r.items) ?? lacks(a.want.item, r.items);
@@ -124,7 +124,7 @@ function unknownName(s: WorldState, a: Action): string | undefined {
     case 'talk': return lacks(a.targetId, s.characters);
     case 'work_for': return a.employerId === 'treasury' ? undefined : lacks(a.employerId, s.characters);
     case 'befriend': case 'hunt': return lacks(a.targetId, s.creatures);
-    case 'petition': return 'lawId' in a ? lacks(a.lawId, s.laws) : 'area' in a ? lacks(a.area, s.plan?.areas ?? {}) : lacks(a.officeId, s.offices ?? {}) ?? lacks(a.choiceId, s.characters);
+    case 'petition': return 'road' in a ? undefined : 'lawId' in a ? lacks(a.lawId, s.laws) : 'area' in a ? lacks(a.area, s.plan?.areas ?? {}) : lacks(a.officeId, s.offices ?? {}) ?? lacks(a.choiceId, s.characters);
     default: return undefined;
   }
 }

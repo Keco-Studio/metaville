@@ -59,6 +59,8 @@ export type Character = {
 export type ActiveAction = { action: Action; path: Pos[]; phase: 'walking' | 'doing'; ticksLeft: number; repaths: number;
   /** The agreed job being done, for hired work. Set by the engine when the work begins. */
   agreementId?: Id;
+  /** Where they set out from, while the ways people go are counted. */
+  from?: Pos;
 };
 
 /** ownerId null means public. */
@@ -97,6 +99,13 @@ export const AREA_NAMES: Record<AreaUse, string> = { square: 'the town square', 
 export type Area = { x: number; y: number; w: number; h: number; by: Id; why: string; against: Id[] };
 export type TownPlan = { areas: Partial<Record<AreaUse, Area>>; /** What the town would not have, and until when it is not marked out again. */ rest?: Partial<Record<AreaUse, number>> };
 
+/** A way somebody went to work or to trade, and did so there. */
+export type Journey = { by: Id; from: Pos; to: Pos; tick: number };
+/** A road being laid: the tiles still to come, out of how many, to which building, why, at whose word, and who speaks against it. */
+export type RoadWork = { to: Id; tiles: Pos[]; of: number; by: Id; why: string; against: Id[] };
+/** The tiles people have paved, by number. Older paths are not among them. */
+export type Roads = { laid: number[]; going?: RoadWork; /** Until when the town will hear of no other. */ rest?: number };
+
 export type WorldState = {
   schema: 1;
   tick: number;
@@ -119,6 +128,10 @@ export type WorldState = {
   offices?: Record<string, OfficeState>;
   /** Left out while no ground is set aside. */
   plan?: TownPlan;
+  /** Left out while nobody may plan the town. */
+  journeys?: Journey[];
+  /** Left out until somebody has a road laid. */
+  roads?: Roads;
   /** The last 500. */
   sales: Sale[];
   treasury: number;

@@ -7,6 +7,7 @@ import { holderOf, usable } from './kinds';
 import { distance, footprint, isWalkable, tile, type Rect } from './path';
 import { recentPrice } from './market';
 import { choosing, officeWith, townSite } from './offices';
+import { canPay, nextRoad, nextTile, paveRefusal, tilePay } from './roads';
 import { STAKES, homeOn, meantFor, nextArea, useFor } from './plan';
 import { causeFor, has, isNewLand, reasonToBuild, siteOf } from './needs';
 import { canWorkOn, fee, isBuilder, isShared, missing, ready } from './sites';
@@ -52,7 +53,7 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!;
-  for (const habit of [heal, feed, rest, equip, sell, tend, choose, lead, raise, restock, repair, furnish, work, prepare, helpTown, oddJob, stay, shelter, evening, visit, shore, stroll]) {
+  for (const habit of [heal, feed, rest, equip, sell, tend, choose, lead, raise, restock, repair, furnish, work, prepare, layRoad, helpTown, oddJob, stay, shelter, evening, visit, shore, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
   }
@@ -273,7 +274,7 @@ export function townPlan(s: WorldState, ch: Character): Extract<Action, { town?:
 }
 function lead(s: WorldState, ch: Character): Action[] | null {
   const a = townPlan(s, ch); if (a) return [a];
-  const m = nextArea(s, ch); if (!m) return null;
+  const m = nextArea(s, ch), road = m ? null : nextRoad(s, ch); if (road) return [{ type: 'build', roadTo: road.to, why: road.why }]; if (!m) return null;
   const short = STAKES - holds(s, ch, 'wood');
   if (short <= 0) return [{ type: 'build', area: m.use, at: { x: m.x, y: m.y }, w: m.w, h: m.h, why: m.why }];
   const n = open(s, ch, x => own(s.rules.nodes, x.kind)?.item === 'wood');
@@ -391,6 +392,14 @@ function oddJob(s: WorldState, ch: Character): Action[] | null {
   return null;
 }
 
+/** How many stones they carry to a road at once. */
+const LOAD = 4;
+/** The road the town pays for: with stones of their own, or bought for less than the town gives for them laid. */
+function layRoad(s: WorldState, ch: Character): Action[] | null {
+  if (!nextTile(s) || !canPay(s)) return null;
+  if (paveRefusal(s, ch) === null) return Array.from({ length: Math.min(LOAD, holds(s, ch, 'stone'), s.roads!.going!.tiles.length) }, () => ({ type: 'build' as const, pave: true as const }));
+  const o = cheapest(s, ch, 'stone'); return o && o.unitPrice < tilePay(s) ? buy(ch, o, LOAD) : null;
+}
 function helpTown(s: WorldState, ch: Character): Action[] | null {
   if (s.treasury < fee(s)) return null;
   const worst = Math.min(...Object.values(s.buildings).filter(b => b.ownerId === null).map(b => b.condition));

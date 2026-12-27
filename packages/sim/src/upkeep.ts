@@ -13,6 +13,7 @@ import { mend } from './sickbed';
 import { feel, has, isNewLand, siteOf } from './needs';
 import { runOffices } from './offices';
 import { runPlan } from './plan';
+import { runRoads } from './roads';
 import { townBuys } from './town';
 
 const NEEDS_EVERY = 50;
@@ -32,6 +33,7 @@ export function runUpkeep(s: WorldState, events: WorldEvent[]): void {
   emit(context(s, events), 'hour_start', { hour: hourOf(s.tick) });
   runOffices(s, events);
   runPlan(s, events);
+  runRoads(s, events);
   if (hourOf(s.tick) === DAWN) dawn(s, events);
   if (hourOf(s.tick) === TOWN_SHOPS) townBuys(context(s, events));
 }

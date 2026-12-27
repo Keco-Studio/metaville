@@ -76,6 +76,15 @@ function scratch(size: number): typeof marks {
   return marks;
 }
 
+const maps = new WeakMap<number[], { n: number; on: Uint8Array }>();
+/** Which tiles people have paved, or null if there are none. */
+export function paved(s: WorldState): Uint8Array | null {
+  const laid = s.roads?.laid; if (!laid?.length) return null;
+  let hit = maps.get(laid);
+  if (hit?.n !== laid.length) { hit = { n: laid.length, on: new Uint8Array(s.width * s.height) }; for (const i of laid) hit.on[i] = 1; maps.set(laid, hit); }
+  return hit.on;
+}
+
 /** A* to the nearest tile within `range` of a block. Null when none can be reached. */
 export function pathTo(s: WorldState, from: Pos, goal: Rect, range: number): Pos[] | null {
   if (!inside(s, from.x, from.y) || !inside(s, goal.x, goal.y)) return null;
@@ -84,6 +93,8 @@ export function pathTo(s: WorldState, from: Pos, goal: Rect, range: number): Pos
   const { cost, came, seen, done, turn } = scratch(w * h);
   const left = (x: number, y: number): number => Math.max(0, Math.max(goal.x - x, 0, x - right) + Math.max(goal.y - y, 0, y - bottom) - range);
   // Every step costs 1 and the estimate is exact on open ground, so buckets by total cost beat a heap.
+  // Once there are roads a step costs 2 off them and 1 on them, as long as it takes.
+  const quick = paved(s);
   const buckets: number[][] = [];
   const push = (i: number, x: number, y: number): void => { (buckets[cost[i]! + left(x, y)] ??= []).push(i); };
   cost[start] = 0; seen[start] = turn; push(start, from.x, from.y);
@@ -99,12 +110,12 @@ export function pathTo(s: WorldState, from: Pos, goal: Rect, range: number): Pos
         for (let j = i; j !== start; j = came[j]!) path.push({ x: j % w, y: Math.floor(j / w) });
         return path.reverse();
       }
-      const next = cost[i]! + 1;
       for (let k = 0; k < STEPS.length; k++) {
         const nx = x + STEPS[k]![0], ny = y + STEPS[k]![1];
         if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
         const j = ny * w + nx;
         if (blocked[j] || solid(terrain[j]!)) continue;
+        const next = cost[i]! + (quick && !quick[j] ? 2 : 1);
         if (seen[j] !== turn || next < cost[j]!) { seen[j] = turn; cost[j] = next; came[j] = i; push(j, nx, ny); }
       }
     }
