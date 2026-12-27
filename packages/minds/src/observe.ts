@@ -64,10 +64,10 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
       const goodsShort = p.want.item ? Math.max(0, p.want.qty - have(p.want.item)) : 0, coinsShort = Math.max(0, p.want.coins - me.coins);
       const accept = goodsShort + coinsShort > 0 ? `You cannot accept: you are short of ${goods({ item: goodsShort ? p.want.item : null, qty: goodsShort, coins: coinsShort })}.` : `Accept: {"type":"trade","accept":"${p.id}"}`;
       return p.kind === 'work' ? `${nameOf(s, p.from)} (${p.from}) wants to work for you for ${p.want.coins} coins. ${accept}`
-        : `${nameOf(s, p.from)} (${p.from}) offers ${goods(p.give)} for your ${goods(p.want)}. ${accept}`;
+        : empty(p.give) ? `${nameOf(s, p.from)} (${p.from}) asks you for ${goods(p.want)} and gives nothing for it. ${accept}` : `${nameOf(s, p.from)} (${p.from}) offers ${goods(p.give)} for your ${goods(p.want)}. ${accept}`;
     })),
     section('Waiting for their answer', Object.values(s.proposals).filter(p => p.kind === 'trade' && p.from === id).slice(0, REQUESTS).map(p =>
-      `You offered ${nameOf(s, p.to)} (${p.to}) ${goods(p.give)} for ${goods(p.want)}. It is set aside until they answer, and comes back ${inTime(p.expiresTick - s.tick)} if they do not.`)),
+      empty(p.give) ? `You asked ${nameOf(s, p.to)} (${p.to}) for ${goods(p.want)} and offered nothing for it.` : `You offered ${nameOf(s, p.to)} (${p.to}) ${goods(p.give)} for ${goods(p.want)}. It is set aside until they answer, and comes back ${inTime(p.expiresTick - s.tick)} if they do not.`)),
     section('People near you', here.map(c => [`${nameOf(s, c.id)} (${c.id}), ${quoted(c.job, 30)}, ${far(c.pos)} tiles away`, c.status !== 'awake' && c.status, c.illUntil !== undefined && 'has a cold', c.hurtUntil !== undefined && 'wounded', feeling(own(me.relationships, c.id) ?? 0)].filter(Boolean).join(', '))),
     section('Others in town', [people.filter(c => !seen.has(c.id)).slice(0, 24).map(c => `${nameOf(s, c.id)} (${c.id}${c.status === 'asleep' ? ', asleep' : ''})`).join(', ')]),
     section('How people are', [inNeed(s, id)]),
@@ -150,6 +150,7 @@ function slower(s: WorldState, me: Character, recipe: string): string {
   return m ? ` (not your trade: it takes you three times as long as ${nameOf(s, m.id)}, who sells it)` : ' (not your trade: it takes you three times as long)';
 }
 /** How much of something they carry or have up for sale. */
+const empty = (b: { item: string | null; coins: number }): boolean => b.item === null && b.coins === 0;
 const stockOf = (s: WorldState, me: Character, item: string): number =>
   countItem(s, holderOf(me), item) + Object.values(s.offers).reduce((n, o) => n + (o.by === me.id && o.side === 'sell' && o.item === item ? o.qty : 0), 0);
 /** Enough of it that nobody would make more. One cook had thirty meals unsold, knew it, and cooked on. */

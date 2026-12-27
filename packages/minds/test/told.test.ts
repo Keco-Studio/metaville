@@ -98,3 +98,8 @@ test('who has gathered far more than they sell hears it, with the price they ask
   expect(told(w.id)).toContain('You have 309 wood unsold, and ask 14 each.');
   createItem(s, { kind: 'character', id: h.id }, 'herbs', 60); expect(told(h.id)).not.toContain('herbs unsold');
 });
+test('being asked for something with nothing in return is said plainly to both', () => {
+  const s = createWorld(1, 11), by = (job: string) => Object.values(s.characters).find(c => c.job === job)!, m = by('miller'), f = by('farmer'), nil = { item: null, qty: 0, coins: 0 };
+  s.proposals.p9 = { id: 'p9', kind: 'trade', from: f.id, to: m.id, give: { ...nil }, want: { ...nil, coins: 24 }, items: [], coins: 0, expiresTick: s.tick + 3000 };
+  expect(observe(s, m.id, none)).toContain(`Mira (${f.id}) asks you for 24 coins and gives nothing for it. Accept:`); expect(observe(s, f.id, none)).toContain(`You asked Tobin (${m.id}) for 24 coins and offered nothing for it.`);
+});

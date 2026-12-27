@@ -112,6 +112,11 @@ function hand(s: WorldState, from: Holder & Purse, to: Holder & Purse, b: Bundle
 export const goodsText = (b: Bundle): string => [b.item && `${b.qty} ${b.item}`, b.coins > 0 && `${b.coins} coins`].filter(Boolean).join(' and ') || 'nothing';
 /** The same exchange seen from the other side, whatever the price. */
 const mirrors = (p: Proposal, give: Bundle, want: Bundle): boolean => p.give.item === want.item && p.give.qty === want.qty && p.want.item === give.item && p.want.qty === give.qty;
+/** Whoever pays someone for goods has paid the bill that person sent them for the same sum. A miller once paid for the grain, then paid the bill for it. */
+function settleBill(s: WorldState, payer: Id, seller: Id, paid: Bundle, got: Bundle): void {
+  if (paid.coins === 0 || got.item === null) return;
+  for (const x of Object.values(s.proposals)) if (x.kind === 'trade' && x.from === seller && x.to === payer && x.give.item === null && x.give.coins === 0 && x.want.item === null && x.want.coins === paid.coins) closeProposal(s, x);
+}
 const alike = (a: Bundle, b: Bundle): boolean => a.item === b.item && a.qty === b.qty && a.coins === b.coins;
 export const trade: ActionKind<'trade'> = {
   reach: (s, _ch, a) => personReach(s, 'accept' in a ? own(s.proposals, a.accept)?.from ?? '' : a.targetId, 3),
@@ -145,6 +150,7 @@ export const trade: ActionKind<'trade'> = {
       if (!met && same) { same.expiresTick = s.tick + PROPOSAL_TICKS; return note(c, 'trade_proposed', { proposal: same.id }); }
       for (const p of before) closeProposal(s, p);
       if (!met) {
+        settleBill(s, ch.id, a.targetId, a.give, a.want);
         const id = propose(s, 'trade', ch.id, a.targetId, a.give, a.want);
         hand(s, holderOf(ch), { kind: 'proposal', id }, a.give);
         return note(c, 'trade_proposed', { proposal: id });
@@ -165,6 +171,7 @@ export const trade: ActionKind<'trade'> = {
     hand(s, holderOf(ch), holderOf(from), p.want);
     delete s.proposals[p.id];
     for (const x of Object.values(s.proposals)) if (x.kind === 'trade' && x.from === ch.id && x.to === from.id && mirrors(x, p.give, p.want)) closeProposal(s, x);
+    settleBill(s, from.id, ch.id, p.give, p.want); settleBill(s, ch.id, from.id, p.want, p.give);
     relate(ch.relationships, from.id, 2); relate(from.relationships, ch.id, 2);
     const goods = (b: Bundle): boolean => b.item !== null && b.coins === 0, money = (b: Bundle): boolean => b.item === null && b.coins > 0;
     if (goods(p.give) && money(p.want)) recordSale(c, from.id, ch.id, p.give.item!, p.give.qty, p.want.coins);
