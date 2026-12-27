@@ -13,6 +13,7 @@ import { SITE_STEPS, forAll, isBuilder, isShared, pullDown, siteRefusal, workOn 
 import { causeFor, feel, has, isNewLand } from './needs';
 import { buildingReach, frontReach, holderOf, inFront, isWhole, personReach, usable, type ActionKind } from './kinds';
 import { petition } from './laws';
+import { moveOn } from './residents';
 import { STAKES, markRefusal, meantFor, setAside } from './plan';
 import { STEP_TICKS, leastTicks } from './principles';
 import { walkFactor } from './nature';
@@ -155,6 +156,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         for (const id of learned) note({ ...c, actorId: id, targetId: ch.id }, 'learned_building', {});
         if (b.site!.step < SITE_STEPS) { note(c, 'site_worked', { kind: b.kind, step: b.site!.step, brought, stepped: stepped ? 1 : 0 }); return 'reported'; }
         delete b.site;
+        moveOn(Object.values(s.characters), b.kind, b.ownerId);
         const owner = own(s.characters, b.ownerId);
         const before = own(s.buildings, owner?.homeId ?? null);
         if (b.kind === 'house' && owner && (before?.ownerId !== owner.id || before.kind === 'hut')) { owner.homeId = b.id; if (before?.ownerId === owner.id) pullDown(s, before); }
