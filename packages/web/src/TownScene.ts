@@ -128,7 +128,8 @@ export class TownScene extends Phaser.Scene {
   setWorld(w: World): void {
     if (!this.world) this.pics.season = this.goal = w.season;
     this.world = w; this.scars = w.scars; this.tick = w.tick; this.jobs = []; this.fall = []; this.drops = [];
-    this.children.removeAll(true);
+    // `removeAll` only takes them off the list: they would go on being tapped, and keep the pictures of their names.
+    for (const o of [...this.children.list]) o.destroy();
     this.movers.clear(); this.things.clear(); this.chunks.clear(); this.shades.clear();
     this.opened.clear(); this.noteRooms(); this.passing = []; this.notePassing(); this.fires = [];
     this.lamps = []; this.turning = []; this.smoke = []; this.motes = []; this.pets = []; this.signs = []; this.outlines = [];
@@ -273,12 +274,16 @@ export class TownScene extends Phaser.Scene {
       for (let y = a.y + 2; y < low - 1; y += 2) edge.push([a.x, y, false], [right, y, false]);
       // The whole of it, faintly, so that its size can be told from afar.
       const whole = `area-${a.use}`; seen.add(whole); const o = this.stand(whole, a.x, low, () => this.pics.post(a.use, true), { shade: false, note: `${a.w} ${a.h}` });
-      // Near by, the posts are enough.
-      if (o) { const line = this.add.rectangle(a.x * TW, a.y * TH, a.w * TW, a.h * TH, AREA_COLOURS[a.use], 0.1).setOrigin(0).setStrokeStyle(5, AREA_COLOURS[a.use], 0.75).setDepth(DEPTH.shadow - 0.6); const under = this.add.rectangle(line.x, line.y, line.width, line.height).setOrigin(0).setStrokeStyle(11, 0x3a2418, 0.45).setDepth(line.depth - 0.01); this.outlines.push(under, line); o.parts.push(under, line); }
+      if (o) {
+        // One name for each, however its posts change or whatever lies under them.
+        const sign = this.add.text(o.image.x, o.image.y + 2, capital(AREA_NAMES[a.use].replace('the town ', '')), { fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: '12px', color: '#fff3d6', backgroundColor: '#5a3a2ee6', padding: { x: 5, y: 2 } }).setOrigin(0.3, 0).setResolution(2).setDepth(DEPTH.label - 1);
+        sign.setName(a.use).setData('y', sign.y); this.signs.push(sign); o.parts.push(sign); o.image.setVisible(false);
+        // Near by, the posts are enough.
+        const line = this.add.rectangle(a.x * TW, a.y * TH, a.w * TW, a.h * TH, AREA_COLOURS[a.use], 0.1).setOrigin(0).setStrokeStyle(5, AREA_COLOURS[a.use], 0.75).setDepth(DEPTH.shadow - 0.6); const under = this.add.rectangle(line.x, line.y, line.width, line.height).setOrigin(0).setStrokeStyle(11, 0x3a2418, 0.45).setDepth(line.depth - 0.01); this.outlines.push(under, line); o.parts.push(under, line);
+      }
       for (const [x, y, tall] of edge) {
         const id = `area-${a.use}-${x}-${y}`; if (w.terrain[Math.min(y, w.height - 1) * w.width + Math.min(x, w.width - 1)] === 'water') continue;
-        seen.add(id); const o = this.stand(id, x, y, () => this.pics.post(a.use, tall), { shade: tall, note: `${tall}` });
-        if (o && tall && x === a.x && y === low) { const sign = this.add.text(o.image.x, o.image.y + 2, capital(AREA_NAMES[a.use].replace('the town ', '')), { fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: '12px', color: '#fff3d6', backgroundColor: '#5a3a2ee6', padding: { x: 5, y: 2 } }).setOrigin(0.3, 0).setResolution(2).setDepth(DEPTH.label - 1); sign.setName(a.use).setData('y', sign.y); this.signs.push(sign); o.parts.push(sign); }
+        seen.add(id); this.stand(id, x, y, () => this.pics.post(a.use, tall), { shade: tall, note: `${tall}` });
       }
     }
     t.piles.forEach((p: Pile, i) => { const id = `pile-${i}-${p.pos.x}-${p.pos.y}`; seen.add(id); this.stand(id, p.pos.x + 0.5, p.pos.y + 0.5, () => this.pics.pile(), {}); });

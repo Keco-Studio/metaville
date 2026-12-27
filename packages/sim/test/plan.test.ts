@@ -120,3 +120,7 @@ test('a square marked out before there was a market is moved to where the market
   const hut = Object.values(t.s.buildings).find(b => !touch({ ...b.pos, w: 5, h: 4 }, old))!; for (const c of t.all) if (c.homeId === hut.id) c.homeId = null; hut.kind = 'market'; hut.ownerId = null;
   const n = nextArea(t.s, t.a)!; expect(n.use).toBe('square'); expect(front(t.s, n).whole).toBe(true);
 });
+test('while the market is still being built nobody is said to come to it', () => {
+  const t = town(), hut = Object.values(t.s.buildings)[0]!; hut.kind = 'market'; expect(whyPlan(t.s, 'square')).toContain('everyone comes to the market');
+  hut.site = { step: 0, builder: null } as never; expect(whyPlan(t.s, 'square')).toBe('a market is being built, and it needs free ground around it');
+});

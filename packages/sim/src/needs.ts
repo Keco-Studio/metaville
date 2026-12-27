@@ -82,7 +82,7 @@ export function siteOf(s: WorldState, ch: Character): Building | undefined {
 export function whyPlan(s: WorldState, use: AreaUse): string | null {
   if (use === 'farms') { const n = new Set(Object.values(s.nodes).flatMap(x => (x.kind === 'field' && x.ownerId ? [x.ownerId] : []))).size; return n >= 2 ? `${n} people have fields, and anybody may build right beside them` : null; }
   if (use === 'homes') { const n = Object.values(s.characters).filter(c => !c.lodged && (own(s.buildings, c.homeId)?.ownerId !== c.id || s.buildings[c.homeId!]!.kind === 'hut')).length; return n >= STUCK ? `${n} people live in huts or have no home of their own` : null; }
-  if (use === 'square') { const stuck = people(s, 'unsold'); return begun(s, 'market') ? 'everyone comes to the market, and anything may be built against it' : stuck >= STUCK ? noMarket(stuck) : null; }
+  if (use === 'square') { const stuck = people(s, 'unsold'); return Object.values(s.buildings).some(b => b.kind === 'market' && !b.site) ? 'everyone comes to the market, and anything may be built against it' : begun(s, 'market') ? 'a market is being built, and it needs free ground around it' : stuck >= STUCK ? noMarket(stuck) : null; }
   for (const [kind, trouble, times, why] of Object.values(TRADES)) if (WORKS.includes(kind) && !begun(s, kind)) { const n = together(s, trouble); if (n >= times) return why(n); }
   return null;
 }
