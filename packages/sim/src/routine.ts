@@ -53,7 +53,7 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!;
-  for (const habit of [heal, feed, rest, equip, sell, tend, choose, lead, raise, restock, repair, furnish, work, prepare, layRoad, helpTown, oddJob, stay, shelter, evening, visit, shore, stroll]) {
+  for (const habit of [heal, feed, rest, equip, sell, tend, choose, lead, raise, restock, repair, furnish, work, prepare, layRoad, helpTown, sideline, oddJob, stay, shelter, evening, visit, shore, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
   }
@@ -387,6 +387,29 @@ function oddJob(s: WorldState, ch: Character): Action[] | null {
     const spare = holds(s, ch, item) - keep(s, ch, item);
     if (spare > SPARE_TO_SELL) return [{ type: 'post_offer', side: 'sell', item, qty: spare, unitPrice: price }];
     const n = open(s, ch, x => own(s.rules.nodes, x.kind)?.item === item);
+    if (n) return gatherAt(n, 4);
+  }
+  return null;
+}
+
+/** What a piece has to bring over its materials before somebody of another trade takes it up. */
+const WORTH_IT = 4;
+/** With next to nothing, people take up what sells for far more than it is made of, and ask a little less for it than whoever lives by it. */
+function sideline(s: WorldState, ch: Character): Action[] | null {
+  if (!isNewLand(s) || ch.coins >= BROKE || !has(s, 'market')) return null;
+  const pays = Object.entries(s.rules.recipes).flatMap(([name, r]) => {
+    if (jobOf(ch).craft?.includes(name)) return [];
+    const offers = forSale(s, r.out), going = Math.min(recentPrice(s, r.out) ?? 0, ...offers.map(o => o.unitPrice)), cost = Object.entries(r.in).reduce((n, [i, k]) => n + k * (recentPrice(s, i) ?? own(FIRST_PRICE, i) ?? 5), 0);
+    return offers.some(o => o.by === ch.id) || offers.reduce((n, o) => n + o.qty, 0) >= enough(r.out) * 2 || (going - 1) * r.qty - cost < WORTH_IT ? [] : [{ name, r, ask: going - 1, gain: (going - 1) * r.qty - cost }];
+  }).sort((a, b) => b.gain - a.gain);
+  for (const { name, r, ask } of pays) {
+    const batch = own(SLOW, r.out) ? 2 : SPARE_TO_SELL + 1, have = holds(s, ch, r.out);
+    if (have >= batch) return [{ type: 'post_offer', side: 'sell', item: r.out, qty: have, unitPrice: ask }];
+    const place = r.building === null ? null : nearest(ch, Object.values(s.buildings).filter(b => b.kind === r.building && usable(s, b) && mayUse(s, ch.id, b.id)));
+    if (place === undefined) continue;
+    const lacks = Object.entries(r.in).find(([i, n]) => holds(s, ch, i) < n);
+    if (!lacks) return [{ type: 'craft', recipe: name, targetId: place?.id ?? null }];
+    const n = open(s, ch, x => own(s.rules.nodes, x.kind)?.item === lacks[0]);
     if (n) return gatherAt(n, 4);
   }
   return null;
