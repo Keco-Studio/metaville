@@ -74,7 +74,7 @@ function runEffect(c: RuleContext, f: Effect, most = Infinity): number {
     }
     case 'change_skill': {
       const p = whoCharacter(c, f.who), by = evalExpr(c, f.by);
-      if (p) p.skills[f.skill] = clampNeed((own(p.skills, f.skill) ?? 0) + by);
+      if (p && f.skill !== 'building') p.skills[f.skill] = clampNeed((own(p.skills, f.skill) ?? 0) + by);
       return 0;
     }
     case 'change_relationship': {

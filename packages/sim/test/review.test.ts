@@ -1,6 +1,6 @@
-import { type WorldState } from '@metaville/shared';
+import { type RuleChange, type WorldState } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { EXPERIMENTS, applyTick, causeFor, createWorld, probe, reasonToBuild, shelterOf } from '../src/index';
+import { EXPERIMENTS, applyTick, causeFor, createWorld, audit, isBuilder, lawful, optionsFor, probe, reasonToBuild, shelterOf } from '../src/index';
 import { plan } from './helpers';
 
 // What a second pair of eyes found on 27 December 2026.
@@ -29,4 +29,30 @@ test('ground marked out for an inn is no home and no roof, and a bed at the inn 
   // Once their house stands it is their home, and nobody pulls the inn down.
   k.driver = 'human'; k.skills.building = 9; s.buildings.b901 = { id: 'b901', kind: 'house', pos: { x: 40, y: 54 }, ownerId: k.id, condition: 100, site: { step: 4, has: { ...s.rules.buildings.house!.cost } } };
   applyTick(s, [plan(k.id, { type: 'build', siteId: 'b901' })]); for (let i = 0; i < 1500; i++) applyTick(s, []); expect(k.homeId).toBe('b901'); expect(s.buildings.b900).toBeDefined();
+});
+test('building is learned beside a builder and in no other way, whatever a recipe or a field is said to teach', () => {
+  const s = wild(), r = s.rules; const says = (c: RuleChange): string => { const x = lawful(s, [c]); return x.ok ? 'accepted' : x.reason; };
+  expect(says({ in: 'recipes', key: 'plank_by_hand', to: { ...r.recipes.plank_by_hand!, skill: 'building' } })).toContain('beside a builder'); expect(says({ in: 'nodes', key: 'field', to: { ...r.nodes.field!, skill: 'building' } })).toContain('beside a builder');
+  // Even where an older saved world has such a rule.
+  r.recipes.plank_by_hand!.skill = 'building'; const c = Object.values(s.characters).find(x => x.job === 'baker')!; c.driver = 'human'; c.items = [{ item: 'wood', qty: 20, bornDay: 1, wear: 0 }]; s.ledger.items.wood = (s.ledger.items.wood ?? 0) + 20;
+  for (let n = 0; n < 3; n++) { applyTick(s, [plan(c.id, { type: 'craft', recipe: 'plank_by_hand', targetId: null })]); for (let i = 0; i < 1500; i++) applyTick(s, []); } expect(c.items.some(k => k.item === 'plank')).toBe(true); expect(c.skills.building ?? 0).toBe(0); expect(isBuilder(c)).toBe(false);
+});
+for (const kind of ['house', 'market']) test(`an invited builder at work on a ${kind} cannot be swapped for another halfway, and is paid`, () => {
+  const s = wild(), all = Object.values(s.characters), owner = all[0]!, [b, other] = all.filter(c => c !== owner).slice(0, 2) as [typeof owner, typeof owner]; for (const c of all) c.driver = 'human'; b.job = other.job = 'carpenter';
+  s.buildings.b900 = { id: 'b900', kind, pos: { x: 48, y: 47 }, ownerId: owner.id, condition: 100, site: { step: 0, has: { ...s.rules.buildings[kind]!.cost }, builder: b.id } }; for (const [i, c] of [owner, b, other].entries()) c.pos = { x: 47 + i, y: 51 };
+  const had = b.coins; applyTick(s, [plan(b.id, { type: 'build', siteId: 'b900' })]); for (let i = 0; i < 100; i++) applyTick(s, []); expect(b.current).not.toBeNull();
+  applyTick(s, [plan(owner.id, { type: 'build', siteId: 'b900', inviteId: other.id })]); for (let i = 0; i < 700; i++) applyTick(s, []); expect(s.buildings.b900.site!.step).toBe(1); expect(b.coins).toBe(had + 4); expect(s.buildings.b900.site!.builder).toBe(b.id); expect(owner.lastError).toBe('busy'); expect(audit(s)).toEqual([]);
+  // Between two steps they may ask somebody else.
+  applyTick(s, [plan(owner.id, { type: 'build', siteId: 'b900', inviteId: other.id })]); for (let i = 0; i < 100; i++) applyTick(s, []); expect(s.buildings.b900.site!.builder).toBe(other.id);
+});
+test('one piece of work teaches one lesson at most, however a law cuts it up', () => {
+  const s = wild(), lesson = { do: 'change_skill', who: 'actor', skill: 'healing', by: 1 }, on = (key: string, ...effects: object[]): RuleChange => ({ in: 'triggers', key, to: { id: key, on: 'item_crafted', when: true, effects } });
+  expect(lawful(s, [on('practice', lesson)]).ok).toBe(true); expect(lawful(s, [on('practice', { ...lesson, by: 0.5 }, { ...lesson, by: 0.5 })]).ok).toBe(true); expect(lawful(s, [on('practice', lesson, lesson)]).ok).toBe(false); expect(lawful(s, [on('one', lesson), on('two', lesson)]).ok).toBe(false);
+  // Craft itself and what follows from crafting are one piece of work, and so is a law added to an earlier one.
+  const craft = s.rules.actions.craft; expect(lawful(s, [on('one', lesson), { in: 'actions', key: 'craft', to: { ...craft, effects: [...craft.effects, lesson] } }]).ok).toBe(false);
+  const first = lawful(s, [on('one', lesson)]); if (!first.ok) throw new Error(first.reason); s.rules = first.rules; expect(lawful(s, [on('two', lesson)]).ok).toBe(false); expect(lawful(s, [{ in: 'values', key: 'work.public_wage', to: 5 }]).ok).toBe(true);
+});
+test('a player is told the wage that is really paid', () => {
+  const s = wild(), all = Object.values(s.characters), a = all[0]!, b = all.find(c => c.job === 'carpenter')!; s.rules.values['work.public_wage'] = 4.5; s.buildings.b900 = { id: 'b900', kind: 'house', pos: { x: 48, y: 47 }, ownerId: a.id, condition: 100, site: { step: 0, has: {} } };
+  a.pos = b.pos = { x: 48, y: 51 }; expect(optionsFor(s, a.id).find(o => o.label.startsWith(`Ask ${b.name} to build`))!.label).toContain('4 coins a step');
 });

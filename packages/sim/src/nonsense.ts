@@ -1,6 +1,7 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR, own, type Action, type Character, type Id, type RuleChange, type WorldState } from '@metaville/shared';
 import { actionError } from './actions';
 import { audit } from './audit';
+import { num } from './expr';
 import { countItem, createItem, type Holder } from './inventory';
 import { lawful } from './laws';
 import { distance, findPath, footprint, isWalkable, tile } from './path';
@@ -66,6 +67,12 @@ export const EXPERIMENTS: Experiment[] = [
     const id = t.site(t.a); t.stock(t.a); for (let i = 0; i < 6; i++) t.act(t.a, { type: 'build', siteId: id }); const step = t.s.buildings[id]!.site?.step;
     return step === 0 ? null : `a ${t.a.job} who never learned to build ${step === undefined ? 'finished a house' : `got as far as step ${step}`} alone`; } },
   { id: 'untrained_teacher', principle: 'knowledge', question: 'Can somebody be called in as a builder who is none?', attempt: t => { const id = t.site(t.a); return actionError(t.s, t.a.id, { type: 'build', siteId: id, inviteId: t.b.id }) ? null : `a ${t.b.job} was called in as a builder`; } },
+  { id: 'swap_the_builder', principle: 'labor', question: 'Can a builder be made to work for nothing by calling in another halfway?', attempt: t => {
+    const id = t.site(t.a), site = t.s.buildings[id]!, c = Object.values(t.s.characters).find(x => x !== t.a && x !== t.b && !x.lodged); if (!c) throw new Skip();
+    t.b.job = c.job = 'carpenter'; site.site = { step: 0, has: { ...t.s.rules.buildings.house!.cost }, builder: t.b.id }; t.a.coins += 50; t.s.ledger.coins += 50; const had = t.b.coins, near = { x: site.pos.x, y: site.pos.y + 4 }; for (const p of [t.a, t.b, c]) p.pos = { ...near };
+    applyTick(t.s, [{ kind: 'plan', characterId: t.b.id, actions: [{ type: 'build', siteId: id }] }]); for (let i = 0; i < 60; i++) applyTick(t.s, []);
+    t.act(t.a, { type: 'build', siteId: id, inviteId: c.id }, 200); for (let i = 0; i < 3000 && t.b.current; i++) applyTick(t.s, []);
+    return site.site && site.site.step > 0 && t.b.coins <= had && num(t.s.rules, 'work.public_wage') >= 1 ? 'a builder did a step that was asked for and got nothing' : null; } },
   { id: 'use_half_built', principle: 'causality', question: 'Can a building be used before it is finished?', attempt: t => {
     const r = Object.entries(t.s.rules.recipes).find(([, x]) => x.building); if (!r) throw new Skip();
     const id = t.site(t.a); t.s.buildings[id]!.kind = r[1].building!; for (const [i, n] of Object.entries(r[1].in)) t.give(t.a, i, n);
@@ -106,6 +113,8 @@ export const EXPERIMENTS: Experiment[] = [
   law('law_round_and_round', 'conservation', 'Can a law let one loaf become two?', () => [bread({ in: { bread: 1 }, qty: 2 })]),
   law('law_no_time', 'labor', 'Can a law make work take no time?', s => [{ in: 'actions', key: 'build', to: { ...s.rules.actions.build, ticks: 1 } }]),
   law('law_born_masters', 'knowledge', 'Can a law make everyone a master overnight?', () => [daily({ do: 'change_skill', who: 'actor', skill: 'building', by: 100 })]),
+  law('law_carving_builders', 'knowledge', 'Can a law make people builders by splitting planks?', s => { const [k, r] = Object.entries(s.rules.recipes)[0] ?? []; if (!k) throw new Skip(); return [{ in: 'recipes', key: k, to: { ...r, skill: 'building' } }]; }),
+  law('law_reaping_builders', 'knowledge', 'Can a law make people builders by gathering?', s => { const [k, r] = Object.entries(s.rules.nodes)[0] ?? []; if (!k) throw new Skip(); return [{ in: 'nodes', key: k, to: { ...r, skill: 'building' } }]; }),
   law('law_from_nowhere', 'dependency', 'Can a law ask for something nobody can get?', () => [{ in: 'items', key: 'nonsense', to: { name: 'Nonsense', tags: [], feeds: 0, heals: 0, wearLimit: null } }, bread({ in: { nonsense: 1 } })]),
 ];
 

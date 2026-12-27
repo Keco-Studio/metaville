@@ -24,7 +24,7 @@ export * from './worldgen';
 export * from './routine';
 export * from './residents';
 export { holderOf, usable } from './kinds';
-export { SITE_STEPS, canWorkOn, forAll, isBuilder, isShared, missing, ready, siteRefusal } from './sites';
+export { SITE_STEPS, canWorkOn, fee, forAll, isBuilder, isShared, missing, ready, siteRefusal } from './sites';
 export { EXPERIMENTS, probe, type Finding, type Probe } from './nonsense';
 export { choosing, officeWith, tally, townSite } from './offices';
 export { causeFor, has, isNewLand, lacks, reasonToBuild, siteOf } from './needs';

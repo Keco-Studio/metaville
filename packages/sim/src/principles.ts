@@ -18,8 +18,10 @@ export function unnatural(s: WorldState, before: RuleSet, after: RuleSet): strin
   const recipes = fresh(after.recipes, before.recipes), buildings = fresh(after.buildings, before.buildings);
   for (const [k, r] of recipes) {
     if (Object.keys(r.in).length === 0) out.push(`recipes.${k}: everything is made of something`);
+    if (r.skill === 'building') out.push(`recipes.${k}: ${TAUGHT}`);
     if (r.ticks < QUICKEST) out.push(`recipes.${k}: work takes time, at least ${QUICKEST} ticks`);
   }
+  for (const [k, x] of fresh(after.nodes, before.nodes)) if (x.skill === 'building') out.push(`nodes.${k}: ${TAUGHT}`);
   for (const [k, b] of buildings) if (Object.keys(b.cost).length === 0) out.push(`buildings.${k}: everything is built of something`);
   if (recipes.length > 0) { const loop = gain(after); if (loop && !gain(before)) out.push(`recipes: ${loop} could be made into more ${loop}, round and round, from nothing`); }
   for (const n of WORK) {
@@ -28,6 +30,7 @@ export function unnatural(s: WorldState, before: RuleSet, after: RuleSet): strin
     if (!(evalExpr(c, after.actions[n].ticks) >= base * LEAST_SHARE)) out.push(`actions.${n}: work takes time, at least a tenth of what it takes now`);
   }
   for (const n of Object.keys(after.actions) as (keyof RuleSet['actions'])[]) if (JSON.stringify(after.actions[n].effects) !== JSON.stringify(before.actions[n].effects)) effects(`actions.${n}`, after.actions[n].effects, out, n);
+  lessons(before, after, out);
   for (const t of after.triggers) if (!before.triggers.some(o => JSON.stringify(o) === JSON.stringify(t))) effects(`triggers.${t.id}`, t.effects, out, t.on);
   const can = obtainable(s, after), could = obtainable(s, before);
   const lost = new Set(Object.values(after.buildings).flatMap(b => Object.keys(b.cost)).filter(i => could.has(i) && !can.has(i)));
@@ -36,6 +39,21 @@ export function unnatural(s: WorldState, before: RuleSet, after: RuleSet): strin
   for (const [k, needs] of [...recipes.map(([k, r]) => [`recipes.${k}`, Object.keys(r.in)] as const), ...buildings.map(([k, b]) => [`buildings.${k}`, Object.keys(b.cost)] as const)])
     for (const i of needs) if (!can.has(i) && !lost.has(i)) out.push(`${k} needs ${i}, which nobody can get anywhere`);
   return out;
+}
+
+const TAUGHT = 'building is learned beside a builder at work, not in any other way';
+/** What an event comes from: the action and all that follows from it are one piece of work. */
+const FROM: Record<string, string> = { item_gathered: 'gather', item_crafted: 'craft', building_built: 'build' };
+/** How much one piece of work teaches of each skill, over everything the law says about it. */
+function taught(r: RuleSet): Map<string, number> {
+  const sum = new Map<string, number>(), add = (work: string, list: Effect[]): void => { for (const f of list) if (f.do === 'change_skill') { const k = `${work}: ${f.skill}`; sum.set(k, (sum.get(k) ?? 0) + (typeof f.by === 'number' ? Math.max(0, f.by) : Infinity)); } };
+  for (const [n, a] of Object.entries(r.actions)) add(n, a.effects);
+  for (const t of r.triggers) add(own(FROM, t.on) ?? t.on, t.effects);
+  return sum;
+}
+function lessons(before: RuleSet, after: RuleSet, out: string[]): void {
+  const was = taught(before);
+  for (const [k, n] of taught(after)) if (n > LESSON && n > (was.get(k) ?? 0)) out.push(`${k} is learned bit by bit, at most ${LESSON} in all for one piece of work`);
 }
 
 /** Doing any of these, or what comes of it, can teach a trade. */
@@ -47,9 +65,8 @@ function effects(at: string, list: Effect[], out: string[], /** The action, or f
     if (f.do === 'destroy_item') used += n(f.qty) ?? 0;
     if (f.do === 'create_item' && (made += n(f.qty) ?? Infinity) > used) short = true;
     if (f.do === 'mint_coins' && f.to !== 'treasury') out.push(`${at}: new coins come from the town's treasury; pay people out of that`);
-    if (f.do === 'change_skill' && f.skill === 'building') out.push(`${at}: building is learned beside a builder at work, not from a law`);
+    if (f.do === 'change_skill' && f.skill === 'building') out.push(`${at}: ${TAUGHT}`);
     else if (f.do === 'change_skill' && !DOING.has(on)) out.push(`${at}: a skill is learned by doing the work: change it in gather, craft, hunt or when something was gathered or made`);
-    if (f.do === 'change_skill' && (n(f.by) ?? Infinity) > LESSON) out.push(`${at}: skill is learned bit by bit, at most ${LESSON} at a time`);
   }
   if (short) out.push(`${at}: things cannot come from nothing; first use up as much as is made, or move what is there`);
 }

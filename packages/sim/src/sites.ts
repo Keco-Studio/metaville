@@ -25,7 +25,7 @@ export function ready(s: WorldState, b: Building): boolean {
   return there >= Math.ceil((all * (b.site!.step + 1)) / SITE_STEPS);
 }
 /** In whole coins, as for all town work. */
-const fee = (s: WorldState): number => Math.floor(num(s.rules, 'work.public_wage'));
+export const fee = (s: WorldState): number => Math.floor(num(s.rules, 'work.public_wage'));
 /** Who pays an invited builder: whoever is building, or the town for what everyone will use. */
 const paysFor = (s: WorldState, b: Building, by: Character): Character | 'town' | null =>
   b.site!.builder !== by.id || b.ownerId === by.id ? null : forAll(b) ? 'town' : own(s.characters, b.ownerId) ?? null;

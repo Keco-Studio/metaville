@@ -1,4 +1,4 @@
-import { TICKS_PER_DAY, isNight, own, type Action, type ActionError, type ActionName, type Character, type Cond, type Expr, type Id, type Pos, type Proposal, type WorldEvent, type WorldState } from '@metaville/shared';
+import { type Building, TICKS_PER_DAY, isNight, own, type Action, type ActionError, type ActionName, type Character, type Cond, type Expr, type Id, type Pos, type Proposal, type WorldEvent, type WorldState } from '@metaville/shared';
 import { hunt } from './beasts';
 import { befriend, helpFactor } from './creatures';
 import { inSickbed, poorly, sickbedFor } from './sickbed';
@@ -24,6 +24,8 @@ const UNREACHABLE_REST = 25;
 const MAX_REPATHS = 10;
 /** Five minutes before habit tries the same thing again. */
 const AVOID_TICKS = 1500;
+/** Whether the builder who was asked is doing a step there, or on the way to it: they are paid for that one before anybody takes their place. */
+const atWork = (s: WorldState, b: Building): boolean => { const a = own(s.characters, b.site?.builder ?? null)?.current?.action; return a?.type === 'build' && 'siteId' in a && a.siteId === b.id && !a.inviteId; };
 export const WALKING = 'walking';
 const REPAIR = 25;
 
@@ -117,7 +119,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       if ('siteId' in a) { const b = own(s.buildings, a.siteId); if (!b?.site) return 'bad_target';
         if (!a.inviteId) return siteRefusal(s, b, ch);
         const guest = own(s.characters, a.inviteId);
-        return !guest || guest === ch || !isBuilder(guest) ? 'bad_target' : guest.status === 'asleep' ? 'asleep' : b.ownerId === ch.id || forAll(b) ? null : 'not_allowed'; }
+        return !guest || guest === ch || !isBuilder(guest) ? 'bad_target' : guest.status === 'asleep' ? 'asleep' : b.ownerId !== ch.id && !forAll(b) ? 'not_allowed' : guest.id !== b.site.builder && atWork(s, b) ? 'busy' : null; }
       if ('repairId' in a) {
         const b = own(s.buildings, a.repairId);
         if (!b || b.site) return 'bad_target';

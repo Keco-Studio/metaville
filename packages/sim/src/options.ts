@@ -3,12 +3,12 @@ import { FURNISH_PLANKS, PIECES, plainHome } from './furnish';
 import { actionError } from './actions';
 import { distance, footprint, isWalkable, tile } from './path';
 import { causeFor, isNewLand } from './needs';
-import { SITE_STEPS, forAll, isBuilder, missing } from './sites';
+import { SITE_STEPS, fee, forAll, isBuilder, missing } from './sites';
 import { hired, recentPrice } from './market';
 import { FIRST_PRICE, townPlan } from './routine';
 
 const reasons: Record<ActionError, string> = {
-  no_reason: 'Nothing calls for that building now.',  blocks_way: 'That would close the only way through.', not_enabled: 'The law forbids this action.', not_allowed: 'You do not have permission.',
+  busy: 'The builder is at work on it. Ask again when this step is done.', no_reason: 'Nothing calls for that building now.',  blocks_way: 'That would close the only way through.', not_enabled: 'The law forbids this action.', not_allowed: 'You do not have permission.',
   unreachable: 'There is no path there.', bad_target: 'That is no longer available.',
   no_item: 'You do not have enough of the required goods.', no_coins: 'You do not have enough coins.',
   no_tool: 'You need a tool.', empty: 'Nothing is left here.', asleep: 'They are asleep.', invalid: 'Check the items and amounts.',
@@ -51,7 +51,7 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
   for (const b of buildings) if (b.site && (b.ownerId === id || forAll(b) || b.site.builder === id)) {
     const name = s.rules.buildings[b.kind]!.name.toLowerCase(), lacks = missing(s, b), mine = b.ownerId === id || forAll(b);
     add('here', `Build on at the ${name} · step ${b.site.step + 1} of ${SITE_STEPS}${lacks.length ? ` · still needs ${lacks.map(([i, n]) => some(n, i)).join(' and ')}` : ''}`, { type: 'build', siteId: b.id });
-    if (mine && !isBuilder(c)) for (const p of nearby(s.characters)) if (p !== c && isBuilder(p)) add('people', `Ask ${p.name} to build the ${name} · ${coins(Number(s.rules.values['work.public_wage']))} a step`, { type: 'build', siteId: b.id, inviteId: p.id });
+    if (mine && !isBuilder(c)) for (const p of nearby(s.characters)) if (p !== c && isBuilder(p)) add('people', `Ask ${p.name} to build the ${name} · ${coins(fee(s))} a step`, { type: 'build', siteId: b.id, inviteId: p.id });
   }
   const plan = townPlan(s, c);
   if (plan) add('here', `Mark out ${s.rules.buildings[plan.kind]!.name.toLowerCase()} for everyone · ${plan.why}`, plan);

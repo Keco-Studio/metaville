@@ -1,5 +1,5 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Building, type Character, type Id, type Law, type Offer, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { beastBy, SITE_STEPS, has, choosing, forAll, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
+import { beastBy, SITE_STEPS, has, choosing, fee, forAll, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
 
 export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[]; /** Coins and goods handed over for nothing back, within a day. */ paid?: string[] };
@@ -113,7 +113,7 @@ function offices(s: WorldState, me: Character): string {
 /** What somebody has a reason to build, and how far along what they have to do with is. */
 function building(s: WorldState, me: Character): string {
   if (!s.rules.actions.build.enabled) return '';
-  const lines: string[] = [], wage = Number(s.rules.values['work.public_wage']), write = (a: object): string => JSON.stringify({ type: 'build', ...a });
+  const lines: string[] = [], wage = fee(s), write = (a: object): string => JSON.stringify({ type: 'build', ...a });
   const reason = siteOf(s, me) ? null : reasonToBuild(s, me), at = reason && placeFor(s, me, reason.kind);
   if (reason && at) lines.push(`You have a reason to build a ${kindName(reason.kind)}: ${reason.why}. It takes ${list(Object.entries(s.rules.buildings[reason.kind]!.cost))}, which can come later. Mark out the ground: ${write({ kind: reason.kind, at, why: reason.why })}`);
   const sites = Object.values(s.buildings).filter(b => b.site && (b.ownerId === me.id || forAll(b) || b.site.builder === me.id)).slice(0, SITES);
@@ -132,7 +132,7 @@ const list = (all: [string, number][]): string => all.map(([i, n]) => `${n} ${i}
 /** For who has all the materials and does not know how. */
 function askBuilder(s: WorldState, me: Character, b: Building, write: (a: object) => string): string {
   const who = Object.values(s.characters).filter(c => c.id !== me.id && isBuilder(c) && c.status === 'awake').sort((x, y) => distance(tile(x.pos), tile(me.pos)) - distance(tile(y.pos), tile(me.pos))).slice(0, EACH);
-  return `You have not learned to build. ${who.length === 0 ? 'Nobody who can is awake.' : `${who.map(c => `${nameOf(s, c.id)} (${c.id})`).join(' and ')} can. Ask, for ${s.rules.values['work.public_wage']} coins a step${forAll(b) ? ', which the town pays' : ''}: ${write({ siteId: b.id, inviteId: who[0]!.id })}`}`;
+  return `You have not learned to build. ${who.length === 0 ? 'Nobody who can is awake.' : `${who.map(c => `${nameOf(s, c.id)} (${c.id})`).join(' and ')} can. Ask, for ${fee(s)} coins a step${forAll(b) ? ', which the town pays' : ''}: ${write({ siteId: b.id, inviteId: who[0]!.id })}`}`;
 }
 
 /** What something goes for now: the cheapest on the market, or else what it sold for lately. */
@@ -333,6 +333,6 @@ function market(s: WorldState, me: Character): string {
 }
 
 function townWork(s: WorldState): string {
-  const worn = Object.values(s.buildings).filter(b => b.ownerId === null && b.condition < 100), wage = Number(s.rules.values['work.public_wage']);
+  const worn = Object.values(s.buildings).filter(b => b.ownerId === null && b.condition < 100), wage = fee(s);
   return section('Town work', [worn.length > 0 && s.treasury >= wage && s.rules.actions.work_for.enabled && `Repair the ${worn[0]!.kind} for ${wage} coins: {"type":"work_for","employerId":"treasury","wage":${wage}}`]);
 }

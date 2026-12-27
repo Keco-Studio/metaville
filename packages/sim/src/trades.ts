@@ -11,6 +11,8 @@ export const UNTRAINED = 3;
 /** What a building can be mended with: whatever it is built of. A well of stone used to be mended with planks. */
 export const mendsWith = (s: WorldState, b: Building): string[] => { const made = Object.keys(own(s.rules.buildings, b.kind)?.cost ?? {}); return made.length > 0 ? made : ['plank']; };
 export const learn = (ch: Character, skill: string): void => {
+  // That is learned beside a builder, step by step, and in no other way.
+  if (skill === 'building') return;
   ch.skills[skill] = clampNeed(Math.round(((own(ch.skills, skill) ?? 0) + 0.1) * 10) / 10);
 };
 

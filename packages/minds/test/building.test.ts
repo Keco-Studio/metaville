@@ -25,6 +25,7 @@ test('who is building is told what is missing, who can build, and what to do nex
   s.treasury += miner.coins - 3; miner.coins = 3; expect(told(s, miner.id)).toContain('You cannot pay them: each step costs 4 coins and you have 3'); expect(told(s, carpenter.id)).toContain(`${miner.name} cannot pay you now`); s.treasury -= 40; miner.coins = 43;
   t = told(s, carpenter.id); expect(t).toMatch(new RegExp(`${miner.name}'s house \\(b900\\).*${miner.name} asked you.*4 coins`)); expect(offered(t)).toContainEqual({ type: 'build', siteId: 'b900' });
   expect(told(s, by('baker').id)).not.toContain('b900');
+  s.rules.values['work.public_wage'] = 4.5; expect(told(s, carpenter.id)).toContain('for 4 coins a step'); expect(told(s, carpenter.id)).not.toContain('4.5');
 });
 test('a site is no place to go to yet, a hut is somebody\'s home, and there is no inn to meet at before there is one', () => {
   const { s, by } = town(), c = by('baker'); s.buildings.b900 = { id: 'b900', kind: 'market', pos: { x: 48, y: 47 }, ownerId: c.id, condition: 100, site: { step: 2, has: {} } }; s.tick = 18 * 3000;
