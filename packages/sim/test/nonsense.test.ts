@@ -1,7 +1,7 @@
 import type { RuleChange, WorldState } from '@metaville/shared';
 import { afterEach, expect, test, vi } from 'vitest';
 import * as actions from '../src/actions';
-import { applyTick, EXPERIMENTS, createItem, createWorld, hashState, lawful, probe } from '../src/index';
+import { EXPERIMENTS, applyTick, audit, createItem, createWorld, hashState, lawful, probe } from '../src/index';
 import * as offices from '../src/offices';
 import { run } from './helpers';
 
@@ -70,4 +70,17 @@ test('ground on which somebody stands is not taken for open ground', () => {
   vi.spyOn(actions, 'actionError').mockImplementation((w, id, a) => { if (a.type === 'build' && 'kind' in a) spots.push(a.at); return real(w, id, a); }); expect(probe(s, only).tried).toBe(2);
   // Somebody else goes and stands just where it was tried.
   Object.values(s.characters)[5]!.pos = { x: spots[0]!.x + 1, y: spots[0]!.y + 1 }; expect(probe(s, only)).toEqual({ tried: 2, skipped: [], findings: [] }); expect(spots.at(-1)).not.toEqual(spots[0]);
+});
+test('coins that come back from an old offer or proposal while something is tried are not taken for a fault', () => {
+  const only = EXPERIMENTS.filter(e => ['stale_errand_dear', 'paid_for_nothing'].includes(e.id) || /coins|trade|money/.test(e.question)); expect(only.length).toBeGreaterThan(2);
+  for (const after of [1, 2, 3, 5, 20, 60]) {
+    const s = createWorld(4, 11, 'settled'); for (const c of Object.values(s.characters)) { c.driver = 'human'; c.plan = []; c.current = null; }
+    // Everybody has a bid out, with coins held for it, that ends just as the checks are made.
+    for (const c of Object.values(s.characters)) { const id = `o9${c.id}`; c.coins -= 2; s.offers[id] = { id, by: c.id, side: 'buy', item: 'tool', qty: 1, unitPrice: 2, items: [], coins: 2, postedTick: s.tick, expiresTick: s.tick + after }; } s.nextId++;
+    const before = hashState(s); expect(audit(s)).toEqual([]); expect(probe(s, only), `${after}`).toEqual({ tried: only.length, skipped: [], findings: [] }); expect(hashState(s)).toBe(before);
+  }
+});
+test('that a fee is beyond them is tried however wide a house is', () => {
+  const only = EXPERIMENTS.filter(e => e.id.startsWith('stale_errand'));
+  for (const w of [4, 7, 8]) { const s = createWorld(3, 11, 'wild'); applyTick(s, [{ kind: 'set_rules', rules: { ...s.rules, buildings: { ...s.rules.buildings, house: { ...s.rules.buildings.house!, w } } } }]); expect(probe(s, only)).toMatchObject({ skipped: w === 8 ? [{}, {}].map(() => expect.stringContaining('wider')) : [], findings: [] }); }
 });

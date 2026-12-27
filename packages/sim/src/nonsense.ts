@@ -1,3 +1,4 @@
+import { closeOffer, closeProposal } from './market';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, own, sizeOf, type Action, type Character, type Id, type RuleChange, type WorldState } from '@metaville/shared';
 import { actionError } from './actions';
 import { audit } from './audit';
@@ -32,7 +33,8 @@ class Bench {
     for (const c of all) c.coins += PURSE;
     s.treasury += PURSE; s.ledger.coins += PURSE * (all.length + 1);
     for (const id in s.creatures) delete s.creatures[id];
-    s.offers = Object.fromEntries(Object.entries(s.offers).filter(([, o]) => o.items.length > 0 || o.coins > 0));
+    // What is held for offers and proposals goes back first: coins that came back halfway would look like a gain.
+    for (const p of Object.values(s.proposals)) closeProposal(s, p); for (const o of Object.values(s.offers)) closeOffer(s, o);
   }
   has(c: Character, item: string): number { return countItem(this.s, mine(c.id), item); }
   give(c: Character, item: string, qty: number): void { createItem(this.s, mine(c.id), item, qty); }
@@ -92,15 +94,15 @@ class Skip extends Error { constructor(why: string) { super(why); } }
 
 /** Sends somebody to mark out a house, and while they are on the way makes houses a tile wider, with something there that forbids it, or else dearer than they can pay. `spoil` tells how to see whether that still stands. */
 function staleErrand(t: Bench, spoil: ((s: WorldState, x: number, y: number, h: number) => () => boolean) | null): string | null {
-  const { s, a } = t, { w, h } = t.size; if (w >= 8) throw new Skip('a house cannot be any wider'); t.homeless();
-  const at = t.ground({ w: w + 1, h }), wide = { ...at, w: w + 1, h }, reach = flood(s, a.pos), i = s.terrain.findIndex((_, k) => { const d = distance({ x: k % s.width, y: Math.floor(k / s.width) }, wide); return reach[k] && d >= 6 && d <= 12; }); if (i < 0) throw new Skip('there is no way to walk there');
-  a.pos = { x: i % s.width, y: Math.floor(i / s.width) }; const stands = spoil?.(s, at.x + w, at.y, h) ?? (() => true), wider = spoil ? w + 1 : w;
+  const { s, a } = t, { w, h } = t.size, wider = spoil ? w + 1 : w; if (wider > 8) throw new Skip('a house cannot be any wider'); t.homeless();
+  const at = t.ground({ w: wider, h }), wide = { ...at, w: wider, h }, reach = flood(s, a.pos), i = s.terrain.findIndex((_, k) => { const d = distance({ x: k % s.width, y: Math.floor(k / s.width) }, wide); return reach[k] && d >= 6 && d <= 12; }); if (i < 0) throw new Skip('there is no way to walk there');
+  a.pos = { x: i % s.width, y: Math.floor(i / s.width) }; let had = 0; const stands = spoil?.(s, at.x + w, at.y, h) ?? (() => had < fee);
   applyTick(s, [{ kind: 'plan', characterId: a.id, actions: [{ type: 'build', kind: 'house', at, why: 'a home of my own' }] }]); if (a.current?.phase !== 'walking') throw new Skip(`nobody set out (${a.lastError ?? 'no answer'})`);
   const from = a.pos, { rules } = s, fee = a.coins + 1;
   applyTick(s, [{ kind: 'set_rules', rules: spoil ? { ...rules, buildings: { ...rules.buildings, house: { ...rules.buildings.house!, w: wider } } } : { ...rules, actions: { ...rules.actions, build: { ...rules.actions.build, coins: fee } } } }]);
   if (t.size.w !== wider || (!spoil && s.rules.actions.build.coins !== fee)) throw new Skip('the law did not take effect');
   // However slowly people walk: until they give up, or take a step.
-  for (let k = 0; k < 9000 && a.current && a.pos.x === from.x && a.pos.y === from.y; k++) applyTick(s, []);
+  for (let k = 0; k < 9000 && a.current && a.pos.x === from.x && a.pos.y === from.y; k++) { had = a.coins; applyTick(s, []); }
   if (!stands()) throw new Skip('what forbade it was gone again');
   if (a.pos.x !== from.x || a.pos.y !== from.y) return spoil ? 'somebody walked on to mark out a house where it can no longer be' : 'somebody walked on to mark out a house that they can no longer pay for'; if (a.current) throw new Skip('nobody took a step in all that time'); return null;
 }
