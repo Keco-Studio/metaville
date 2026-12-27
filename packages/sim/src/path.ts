@@ -112,6 +112,16 @@ export function pathTo(s: WorldState, from: Pos, goal: Rect, range: number): Pos
   return null;
 }
 
+/** The shortest way off a piece of ground that somebody stands on, to right beside it on any side. Null if there is none. */
+export function wayOff(s: WorldState, from: Pos, r: Rect): Pos[] | null {
+  const came = new Map<number, number>([[from.y * s.width + from.x, -1]]), next = [from];
+  for (const p of next) {
+    if (distance(p, r) === 1) { const path: Pos[] = []; for (let i = p.y * s.width + p.x; came.get(i)! >= 0; i = came.get(i)!) path.push({ x: i % s.width, y: Math.floor(i / s.width) }); return path.reverse(); }
+    for (const [dx, dy] of STEPS) { const q = { x: p.x + dx, y: p.y + dy }, i = q.y * s.width + q.x; if (isWalkable(s, q) && !came.has(i)) { came.set(i, p.y * s.width + p.x); next.push(q); } }
+  }
+  return null;
+}
+
 /** `adjacent` stops next to the target, or next to the building standing there. */
 export function findPath(s: WorldState, from: Pos, to: Pos, adjacent: boolean): Pos[] | null {
   if (!adjacent) return isWalkable(s, to) ? pathTo(s, from, tile(to), 0) : null;

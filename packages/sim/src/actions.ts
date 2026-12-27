@@ -17,7 +17,7 @@ import { STAKES, markRefusal, meantFor, setAside } from './plan';
 import { STEP_TICKS, leastTicks } from './principles';
 import { walkFactor } from './nature';
 import { agreement, closeProposal, postOffer, takeOffer, trade, workFor } from './market';
-import { cutsOff, distance, footprint, isWalkable, pathTo, tile, type Rect } from './path';
+import { cutsOff, distance, footprint, isWalkable, pathTo, tile, wayOff, type Rect } from './path';
 
 // Every action goes: check it, walk into reach, do it for a while, check again, finish.
 // Nothing changes hands until the finish, so an interrupted action costs nothing.
@@ -409,21 +409,11 @@ function approach(s: WorldState, events: WorldEvent[], ch: Character): void {
   const d = reach ? distance(ch.pos, reach.rect) : 0;
   if (!reach || inPlace(ch, a, reach)) return begin(s, events, ch, a);
   if (cur.repaths++ >= MAX_REPATHS) return a.type === 'sleep' ? begin(s, events, ch, a) : fail(s, events, ch, 'unreachable', a);
-  const path = needsRoom(a) && d === 0 ? stepOff(s, ch.pos, reach.rect) : pathTo(s, ch.pos, reach.rect, reach.range);
+  const path = needsRoom(a) && d === 0 ? wayOff(s, ch.pos, reach.rect) : pathTo(s, ch.pos, reach.rect, reach.range);
   // Whoever cannot get to a bed lies down where they are.
   if (!path && a.type === 'sleep') return begin(s, events, ch, a);
   if (!path) return fail(s, events, ch, 'unreachable', a);
   cur.path = path; cur.phase = 'walking'; cur.ticksLeft = stepTicks(s);
-}
-
-/** The way out of a building site the builder is standing on. */
-function stepOff(s: WorldState, from: Pos, r: Rect): Pos[] | null {
-  for (let x = r.x - 1; x <= r.x + r.w; x++) for (const y of [r.y - 1, r.y + r.h]) {
-    if (distance({ x, y }, r) !== 1 || !isWalkable(s, { x, y })) continue;
-    const p = pathTo(s, from, tile({ x, y }), 0);
-    if (p) return p;
-  }
-  return null;
 }
 
 /** Turns to whatever the action is about. */
