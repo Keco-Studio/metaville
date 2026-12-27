@@ -67,3 +67,10 @@ test('the market says what would be of no use to them', () => {
   expect(useless('miner')).toEqual(['flour', 'wood']); expect(useless('baker')).toEqual(['wood']); expect(useless('carpenter')).toEqual(['flour']);
   miner.coins = 0; expect(useless('miner')).toEqual(['flour', 'wood']);
 });
+test('who has a companion is shown no more wild creatures to befriend', () => {
+  const { s, by, see } = town(), me = by('forager'), [a, b] = Object.values(s.creatures) as [typeof s.creatures[string], typeof s.creatures[string]];
+  for (const x of [a, b]) { x.pos = { ...me.pos }; x.ownerId = null; }
+  createItem(s, { kind: 'character', id: me.id }, s.rules.species[a.species]!.eats, 2);
+  expect(see('forager')).toContain(`Wild ${a.species} ${a.id}`);
+  b.ownerId = me.id; expect(see('forager')).not.toContain('Wild ');
+});

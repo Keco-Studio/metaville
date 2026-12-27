@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
 import { ActionSchema, TICKS_PER_DAY, type Action, type Character, type Input } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { applyTick, audit, cloneState, countItem, createWorld, deserialize, findPath, hashState, newId, serialize } from '../src/index';
+import { actionError, applyTick, audit, cloneState, countItem, createWorld, deserialize, distance, findPath, footprint, hashState, newId, serialize } from '../src/index';
 import { C, field, give, plan, run, testWorld, wallAround } from './helpers';
 
 test('walks to a field and gathers', () => {
@@ -230,4 +230,13 @@ test('with walking free, as today, a week of routine is unchanged', () => {
   const { weather, season, disasters, lastDisaster, ...rest } = s; void [weather, season, disasters, lastDisaster];
   for (const c of Object.values(s.characters) as Partial<Character>[]) { delete c.lodged; delete c.joined; }
   expect(hashState(rest as typeof s)).toBe('1bb9be184354ab');
+});
+test('a walk to a building ends beside it, not in a failure', () => {
+  const s = createWorld(1, 10), c = Object.values(s.characters)[0]!;
+  for (const b of Object.values(s.buildings)) expect(actionError(s, c.id, { type: 'move', to: b.pos })).toBeNull();
+  const mill = Object.values(s.buildings).find(b => b.kind === 'mill')!;
+  c.driver = 'ai'; const ev = applyTick(s, [plan(c.id, { type: 'move', to: { ...mill.pos } })]);
+  for (let i = 0; i < 3000 && (c.current || c.plan.length); i++) ev.push(...applyTick(s, []));
+  expect(ev.filter(e => e.type === 'action_failed' && e.actorId === c.id)).toEqual([]);
+  expect(distance(c.pos, footprint(s.rules, mill))).toBe(1);
 });
