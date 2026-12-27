@@ -15,6 +15,10 @@ test('the news says what the town bought, and for whom', () => {
   expect(say({ item: 'plank', qty: 3, total: 12, use: 'repair' })).toBe('The town bought 3 planks from Fenn for 12 coins, for repairs');
   expect(say({ item: 'medicine', qty: 1, total: 7, use: 'sick' }, 'c2')).toBe('The town bought 1 medicine from Fenn for 7 coins and gave it to Wren');
 });
+test('one of a thing is told as one', () => {
+  const say = (item: string, qty: number) => sentence({ tick: 1, type: 'gave', actorId: 'c1', targetId: 'c2', data: { item, qty } } as never, () => 'Ann');
+  expect([say('berries', 1), say('berries', 2), say('herbs', 1), say('plank', 2), say('bread', 1)]).toEqual(['1 berry', '2 berries', '1 herb', '2 planks', '1 bread'].map(x => `Ann gave Ann ${x}`));
+});
 test('the news says who made their home nicer', () => expect(sentence({ tick: 1, type: 'furnished', actorId: 'c1', data: { comfort: 2, thing: 'a bookcase' } } as never, () => 'Sela')).toBe('Sela put a bookcase in their home'));
 test('small talk at the inn is not news', () => {
   const e = { tick: 1, type: 'talked', actorId: 'c1', targetId: 'c2', data: { text: 'Good evening.' } } as never, name = () => 'Ann';

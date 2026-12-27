@@ -13,7 +13,9 @@ export function el(tag: string, text = '', className = ''): HTMLElement {
 }
 const pretty = (id: unknown): string => String(id ?? 'something').replaceAll('_', ' ');
 const COUNTED = new Set(['tool', 'meal', 'plank']);
-const some = (n: unknown, item: unknown): string => `${n} ${pretty(item)}${Number(n) !== 1 && COUNTED.has(String(item)) ? 's' : ''}`;
+/** Things whose name already means many. */
+const ONE: Record<string, string> = { berries: 'berry', herbs: 'herb' };
+const some = (n: unknown, item: unknown): string => `${n} ${(Number(n) === 1 && ONE[String(item)]) || pretty(item)}${Number(n) !== 1 && COUNTED.has(String(item)) ? 's' : ''}`;
 const coins = (n: unknown): string => `${Math.round(Number(n))} ${Math.round(Number(n)) === 1 ? 'coin' : 'coins'}`;
 
 const WEATHER: Record<string, string> = { clear: 'The sky is clear again', rain: 'It starts to rain', storm: 'A storm breaks over the town', drought: 'A drought begins', snow: 'It starts to snow' };
