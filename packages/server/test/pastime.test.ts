@@ -34,3 +34,12 @@ test('of two beside them, they are standing with the nearer', () => {
   rest(c, { x: 5, y: 5 }); rest(other, { x: 7, y: 5 }); rest(third, { x: 4, y: 5 });
   expect(seen(s, c)).toEqual([`standing with ${third.name}`, 'left']);
 });
+test('beside any other building the caption names it, and a creature close by is watched', () => {
+  const { s, c, rest } = idle(); s.terrain = s.terrain.map(() => 'grass');
+  const below = (b: { id: string }, down: number): Pos => { const r = footprint(s.rules, s.buildings[b.id]!); return { x: r.x, y: r.y + r.h - 1 + down }; }, all = Object.values(s.buildings), kind = (k: string) => all.find(b => b.kind === k)!;
+  rest(c, below(kind('well'), 2)); expect(seen(s, c)).toEqual(['resting by the well', 'down']);
+  rest(c, below(kind('healer'), 1)); expect(seen(s, c)[0]).toBe('resting by the healer\'s house');
+  const oren = Object.values(s.characters).find(x => x.job === 'baker')!; rest(c, below({ id: oren.homeId! }, 2)); expect(seen(s, c)[0]).toBe(`resting outside ${oren.name}'s home`);
+  const at = c.pos, kindOf = Object.keys(s.rules.species)[0]!; s.creatures = { a1: { id: 'a1', species: kindOf, pos: { x: at.x + 1, y: at.y }, ownerId: null } as never };
+  expect(seen(s, c)).toEqual([`watching a ${s.rules.species[kindOf]!.name.toLowerCase()}`, 'right']);
+});

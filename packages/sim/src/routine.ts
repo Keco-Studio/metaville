@@ -1,6 +1,6 @@
 import { hourOf, own, type Action, type Building, type Character, type Id, type Offer, type Pos, type ResourceNode, type WorldState } from '@metaville/shared';
 import { WALKING, avoidKey } from './actions';
-import { fierceness } from './beasts';
+import { fierceness, nearHouses } from './beasts';
 import { mayUse, num } from './expr';
 import { countItem } from './inventory';
 import { holderOf, usable } from './kinds';
@@ -47,7 +47,7 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!;
-  for (const habit of [heal, feed, rest, equip, sell, restock, repair, furnish, work, helpTown, stay, shelter, evening, visit, stroll]) {
+  for (const habit of [heal, feed, rest, equip, sell, restock, repair, furnish, work, helpTown, stay, shelter, evening, visit, shore, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
   }
@@ -271,6 +271,22 @@ function visit(s: WorldState, ch: Character): Action[] | null {
 /** Behind a building nobody can be seen or met. */
 const HIDDEN = 3;
 const isBehind = (s: WorldState, p: Pos): boolean => { for (const id in s.buildings) { const b = s.buildings[id]!; if (Math.abs(b.pos.x - p.x) < 16 && b.pos.y > p.y && b.pos.y - p.y <= HIDDEN) { const r = footprint(s.rules, b); if (r.h > 1 && p.x >= r.x && p.x < r.x + r.w) return true; } } return false; };
+const SHORE = 20;
+/** Now and then, straight over to the water, where there is some close to the houses. */
+function shore(s: WorldState, ch: Character): Action[] | null {
+  if (int(s.rng, 0, 2) > 0) return null;
+  const banks: Pos[] = [];
+  for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
+    let p = ch.pos;
+    for (let n = 0; n < SHORE; n++) {
+      const q = { x: p.x + dx, y: p.y + dy };
+      if (isWalkable(s, q)) { p = q; continue; }
+      if (n > 0 && s.terrain[q.y * s.width + q.x] === 'water' && nearHouses(s, p) && !atInn(s, p) && !isBehind(s, p)) banks.push(p);
+      break;
+    }
+  }
+  return banks.length > 0 ? [{ type: 'move', to: pick(s.rng, banks) }, pause(s)] : null;
+}
 function stroll(s: WorldState): Action[] {
   const wait = pause(s);
   const buildings: Building[] = Object.values(s.buildings);

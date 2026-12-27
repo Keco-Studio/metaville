@@ -1,5 +1,5 @@
 import { distance, footprint, isWet, shelterOf, tile } from '@metaville/sim';
-import { own, type Character, type Pos, type WorldState } from '@metaville/shared';
+import { own, type Building, type Character, type Pos, type WorldState } from '@metaville/shared';
 
 const NEAR = 2;
 const turn = (from: Pos, to: Pos): Character['facing'] =>
@@ -19,17 +19,19 @@ export function pastime(s: WorldState, c: Character): { doing: string; facing: C
     const a = s.creatures[id]!, d = distance(c.pos, tile(a.pos));
     if (d > 0 && d <= NEAR) return { doing: `watching a ${(own(s.rules.species, a.species)?.name ?? 'creature').toLowerCase()}`, facing: turn(c.pos, a.pos) };
   }
-  for (const id in s.buildings) {
-    const b = s.buildings[id]!, home = id === c.homeId;
-    if (!home && b.kind !== 'market') continue;
-    const r = footprint(s.rules, b);
-    if (distance(c.pos, r) > 1) continue;
-    if (home) return { doing: 'resting outside their home', facing: c.facing };
-    return { doing: 'looking over the market', facing: turn(c.pos, { x: Math.max(r.x, Math.min(c.pos.x, r.x + r.w - 1)), y: Math.max(r.y, Math.min(c.pos.y, r.y + r.h - 1)) }) };
-  }
   for (const [x, y] of [[-1, 0], [1, 0], [0, 1], [0, -1]] as const) {
     const to = { x: c.pos.x + x, y: c.pos.y + y };
     if (to.x >= 0 && to.x < s.width && s.terrain[to.y * s.width + to.x] === 'water') return { doing: 'watching the water', facing: turn(c.pos, to) };
   }
-  return null;
+  let place: Building | undefined, off = NEAR + 1;
+  for (const id in s.buildings) { const d = distance(c.pos, footprint(s.rules, s.buildings[id]!)); if (d < off) { place = s.buildings[id]!; off = d; } }
+  if (!place) return null;
+  if (place.id === c.homeId) return { doing: 'resting outside their home', facing: c.facing };
+  if (place.kind === 'house') {
+    const owner = Object.values(s.characters).find(o => o.homeId === place.id);
+    return { doing: owner ? `resting outside ${owner.name}'s home` : 'resting outside an empty house', facing: c.facing };
+  }
+  const r = footprint(s.rules, place);
+  if (place.kind === 'market' && off === 1) return { doing: 'looking over the market', facing: turn(c.pos, { x: Math.max(r.x, Math.min(c.pos.x, r.x + r.w - 1)), y: Math.max(r.y, Math.min(c.pos.y, r.y + r.h - 1)) }) };
+  return { doing: `resting by the ${place.kind === 'healer' ? "healer's house" : place.kind.replaceAll('_', ' ')}`, facing: c.facing };
 }
