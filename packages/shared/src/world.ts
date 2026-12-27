@@ -48,6 +48,8 @@ export type Character = {
   illUntil?: number;
   /** Wounded by a beast until this tick, or until they take medicine. */
   hurtUntil?: number;
+  /** The food they ate last. A change does them more good. */
+  ate?: string;
 };
 export type ActiveAction = { action: Action; path: Pos[]; phase: 'walking' | 'doing'; ticksLeft: number; repaths: number;
   /** The agreed job being done, for hired work. Set by the engine when the work begins. */

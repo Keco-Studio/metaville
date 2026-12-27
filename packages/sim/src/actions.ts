@@ -158,7 +158,8 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     finish: (c, ch, a) => {
       const i = c.state.rules.items[a.item]!;
       destroyItem(c.state, holderOf(ch), a.item, 1);
-      ch.needs.fed = clampNeed(ch.needs.fed + i.feeds);
+      ch.needs.fed = clampNeed(ch.needs.fed + i.feeds * (ch.ate && ch.ate !== a.item ? CHANGE : 1));
+      if (i.feeds > 0) ch.ate = a.item;
       ch.needs.health = clampNeed(ch.needs.health + i.heals);
       if (i.heals >= CURES && ch.illUntil !== undefined) { delete ch.illUntil; note(c, 'got_well', { by: a.item }); }
       if (i.heals >= CURES && ch.hurtUntil !== undefined) { delete ch.hurtUntil; note(c, 'healed', { by: a.item }); }
@@ -249,6 +250,8 @@ function nextOne(s: WorldState, ch: Character, targetId: Id): Action | undefined
   return others.map(n => ({ type: 'gather' as const, targetId: n.id })).find(a => actionError(s, ch.id, a) === null);
 }
 
+/** How much more good food does when it is not the same as last time. */
+export const CHANGE = 1.25;
 /** How near a caller has to be to be heard, and how often they have already found the other gone. */
 const EARSHOT = 10, MISSED = 2;
 /** Whom someone is trying to catch, or is speaking to. */

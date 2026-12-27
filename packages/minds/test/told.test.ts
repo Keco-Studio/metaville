@@ -131,3 +131,4 @@ test('the healthy are told when they carry medicine already, the ill are not put
   expect(line()).not.toContain('already'); createItem(s, { kind: 'character', id: c.id }, 'medicine', 1); expect(line()).toContain(', you carry some already');
   c.hurtUntil = s.tick + 9000; expect(line()).not.toContain('already');
 });
+test('the rules say that a change of food does more good', () => { expect(lawsText(createWorld(1, 11).rules)).toContain('A change of food feeds a quarter more.'); });

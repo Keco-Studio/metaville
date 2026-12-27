@@ -38,6 +38,8 @@ const HANDY_WORTH = 25, PLANK_WORTH = 10;
 /** Coins for each point of food that are still worth paying: 18 for a hot meal, not quite 5 for a fish. */
 const FAIR_FOOD = 0.4;
 const OWN_FOOD = 3;
+/** What counts as a proper dish. */
+const PROPER = 30;
 const COMFORTABLE = 60;
 /** What can be done without taking a step. */
 const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
@@ -95,11 +97,15 @@ function heal(s: WorldState, ch: Character): Action[] | null {
 function feed(s: WorldState, ch: Character): Action[] | null {
   if (ch.needs.fed >= 50) return null;
   const foods = Object.entries(s.rules.items).filter(([, d]) => d.feeds > 0);
-  const carried = foods.filter(([i]) => holds(s, ch, i) > 0).sort((a, b) => b[1].feeds - a[1].feeds)[0];
+  // A proper dish they did not have last time comes first, then whatever feeds best.
+  const change = ([i, d]: typeof foods[number]): boolean => i !== ch.ate && d.feeds >= PROPER;
+  foods.sort((a, b) => Number(change(b)) - Number(change(a)) || b[1].feeds - a[1].feeds);
+  const carried = foods.find(([i]) => holds(s, ch, i) > 0);
+  if (carried && ch.ate && change(carried)) return [{ type: 'eat', item: carried[0] }];
   // People with money to spare would rather buy a proper meal than live on what they gather.
   const fair = (o: Offer | undefined): boolean => !!o && o.unitPrice <= FAIR_FOOD * (own(s.rules.items, o.item)?.feeds ?? 0);
-  const treat = ch.coins >= COMFORTABLE && foods.filter(([i, d]) => d.feeds > (carried?.[1].feeds ?? 0) && !products(s, ch).includes(i))
-    .sort((a, b) => b[1].feeds - a[1].feeds).map(([i]) => cheapest(s, ch, i)).find(fair);
+  const treat = ch.coins >= COMFORTABLE && foods.filter(f => (f[1].feeds > (carried?.[1].feeds ?? 0) || change(f)) && !products(s, ch).includes(f[0]))
+    .map(([i]) => cheapest(s, ch, i)).find(fair);
   if (treat) return buy(ch, treat, OWN_FOOD);
   if (carried) return [{ type: 'eat', item: carried[0] }];
   const offers = foods.flatMap(([i, d]) => { const o = cheapest(s, ch, i); return o ? [{ o, per: o.unitPrice / d.feeds }] : []; });
