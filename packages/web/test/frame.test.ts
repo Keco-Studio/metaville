@@ -10,3 +10,11 @@ test('the whole town is in view, in the middle, as large as it goes', () => {
   expect(fitTown(houses.slice(0, 1), 1270, 900)!.zoom).toBe(1);
 });
 test('on a phone, where people would be specks, it does not try', () => { expect(fitTown(houses, 390, 500)).toBeNull(); expect(fitTown([], 1270, 900)).toBeNull(); });
+test('room to spare goes to the fields, and never at the cost of a house or of size', () => {
+  const field = (y: number) => ({ x: 1500, y, w: 240, h: 64 }), plain = fitTown(houses, 1270, 900)!, low = (f: { y: number; zoom: number }): number => f.y + 450 / f.zoom, high = (f: { y: number; zoom: number }): number => f.y - 450 / f.zoom;
+  // They all fit: town and fields together are in the middle.
+  const near = fitTown(houses, 1270, 900, [field(1700)])!; expect(near.zoom).toBe(plain.zoom); expect(low(near)).toBeGreaterThan(1764); expect(near.y).toBeGreaterThan(plain.y);
+  // Too many: as many as there is room for below the highest roof.
+  const far = fitTown(houses, 1270, 900, [field(1700), field(2600)])!; expect(far.zoom).toBe(plain.zoom); expect(high(far)).toBeCloseTo(320 - 150); expect(low(far)).toBeGreaterThan(low(plain));
+  expect(fitTown(houses, 1270, 900, [field(600)])).toEqual(plain);
+});

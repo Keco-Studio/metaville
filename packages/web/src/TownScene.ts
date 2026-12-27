@@ -391,7 +391,7 @@ export class TownScene extends Phaser.Scene {
   private frameUp(): void {
     const { width, height } = this.scale, cam = this.cameras.main;
     const close = Math.max(1, Math.round(Math.max(width, height * 0.8) / (TILES_ACROSS * TW)));
-    const w = this.world, all = this.close || !w ? null : fitTown(w.buildings.map(b => { const d = w.sizes[b.kind] ?? { w: 1, h: 1 }; return { x: b.pos.x * TW, y: b.pos.y * TH, w: d.w * TW, h: d.h * TH }; }), width, height);
+    const w = this.world, all = this.close || !w ? null : fitTown(w.buildings.map(b => { const d = w.sizes[b.kind] ?? { w: 1, h: 1 }; return { x: b.pos.x * TW, y: b.pos.y * TH, w: d.w * TW, h: d.h * TH }; }), width, height, (this.last ?? w).nodes.filter(n => n.kind === 'field').map(n => ({ x: (n.pos.x - 2) * TW, y: n.pos.y * TH, w: 5 * TW, h: 2 * TH })));
     this.whole = !!all; cam.setZoom(this.close ? close : all ? all.zoom : width >= 900 ? 1 : 0.5);
     if (all) cam.centerOn(Math.round(all.x), Math.round(all.y));
     else if (!this.followed && this.world) cam.centerOn(...spot(this.world.width / 2, this.world.height / 2));
