@@ -260,7 +260,7 @@ const callers = new WeakMap<WorldState, { tick: number; who: Character[] }>();
 /** Someone close by who wants a word. Those who are after somebody themselves wait only for a lower id, so that no ring of people stands waiting. */
 function caller(s: WorldState, ch: Character): Character | undefined {
   let now = callers.get(s);
-  if (now?.tick !== s.tick) callers.set(s, now = { tick: s.tick, who: Object.values(s.characters).filter(c => wanted(c) !== null) });
+  if (now?.tick !== s.tick) { const who: Character[] = []; for (const id in s.characters) { const c = s.characters[id]!; if (wanted(c) !== null) who.push(c); } callers.set(s, now = { tick: s.tick, who }); }
   if (now.who.length === 0 || ch.driver === 'human') return undefined;
   const a = ch.current?.action, busy = a?.type === 'talk' || a?.type === 'give' || a?.type === 'trade';
   return now.who.find(c => c !== ch && wanted(c) === ch.id && distance(ch.pos, tile(c.pos)) <= EARSHOT && (!busy || c.id < ch.id));
@@ -356,9 +356,10 @@ function approach(s: WorldState, events: WorldEvent[], ch: Character): void {
   const reach = kind.reach?.(s, ch, a) ?? null;
   const d = reach ? distance(ch.pos, reach.rect) : 0;
   if (!reach || (d <= reach.range && !(needsRoom(a) && d === 0))) return begin(s, events, ch, a);
-  if (a.type === 'sleep' && (cur.repaths >= MAX_REPATHS || !pathTo(s, ch.pos, reach.rect, reach.range))) return begin(s, events, ch, a);
-  if (cur.repaths++ >= MAX_REPATHS) return fail(s, events, ch, 'unreachable', a);
+  if (cur.repaths++ >= MAX_REPATHS) return a.type === 'sleep' ? begin(s, events, ch, a) : fail(s, events, ch, 'unreachable', a);
   const path = needsRoom(a) && d === 0 ? stepOff(s, ch.pos, reach.rect) : pathTo(s, ch.pos, reach.rect, reach.range);
+  // Whoever cannot get to a bed lies down where they are.
+  if (!path && a.type === 'sleep') return begin(s, events, ch, a);
   if (!path) return fail(s, events, ch, 'unreachable', a);
   cur.path = path; cur.phase = 'walking'; cur.ticksLeft = stepTicks(s);
 }

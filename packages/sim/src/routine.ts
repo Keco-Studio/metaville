@@ -47,7 +47,6 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!;
-  shelves = null;
   for (const habit of [heal, feed, rest, equip, sell, restock, repair, furnish, work, helpTown, stay, shelter, evening, visit, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
@@ -66,14 +65,15 @@ const nearest = <T extends { pos: Pos }>(ch: Character, xs: T[]): T | undefined 
   return best;
 };
 
-/** What is for sale, by item. Read once for each plan: planning changes no offers, and asks about them a dozen times. */
-let shelves: Map<string, Offer[]> | null = null;
+/** What is for sale, by item. Kept until another offer is made, which always takes a new id; those gone since are left out. */
+const shelves = new WeakMap<WorldState['offers'], { nextId: number; by: Map<string, Offer[]> }>();
 function forSale(s: WorldState, item: string): Offer[] {
-  if (!shelves) {
-    shelves = new Map();
-    for (const o of Object.values(s.offers)) if (o.side === 'sell') { const same = shelves.get(o.item); if (same) same.push(o); else shelves.set(o.item, [o]); }
+  let now = shelves.get(s.offers);
+  if (now?.nextId !== s.nextId) {
+    shelves.set(s.offers, now = { nextId: s.nextId, by: new Map() });
+    for (const id in s.offers) { const o = s.offers[id]!; if (o.side === 'sell') { const same = now.by.get(o.item); if (same) same.push(o); else now.by.set(o.item, [o]); } }
   }
-  return shelves.get(item) ?? [];
+  return now.by.get(item)?.filter(o => s.offers[o.id] === o) ?? [];
 }
 
 function cheapest(s: WorldState, ch: Character, item: string, value = 1): Offer | undefined {

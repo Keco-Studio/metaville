@@ -85,7 +85,7 @@ export function addNews(events: WorldEvent[], name: (id: Id | undefined) => stri
     list.prepend(li);
   }
   while (list.children.length > NEWS) list.lastChild!.remove();
-  if (list.children.length === 0) list.append(el('li', 'Nothing yet. The day is just beginning.', 'none'));
+  if (list.children.length === 0) list.append(el('li', 'Nothing new yet.', 'none'));
 }
 
 /** Takes something back that was said. */

@@ -53,24 +53,31 @@ export function flood(s: WorldState, from: Pos): Uint8Array {
   return seen;
 }
 
+// Kept from one search to the next, since most look at a small part of the map. A tile counts only if marked by this search.
+let marks = { cost: new Int32Array(0), came: new Int32Array(0), seen: new Uint32Array(0), done: new Uint32Array(0), turn: 0 };
+function scratch(size: number): typeof marks {
+  if (marks.cost.length !== size || marks.turn >= 0xfffffffe) marks = { cost: new Int32Array(size), came: new Int32Array(size), seen: new Uint32Array(size), done: new Uint32Array(size), turn: 0 };
+  marks.turn++;
+  return marks;
+}
+
 /** A* to the nearest tile within `range` of a block. Null when none can be reached. */
 export function pathTo(s: WorldState, from: Pos, goal: Rect, range: number): Pos[] | null {
   if (!inside(s, from.x, from.y) || !inside(s, goal.x, goal.y)) return null;
   const { width: w, height: h, terrain } = s, blocked = obstacles(s), right = goal.x + goal.w - 1, bottom = goal.y + goal.h - 1;
   const start = from.y * w + from.x;
-  const cost = new Int32Array(w * s.height).fill(-1), came = new Int32Array(w * s.height).fill(-1);
+  const { cost, came, seen, done, turn } = scratch(w * h);
   const left = (x: number, y: number): number => Math.max(0, Math.max(goal.x - x, 0, x - right) + Math.max(goal.y - y, 0, y - bottom) - range);
   // Every step costs 1 and the estimate is exact on open ground, so buckets by total cost beat a heap.
   const buckets: number[][] = [];
   const push = (i: number, x: number, y: number): void => { (buckets[cost[i]! + left(x, y)] ??= []).push(i); };
-  cost[start] = 0; push(start, from.x, from.y);
-  const done = new Uint8Array(w * s.height);
+  cost[start] = 0; seen[start] = turn; push(start, from.x, from.y);
   for (let f = 0; f < buckets.length; f++) {
     const bucket = buckets[f];
     while (bucket?.length) {
       const i = bucket.pop()!;
-      if (done[i]) continue;
-      done[i] = 1;
+      if (done[i] === turn) continue;
+      done[i] = turn;
       const x = i % w, y = (i - x) / w;
       if (left(x, y) === 0) {
         const path: Pos[] = [];
@@ -83,7 +90,7 @@ export function pathTo(s: WorldState, from: Pos, goal: Rect, range: number): Pos
         if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
         const j = ny * w + nx;
         if (blocked[j] || solid(terrain[j]!)) continue;
-        if (cost[j] === -1 || next < cost[j]!) { cost[j] = next; came[j] = i; push(j, nx, ny); }
+        if (seen[j] !== turn || next < cost[j]!) { seen[j] = turn; cost[j] = next; came[j] = i; push(j, nx, ny); }
       }
     }
   }
