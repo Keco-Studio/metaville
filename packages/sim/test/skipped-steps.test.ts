@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Action } from '@metaville/shared';
-import { applyTick, createItem, createWorld, footprint } from '../src/index';
+import { actionError, applyTick, createItem, createWorld, footprint } from '../src/index';
 
 const town = () => { const s = createWorld(1, 10), c = Object.values(s.characters).find(x => x.job === 'baker')!, b = Object.values(s.buildings).find(x => x.kind === 'bakery')!, r = footprint(s.rules, b); c.driver = 'ai'; c.pos = { x: r.x, y: r.y + r.h }; return { s, c, bake: { type: 'craft', recipe: 'bread', targetId: b.id } as Action }; };
 
@@ -25,4 +25,8 @@ test('words are still said when an earlier word could not be', () => {
   const { s, c } = town(), other = Object.values(s.characters).find(x => x !== c)!, hello: Action = { type: 'talk', targetId: other.id, text: 'Hello.' };
   applyTick(s, [{ kind: 'plan', characterId: c.id, actions: [{ type: 'talk', targetId: 'c999', text: 'Hey.' }, hello] }]);
   expect([c.current?.action, ...c.plan].filter(Boolean)).toEqual([hello]);
+});
+test('nobody talks to someone who is asleep', () => {
+  const { s, c } = town(), other = Object.values(s.characters).find(x => x !== c)!, hello: Action = { type: 'talk', targetId: other.id, text: 'Hello.' };
+  expect(actionError(s, c.id, hello)).toBeNull(); other.status = 'asleep'; expect(actionError(s, c.id, hello)).toBe('asleep');
 });

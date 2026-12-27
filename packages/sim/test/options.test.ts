@@ -58,7 +58,7 @@ test('an unaffordable step stops before entry and preserves the ledger', () => {
 });
 
 test('every failure has a sentence', () => {
-  const all: Record<ActionError, true> = { not_enabled: true, not_allowed: true, unreachable: true, bad_target: true, no_item: true, no_coins: true, no_tool: true, empty: true, invalid: true };
+  const all: Record<ActionError, true> = { not_enabled: true, not_allowed: true, unreachable: true, bad_target: true, no_item: true, no_coins: true, no_tool: true, empty: true, asleep: true, invalid: true };
   for (const e of Object.keys(all) as ActionError[]) expect(explain(e), e).toMatch(/^[A-Z][^_]+\.$/);
 });
 test('walking costs and takes the same for every driver, however it is asked for', () => {

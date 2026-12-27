@@ -171,7 +171,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
   },
   talk: {
     reach: (s, _ch, a) => personReach(s, a.targetId, 3),
-    check: (s, ch, a) => (own(s.characters, a.targetId) && a.targetId !== ch.id ? null : 'bad_target'),
+    check: (s, ch, a) => { const other = own(s.characters, a.targetId); return !other || other === ch ? 'bad_target' : other.status === 'asleep' ? 'asleep' : null; },
     finish: (c, ch, a) => {
       const other = c.state.characters[a.targetId]!;
       relate(other.relationships, ch.id, 1); relate(ch.relationships, other.id, 1);

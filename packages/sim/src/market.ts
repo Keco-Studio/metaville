@@ -10,7 +10,7 @@ import { distance, footprint, tile, type Rect } from './path';
 
 /** Five minutes. People think about every two, so a shorter wait would mostly end before they have seen it. */
 const PROPOSAL_TICKS = 1500;
-const WORK_TICKS = 1500;
+export const WORK_TICKS = 1500;
 /** Time to walk to the job on top of doing it. */
 const WORK_GRACE = 1500;
 const MAX_SALES = 500;
@@ -192,6 +192,8 @@ function workplace(s: WorldState, employerId: Id, at: Pos): { node: ResourceNode
   }
   return null;
 }
+/** Where someone hired works, once they have been taken on. */
+export const jobSite = (s: WorldState, ch: Character, employerId: Id): ReturnType<typeof workplace> => (agreement(s, ch.id, employerId) ? workplace(s, employerId, ch.pos) : null);
 function canMake(s: WorldState, id: Id, building: string, recipe: string): boolean {
   const r = s.rules.recipes[recipe]!;
   return r.building === building && Object.entries(r.in).every(([i, n]) => countItem(s, { kind: 'character', id }, i) >= n);

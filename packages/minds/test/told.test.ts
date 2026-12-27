@@ -46,3 +46,6 @@ test('what someone has a pile of is not among the things to make now', () => {
   const { s, by, see } = town(), baker = by('baker'), at = { kind: 'character' as const, id: baker.id }; createItem(s, at, 'flour', 5);
   expect(see('baker')).toContain('"recipe":"bread"'); createItem(s, at, 'bread', 12); expect(see('baker')).not.toContain('"recipe":"bread"'); expect(see('baker')).toContain('Buy nothing to make more of it');
 });
+test('people know who in town is asleep', () => {
+  const { by, see } = town(), a = by('fisher'); a.status = 'asleep'; a.pos = { x: 0, y: 0 }; expect(see('miner')).toContain(`${a.name} (${a.id}, asleep)`);
+});

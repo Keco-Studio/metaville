@@ -33,7 +33,7 @@ export const ActionSchema = z.union([
 export type Action = z.infer<typeof ActionSchema>;
 
 export type ActionError =
-  | 'not_enabled' | 'not_allowed' | 'unreachable' | 'bad_target' | 'no_item' | 'no_coins' | 'no_tool' | 'empty' | 'invalid';
+  | 'not_enabled' | 'not_allowed' | 'unreachable' | 'bad_target' | 'no_item' | 'no_coins' | 'no_tool' | 'empty' | 'asleep' | 'invalid';
 
 export const MAX_PLAN = 5;
 

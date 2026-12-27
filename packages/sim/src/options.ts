@@ -8,7 +8,7 @@ const reasons: Record<ActionError, string> = {
   not_enabled: 'The law forbids this action.', not_allowed: 'You do not have permission.',
   unreachable: 'There is no path there.', bad_target: 'That is no longer available.',
   no_item: 'You do not have enough of the required goods.', no_coins: 'You do not have enough coins.',
-  no_tool: 'You need a tool.', empty: 'Nothing is left here.', invalid: 'Check the items and amounts.',
+  no_tool: 'You need a tool.', empty: 'Nothing is left here.', asleep: 'They are asleep.', invalid: 'Check the items and amounts.',
 };
 
 export function explain(error: ActionError, a?: Action): string {

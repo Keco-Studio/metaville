@@ -32,3 +32,14 @@ test('whoever eats at the inn is shown inside it', () => {
   c.pos = { x: r.x, y: r.y + r.h }; expect(characterView(s, c)).toMatchObject({ indoors: inn.id }); expect(characterView(s, c)).not.toHaveProperty('making');
   c.pos = { x: r.x, y: r.y + r.h + 4 }; expect(characterView(s, c)).not.toHaveProperty('indoors');
 });
+test('a hired hand is shown at the work itself, and asking for work is not yet work', () => {
+  const s = createWorld(1, 10), by = (j: string) => Object.values(s.characters).find(x => x.job === j)!, farmer = by('farmer'), baker = by('baker'), hand = by('miner');
+  const go = (boss: typeof hand) => { hand.current = { action: { type: 'work_for', employerId: boss.id, wage: 5 }, path: [], phase: 'doing', ticksLeft: 700, repaths: 0 }; return characterView(s, hand); };
+  const hire = (boss: typeof hand) => { s.proposals = { p1: { id: 'p1', kind: 'work', from: hand.id, to: boss.id, give: { item: null, qty: 0, coins: 0 }, want: { item: null, qty: 0, coins: 5 }, items: [], coins: 5, expiresTick: s.tick + 9000 } } as never; };
+  expect(go(farmer).doing).toBe(`asking ${farmer.name} for work`);
+  const field = Object.values(s.nodes).find(n => n.ownerId === farmer.id && n.amount > 0)!; hand.pos = { ...field.pos }; hand.facing = 'up'; hire(farmer);
+  expect(go(farmer)).toMatchObject({ doing: `gathering grain for ${farmer.name}`, facing: 'down' });
+  for (const n of Object.values(s.nodes)) if (n.ownerId === baker.id) n.ownerId = null;
+  const bakery = Object.values(s.buildings).find(b => b.kind === 'bakery')!, r = footprint(s.rules, bakery); bakery.ownerId = baker.id; createItem(s, { kind: 'character', id: baker.id }, 'flour', 4); hand.pos = { x: r.x, y: r.y + r.h }; hire(baker);
+  expect(go(baker)).toMatchObject({ doing: `making bread for ${baker.name}`, indoors: bakery.id, making: { item: 'bread', part: 1 } });
+});
