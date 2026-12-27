@@ -263,8 +263,10 @@ function guarded<T>(fallback: T, fn: () => T): T {
 }
 const number = (c: RuleContext, e: Expr): number => guarded(0, () => evalExpr({ ...c, work: { left: RULE_WORK } }, e));
 const allowed = (c: RuleContext, x: Cond): boolean => guarded(false, () => evalCond({ ...c, work: { left: RULE_WORK } }, x));
-const price = (c: RuleContext, a: Action): number => Math.max(0, Math.floor(number(c, c.state.rules.actions[a.type].coins)));
+/** What a deed costs under the laws in force: whole coins, and never less than none. */
+export const price = (c: RuleContext, a: Action): number => Math.max(0, Math.floor(number(c, c.state.rules.actions[a.type].coins)));
 
+export const feeFor = (s: WorldState, id: string, a: Action): number => { const ch = s.characters[id]!; return price(context(s, [], ch, a), a); };
 export function actionError(s: WorldState, id: string, a: Action): ActionError | null {
   const ch = own(s.characters, id);
   return ch && !ch.lodged && ch.status !== 'collapsed' ? refusal(context(s, [], ch, a), ch, a) : 'bad_target';
@@ -421,7 +423,10 @@ function approach(s: WorldState, events: WorldEvent[], ch: Character): void {
   const d = reach ? distance(ch.pos, reach.rect) : 0;
   if (!reach || inPlace(ch, a, reach)) return begin(s, events, ch, a);
   if (cur.repaths++ >= MAX_REPATHS) return a.type === 'sleep' ? begin(s, events, ch, a) : fail(s, events, ch, 'unreachable', a);
-  const path = needsRoom(a) && d === 0 ? wayOff(s, ch.pos, reach.rect) : pathTo(s, ch.pos, reach.rect, reach.range);
+  let path = needsRoom(a) && d === 0 ? wayOff(s, ch.pos, reach.rect) : pathTo(s, ch.pos, reach.rect, reach.range);
+  // A road may be quicker and yet longer. Where each step is paid for, whoever has too little for that goes straight there.
+  const toll = path && paved(s) ? price(context(s, events, ch, { type: 'move', to: ch.pos }), { type: 'move', to: ch.pos }) : 0;
+  if (path && toll * path.length > ch.coins) { const direct = pathTo(s, ch.pos, reach.rect, reach.range, true); if (direct && direct.length < path.length && !(needsRoom(a) && d === 0)) path = direct; }
   // Whoever cannot get to a bed lies down where they are.
   if (!path && a.type === 'sleep') return begin(s, events, ch, a);
   if (!path) return fail(s, events, ch, 'unreachable', a);

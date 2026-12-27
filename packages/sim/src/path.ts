@@ -98,39 +98,56 @@ export function paved(s: WorldState): Uint8Array | null {
 /** A way that is kept free: an old path, or stones that people laid. */
 export const isRoad = (s: WorldState, i: number): boolean => s.terrain[i] === 'path' || paved(s)?.[i] === 1;
 
-/** A* to the nearest tile within `range` of a block. Null when none can be reached. */
-export function pathTo(s: WorldState, from: Pos, goal: Rect, range: number): Pos[] | null {
+/** What is looked at next: the least cost first. */
+interface Queue { push(key: number, i: number): void; /** -1 when there is nothing left. */ pop(): number }
+/** Where every step costs 1, a shelf for each cost beats a heap. Of the same cost, the last one in comes first. */
+function shelves(): Queue {
+  const all: number[][] = []; let f = 0;
+  return { push: (key, i) => { (all[key] ??= []).push(i); }, pop: () => { for (; f < all.length; f++) if (all[f]?.length) return all[f]!.pop()!; return -1; } };
+}
+/** Where steps cost what they take, the costs may lie far apart. */
+function heap(): Queue {
+  const keys: number[] = [], ids: number[] = [];
+  const swap = (a: number, b: number): void => { const k = keys[a]!, i = ids[a]!; keys[a] = keys[b]!; ids[a] = ids[b]!; keys[b] = k; ids[b] = i; };
+  return {
+    push: (key, i) => { let n = keys.push(key) - 1; ids.push(i); while (n > 0) { const up = (n - 1) >> 1; if (keys[up]! <= keys[n]!) break; swap(up, n); n = up; } },
+    pop: () => {
+      if (ids.length === 0) return -1;
+      swap(0, ids.length - 1); const out = ids.pop()!; keys.pop();
+      for (let n = 0; ;) { const l = 2 * n + 1, r = l + 1; let least = n; if (l < keys.length && keys[l]! < keys[least]!) least = l; if (r < keys.length && keys[r]! < keys[least]!) least = r; if (least === n) break; swap(n, least); n = least; }
+      return out;
+    },
+  };
+}
+
+/** A* to the nearest tile within `range` of a block. Null when none can be reached. `direct` is the way with the fewest steps, whatever is paved. */
+export function pathTo(s: WorldState, from: Pos, goal: Rect, range: number, direct = false): Pos[] | null {
   if (!inside(s, from.x, from.y) || !inside(s, goal.x, goal.y)) return null;
   const { width: w, height: h, terrain } = s, blocked = obstacles(s), right = goal.x + goal.w - 1, bottom = goal.y + goal.h - 1;
   const start = from.y * w + from.x;
   const { cost, came, seen, done, turn } = scratch(w * h);
   const left = (x: number, y: number): number => Math.max(0, Math.max(goal.x - x, 0, x - right) + Math.max(goal.y - y, 0, y - bottom) - range);
-  // Every step costs 1 and the estimate is exact on open ground, so buckets by total cost beat a heap.
-  // Once there are roads a step costs what it takes, unless a road saves nothing just now.
-  const pace = stepTicks(s), quick = pace.on < pace.off ? paved(s) : null, on = quick ? pace.on * TICK + 1 : 1, off = quick ? pace.off * TICK + 1 : 1;
-  const buckets: number[][] = [];
-  const push = (i: number, x: number, y: number): void => { (buckets[cost[i]! + left(x, y) * on] ??= []).push(i); };
+  // Every step costs 1, and the estimate is exact on open ground. Once there are roads a step costs what it takes, unless a road saves nothing just now.
+  const pace = stepTicks(s), quick = !direct && pace.on < pace.off ? paved(s) : null, on = quick ? pace.on * TICK + 1 : 1, off = quick ? pace.off * TICK + 1 : 1;
+  const next = quick ? heap() : shelves();
+  const push = (i: number, x: number, y: number): void => { next.push(cost[i]! + left(x, y) * on, i); };
   cost[start] = 0; seen[start] = turn; push(start, from.x, from.y);
-  for (let f = 0; f < buckets.length; f++) {
-    const bucket = buckets[f];
-    while (bucket?.length) {
-      const i = bucket.pop()!;
-      if (done[i] === turn) continue;
-      done[i] = turn;
-      const x = i % w, y = (i - x) / w;
-      if (left(x, y) === 0) {
-        const path: Pos[] = [];
-        for (let j = i; j !== start; j = came[j]!) path.push({ x: j % w, y: Math.floor(j / w) });
-        return path.reverse();
-      }
-      for (let k = 0; k < STEPS.length; k++) {
-        const nx = x + STEPS[k]![0], ny = y + STEPS[k]![1];
-        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
-        const j = ny * w + nx;
-        if (blocked[j] || solid(terrain[j]!)) continue;
-        const next = cost[i]! + (quick?.[j] ? on : off);
-        if (seen[j] !== turn || next < cost[j]!) { seen[j] = turn; cost[j] = next; came[j] = i; push(j, nx, ny); }
-      }
+  for (let i = next.pop(); i >= 0; i = next.pop()) {
+    if (done[i] === turn) continue;
+    done[i] = turn;
+    const x = i % w, y = (i - x) / w;
+    if (left(x, y) === 0) {
+      const path: Pos[] = [];
+      for (let j = i; j !== start; j = came[j]!) path.push({ x: j % w, y: Math.floor(j / w) });
+      return path.reverse();
+    }
+    for (let k = 0; k < STEPS.length; k++) {
+      const nx = x + STEPS[k]![0], ny = y + STEPS[k]![1];
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+      const j = ny * w + nx;
+      if (blocked[j] || solid(terrain[j]!)) continue;
+      const sum = cost[i]! + (quick?.[j] ? on : off);
+      if (seen[j] !== turn || sum < cost[j]!) { seen[j] = turn; cost[j] = sum; came[j] = i; push(j, nx, ny); }
     }
   }
   return null;

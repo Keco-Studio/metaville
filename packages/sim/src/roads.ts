@@ -23,6 +23,7 @@ export const BEARS = 15_000;
 const DEAREST = 8, USUAL = 5, REST = 3 * TICKS_PER_DAY;
 
 const USEFUL = new Set<Action['type']>(['gather', 'craft', 'trade', 'take_offer', 'post_offer', 'work_for', 'give', 'build']);
+/** To take back what one had for sale is none of it. */
 const TRADING = new Set<Action['type']>(['trade', 'take_offer', 'post_offer']);
 const mayPlan = (s: WorldState): boolean => Object.values(s.rules.offices ?? {}).some(o => o.powers.includes('plan'));
 /** Whether the way somebody sets out on is one to remember: only where somebody may do something about it. */
@@ -30,7 +31,7 @@ export const counts = (s: WorldState, a: Action): boolean => USEFUL.has(a.type) 
 /** Someone went a way and did there what they went for. Walks for their own sake never come here. */
 export function remember(s: WorldState, ch: Character, from: Pos, a: Action): void {
   if (distance(ch.pos, tile(from)) < SHORT) return;
-  const all = (s.journeys ??= []); all.push({ by: ch.id, from: { ...from }, to: { ...ch.pos }, tick: s.tick, ...(TRADING.has(a.type) ? { trade: true as const } : {}) });
+  const all = (s.journeys ??= []); all.push({ by: ch.id, from: { ...from }, to: { ...ch.pos }, tick: s.tick, ...(TRADING.has(a.type) && !(a.type === 'take_offer' && own(s.offers, a.offerId)?.by === ch.id) ? { trade: true as const } : {}) });
   while (all.length > KEPT || (all[0] && all[0].tick <= s.tick - COUNTED)) all.shift();
 }
 

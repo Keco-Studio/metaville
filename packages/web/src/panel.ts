@@ -196,7 +196,7 @@ export function showDetail(d: Detail | null, doing: string, name: (id: Id | unde
   const at = $('detail');
   if (!d) { at.replaceChildren(); return; }
   const c = d.character;
-  let card = at.querySelector<HTMLElement>('#card');
+  let card = at.querySelector<HTMLElement>('#card'), fresh = false;
   if (!card || card.dataset.id !== c.id) {
     // Built once per person, so the button keeps its focus and their past stays open while the numbers change.
     card = el('section', '', 'box'); card.id = 'card'; card.dataset.id = c.id; card.setAttribute('aria-label', c.name);
@@ -208,8 +208,7 @@ export function showDetail(d: Detail | null, doing: string, name: (id: Id | unde
     top.append(el('h2', `${c.name}, ${c.job}`), button);
     card.append(top, el('div'), past);
     at.replaceChildren(card);
-    // Whoever tapped a name far down the page would otherwise see nothing happen.
-    if (card.getBoundingClientRect().top < 0) card.scrollIntoView({ block: 'start' });
+    fresh = true;
   }
   const goods = new Map<string, number>();
   for (const k of c.items) goods.set(k.item, (goods.get(k.item) ?? 0) + k.qty);
@@ -231,6 +230,8 @@ export function showDetail(d: Detail | null, doing: string, name: (id: Id | unde
     ...c.goals.slice(0, 2).map(g => el('p', `Wants to ${g.charAt(0).toLowerCase()}${g.slice(1)}`)),
     ...(d.feelings.length > 0 ? [el('p', `Others: ${d.feelings.map(f => `${f.name}: ${f.how}`).join('; ')}`)] : []),
   );
+  // Whoever tapped a name far down the panel would otherwise see nothing happen. On a phone only the panel scrolls, and only a filled card is as high as it will be.
+  if (fresh) { const panel = $('panel'); panel.scrollTop += card.getBoundingClientRect().top - panel.getBoundingClientRect().top - 8; }
   const lines = [...d.diary.map(t => `Diary: ${t}`), ...d.past.flatMap(e => { const x = sentence(e, name); return x ? [`${when(e.tick)}: ${x}`] : []; })], box = card.children[2]!.children[1] as HTMLElement, key = JSON.stringify(lines);
   if (box.dataset.key === key) return;
   box.dataset.key = key;

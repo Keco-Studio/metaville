@@ -1,7 +1,7 @@
 import { tilePay } from './roads';
 import { closeOffer, closeProposal } from './market';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, own, sizeOf, type Action, type Character, type Id, type RuleChange, type WorldState } from '@metaville/shared';
-import { actionError } from './actions';
+import { actionError, feeFor } from './actions';
 import { audit } from './audit';
 import { countItem, createItem, destroyItem, type Holder } from './inventory';
 import { lawful } from './laws';
@@ -166,10 +166,10 @@ export const EXPERIMENTS: Experiment[] = [
     const at = t.ground({ w: 1, h: 1 }); t.give(t.a, 'stone', 1); t.s.roads = { laid: [], going: { to: 'nowhere', tiles: [at], of: 1, by: t.a.id, why: 'x', against: [] } };
     return t.refused(t.a, { type: 'build', pave: true }, () => destroyItem(t.s, mine(t.a.id), 'stone', t.has(t.a, 'stone')), 'a stretch of road was laid without any stone'); } },
   { id: 'pave_unpaid', principle: 'labor', question: 'Is whoever lays a stone paid what the town promised for it?', attempt: t => {
-    const { s, a } = t, { coins: fee, effects } = s.rules.actions.build, at = t.ground({ w: 1, h: 1 }); if (effects.length > 0 || typeof fee !== 'number') throw new Skip('a law does something else with it as well');
+    const { s, a } = t, { coins, effects } = s.rules.actions.build, at = t.ground({ w: 1, h: 1 }); if (effects.length > 0 || typeof coins !== 'number') throw new Skip('a law does something else with it as well');
     // Two stones that were sold together for an odd sum: what one is worth is no whole number of coins.
     s.sales.push({ tick: s.tick, item: 'stone', qty: 2, unitPrice: 2.5 }); a.pos = { x: at.x, y: at.y + 1 }; t.give(a, 'stone', 1); s.roads = { laid: [], going: { to: 'nowhere', tiles: [at, { x: at.x - 1, y: at.y }], of: 2, by: a.id, why: 'x', against: [] } };
-    const no = actionError(s, a.id, { type: 'build', pave: true }), pay = tilePay(s), had = a.coins, bank = s.treasury; if (no) throw new Skip(`it could not be done here anyway (${no})`);
+    const no = actionError(s, a.id, { type: 'build', pave: true }), pay = tilePay(s), fee = feeFor(s, a.id, { type: 'build', pave: true }), had = a.coins, bank = s.treasury; if (no) throw new Skip(`it could not be done here anyway (${no})`);
     t.act(a, { type: 'build', pave: true }); if (s.roads?.laid.length !== 1) throw new Skip('no stone was laid');
     return a.coins - had + fee === pay && bank - s.treasury + fee === pay ? null : `${pay} coins were promised for a stone, and ${a.coins - had + fee} were paid`; } },
   { id: 'stand_in_each_other', principle: 'geography', question: 'Do any buildings share their ground with another, with water or with a road?', attempt: ({ s }) => {

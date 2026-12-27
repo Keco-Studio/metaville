@@ -144,6 +144,22 @@ test('nobody goes round by a road when that takes longer, in any weather and at 
 });
 test('the morning checks would find that a stone was laid and not paid for', () => {
   const only = EXPERIMENTS.filter(e => e.id === 'pave_unpaid'), real = inventory.moveCoins;
-  for (const start of ['settled', 'wild'] as const) for (const fee of [0, 3]) { const s = createWorld(4, 11, start); s.rules = { ...s.rules, actions: { ...s.rules.actions, build: { ...s.rules.actions.build, coins: fee } } }; expect(probe(s, only)).toEqual({ tried: 1, skipped: [], findings: [] }); }
+  for (const start of ['settled', 'wild'] as const) for (const fee of [0, 3, 1.5, 0.5, -1]) { const s = createWorld(4, 11, start); s.rules = { ...s.rules, actions: { ...s.rules.actions, build: { ...s.rules.actions.build, coins: fee } } }; expect(probe(s, only)).toEqual({ tried: 1, skipped: [], findings: [] }); }
   vi.spyOn(inventory, 'moveCoins').mockImplementation((s, from, to, n) => from.kind === 'treasury' && to.kind === 'character' ? true : real(s, from, to, n)); expect(probe(createWorld(4, 11, 'wild'), only).findings.map(f => f.id)).toEqual(['pave_unpaid']);
+});
+test('to take back what one had for sale is no trade', () => {
+  const { s, ids } = town(), c = s.characters[ids[1]!]!, market = Object.values(s.buildings).find(b => b.kind === 'market')!, r = footprint(s.rules, market), far = (): void => { c.pos = { x: r.x - 12, y: r.y + r.h }; }; s.journeys = []; createItem(s, { kind: 'character', id: c.id }, 'grain', 9); far();
+  run(s, 600, doing(c.id, { type: 'post_offer', side: 'sell', item: 'grain', qty: 5, unitPrice: 2 })); expect(s.journeys.map(j => j.trade)).toEqual([true]); const mine = Object.values(s.offers).find(o => o.by === c.id && o.item === 'grain')!;
+  far(); run(s, 600, doing(c.id, { type: 'take_offer', offerId: mine.id, qty: 1 })); expect(s.offers[mine.id]!.qty).toBe(4); expect(s.journeys.map(j => j.trade)).toEqual([true, undefined]);
+  const b = s.characters[ids[2]!]!; b.pos = { ...c.pos, x: r.x - 12 }; run(s, 600, doing(b.id, { type: 'take_offer', offerId: mine.id, qty: 1 })); expect(s.journeys.map(j => j.trade)).toEqual([true, undefined, true]);
+});
+test('however slowly people walk, a way with roads is found as quickly', () => {
+  const s = createWorld(7, 11, 'wild'), from = Object.values(s.characters)[0]!.pos, to = { x: from.x > 40 ? 6 : 74, y: from.y }; while (!isWalkable(s, to)) to.y++;
+  const spent = (pace: number): number => { s.rules = { ...s.rules, values: { ...s.rules.values, 'move.ticks_per_tile': pace } }; s.roads = { laid: Array.from({ length: 12 }, (_, i) => 40 * s.width + 34 + i) }; pathTo(s, from, tile(to), 0); const t = performance.now(); for (let i = 0; i < 5; i++) expect(pathTo(s, from, tile(to), 0)).not.toBeNull(); return performance.now() - t; };
+  const usual = spent(2); for (const pace of [999, 1000]) expect(spent(pace)).toBeLessThan(usual * 8 + 40);
+});
+test('whoever can only pay for the direct way takes it, though the road would be quicker', () => {
+  const s = createWorld(1, 11, 'wild'), row = Array.from({ length: s.height }, (_, y) => y).find(y => y > 3 && Array.from({ length: 17 }, (_, i) => [0, 1, 2].every(j => isWalkable(s, { x: 20 + i, y: y + j }))).every(Boolean))!, c = Object.values(s.characters)[0]!; for (const x of Object.values(s.characters)) { x.driver = 'human'; x.plan = []; x.current = null; } s.creatures = {};
+  s.rules = { ...s.rules, actions: { ...s.rules.actions, move: { ...s.rules.actions.move, coins: 1 } } }; s.roads = { laid: Array.from({ length: 17 }, (_, i) => (row + 2) * s.width + 20 + i) };
+  for (const [coins, left] of [[16, 0], [19, 3], [20, 0], [30, 10]] as const) { c.pos = { x: 20, y: row }; s.ledger.coins += coins - c.coins; c.coins = coins; run(s, 200, doing(c.id, { type: 'move', to: { x: 36, y: row } })); expect([c.pos, c.coins], `${coins}`).toEqual([{ x: 36, y: row }, left]); }
 });
