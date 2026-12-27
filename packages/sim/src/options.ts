@@ -2,7 +2,8 @@ import { own, type Action, type ActionError, type Bundle, type Id, type Option, 
 import { FURNISH_PLANKS, PIECES, plainHome } from './furnish';
 import { actionError } from './actions';
 import { distance, footprint, isWalkable, tile } from './path';
-import { hired } from './market';
+import { hired, recentPrice } from './market';
+import { FIRST_PRICE } from './routine';
 
 const reasons: Record<ActionError, string> = {
   not_enabled: 'The law forbids this action.', not_allowed: 'You do not have permission.',
@@ -76,8 +77,11 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
   } else if (board) {
     for (const o of Object.values(s.offers))
       add('market', (o.by === id ? 'Take back ' : o.side === 'sell' ? 'Buy ' : 'Sell ') + itemName(o.item) + ' · ' + coins(o.unitPrice) + ' each · ' + o.qty + ' left', { type: 'take_offer', offerId: o.id, qty: 1 }, 'qty');
-    for (const side of ['sell', 'buy'] as const) for (const item of side === 'sell' ? bag : Object.keys(s.rules.items))
-      add('market', (side === 'sell' ? 'Offer to sell ' : 'Offer to buy ') + itemName(item), { type: 'post_offer', item, side, qty: 1, unitPrice: 1 }, 'price');
+    for (const side of ['sell', 'buy'] as const) for (const item of side === 'sell' ? bag : Object.keys(s.rules.items)) {
+      const lately = recentPrice(s, item), price = Math.max(1, Math.round(lately ?? own(FIRST_PRICE, item) ?? 1));
+      add('market', (side === 'sell' ? 'Offer to sell ' : 'Offer to buy ') + itemName(item) + (lately === null ? '' : ' · sold lately for about ' + coins(price)),
+        { type: 'post_offer', item, side, qty: 1, unitPrice: side === 'buy' ? Math.max(1, Math.min(price, c.coins)) : price }, 'price');
+    }
   }
   add('bag', 'Sleep', { type: 'sleep' });
   add('bag', 'Wait 10 seconds', { type: 'wait', ticks: 50 });

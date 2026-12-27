@@ -22,7 +22,7 @@ const JOBS: Record<string, Job> = {
   forager: { gather: ['berry_bush', 'herb_patch'] }, hunter: { hunt: true },
 };
 /** First asking prices, before the market has an opinion. */
-const FIRST_PRICE: Record<string, number> = {
+export const FIRST_PRICE: Record<string, number> = {
   grain: 2, flour: 5, bread: 8, berries: 3, fish: 4, meal: 12, wood: 3, plank: 3, stone: 3, ore: 5, tool: 15, herbs: 2, medicine: 10, meat: 6,
 };
 const SPARE_TO_SELL = 4;

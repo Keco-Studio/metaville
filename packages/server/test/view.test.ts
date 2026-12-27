@@ -69,3 +69,8 @@ test('taking back an offer is not called buying', () => {
   const s = createWorld(1, 11), c = Object.values(s.characters)[0]!; s.offers.o1 = { id: 'o1', by: c.id, side: 'sell', item: 'grain', qty: 3, unitPrice: 5, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 };
   c.current = { action: { type: 'take_offer', offerId: 'o1', qty: 3 }, path: [], phase: 'doing', ticksLeft: 5, repaths: 0 }; expect(characterView(s, c).doing).toBe('taking back grain');
 });
+
+test('whoever is played by a person is not said to think while they stand still', () => {
+  const s = createWorld(1, 10), c = Object.values(s.characters)[0]!; c.current = null; c.plan = []; expect(characterView(s, c).doing).toBe('thinking');
+  c.driver = 'human'; expect(characterView(s, c).doing).toBe('looking around');
+});

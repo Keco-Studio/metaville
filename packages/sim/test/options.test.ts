@@ -89,3 +89,12 @@ test('the menu says what a recipe takes, counts coins properly, and is honest wh
   expect(label(/^Build House/)!.label).toMatch(/ · takes \d+ [a-z]+( and \d+ [a-z]+)*$/);
   expect(label(/^Work for the town/)!.why).toBe('Nothing in town needs repair.');
 });
+test('an offer starts at what the thing goes for, and never above what is in the purse', () => {
+  const s = testWorld(), c = s.characters.c1!; s.buildings.b1 = { id: 'b1', kind: 'market', pos: { x: 3, y: 3 }, ownerId: null, condition: 100 }; c.pos = { x: 2, y: 3 }; give(s, 'c1', 'bread', 3);
+  const offer = (side: string) => { const o = optionsFor(s, 'c1').find(o => o.action.type === 'post_offer' && o.action.side === side && o.action.item === 'bread')!; return { label: o.label, price: (o.action as { unitPrice: number }).unitPrice, why: o.why }; };
+  // Nobody has sold any yet: what a baker would first ask.
+  expect(offer('sell')).toEqual({ label: 'Offer to sell Bread', price: 8, why: undefined });
+  s.sales.push({ tick: 0, item: 'bread', qty: 2, unitPrice: 4 }, { tick: 0, item: 'bread', qty: 2, unitPrice: 5 });
+  expect(offer('sell')).toEqual({ label: 'Offer to sell Bread · sold lately for about 5 coins', price: 5, why: undefined });
+  c.coins = 3; expect(offer('buy')).toMatchObject({ price: 3, why: undefined });
+});
