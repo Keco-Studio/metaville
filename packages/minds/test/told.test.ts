@@ -40,7 +40,7 @@ test('a swap is remembered with what changed hands, by both', () => {
   expect(retell(s, { ...e, data: {} }, a.id)).toBe(`You and ${b.name} made a swap.`);
 });
 test('in the evening people know how much of it is left', () => {
-  const { s, see } = town(); s.tick = 18 * 3000; expect(see('miner')).toContain('18:00, evening: people stay up until dark at 21:00.'); s.tick = 12 * 3000; expect(see('miner')).not.toContain('evening');
+  const { s, see } = town(); s.tick = 18 * 3000; expect(see('miner')).toContain('18:00, evening: people meet at the inn until 21:00.'); s.tick = 12 * 3000; expect(see('miner')).not.toContain('evening');
 });
 test('what someone has a pile of is not among the things to make now', () => {
   const { s, by, see } = town(), baker = by('baker'), at = { kind: 'character' as const, id: baker.id }; createItem(s, at, 'flour', 5);

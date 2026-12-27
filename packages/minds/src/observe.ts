@@ -43,7 +43,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
     section('Already paid or given, with nothing owed back for it', recall.paid ?? []),
     section('Coming laws', Object.values(s.laws).map(l => comingLaw(s, l, id))),
     section('You now', [
-      `Day ${dayOf(s.tick)}, ${String(h).padStart(2, '0')}:00${isNight(s.tick) ? ', night, when most people sleep' : h >= 17 ? ', evening: people stay up until dark at 21:00' : ''}. It is ${s.season}, ${WEATHER[s.weather.kind]}.`,
+      `Day ${dayOf(s.tick)}, ${String(h).padStart(2, '0')}:00${isNight(s.tick) ? ', night, when most people sleep' : h >= 17 ? ', evening: people meet at the inn until 21:00' : ''}. It is ${s.season}, ${WEATHER[s.weather.kind]}.`,
       ...Object.values(s.disasters).map(d => `A ${d.kind} is coming ${inTime(d.strikesTick - s.tick)}.`),
       `Food ${level(me.needs.fed, 'very hungry', 'hungry')}, energy ${level(me.needs.energy, 'exhausted', 'tired')}, health ${level(me.needs.health, 'in danger', 'unwell')}.`,
       `You have ${me.coins} coins and carry ${items || 'nothing'}.`,
@@ -255,7 +255,7 @@ export function placeName(s: WorldState, building: Id, by: Id): string {
   return b.ownerId === by ? `my ${kind}` : alone || !b.ownerId ? `the ${kind}` : `${nameOf(s, b.ownerId)}'s ${kind}`;
 }
 
-const WEATHER: Record<Weather['kind'], string> = { clear: 'and the sky is clear', rain: 'and it rains, so things grow well and walking is slower', storm: 'and there is a storm, so walking is slow', drought: 'and there is a drought, so little grows', snow: 'and it snows, so little grows and walking is slow' };
+const WEATHER: Record<Weather['kind'], string> = { clear: 'and the sky is clear', rain: 'and it rains: things grow, home and the inn are dry', storm: 'and there is a storm: home and the inn are dry', drought: 'and there is a drought, so little grows', snow: 'and it snows: little grows, home and the inn are warm' };
 /** Roughly how long until something, as people say it. */
 export function inTime(ticks: number): string {
   const days = ticks >= TICKS_PER_DAY ? Math.round(ticks / TICKS_PER_DAY) : 0, hours = Math.round(ticks / TICKS_PER_HOUR);

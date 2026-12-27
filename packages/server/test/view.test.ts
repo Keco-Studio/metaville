@@ -32,7 +32,8 @@ test('whoever waits at home or at the inn while it rains is shown inside', () =>
   c.current = { action: { type: 'wait', ticks: 50 }, path: [], phase: 'doing', ticksLeft: 5, repaths: 0 };
   expect(at(home)).not.toHaveProperty('indoors'); expect(at(home).doing).toBe('resting');
   s.weather = { kind: 'rain', untilTick: 9e6 }; expect(at(home)).toMatchObject({ indoors: home.id, doing: 'waiting for the rain to stop' }); expect(at(inn)).toMatchObject({ indoors: inn.id }); expect(at(other)).not.toHaveProperty('indoors');
-  // Whoever has a bite there stays in for it.
+  // Whoever thinks for a moment, or has a bite there, stays in for it.
+  const was = c.current; c.current = null; c.plan = []; expect(at(home)).toMatchObject({ indoors: home.id, doing: 'thinking' }); c.current = was;
   c.current.action = { type: 'eat', item: 'bread' }; expect(at(home)).toMatchObject({ indoors: home.id, doing: 'eating bread' }); c.current.action = { type: 'wait', ticks: 50 };
   s.weather.kind = 'snow'; expect(at(home).doing).toBe('waiting for the snow to stop');
 });

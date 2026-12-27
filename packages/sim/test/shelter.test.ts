@@ -32,3 +32,12 @@ test('in the evening some of the idle gather at the inn, never more than it has 
   const seen = evening(17); expect(Math.max(...seen)).toBeGreaterThanOrEqual(3); expect(Math.max(...seen)).toBeLessThanOrEqual(4); expect(seen.reduce((a, b) => a + b, 0) / seen.length).toBeGreaterThan(1.5);
 });
 test('at noon nobody sits at the inn', () => { expect(Math.max(...evening(12))).toBe(0); });
+test('in the wet the inn takes only as many as it has places for, and the rest go home', () => {
+  for (const seed of [3, 5, 6]) {
+    const s = createWorld(seed, 11); while (s.tick < 72000 + 10 * 3000) applyTick(s, []);
+    s.weather = { kind: 'snow', untilTick: s.tick + 90_000 }; for (const b of Object.values(s.buildings)) b.condition = 100;
+    for (const c of Object.values(s.characters)) { c.status = 'awake'; c.job = 'none'; c.items = []; c.coins = 0; c.needs = { fed: 90, energy: 95, health: 95 }; c.plan = []; c.current = null; }
+    let most = 0; for (let i = 0; i < 2400; i++) { applyTick(s, []); most = Math.max(most, Object.values(s.characters).filter(c => shelterOf(s, c)?.kind === 'inn').length); }
+    expect(most).toBeLessThanOrEqual(4); expect(Object.values(s.characters).filter(c => shelterOf(s, c)?.id === c.homeId).length).toBeGreaterThanOrEqual(5);
+  }
+});
