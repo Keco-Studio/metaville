@@ -17,7 +17,7 @@ export function townNews(s: WorldState, events: WorldEvent[]): string[] {
       continue;
     }
     switch (e.type) {
-      case 'talked': if (!d.hidden) talk.push(`${who(e.actorId)} said to ${who(e.targetId)}: "${quoted(String(d.text), 120)}"`); break;
+      case 'talked': if (!d.hidden && !d.smalltalk) talk.push(`${who(e.actorId)} said to ${who(e.targetId)}: "${quoted(String(d.text), 120)}"`); break;
       case 'arrived': out.push(`${quoted(String(d.name), 30)} came to live in town.`); break;
       case 'left': out.push(`${quoted(String(d.name), 30)} left town.`); break;
       case 'character_collapsed': out.push(`${who(e.actorId)} collapsed.`); break;

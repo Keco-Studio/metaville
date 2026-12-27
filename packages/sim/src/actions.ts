@@ -181,7 +181,8 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     finish: (c, ch, a) => {
       const other = c.state.characters[a.targetId]!;
       relate(other.relationships, ch.id, 1); relate(ch.relationships, other.id, 1);
-      c.args = { text: a.text };
+      // Said by habit: seen and heard, but no news to anyone.
+      c.args = { text: a.text, ...(ch.driver === 'routine' ? { smalltalk: 1 } : {}) };
     },
   },
   wait: { check: (_s, _ch, a) => (isWhole(a.ticks) ? null : 'invalid'), finish: () => {} },

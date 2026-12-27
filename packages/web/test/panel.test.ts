@@ -16,3 +16,7 @@ test('the news says what the town bought, and for whom', () => {
   expect(say({ item: 'medicine', qty: 1, total: 7, use: 'sick' }, 'c2')).toBe('The town bought 1 medicine from Fenn for 7 coins and gave it to Wren');
 });
 test('the news says who made their home nicer', () => expect(sentence({ tick: 1, type: 'furnished', actorId: 'c1', data: { comfort: 2, thing: 'a bookcase' } } as never, () => 'Sela')).toBe('Sela put a bookcase in their home'));
+test('small talk at the inn is not news', () => {
+  const e = { tick: 1, type: 'talked', actorId: 'c1', targetId: 'c2', data: { text: 'Good evening.' } } as never, name = () => 'Ann';
+  expect(sentence(e, name)).toContain('Good evening.'); expect(sentence({ ...(e as object), data: { text: 'Good evening.', smalltalk: 1 } } as never, name)).toBeNull();
+});

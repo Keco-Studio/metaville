@@ -41,3 +41,34 @@ test('in the wet the inn takes only as many as it has places for, and the rest g
     expect(most).toBeLessThanOrEqual(4); expect(Object.values(s.characters).filter(c => shelterOf(s, c)?.id === c.homeId).length).toBeGreaterThanOrEqual(5);
   }
 });
+/** An evening at the inn, with whatever is said there. */
+const words = (change: (s: WorldState) => void = () => {}): { s: WorldState; said: { by: string; to: string; text: string; inn: boolean }[] } => {
+  const s = createWorld(3, 11); s.weather.untilTick = 9e6; while (s.tick < 72000 + 17 * 3000) applyTick(s, []);
+  for (const b of Object.values(s.buildings)) b.condition = 100;
+  const said: { by: string; to: string; text: string; inn: boolean }[] = [], seen = new Set<unknown>();
+  for (let i = 0; i < 9000; i++) {
+    if (i % 300 === 0) { for (const c of Object.values(s.characters)) { c.status = 'awake'; c.job = 'none'; c.items = []; c.coins = 50; c.needs = { fed: 90, energy: 95, health: 95 }; } change(s); }
+    applyTick(s, []);
+    for (const c of Object.values(s.characters)) { const a = c.current?.action; if (a?.type === 'talk' && c.current!.phase === 'doing' && !seen.has(c.current)) { seen.add(c.current); said.push({ by: c.id, to: a.targetId, text: a.text, inn: shelterOf(s, c)?.kind === 'inn' && shelterOf(s, s.characters[a.targetId]!)?.kind === 'inn' }); } }
+  }
+  return { s, said };
+};
+test('guests at the inn exchange a few words, and are inside while they do', () => {
+  const { s, said } = words(); expect(said.length).toBeGreaterThanOrEqual(4); expect(said.length).toBeLessThan(60); expect(new Set(said.map(x => x.text)).size).toBeGreaterThanOrEqual(3);
+  expect(said.filter(x => x.inn).length / said.length).toBeGreaterThan(0.8);
+  for (const x of said) expect(x.text).not.toContain(s.characters[x.by]!.name);
+});
+test('what is said by habit is marked as small talk', () => {
+  const s = createWorld(3, 11), [a, b] = Object.values(s.characters); b!.pos = { ...a!.pos }; b!.driver = 'ai';
+  const said = (who: typeof a, to: typeof a) => { for (const c of [a!, b!]) { c.plan = []; c.current = null; } who!.plan = [{ type: 'talk', targetId: to!.id, text: 'Hello' }]; for (let i = 0; i < 40; i++) { const e = applyTick(s, []).find(e => e.type === 'talked' && e.actorId === who!.id); if (e) return e.data; } return null; };
+  expect(said(a, b)).toEqual({ text: 'Hello', smalltalk: 1 }); expect(said(b, a)).toEqual({ text: 'Hello' });
+});
+test('what they say is true', () => {
+  const snow = words(s => { s.weather.kind = 'snow'; }).said.map(x => x.text).join(' '), dry = words(s => { s.weather.kind = 'drought'; }).said.map(x => x.text).join(' ');
+  expect(snow).toMatch(/snow/); expect(snow).not.toMatch(/some rain|fine day/); expect(dry).toMatch(/some rain/); expect(dry).not.toMatch(/snow/);
+  expect(words().said.map(x => x.text).join(' ')).not.toMatch(/snow|cold|tired|wound/);
+});
+test('nobody with a mind of their own is spoken for or spoken to by habit', () => {
+  const { said } = words(s => { for (const c of Object.values(s.characters)) if (c.driver === 'routine' && Number(c.id.slice(1)) % 2) { c.driver = 'ai'; } });
+  for (const x of said) for (const id of [x.by, x.to]) expect(Number(id.slice(1)) % 2).toBe(0);
+});
