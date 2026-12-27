@@ -114,3 +114,12 @@ test('on a phone, the way back from a person is in sight at once', async ({ page
   const back = page.getByRole('button', { name: 'Stop following' }); await expect(back).toBeInViewport({ ratio: 1 });
   await back.click(); await expect(page.getByRole('region', { name: 'Tobin' })).toHaveCount(0); await expect(page.getByRole('tab', { name: 'Prices' })).toBeVisible();
 });
+test('on a phone, whoever is tapped is shown wherever on the screen their name was', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 }); await page.goto('/'); await page.getByRole('button', { name: 'Whole town' }).click();
+  const tobin = page.getByRole('button', { name: 'Tobin', exact: true }), back = page.getByRole('button', { name: 'Stop following' }); await tobin.waitFor();
+  for (const y of [20, 120, 220, 320, 420, 520, 600]) {
+    // Tapped just where it is: nothing is scrolled for the tap itself.
+    await tobin.evaluate((e, y) => { scrollBy(0, e.getBoundingClientRect().top - y); (e as HTMLElement).click(); }, y);
+    await expect(back, `tapped at ${y}`).toBeVisible(); await page.waitForTimeout(400); await expect(back, `tapped at ${y}`).toBeInViewport({ ratio: 1 }); await back.click(); await expect(back).toHaveCount(0);
+  }
+});

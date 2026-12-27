@@ -53,9 +53,12 @@ export function doing(s: WorldState, c: Character): string {
   return c.current.phase === 'walking' && c.current.action.type !== 'move' ? `on the way to ${what[0]}` : what[1];
 }
 
+/** What people speak of one by one. */
+const COUNTED = new Set(['meal', 'tool', 'plank']);
 /** The same action as an aim ("buy bread") and as something under way ("buying bread"). */
 function describe(s: WorldState, a: Action, by?: string): [aim: string, now: string] {
   const item = (id: string | undefined): string => (own(s.rules.items, id)?.name ?? 'something').toLowerCase();
+  const some = (id: string | undefined, qty: number): string => (id && COUNTED.has(id) ? (qty === 1 ? `a ${item(id)}` : `${item(id)}s`) : item(id));
   const who = (id: string): string => own(s.characters, id)?.name ?? 'someone';
   switch (a.type) {
     case 'move': return ['go somewhere', 'walking'];
@@ -63,15 +66,15 @@ function describe(s: WorldState, a: Action, by?: string): [aim: string, now: str
       const n = own(s.nodes, a.targetId), x = n ? item(own(s.rules.nodes, n.kind)?.item) : 'things left on the ground';
       return [`gather ${x}`, `gathering ${x}`];
     }
-    case 'craft': { const x = item(own(s.rules.recipes, a.recipe)?.out); return [`make ${x}`, `making ${x}`]; }
+    case 'craft': { const r = own(s.rules.recipes, a.recipe), x = some(r?.out, r?.qty ?? 1); return [`make ${x}`, `making ${x}`]; }
     case 'build': return 'pave' in a ? ['lay a road', 'laying a road'] : 'roadTo' in a ? ['mark out a road', 'marking out a road'] : 'repairId' in a ? ['repair a building', 'repairing a building'] : 'furnishId' in a ? ['furnish their home', 'furnishing their home'] : 'area' in a ? [`mark out ground for ${AREA_NAMES[a.area]}`, `marking out ground for ${AREA_NAMES[a.area]}`] : ['build', 'building'];
-    case 'eat': { const x = item(a.item), cure = !own(s.rules.items, a.item)?.feeds; if (a.item === 'meal') return [`eat a ${x}`, `eating a ${x}`]; return cure ? [`take ${x}`, `taking ${x}`] : [`eat ${x}`, `eating ${x}`]; }
+    case 'eat': { const x = some(a.item, 1), cure = !own(s.rules.items, a.item)?.feeds; return cure ? [`take ${x}`, `taking ${x}`] : [`eat ${x}`, `eating ${x}`]; }
     case 'sleep': return ['sleep', 'sleeping'];
-    case 'give': return [`give ${who(a.targetId)} ${item(a.item)}`, `giving ${who(a.targetId)} ${item(a.item)}`];
+    case 'give': return [`give ${who(a.targetId)} ${some(a.item, a.qty)}`, `giving ${who(a.targetId)} ${some(a.item, a.qty)}`];
     case 'trade': return ['trade', 'trading'];
-    case 'post_offer': return a.side === 'sell' ? [`sell ${item(a.item)}`, `selling ${item(a.item)}`] : [`ask for ${item(a.item)}`, `asking for ${item(a.item)}`];
+    case 'post_offer': return a.side === 'sell' ? [`sell ${some(a.item, a.qty)}`, `selling ${some(a.item, a.qty)}`] : [`ask for ${some(a.item, a.qty)}`, `asking for ${some(a.item, a.qty)}`];
     case 'take_offer': {
-      const o = own(s.offers, a.offerId), x = item(o?.item);
+      const o = own(s.offers, a.offerId), x = some(o?.item, a.qty);
       if (o && o.by === by) return [`take back ${x}`, `taking back ${x}`];
       return o?.side === 'buy' ? [`sell ${x}`, `selling ${x}`] : [`buy ${x}`, `buying ${x}`];
     }
