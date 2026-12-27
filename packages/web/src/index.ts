@@ -12,6 +12,8 @@ import { TownScene } from './TownScene';
 import { climateText } from './weather';
 
 const takeButton = $<HTMLButtonElement>('take'), actionsButton = $<HTMLButtonElement>('actions');
+// The news can fill a whole screen, so the people come before it.
+$('news').parentElement!.before($('people').parentElement!);
 const hud = $('control-bar'), pad = $('pad'), notice = $('control-status');
 let controlled: Id | null = null, idleAt = 0, noticeTimer: ReturnType<typeof setTimeout>, tried = false, hasCharacter = false;
 const wanted = new URLSearchParams(location.search).has('play');

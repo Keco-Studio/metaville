@@ -81,6 +81,8 @@ export function addNews(events: WorldEvent[], name: (id: Id | undefined) => stri
     // A law in force says more than that some rule has changed.
     const text = e.type === 'rules_changed' && enacted.has(e.tick) ? null : sentence(e, name);
     if (!text) continue;
+    // The same goods put up in two lots are one piece of news.
+    if (e.type === 'offer_posted' && list.firstElementChild?.textContent === text) list.firstElementChild.remove();
     const li = el('li', text); li.dataset.line = `${e.type} ${e.actorId} ${e.tick}`;
     list.prepend(li);
   }
