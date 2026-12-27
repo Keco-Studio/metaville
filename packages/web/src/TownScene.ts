@@ -7,6 +7,7 @@ import { CHUNK, Land, groundJobs } from './art/ground';
 import { keepPlaces, spread } from './crowd';
 import { eaten, CHIN, FOOT, SEAT, toward, turned, type Pose, type Tool } from './art/people';
 import { stocked, type Room } from './art/rooms';
+import { PASS_MS, along, type Passing } from './exchange';
 import { hash, seedOf } from './art/pixels';
 import { decorate } from './decor';
 import { hoursOf, lightAt } from './light';
@@ -44,6 +45,8 @@ const TURN_MS = 9000;
  * The evening sky lies over the ground only. Whatever stands on the ground is above it and takes the same color itself,
  * so that lit windows and lamps are hidden by whoever is in front of them.
  */
+/** More than this in the air at once and nobody could follow it. */
+const CROWDED = 12;
 const DEPTH = { water: -4, land: -2, shadow: -1, sky: 1, standing: 1000, glow: 91_000, fall: 92_000, label: 100_000 };
 const SHADOW = 0.34;
 const WIND = [0, 1, 0, -1];
@@ -122,7 +125,7 @@ export class TownScene extends Phaser.Scene {
     this.world = w; this.scars = w.scars; this.tick = w.tick; this.jobs = []; this.fall = []; this.drops = [];
     this.children.removeAll(true);
     this.movers.clear(); this.things.clear(); this.chunks.clear(); this.shades.clear();
-    this.opened.clear(); this.noteRooms();
+    this.opened.clear(); this.noteRooms(); this.passing = []; this.notePassing();
     this.lamps = []; this.turning = []; this.smoke = []; this.motes = []; this.pets = [];
     const key = `${w.width} ${w.terrain.join()}`, W = w.width * TW, H = w.height * TH;
     if (key !== this.landKey) {
@@ -441,6 +444,7 @@ export class TownScene extends Phaser.Scene {
     }
     for (const o of this.opened.values()) o.image.setAlpha(seen && o.image.depth > seen.depth && this.hides(o.image, seen) ? 0.42 : 1);
     this.drawFall(now, v, zoom, still);
+    this.drawPassing(now);
     if (still) return;
     this.waters.forEach((w, n) => w.setTilePosition(Math.floor(now / (n ? 260 : -420)), Math.floor(now / (n ? 700 : 900))));
     for (const s of this.turning) s.setTexture(this.pics.sails(now));
@@ -463,6 +467,25 @@ export class TownScene extends Phaser.Scene {
   }
 
   /** Tells the page, and its tests, which buildings are open. */
+  /** Goods and coins on their way from one to the other. The way back starts when the goods are half there. */
+  private passing: { of: Passing; at: number; image: Image }[] = [];
+  pass(all: Passing[]): void {
+    if (this.passing.length > CROWDED) return;
+    all.forEach((of, n) => this.passing.push({ of, at: this.time.now + n * PASS_MS / 2, image: this.add.image(0, 0, this.pics.parcel(of.what)).setDepth(DEPTH.label + 2).setScale(2).setVisible(false) }));
+    this.notePassing();
+  }
+  private notePassing(): void { document.body.dataset.passing = this.passing.map(p => p.of.what).join(' '); }
+  private drawPassing(now: number): void {
+    const hand = (id: Id | undefined): Pos | undefined => { const m = id ? this.movers.get(id) : undefined; return m?.sprite.visible ? { x: m.sprite.x, y: m.sprite.y - 34 } : undefined; }, before = this.passing.length;
+    this.passing = this.passing.filter(p => {
+      if (now < p.at) return true;
+      const k = (now - p.at) / PASS_MS, at = along(k, hand(p.of.from), hand(p.of.to));
+      if (at) p.image.setVisible(true).setPosition(Math.round(at.x), Math.round(at.y)).setAlpha(at.alpha);
+      else { p.image.setVisible(false); if (k > 1) p.image.destroy(); }
+      return k <= 1;
+    });
+    if (this.passing.length !== before) this.notePassing();
+  }
   private noteRooms(): void { document.body.dataset.rooms = [...this.opened.keys()].map(k => k.replace('building-', '')).join(' '); }
 
   /** Takes the roof off wherever there is something to see: work close by, or whoever is being followed. */

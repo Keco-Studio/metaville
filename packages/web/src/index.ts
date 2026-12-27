@@ -8,6 +8,7 @@ import { aloud, Dialogue, type Line } from './dialogue';
 import { connect } from './net';
 import { $, addNews, dropNews, markPerson, showCaption, showClock, showComing, showDetail, showLine, showPeople } from './panel';
 import { tabs } from './tabs';
+import { passings } from './exchange';
 import { TownScene } from './TownScene';
 import { climateText } from './weather';
 
@@ -177,6 +178,7 @@ function receive(m: ServerMessage): void {
       addNews(m.events, name);
       for (const e of m.events) if (e.type === 'disaster_struck') scene.strike(e.data.disaster as Disaster['kind'], e.tick);
       for (const e of m.events) if (e.type === 'wounded' && e.actorId) scene.pounce(e.actorId, String(e.data.by));
+      for (const e of m.events) { const all = passings(e); if (all.length > 0) scene.pass(all); }
       for (const e of m.events) if (e.type === 'talked' && e.actorId && e.targetId) scene.talk(e.actorId, e.targetId);
       for (const e of m.events) if (e.type === 'talked' && e.actorId) dialogue.say({ who: e.actorId, ...(e.targetId ? { to: e.targetId } : {}), text: String(e.data.text), kind: 'speech', tick: e.tick });
       return caption();

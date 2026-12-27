@@ -244,6 +244,19 @@ export function good(item: string): Sprite {
   else { s.rect(4, B - 9, 10, 9, P.wood[3]!); s.rect(4, B - 9, 10, 1, P.wood[5]!); }
   return s.outline(0.4);
 }
+/** What passes from hand to hand when people trade: goods, or a coin. Things nobody has drawn go in a crate. */
+export function parcel(item: string): Sprite {
+  if (['meal', 'bread', 'fish', 'medicine', 'meat', 'berries'].includes(item)) return bite(item);
+  const s = new Sprite(18, 18), B = 16;
+  if (item === 'coin') { s.ball(9, 9, 5.5, 5.5, P.gold, 0.8); s.rect(8, 6, 2, 6, P.gold[2]!); s.px(6, 6, P.gold[5]!); }
+  else if (item === 'grain') { for (let k = 0; k < 5; k++) { s.rect(5 + k * 2, B - 12 + Math.abs(k - 2), 1, 12 - Math.abs(k - 2), P.gold[3]!); s.rect(4 + k * 2, B - 13 + Math.abs(k - 2), 2, 5, P.gold[4]!); } s.rect(5, B - 5, 9, 2, P.red[2]!); }
+  else if (item === 'herbs') { foliage(s, [[6, B - 9, 4], [11, B - 10, 4]], P.leaf, 3, 3.5); s.rect(8, B - 6, 2, 6, P.leaf[2]!); s.rect(11, B - 12, 2, 2, P.violet[4]!); }
+  else if (item === 'wood') for (const [x, y] of [[2, 4], [5, 8]] as const) { s.rect(x, B - y, 11, 4, P.bark[3]!); s.rect(x, B - y, 11, 1, P.bark[4]!); s.rect(x + 9, B - y, 2, 4, P.wood[5]!); }
+  else if (item === 'stone') { s.ball(6, B - 4, 4.5, 4, P.stone, 0.8); s.ball(12, B - 3, 3.5, 3, P.stone, 0.62); }
+  else if (item === 'ore') { s.ball(9, B - 5, 6, 5, P.stone, 0.5); s.rect(6, B - 8, 2, 2, P.gold[4]!); s.rect(11, B - 6, 2, 2, P.gold[3]!); s.rect(8, B - 4, 2, 1, P.gold[5]!); }
+  else return good(item);
+  return s.outline(0.4);
+}
 /** Flames, on their lower edge. `f` runs from 0 to 3. */
 export function flames(f: number): Sprite {
   const s = new Sprite(18, 18);
