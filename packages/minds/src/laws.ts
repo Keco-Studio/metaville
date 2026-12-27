@@ -1,6 +1,6 @@
 import type { Expr, RuleSet } from '@metaville/shared';
 import { HANDY } from '@metaville/sim';
-import { quoted } from './observe';
+import { kindName, quoted } from './observe';
 
 const list = (r: Record<string, number>): string => Object.entries(r).map(([k, n]) => `${n} ${k}`).join(' + ');
 const amount = (e: Expr): string => (typeof e === 'number' ? `${e} coins` : 'coins that depend on the case');
@@ -26,7 +26,7 @@ export function lawsText(r: RuleSet): string {
   const good = Object.entries(r.items).filter(([, i]) => i.feeds > 0 || i.heals > 0)
     .map(([k, i]) => `${k} (${[i.feeds > 0 && `feeds ${i.feeds}`, i.heals > 0 && `heals ${i.heals}`].filter(Boolean).join(', ')})`);
   const nodes = Object.entries(r.nodes).map(([k, n]) => `${k} gives ${n.item}${n.tool ? ` and needs a ${n.tool}` : ''}`);
-  const recipes = Object.entries(r.recipes).map(([k, x]) => `${k}: ${list(x.in)} makes ${x.qty} ${x.out}${x.building ? ` at a ${x.building}` : ''}`);
+  const recipes = Object.entries(r.recipes).map(([k, x]) => `${k}: ${list(x.in)} makes ${x.qty} ${x.out}${x.building ? ` at ${/^[aeiou]/.test(kindName(x.building)) ? 'an' : 'a'} ${kindName(x.building)}` : ''}`);
   const builds = Object.entries(r.buildings).map(([k, b]) => `${k} (${b.w} by ${b.h}): ${list(b.cost)}`);
   const pets = Object.entries(r.species).map(([k, s]) => `${k} likes ${s.eats} and helps with ${s.helps}`);
   const about = [r.items, r.nodes, r.buildings, r.species].flatMap(t => Object.entries(t).flatMap(([k, x]) => (x.about ? [`- ${k}: "${quoted(x.about, 160)}"`] : [])));
