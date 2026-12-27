@@ -6,9 +6,9 @@ import { recentPrice } from './market';
 
 /** What the town never spends, what counts as poor and as well off, and what it pays for a thing nobody has sold lately. */
 const RESERVE = 100, POOR = 15, WELL_OFF = 100, MOST = 15;
-const CARE = 2, PLANKS = 3, MENDS = 10, WORN = 90;
+const PLANKS = 3, MENDS = 10, WORN = 90;
 
-/** Each morning the town spends a share of its money at the market: medicine for the ill, food for the poor, planks for what everyone uses, and medicine to keep at home. */
+/** Each morning the town spends a share of its money at the market: medicine for the ill, food for the poor, planks for what everyone uses. */
 export function townBuys(c: RuleContext): void {
   const s = c.state;
   let left = Math.floor((Math.max(0, s.treasury - RESERVE) * num(s.rules, 'town.spend_percent')) / 100);
@@ -33,7 +33,4 @@ export function townBuys(c: RuleContext): void {
   for (const p of people.filter(x => x.coins < POOR).sort((a, b) => a.needs.fed - b.needs.fed)) if (holds(p, 'bread') + holds(p, 'meal') === 0) buy(['bread', 'meal'], 1, 'poor', p.id);
   const worst = Object.values(s.buildings).filter(b => b.ownerId === null && b.condition < WORN).sort((a, b) => a.condition - b.condition)[0];
   if (worst) worst.condition = Math.min(100, worst.condition + MENDS * buy(['plank'], Math.min(PLANKS, Math.ceil((100 - worst.condition) / MENDS)), 'repair'));
-  // Few are ill on any one day. A healer who sold only to them had one customer in two days.
-  let care = CARE;
-  for (const p of [...people].sort((a, b) => a.coins - b.coins)) if (care > 0 && holds(p, 'medicine') === 0) care -= buy(['medicine'], 1, 'care', p.id);
 }

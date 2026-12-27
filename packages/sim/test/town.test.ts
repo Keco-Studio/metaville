@@ -17,14 +17,7 @@ test('the town buys planks from poor sellers and mends what everyone uses', () =
 });
 test('it buys medicine for the ill and a meal for the poor who carry no food, and hands them over', () => {
   const { s, by, sells, go } = morning(), ill = by('fisher'), poor = by('miner'); ill.illUntil = s.tick + 9000; poor.coins = 3; by('healer').coins = by('cook').coins = 20; s.ledger.coins -= 257; poor.items = poor.items.filter(k => k.item !== 'bread'); s.ledger.items.bread! -= 2; sells('healer', 'medicine', 3, 7); sells('cook', 'meal', 3, 8);
-  expect(go().map(e => [e.data.use, e.targetId])).toEqual([['sick', ill.id], ['poor', poor.id], ['care', poor.id], ['care', expect.any(String)]]); expect(countItem(s, me(ill.id), 'medicine')).toBe(1); expect(countItem(s, me(poor.id), 'meal')).toBe(1); expect(audit(s)).toEqual([]);
-});
-test('with nobody ill it still buys two medicines a day, for the poorest who have none', () => {
-  const { s, by, sells, go } = morning(), healer = by('healer'), [a, b, c] = [by('miner'), by('fisher'), by('farmer')], was = Object.values(s.characters).reduce((n, x) => n + x.coins, 0);
-  healer.coins = 1; a.coins = 20; b.coins = 25; c.coins = 30; s.ledger.coins += Object.values(s.characters).reduce((n, x) => n + x.coins, 0) - was;
-  createItem(s, me(a.id), 'medicine', 1); sells('healer', 'medicine', 5, 7);
-  expect(go().map(e => [e.data.use, e.actorId, e.targetId, e.data.total])).toEqual([['care', healer.id, b.id, 7], ['care', healer.id, c.id, 7]]);
-  expect(healer.coins).toBe(15); expect(countItem(s, me(b.id), 'medicine')).toBe(1); expect(audit(s)).toEqual([]);
+  expect(go().map(e => [e.data.use, e.targetId])).toEqual([['sick', ill.id], ['poor', poor.id]]); expect(countItem(s, me(ill.id), 'medicine')).toBe(1); expect(countItem(s, me(poor.id), 'meal')).toBe(1); expect(audit(s)).toEqual([]);
 });
 test('it keeps a reserve, spends a share a day, and buys nothing dear or from the rich', () => {
   const low = morning(50); low.by('healer').coins = 20; low.by('fisher').illUntil = low.s.tick + 9000; low.sells('healer', 'medicine', 1, 7); expect(low.go()).toEqual([]);
