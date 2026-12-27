@@ -235,11 +235,13 @@ export function placeFor(s: WorldState, ch: Character, kind: string, central = i
     const all = Object.values(s.buildings).map(b => footprint(s.rules, b)), mid = central ? { x: area.x + area.w / 2, y: area.y + area.h / 2 } : from, off = (p: Pos): number => Math.max(Math.abs(p.x - mid.x), Math.abs(p.y - mid.y));
     for (const at of spots.sort((a, b) => off(a) - off(b))) if (!all.some(r => at.x < r.x + r.w + ROOMY && r.x < at.x + d.w + ROOMY && at.y < r.y + r.h + ROOMY + 1 && r.y < at.y + d.h + ROOMY + 1) && actionError(s, ch.id, { type: 'build', kind, at, why: '-' }) === null) return at;
   }
-  const taken: Rect[] = [...Object.values(s.buildings).map(b => footprint(s.rules, b)), ...Object.values(s.nodes).filter(n => n.kind === 'field').map(n => ({ x: n.pos.x - 2, y: n.pos.y, w: 5, h: 2 }))];
+  const built = Object.values(s.buildings).map(b => footprint(s.rules, b)), taken: Rect[] = [...built, ...Object.values(s.nodes).filter(n => n.kind === 'field').map(n => ({ x: n.pos.x - 2, y: n.pos.y, w: 5, h: 2 }))];
   const near = taken.filter(r => Math.abs(r.x - from.x) < FAR + 12 && Math.abs(r.y - from.y) < FAR + 12);
-  for (let far = 0; far <= FAR; far++) for (let y = -far; y <= far; y++) for (let x = -far; x <= far; x += Math.abs(y) === far ? 1 : Math.max(1, 2 * far)) {
+  // Before a door they leave as much room as where the ground is planned, or no house could be seen for the next. Only if there is no such place do they build closer.
+  for (const front of [ROOMY + 1, ROOM]) for (let far = 0; far <= FAR; far++) for (let y = -far; y <= far; y++) for (let x = -far; x <= far; x += Math.abs(y) === far ? 1 : Math.max(1, 2 * far)) {
     const at = { x: from.x + x, y: from.y + y };
     if (near.some(r => at.x < r.x + r.w + ROOM && r.x < at.x + d.w + ROOM && at.y < r.y + r.h + ROOM && r.y < at.y + d.h + ROOM)) continue;
+    if (front > ROOM && built.some(r => at.x < r.x + r.w && r.x < at.x + d.w && at.y < r.y + r.h + front && r.y < at.y + d.h + front)) continue;
     if (meantFor(s, kind, { ...at, w: d.w, h: d.h })) continue;
     if (actionError(s, ch.id, { type: 'build', kind, at, why: '-' }) === null) return at;
   }
