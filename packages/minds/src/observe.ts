@@ -122,7 +122,7 @@ function planning(s: WorldState, me: Character): string {
     all.length > 0 && 'Outside of it anybody builds where they like.',
     touched && `Your home stands on the ground for ${AREA_NAMES[touched]}: it may stay, but you could not build a new one there.`,
     about && petition && `If more than half of the town speaks against it, that ground is free again. Only for a true reason of your own: {"type":"petition","area":"${about}","stance":"against","text":"why"}`,
-    may && `You may set ground aside for one use each: square, homes, works or farms, ${SMALLEST} to ${LARGEST} tiles a side. It takes ${STAKES} wood for the posts${wood < STAKES ? `, and you have ${wood}` : ''}.${next ? ` Called for now: ${AREA_NAMES[next.use]}, because ${next.why}. There or elsewhere: ${JSON.stringify({ type: 'build', area: next.use, at: { x: next.x, y: next.y }, w: next.w, h: next.h, why: next.why })}` : ' Nothing more is called for now.'}`,
+    may && `You may set ground aside for one use each: square, homes, works or farms, ${SMALLEST} to ${LARGEST} tiles a side.${Object.values(s.buildings).some(b => b.kind === 'market') ? ' A square has to hold the market and at least half of the free ground right beside it.' : ''} It takes ${STAKES} wood for the posts${wood < STAKES ? `, and you have ${wood}` : ''}.${next ? ` Called for now: ${AREA_NAMES[next.use]}, because ${next.why}. There or elsewhere: ${JSON.stringify({ type: 'build', area: next.use, at: { x: next.x, y: next.y }, w: next.w, h: next.h, why: next.why })}` : ' Nothing more is called for now.'}`,
   ]);
 }
 /** What somebody has a reason to build, and how far along what they have to do with is. */

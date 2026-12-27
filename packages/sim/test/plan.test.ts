@@ -1,6 +1,6 @@
 import { AREA_USES, TICKS_PER_DAY as DAY, type Action, type RuleChange, type WorldEvent, type WorldState } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { actionError, applyTick, audit, cloneState, createItem, createWorld, footprint, hashState, lawful, meantFor, nextArea, optionsFor, routinePlan, whyPlan } from '../src/index';
+import { actionError, applyTick, audit, cloneState, createItem, createWorld, footprint, hashState, isWalkable, lawful, meantFor, nextArea, optionsFor, routinePlan, whyPlan } from '../src/index';
 import { C, plan } from './helpers';
 
 const office = (more: object = {}): RuleChange => ({ in: 'offices', key: 'planner', to: { name: 'Planner', chosenBy: 'vote', seats: 1, days: 7, powers: ['plan'], ...more } });
@@ -90,4 +90,33 @@ test('whoever has their home on ground meant for something else says so, however
     s.offices = { planner: { holders: [all[0]!.id], votes: {}, until: 9 * DAY } }; s.plan = { areas: { [use]: { x: r.x + r.w - 1, y: r.y + r.h - 1, w: 10, h: 10, by: all[0]!.id, why: 'x', against: [] } } };
     for (let i = 0; i < DAY / 3 && s.plan!.areas[use]!.against.length === 0; i++) applyTick(s, []); expect(s.plan!.areas[use]!.against, use).toEqual(use === 'homes' ? [] : [c.id]);
   }
+});
+type Box = { x: number; y: number; w: number; h: number };
+/** The free ground right beside the market, and how much of it lies in there. */
+function front(s: WorldState, r: Box): { whole: boolean; all: number; held: number } {
+  const m = footprint(s.rules, Object.values(s.buildings).find(b => b.kind === 'market')!), beside: [number, number][] = [], holds = (x: number, y: number): boolean => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+  for (let x = m.x; x < m.x + m.w; x++) beside.push([x, m.y - 1], [x, m.y + m.h]); for (let y = m.y; y < m.y + m.h; y++) beside.push([m.x - 1, y], [m.x + m.w, y]);
+  const free = beside.filter(([x, y]) => isWalkable(s, { x, y })); return { whole: holds(m.x, m.y) && holds(m.x + m.w - 1, m.y + m.h - 1), all: free.length, held: free.filter(([x, y]) => holds(x, y)).length };
+}
+function settledTown(seed: number, people: 10 | 11 | 25): { s: WorldState; id: string } {
+  const s = createWorld(seed, people, 'settled'), r = lawful(s, [office()]); if (!r.ok) throw new Error(r.reason); const id = Object.keys(s.characters)[0]!;
+  s.rules = r.rules; s.offices = { planner: { holders: [id], votes: {}, until: 9 * DAY } }; createItem(s, C(id), 'wood', 8); return { s, id };
+}
+test('where there is a market the square is laid around it, among paths and houses too', () => {
+  for (const people of [10, 11, 25] as const) for (let seed = 1; seed <= 10; seed++) {
+    const { s, id } = settledTown(seed, people), n = nextArea(s, s.characters[id]!)!, f = front(s, n), name = `${people} people, seed ${seed}`; expect(n.use, name).toBe('square'); expect(f.whole, name).toBe(true); expect(f.held * 2, name).toBeGreaterThanOrEqual(f.all);
+    expect(actionError(s, id, { type: 'build', area: 'square', at: { x: n.x, y: n.y }, w: n.w, h: n.h, why: 'x' }), name).toBeNull();
+    expect(Object.values(s.buildings).filter(b => !['market', 'well', 'inn', 'healer'].includes(b.kind) && touch(footprint(s.rules, b), n)), name).toEqual([]);
+  }
+});
+test('a square that leaves the market out is refused, and the posts are kept', () => {
+  const { s, id } = settledTown(4, 10), c = s.characters[id]!, m = footprint(s.rules, Object.values(s.buildings).find(b => b.kind === 'market')!); c.driver = 'human';
+  const at = (x: number, y: number, w: number, h: number): Action => ({ type: 'build', area: 'square', at: { x, y }, w, h, why: 'x' });
+  expect(actionError(s, id, at(12, 7, 8, 8))).toBe('bad_target'); expect(actionError(s, id, at(m.x + 1, m.y, 8, 8))).toBe('bad_target');
+  applyTick(s, [plan(id, at(12, 7, 8, 8))]); for (let i = 0; i < 2000; i++) applyTick(s, []); expect(s.plan).toBeUndefined(); expect(wood(s)).toBe(8);
+});
+test('a square marked out before there was a market is moved to where the market came to stand', () => {
+  const t = town(); t.act(t.a, t.mark()); const old = { ...t.s.plan!.areas.square! }; expect(nextArea(t.s, t.a)?.use).not.toBe('square');
+  const hut = Object.values(t.s.buildings).find(b => !touch({ ...b.pos, w: 5, h: 4 }, old))!; for (const c of t.all) if (c.homeId === hut.id) c.homeId = null; hut.kind = 'market'; hut.ownerId = null;
+  const n = nextArea(t.s, t.a)!; expect(n.use).toBe('square'); expect(front(t.s, n).whole).toBe(true);
 });

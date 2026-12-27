@@ -131,7 +131,7 @@ export class TownScene extends Phaser.Scene {
     this.children.removeAll(true);
     this.movers.clear(); this.things.clear(); this.chunks.clear(); this.shades.clear();
     this.opened.clear(); this.noteRooms(); this.passing = []; this.notePassing(); this.fires = [];
-    this.lamps = []; this.turning = []; this.smoke = []; this.motes = []; this.pets = [];
+    this.lamps = []; this.turning = []; this.smoke = []; this.motes = []; this.pets = []; this.signs = []; this.outlines = [];
     const key = `${w.width} ${w.terrain.join()}`, W = w.width * TW, H = w.height * TH;
     if (key !== this.landKey) {
       for (const k of this.painted) this.pics.drop(k);
@@ -274,11 +274,11 @@ export class TownScene extends Phaser.Scene {
       // The whole of it, faintly, so that its size can be told from afar.
       const whole = `area-${a.use}`; seen.add(whole); const o = this.stand(whole, a.x, low, () => this.pics.post(a.use, true), { shade: false, note: `${a.w} ${a.h}` });
       // Near by, the posts are enough.
-      if (o) { const line = this.add.rectangle(a.x * TW, a.y * TH, a.w * TW, a.h * TH, AREA_COLOURS[a.use], 0.1).setOrigin(0).setStrokeStyle(5, AREA_COLOURS[a.use], 0.75).setDepth(DEPTH.shadow - 0.6); this.outlines.push(line); o.parts.push(line); }
+      if (o) { const line = this.add.rectangle(a.x * TW, a.y * TH, a.w * TW, a.h * TH, AREA_COLOURS[a.use], 0.1).setOrigin(0).setStrokeStyle(5, AREA_COLOURS[a.use], 0.75).setDepth(DEPTH.shadow - 0.6); const under = this.add.rectangle(line.x, line.y, line.width, line.height).setOrigin(0).setStrokeStyle(11, 0x3a2418, 0.45).setDepth(line.depth - 0.01); this.outlines.push(under, line); o.parts.push(under, line); }
       for (const [x, y, tall] of edge) {
         const id = `area-${a.use}-${x}-${y}`; if (w.terrain[Math.min(y, w.height - 1) * w.width + Math.min(x, w.width - 1)] === 'water') continue;
         seen.add(id); const o = this.stand(id, x, y, () => this.pics.post(a.use, tall), { shade: tall, note: `${tall}` });
-        if (o && tall && x === a.x && y === low) { const sign = this.add.text(o.image.x, o.image.y + 2, capital(AREA_NAMES[a.use].replace('the town ', '')), { fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: '12px', color: '#fff3d6', backgroundColor: '#5a3a2ee6', padding: { x: 5, y: 2 } }).setOrigin(0.3, 0).setResolution(2).setDepth(DEPTH.label - 1); this.signs.push(sign); o.parts.push(sign); }
+        if (o && tall && x === a.x && y === low) { const sign = this.add.text(o.image.x, o.image.y + 2, capital(AREA_NAMES[a.use].replace('the town ', '')), { fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: '12px', color: '#fff3d6', backgroundColor: '#5a3a2ee6', padding: { x: 5, y: 2 } }).setOrigin(0.3, 0).setResolution(2).setDepth(DEPTH.label - 1); sign.setName(a.use).setData('y', sign.y); this.signs.push(sign); o.parts.push(sign); }
       }
     }
     t.piles.forEach((p: Pile, i) => { const id = `pile-${i}-${p.pos.x}-${p.pos.y}`; seen.add(id); this.stand(id, p.pos.x + 0.5, p.pos.y + 0.5, () => this.pics.pile(), {}); });
@@ -621,8 +621,14 @@ export class TownScene extends Phaser.Scene {
   }
   /** People close together would hide each other's names. */
   private clearNames(time: number, zoom: number, ease: number): void {
-    for (const l of this.signs) l.setScale(1 / this.cameras.main.zoom);
+    for (const l of this.signs) l.setScale(1 / zoom);
+    // A name whose corner is in sight is not cut off by the edge of the picture.
+    const sight = this.cameras.main.worldView, high = (l: Phaser.GameObjects.Text): number => { const y = l.getData('y') as number; return y > sight.bottom ? y : Math.min(y, sight.bottom - l.displayHeight - 4 / zoom); };
+    const apart = stackNames(this.signs.map(l => ({ id: l.name, x: l.x + l.displayWidth * (0.5 - l.originX), y: high(l) + l.displayHeight, w: l.displayWidth + 2 / zoom, h: l.displayHeight + 2 / zoom })));
+    for (const l of this.signs) l.setY(high(l) - (apart.get(l.name) ?? 0));
     for (const l of this.outlines) l.setVisible(!this.close);
+    const told = JSON.stringify(this.signs.map(l => ({ of: l.name, x: Math.round((l.x - l.displayWidth * l.originX - sight.x) * zoom), y: Math.round((l.y - sight.y) * zoom), w: Math.round(l.displayWidth * zoom), h: Math.round(l.displayHeight * zoom) })));
+    if (told !== document.body.dataset.signs) document.body.dataset.signs = told;
     const shown = [...this.movers].flatMap(([id, m]) => (m.label?.visible ? [{ id, m, l: m.label }] : []));
     const up = stackNames(shown.map(({ id, m, l }) => ({ id, x: l.x, y: l.y + (m.lift ?? 0), w: l.displayWidth + 2 / zoom, h: l.displayHeight + (m.feather ? 26 : 2) / zoom, walks: time < m.start + m.ms + 400 })));
     for (const { id, m, l } of shown) {

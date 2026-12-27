@@ -38,6 +38,24 @@ const fieldRect = (p: Pos): Rect => ({ x: p.x - 2, y: p.y, w: 5, h: 2 });
 const within = (r: Rect, a: Rect): boolean => r.x >= a.x && r.y >= a.y && r.x + r.w <= a.x + a.w && r.y + r.h <= a.y + a.h;
 const fields = (s: WorldState): Rect[] => Object.values(s.nodes).filter(n => n.kind === 'field').map(n => fieldRect(n.pos));
 
+/** Whether a square is where people come together: around the market, with room before it. Until there is one, it may be anywhere. */
+function holdsMarket(s: WorldState, r: Rect): boolean {
+  const markets = Object.values(s.buildings).filter(b => b.kind === 'market').map(b => footprint(s.rules, b));
+  return markets.length === 0 || markets.some(m => {
+    if (!within(m, r)) return false;
+    let free = 0, held = 0;
+    const look = (x: number, y: number): void => { if (isWalkable(s, { x, y })) { free++; if (within({ x, y, w: 1, h: 1 }, r)) held++; } };
+    for (let x = m.x; x < m.x + m.w; x++) { look(x, m.y - 1); look(x, m.y + m.h); }
+    for (let y = m.y; y < m.y + m.h; y++) { look(m.x - 1, y); look(m.x + m.w, y); }
+    return held * 2 >= free;
+  });
+}
+/** Where there is room for this use. Paths, and what stands there for everyone, are part of a square; elsewhere they are in the way. */
+function room(s: WorldState, use: AreaUse): (x: number, y: number) => boolean {
+  const own = use === 'square' ? Object.values(s.buildings).filter(b => useFor(b.kind) === 'square').map(b => footprint(s.rules, b)) : [];
+  return (x, y) => own.some(r => within({ x, y, w: 1, h: 1 }, r)) || ((use === 'square' || s.terrain[y * s.width + x] !== 'path') && isWalkable(s, { x, y }));
+}
+
 type Marking = Rect & { use: AreaUse };
 export function markRefusal(s: WorldState, ch: Character, m: Marking): 'invalid' | 'not_allowed' | 'no_reason' | 'planned' | 'bad_target' | 'no_item' | null {
   if (!officeWith(s, ch.id, 'plan')) return 'not_allowed';
@@ -49,8 +67,9 @@ export function markRefusal(s: WorldState, ch: Character, m: Marking): 'invalid'
   if (areasOf(s).some(([u, a]) => u !== m.use && overlap(a, m))) return 'planned';
   if (m.use === 'farms') { if (fields(s).filter(f => within(f, m)).length < FIELDS) return 'bad_target'; }
   else {
-    let open = 0;
-    for (let y = m.y; y < m.y + m.h; y++) for (let x = m.x; x < m.x + m.w; x++) if (s.terrain[y * s.width + x] !== 'path' && isWalkable(s, { x, y })) open++;
+    if (m.use === 'square' && !holdsMarket(s, m)) return 'bad_target';
+    let open = 0; const fits = room(s, m.use);
+    for (let y = m.y; y < m.y + m.h; y++) for (let x = m.x; x < m.x + m.w; x++) if (fits(x, y)) open++;
     if (open < m.w * m.h * OPEN) return 'bad_target';
   }
   return countItem(s, holderOf(ch), 'wood') >= STAKES ? null : 'no_item';
@@ -95,13 +114,17 @@ export function runPlan(s: WorldState, events: WorldEvent[]): void {
 
 /** The sizes each could have, the best first. */
 const SIZES: Record<Exclude<AreaUse, 'farms'>, [w: number, h: number][]> = { square: [[18, 14], [14, 11]], homes: [[24, 20], [22, 16], [18, 16], [14, 14]], works: [[18, 12], [12, 10]] };
+/** Around a market there may be room for no more than these. */
+const SNUG: [w: number, h: number][] = [[12, 9], [10, 8], [8, 6], [6, 6]];
 /** How far from the middle of the town a planner looks. */
 const FAR = 36, MOSTLY = 0.8;
 /** What whoever plans the town could mark out next, and where: the square first, the rest around it. */
 export function nextArea(s: WorldState, ch: Character): (Marking & { why: string }) | null {
   if (!officeWith(s, ch.id, 'plan')) return null;
   for (const use of AREA_USES) {
-    if (s.plan?.areas[use] || (s.plan?.rest?.[use] ?? 0) > s.tick) continue;
+    // One that was laid out before there was a market is moved to it.
+    const now = s.plan?.areas[use], astray = use === 'square' && now && !holdsMarket(s, now);
+    if ((now && !astray) || (s.plan?.rest?.[use] ?? 0) > s.tick) continue;
     const why = whyPlan(s, use), at = why && (use === 'farms' ? aroundFields(s) : spotFor(s, use));
     if (why && at) return { use, why, ...at };
   }
@@ -121,16 +144,16 @@ function aroundFields(s: WorldState): Rect | undefined {
   return best;
 }
 function spotFor(s: WorldState, use: Exclude<AreaUse, 'farms'>): Rect | undefined {
-  const sum = new Int32Array((s.width + 1) * (s.height + 1)), W = s.width + 1;
+  const sum = new Int32Array((s.width + 1) * (s.height + 1)), W = s.width + 1, fits = room(s, use);
   // Not in the woods: that is where the beasts are.
   for (let y = 0; y < s.height; y++) for (let x = 0; x < s.width; x++)
-    sum[(y + 1) * W + x + 1] = sum[y * W + x + 1]! + sum[(y + 1) * W + x]! - sum[y * W + x]! + (['path', 'forest'].includes(s.terrain[y * s.width + x]!) || !isWalkable(s, { x, y }) ? 0 : 1);
+    sum[(y + 1) * W + x + 1] = sum[y * W + x + 1]! + sum[(y + 1) * W + x]! - sum[y * W + x]! + (s.terrain[y * s.width + x] !== 'forest' && fits(x, y) ? 1 : 0);
   const all = Object.values(s.buildings), homes = all.filter(b => b.kind === 'house' || b.kind === 'hut'), heart = all.find(b => b.kind === 'market') ?? all.find(b => b.kind === 'well'), n = Math.max(1, homes.length);
   const mid = heart ? { x: heart.pos.x + 2, y: heart.pos.y + 1 } : homes.length > 0 ? { x: homes.reduce((t, b) => t + b.pos.x, 0) / n, y: homes.reduce((t, b) => t + b.pos.y, 0) / n } : { x: s.width / 2, y: s.height / 2 };
   const taken = [...areasOf(s).filter(([u]) => u !== use).map(([, a]) => a), ...fields(s), ...all.filter(b => useFor(b.kind) !== use).map(b => footprint(s.rules, b))];
   // A big place is worth a longer walk, but not any walk.
   let best: Rect | undefined, worth = 0;
-  for (const [w, h] of SIZES[use]) {
+  for (const [w, h] of use === 'square' && heart?.kind === 'market' ? [...SIZES.square, ...SNUG] : SIZES[use]) {
     const at = nearestSpot(w, h), good = at ? (w * h) / (at.d + 15) ** 2 : 0; if (at && good > worth) { best = at.r; worth = good; }
   }
   return best;
@@ -138,7 +161,7 @@ function spotFor(s: WorldState, use: Exclude<AreaUse, 'farms'>): Rect | undefine
     const cx = Math.round(mid.x - w / 2), cy = Math.round(mid.y - h / 2);
     for (let d = 0; d <= FAR; d++) for (let y = -d; y <= d; y++) for (let x = -d; x <= d; x += Math.abs(y) === d ? 1 : Math.max(1, 2 * d)) {
       const r = { x: cx + x, y: cy + y, w, h };
-      if (r.x < 0 || r.y < 0 || r.x + w > s.width || r.y + h > s.height || taken.some(t => overlap(t, r))) continue;
+      if (r.x < 0 || r.y < 0 || r.x + w > s.width || r.y + h > s.height || taken.some(t => overlap(t, r)) || (use === 'square' && !holdsMarket(s, r))) continue;
       if (sum[(r.y + h) * W + r.x + w]! - sum[r.y * W + r.x + w]! - sum[(r.y + h) * W + r.x]! + sum[r.y * W + r.x]! >= w * h * MOSTLY) return { r, d };
     }
     return undefined;

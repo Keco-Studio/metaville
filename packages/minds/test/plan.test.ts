@@ -37,3 +37,7 @@ test('only whom it touches, or who hears a complaint, is shown how to speak agai
   expect(form(b.id)).toContain('"area":"square"'); expect(told(s, b.id)).toContain('Your home stands on the ground for the town square'); const c = Object.values(s.characters)[8]!; expect(form(c.id)).toBeUndefined();
   s.plan.areas.square!.against = [b.id]; expect(form(c.id)).toContain('"area":"square"');
 });
+test('whoever plans is told what a square has to hold, once there is a market', () => {
+  const { s, a } = town(), says = 'A square has to hold the market and at least half of the free ground right beside it.'; const hut = Object.values(s.buildings).at(-1)!; hut.kind = 'hut'; for (const b of Object.values(s.buildings)) if (b.kind === 'market') b.kind = 'hut';
+  expect(told(s, a.id)).not.toContain(says); hut.kind = 'market'; expect(told(s, a.id)).toContain(says);
+});
