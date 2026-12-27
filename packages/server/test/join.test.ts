@@ -81,3 +81,10 @@ test('goals changed while the town is paused are shown at once, live through a r
   await t.end(); t = await town(); me = t.as(cookie); expect(t.server.inside.state.tick).toBe(tick); expect((await me.get()).json.character.goals).toEqual(['Own a mill']);
   t.server.inside.loop.resume(); await until(() => t.server.inside.state.tick > tick); expect(Object.values(t.server.inside.state.characters).find(c => c.joined)!.goals).toEqual(['Own a mill']); expect(t.server.inside.loop.waiting).toEqual([]);
 });
+test('a diary that was still being written when its owner left does not stay behind', async () => {
+  const t = await town(), me = t.as(await t.enter('ann@example.com')); await me.post('key', { key: KEY, agreed: true }); await me.post('character', send()); await until(async () => (await me.get()).json.state === 'living'); const id = (await me.get()).json.characterId, { loop } = t.server.inside;
+  // While the town stands still, whoever has left is still there, so the diary finds its writer.
+  loop.pause(); expect((await me.del('account', { confirm: 'delete' })).status).toBe(200); expect(t.s.characters[id]).toBeDefined();
+  const db = new Store(join(dir, 'world.db')), add = db.db.prepare("INSERT INTO memories (character, tick, kind, text) VALUES (?, 1, ?, ?)"), kept = () => db.db.prepare('SELECT character, text FROM memories ORDER BY id').all(); add.run(id, 'day', 'A late page'); add.run('c1', 'day', 'Another page');
+  loop.resume(); await until(() => !t.s.characters[id]); expect(kept()).toEqual([{ character: 'c1', text: 'Another page' }]); db.close();
+});

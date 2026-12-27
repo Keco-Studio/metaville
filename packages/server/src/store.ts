@@ -151,7 +151,7 @@ export class Store {
     try { copy.pragma('secure_delete = ON'); copy.transaction(() => { for (const t of ACCOUNTS) copy.exec(`DROP TABLE IF EXISTS ${t}`); })(); } finally { copy.close(); }
   }
 
-  /** Called inside the tick transaction before writing its events. No session data enters the world log. */
+  /** Called inside the tick transaction before writing its events: who took over or gave back control, and who is gone. No session data enters the world log. */
   recordDrivers(s: WorldState, inputs: Input[], events: WorldEvent[]): void {
     for (const input of inputs) {
       if (input.kind !== 'set_driver') continue;
@@ -172,6 +172,8 @@ export class Store {
         this.db.prepare("INSERT INTO memories(character,tick,kind,text) VALUES (?,?,'own',?)").run(id, s.tick, actedMyself(s, id, turns[0]!.tick, s.tick, all));
       }
     }
+    // Again, now that they are really gone: a diary may have been under way when their owner took them out.
+    for (const e of events) if (e.type === 'left' && e.actorId) this.forgetMemories(e.actorId);
   }
 
   /** What someone who is gone remembered. */
