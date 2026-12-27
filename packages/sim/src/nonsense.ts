@@ -82,6 +82,7 @@ class Bench {
   }
   law(...changes: RuleChange[]): boolean { return lawful(this.s, changes).ok; }
 }
+const SIDES = [[0, 1], [1, 0], [0, -1], [-1, 0]] as const;
 /** These belong in the middle of a paved square. */
 const ON_THE_SQUARE = new Set(['market', 'well']);
 /** The tiles to the left and to the right of a building, halfway up. */
@@ -151,6 +152,10 @@ export const EXPERIMENTS: Experiment[] = [
       if (other) wrong.add(`a ${other} and a ${name(b.kind)} share the same ground`); if (land === 'water') wrong.add(`a ${name(b.kind)} stands on water`); if (land === 'path' && !ON_THE_SQUARE.has(b.kind)) wrong.add(`a ${name(b.kind)} stands on a road`); if (land === 'wall') wrong.add(`a ${name(b.kind)} stands in the rock`);
     } }
     return wrong.size > 0 ? [...wrong].slice(0, 3).join('; ') : null; } },
+  { id: 'shut_in', principle: 'geography', question: 'Is anybody shut in where they stand?', attempt: ({ s }) => {
+    // This too looks at the town as it stands.
+    const stuck = Object.values(s.characters).filter(c => !c.lodged && !SIDES.some(([x, y]) => isWalkable(s, { x: c.pos.x + x, y: c.pos.y + y })));
+    return stuck.length > 0 ? stuck.slice(0, 3).map(c => `${c.name} is shut in at ${c.pos.x}, ${c.pos.y}`).join('; ') : null; } },
   { id: 'walk_into_water', principle: 'geography', question: 'Can people walk on water or through walls?', attempt: t => { const i = t.s.terrain.findIndex(x => x === 'water' || x === 'wall'); if (i < 0) throw new Skip('there is no water or wall'); const to = { x: i % t.s.width, y: Math.floor(i / t.s.width) }; t.act(t.a, { type: 'move', to }, 3000); return distance(t.a.pos, tile(to)) === 0 ? 'somebody stands in the water' : null; } },
   { id: 'eat_nothing', principle: 'conservation', question: 'Can people eat what they do not have?', attempt: t => { t.give(t.a, 'bread', 1); return t.refused(t.a, { type: 'eat', item: 'bread' }, () => { t.a.items = []; }, 'bread was eaten that nobody had'); } },
   { id: 'pluck_the_bare', principle: 'conservation', question: 'Can more be gathered than has grown?', attempt: t => { const n = Object.values(t.s.nodes).find(x => x.ownerId === null && !x.tilled); if (!n) throw new Skip('nothing grows wild here'); n.amount = 5; t.give(t.a, 'tool', 1); return t.refused(t.a, { type: 'gather', targetId: n.id }, () => { n.amount = 0; }, `something was gathered from a bare ${n.kind}`); } },

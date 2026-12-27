@@ -399,13 +399,15 @@ function applyEffects(c: RuleContext, action: ActionName): void {
   }
 }
 const needsRoom = (a: Action): a is Extract<Action, { at: Pos }> => a.type === 'build' && 'at' in a;
+/** Near enough to do it, and not standing on ground that has to be clear for it. Asked again at the end: a law may have made that ground larger. */
+const inPlace = (ch: Character, a: Action, at: { rect: Rect; range: number }): boolean => { const d = distance(ch.pos, at.rect); return d <= at.range && !(needsRoom(a) && d === 0); };
 
 /** Starts doing the action if close enough, or finds a way there. */
 function approach(s: WorldState, events: WorldEvent[], ch: Character): void {
   const cur = ch.current!, a = cur.action, kind = kindOf(a);
   const reach = kind.reach?.(s, ch, a) ?? null;
   const d = reach ? distance(ch.pos, reach.rect) : 0;
-  if (!reach || (d <= reach.range && !(needsRoom(a) && d === 0))) return begin(s, events, ch, a);
+  if (!reach || inPlace(ch, a, reach)) return begin(s, events, ch, a);
   if (cur.repaths++ >= MAX_REPATHS) return a.type === 'sleep' ? begin(s, events, ch, a) : fail(s, events, ch, 'unreachable', a);
   const path = needsRoom(a) && d === 0 ? stepOff(s, ch.pos, reach.rect) : pathTo(s, ch.pos, reach.rect, reach.range);
   // Whoever cannot get to a bed lies down where they are.
@@ -491,7 +493,7 @@ function complete(s: WorldState, events: WorldEvent[], ch: Character, a: Action)
   const c = context(s, events, ch, a), kind = kindOf(a), error = refusal(c, ch, a);
   if (error) return fail(s, events, ch, error, a);
   const reach = a.type === 'sleep' ? null : kind.reach?.(s, ch, a);
-  if (reach && distance(ch.pos, reach.rect) > reach.range) return approach(s, events, ch);
+  if (reach && !inPlace(ch, a, reach)) return approach(s, events, ch);
   ch.current = null;
   if (a.type !== 'wait') ch.lastError = null;
   if (a.type === 'move') return;
