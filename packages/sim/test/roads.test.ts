@@ -1,6 +1,7 @@
 import type { Input, WorldState } from '@metaville/shared';
 import { afterEach, expect, test, vi } from 'vitest';
 import * as actions from '../src/actions';
+import * as inventory from '../src/inventory';
 import { BEARS, EXPERIMENTS, actionError, applyTick, audit, createItem, createWorld, deserialize, distance, footprint, hashState, isWalkable, nextRoad, pathTo, probe, roadsWanted, serialize, tile, tilePay } from '../src/index';
 afterEach(() => vi.restoreAllMocks());
 
@@ -83,7 +84,7 @@ test('a stone works loose after many steps, and is laid again by somebody who is
 });
 /** The same town with a square set aside round the market, a first road laid, and so many people come to trade so often. */
 function trading(people = 6, times = 4): ReturnType<typeof town> {
-  const t = town(people, times), { s, ids } = t, market = Object.values(s.buildings).find(b => b.kind === 'market')!, r = footprint(s.rules, market); s.journeys = s.journeys!.map(j => ({ ...j, from: j.to, to: { x: r.x, y: r.y + r.h } }));
+  const t = town(people, times), { s, ids } = t, market = Object.values(s.buildings).find(b => b.kind === 'market')!, r = footprint(s.rules, market); s.journeys = s.journeys!.map(j => ({ ...j, from: j.to, to: { x: r.x, y: r.y + r.h }, trade: true as const }));
   s.plan = { areas: { square: { x: r.x - 3, y: r.y - 3, w: r.w + 6, h: r.h + 6, by: ids[0]!, why: 'x', against: [] } } }; s.roads = { laid: [0] }; return t;
 }
 test('where many come to trade, the ground round the market is paved, inside the square and nowhere else', () => {
@@ -92,4 +93,57 @@ test('where many come to trade, the ground round the market is paved, inside the
   for (const p of all.tiles) { expect(distance(p, r)).toBeGreaterThan(0); expect(distance(p, r)).toBeLessThanOrEqual(2); expect(isWalkable(s, p)).toBe(true); }
   run(s, 2500, doing(ids[0]!, { type: 'build', roadTo: market.id })); expect(s.roads!.going?.to).toBe(market.id);
   for (const how of [(x: WorldState) => { delete x.plan; }, (x: WorldState) => { x.roads = { laid: [] }; }, (x: WorldState) => { x.journeys = x.journeys!.slice(0, 5); }]) { const t = trading().s; how(t); expect(roadsWanted(t).some(x => x.to === market.id)).toBe(false); }
+});
+
+test('what is promised for a tile is paid in whole coins, whatever a stone last cost, or nothing happens at all', () => {
+  for (const each of [2.5, 3, 0.4]) for (const mending of [false, true]) {
+    const { s, ids } = begun(), c = s.characters[ids[1]!]!; for (const id in s.offers) if (s.offers[id]!.item === 'stone') delete s.offers[id]; s.sales.push({ tick: s.tick, item: 'stone', qty: 2, unitPrice: each });
+    if (mending) s.roads!.worn = [s.roads!.going!.tiles[0]!.y * s.width + s.roads!.going!.tiles[0]!.x]; createItem(s, { kind: 'character', id: c.id }, 'stone', 1);
+    const pay = tilePay(s), coins = c.coins, bank = s.treasury; expect(Number.isInteger(pay)).toBe(true); expect(pay).toBeGreaterThan(0); run(s, 3000, doing(c.id, { type: 'build', pave: true }));
+    expect(s.roads!.laid).toHaveLength(1); expect(c.coins).toBe(coins + pay); expect(s.treasury).toBe(bank - pay); expect(audit(s)).toEqual([]);
+  }
+});
+test('whoever is on the way to lay a stone stops at once, and pays for no more steps, when the road is given up', () => {
+  for (const how of ['many', 'planner'] as const) {
+    const { s, ids } = begun(), c = s.characters[ids[1]!]!; c.coins += 200; s.ledger.coins += 200; c.pos = { x: 10, y: 40 }; createItem(s, { kind: 'character', id: c.id }, 'stone', 1);
+    run(s, 1, [{ kind: 'set_rules', rules: { ...s.rules, actions: { ...s.rules.actions, move: { ...s.rules.actions.move, coins: 1 } } } }]); run(s, 20, doing(c.id, { type: 'build', pave: true })); expect(c.current?.phase).toBe('walking'); expect(c.current!.path.length).toBeGreaterThan(8);
+    for (const id of how === 'many' ? ids.slice(3, 9) : [ids[0]!]) run(s, 1, doing(id, { type: 'petition', road: true, stance: 'against', text: 'No.' })); for (let i = 0; i < 400 && s.roads?.going; i++) run(s, 1); expect(s.roads?.going, how).toBeUndefined();
+    const coins = c.coins, at = { ...c.pos }; run(s, 300); expect([c.coins, c.pos, c.lastError], how).toEqual([coins, at, 'bad_target']); expect(c.items.find(k => k.item === 'stone')?.qty).toBe(1);
+  }
+});
+test('when the next stone belongs somewhere else, whoever is on the way goes there instead', () => {
+  const { s, ids } = begun(), c = s.characters[ids[1]!]!, g = s.roads!.going!; c.pos = { x: 10, y: 40 }; createItem(s, { kind: 'character', id: c.id }, 'stone', 1); run(s, 20, doing(c.id, { type: 'build', pave: true })); const far = g.tiles.at(-1)!; g.tiles = [far]; run(s, 5);
+  expect(distance(c.current!.path.at(-1)!, tile(far))).toBeLessThanOrEqual(1);
+});
+test('a longer road is only called for by the ways that the new stones make shorter', () => {
+  const { s, mill } = town(), first = roadsWanted(s).find(r => r.to === mill)!, some = first.tiles.slice(0, 3); s.roads = { laid: some.map(p => p.y * s.width + p.x) }; run(s, 1);
+  expect(roadsWanted(s).some(r => r.to === mill)).toBe(true);
+  // Everybody only goes along what is there already.
+  s.roads = { laid: first.tiles.slice(0, 9).map(p => p.y * s.width + p.x) };
+  s.journeys = s.journeys!.map(j => ({ ...j, from: first.tiles[0]!, to: first.tiles[8]! })); run(s, 1); expect(roadsWanted(s)).toEqual([]);
+});
+test('gifts by the market are no trade, so nobody paves a square for them', () => {
+  const t = trading(), market = Object.values(t.s.buildings).find(b => b.kind === 'market')!; expect(roadsWanted(t.s).some(r => r.to === market.id)).toBe(true);
+  const { s } = trading(); for (const j of s.journeys!) delete j.trade; expect(roadsWanted(s).some(r => r.to === market.id)).toBe(false);
+});
+test('once the square is given up, or moved away, no more of it is paved, and what lies there stays', () => {
+  for (const how of ['gone', 'moved'] as const) {
+    const { s, ids } = trading(), market = Object.values(s.buildings).find(b => b.kind === 'market')!; run(s, 2500, doing(ids[0]!, { type: 'build', roadTo: market.id })); expect(s.roads!.going?.to).toBe(market.id); createItem(s, { kind: 'character', id: ids[1]! }, 'stone', 2); s.roads!.laid.push(1);
+    if (how === 'gone') delete s.plan!.areas.square; else s.plan!.areas.square = { ...s.plan!.areas.square!, x: 1, y: 1 };
+    expect(actionError(s, ids[1]!, { type: 'build', pave: true }), how).toBe('bad_target'); const told = run(s, 3001); expect(told).toContain('road_stopped'); expect(s.roads!.going).toBeUndefined(); expect(s.roads!.laid).toEqual([0, 1]);
+  }
+});
+test('nobody goes round by a road when that takes longer, in any weather and at any pace', () => {
+  const s = createWorld(1, 11, 'wild'), row = Array.from({ length: s.height }, (_, y) => y).find(y => y > 3 && Array.from({ length: 17 }, (_, i) => [0, 1, 2].every(j => isWalkable(s, { x: 20 + i, y: y + j }))).every(Boolean))!, c = Object.values(s.characters)[0]!; for (const x of Object.values(s.characters)) { x.driver = 'human'; x.plan = []; x.current = null; } s.creatures = {};
+  const laid = Array.from({ length: 17 }, (_, i) => (row + 2) * s.width + 20 + i);
+  for (const kind of ['clear', 'rain', 'storm', 'snow'] as const) for (const pace of [1, 2, 3, 7]) for (const long of [8, 16]) {
+    s.rules = { ...s.rules, values: { ...s.rules.values, 'move.ticks_per_tile': pace } };
+    const walk = (): number => { s.weather = { kind, untilTick: s.tick + 9999 }; c.pos = { x: 20, y: row }; run(s, 1, doing(c.id, { type: 'move', to: { x: 20 + long, y: row } })); let n = 1; for (; c.current && n < 900; n++) applyTick(s, []); expect(c.pos.x).toBe(20 + long); return n; };
+    delete s.roads; const plain = walk(); s.roads = { laid }; expect(walk(), `${kind} ${pace} ${long}`).toBeLessThanOrEqual(plain);
+  }
+});
+test('the morning checks would find that a stone was laid and not paid for', () => {
+  const only = EXPERIMENTS.filter(e => e.id === 'pave_unpaid'), real = inventory.moveCoins;
+  for (const start of ['settled', 'wild'] as const) for (const fee of [0, 3]) { const s = createWorld(4, 11, start); s.rules = { ...s.rules, actions: { ...s.rules.actions, build: { ...s.rules.actions.build, coins: fee } } }; expect(probe(s, only)).toEqual({ tried: 1, skipped: [], findings: [] }); }
+  vi.spyOn(inventory, 'moveCoins').mockImplementation((s, from, to, n) => from.kind === 'treasury' && to.kind === 'character' ? true : real(s, from, to, n)); expect(probe(createWorld(4, 11, 'wild'), only).findings.map(f => f.id)).toEqual(['pave_unpaid']);
 });

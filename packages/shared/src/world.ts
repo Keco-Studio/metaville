@@ -100,7 +100,7 @@ export type Area = { x: number; y: number; w: number; h: number; by: Id; why: st
 export type TownPlan = { areas: Partial<Record<AreaUse, Area>>; /** What the town would not have, and until when it is not marked out again. */ rest?: Partial<Record<AreaUse, number>> };
 
 /** A way somebody went to work or to trade, and did so there. */
-export type Journey = { by: Id; from: Pos; to: Pos; tick: number };
+export type Journey = { by: Id; from: Pos; to: Pos; tick: number; /** It was to buy, sell or trade. */ trade?: true };
 /** A road being laid: the tiles still to come, out of how many, to which building, why, at whose word, and who speaks against it. */
 export type RoadWork = { to: Id; tiles: Pos[]; of: number; by: Id; why: string; against: Id[] };
 /** The tiles people have paved, by number. Older paths are not among them. */

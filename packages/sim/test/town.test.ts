@@ -53,3 +53,8 @@ test('for the well the town buys stone, however cheap the planks', () => {
   const { s, by, sells, go } = morning(), well = Object.values(s.buildings).find(b => b.kind === 'well')!; well.condition = 70; by('carpenter').coins = 5; by('miner').coins = 40; s.ledger.coins -= 155; sells('carpenter', 'plank', 9, 1); sells('miner', 'stone', 9, 3);
   expect(go()).toMatchObject([{ actorId: by('miner').id, data: { item: 'stone', qty: 3, total: 9, use: 'repair' } }]); expect(well.condition).toBeGreaterThan(90);
 });
+test('each of the sick is asked for what medicine costs by then, and not for what the first one got it for', () => {
+  const { s, by, sells, go } = morning(60), sick = Object.values(s.characters).filter(c => c.job !== 'healer' && c.job !== 'forager').slice(0, 2); for (const c of Object.values(s.characters)) c.coins = Math.max(c.coins, 200); s.ledger.coins = Object.values(s.characters).reduce((n, c) => n + c.coins, s.treasury);
+  sick.forEach((c, i) => { c.hurtUntil = s.tick + 9000; s.ledger.coins -= c.coins - i * 6; c.coins = i * 6; }); by('forager').coins = 5; s.ledger.coins -= 195; sells('forager', 'medicine', 1, 5); sells('healer', 'medicine', 1, 12);
+  expect(go().filter(e => e.data.item === 'medicine').map(e => [e.targetId, e.data.total])).toEqual([[sick[0]!.id, 5], [sick[1]!.id, 12]]); expect(audit(s)).toEqual([]);
+});

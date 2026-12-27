@@ -16,9 +16,8 @@ import { petition } from './laws';
 import { moveOn } from './residents';
 import { STAKES, markRefusal, meantFor, setAside } from './plan';
 import { STEP_TICKS, leastTicks } from './principles';
-import { walkFactor } from './nature';
 import { agreement, closeProposal, postOffer, takeOffer, trade, workFor } from './market';
-import { cutsOff, distance, footprint, isRoad, isWalkable, pathTo, paved, tile, wayOff, type Rect } from './path';
+import { cutsOff, distance, footprint, isRoad, isWalkable, pathTo, paved, stepTicks, tile, wayOff, type Rect } from './path';
 import { PAVE_TICKS, beginRoad, counts, nextTile, pave, paveRefusal, remember, roadComing, roadRefusal, tread } from './roads';
 
 // Every action goes: check it, walk into reach, do it for a while, check again, finish.
@@ -370,9 +369,11 @@ export function advance(s: WorldState, events: WorldEvent[], ch: Character): voi
   if (calling) { lookAt(ch, tile(calling.pos)); cur.ticksLeft = 1; return; }
   const next = cur.path[0];
   // A law or the town plan may have made the plot useless since they set out. They ask before every step, not only once they are there.
-  const gone = needsRoom(cur.action) ? refusal(context(s, events, ch, cur.action), ch, cur.action, true) : null;
+  // So may whoever lays a stone: the road may have been given up, or the next stone belong somewhere else by now.
+  const laying = cur.action.type === 'build' && 'pave' in cur.action, gone = needsRoom(cur.action) || laying ? refusal(context(s, events, ch, cur.action), ch, cur.action, true) : null;
   if (gone) return fail(s, events, ch, gone, cur.action);
-  if (!next || !isWalkable(s, next)) return approach(s, events, ch);
+  const stone = laying ? nextTile(s) : undefined, end = cur.path.at(-1);
+  if (!next || !isWalkable(s, next) || (stone && end && distance(end, tile(stone)) > 1)) return approach(s, events, ch);
   ch.facing = next.x > ch.pos.x ? 'right' : next.x < ch.pos.x ? 'left' : next.y > ch.pos.y ? 'down' : 'up';
   const no = step(s, events, ch, next);
   if (no) {
@@ -384,11 +385,10 @@ export function advance(s: WorldState, events: WorldEvent[], ch: Character): voi
   tread(s, next);
   cur.path.shift();
   if (cur.path.length === 0) approach(s, events, ch);
-  else cur.ticksLeft = stepTicks(s, cur.path[0]!);
+  else cur.ticksLeft = ticksTo(s, cur.path[0]!);
 }
 
-/** On stones that people laid they go twice as fast. */
-const stepTicks = (s: WorldState, to: Pos): number => Math.max(1, Math.round((num(s.rules, 'move.ticks_per_tile') * walkFactor(s)) / (paved(s)?.[to.y * s.width + to.x] ? 2 : 1)));
+const ticksTo = (s: WorldState, to: Pos): number => stepTicks(s)[paved(s)?.[to.y * s.width + to.x] ? 'on' : 'off'];
 
 /** Enters the next tile. Each step counts the same, whatever the walk is for: it must be allowed, and is paid for on arrival. */
 function step(s: WorldState, events: WorldEvent[], ch: Character, to: Pos): ActionError | null {
@@ -426,7 +426,7 @@ function approach(s: WorldState, events: WorldEvent[], ch: Character): void {
   if (!path && a.type === 'sleep') return begin(s, events, ch, a);
   if (!path) return fail(s, events, ch, 'unreachable', a);
   if (!cur.from && counts(s, a)) cur.from = { ...ch.pos };
-  cur.path = path; cur.phase = 'walking'; cur.ticksLeft = path[0] ? stepTicks(s, path[0]) : 1;
+  cur.path = path; cur.phase = 'walking'; cur.ticksLeft = path[0] ? ticksTo(s, path[0]) : 1;
 }
 
 /** Turns to whatever the action is about. */
@@ -497,7 +497,7 @@ function complete(s: WorldState, events: WorldEvent[], ch: Character, a: Action)
   if (error) return fail(s, events, ch, error, a);
   const reach = a.type === 'sleep' ? null : kind.reach?.(s, ch, a);
   if (reach && !inPlace(ch, a, reach)) return approach(s, events, ch);
-  const from = ch.current?.from; if (from) remember(s, ch, from);
+  const from = ch.current?.from; if (from) remember(s, ch, from, a);
   ch.current = null;
   if (a.type !== 'wait') ch.lastError = null;
   if (a.type === 'move') return;

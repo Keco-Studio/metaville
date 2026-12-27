@@ -5,7 +5,7 @@ import { RULE_WORK } from './expr';
 import { countItem, destroyItem, moveCoins } from './inventory';
 import { holderOf, usable } from './kinds';
 import { officeWith } from './offices';
-import { distance, footprint, isWalkable, pathTo, paved, tile } from './path';
+import { distance, footprint, isWalkable, pathTo, paved, stepTicks, tile } from './path';
 import { fee } from './sites';
 
 // A road is called for by the ways people really go to work and to trade, chosen by whoever may plan the town, and laid
@@ -23,31 +23,32 @@ export const BEARS = 15_000;
 const DEAREST = 8, USUAL = 5, REST = 3 * TICKS_PER_DAY;
 
 const USEFUL = new Set<Action['type']>(['gather', 'craft', 'trade', 'take_offer', 'post_offer', 'work_for', 'give', 'build']);
+const TRADING = new Set<Action['type']>(['trade', 'take_offer', 'post_offer']);
 const mayPlan = (s: WorldState): boolean => Object.values(s.rules.offices ?? {}).some(o => o.powers.includes('plan'));
 /** Whether the way somebody sets out on is one to remember: only where somebody may do something about it. */
 export const counts = (s: WorldState, a: Action): boolean => USEFUL.has(a.type) && mayPlan(s);
 /** Someone went a way and did there what they went for. Walks for their own sake never come here. */
-export function remember(s: WorldState, ch: Character, from: Pos): void {
+export function remember(s: WorldState, ch: Character, from: Pos, a: Action): void {
   if (distance(ch.pos, tile(from)) < SHORT) return;
-  const all = (s.journeys ??= []); all.push({ by: ch.id, from: { ...from }, to: { ...ch.pos }, tick: s.tick });
+  const all = (s.journeys ??= []); all.push({ by: ch.id, from: { ...from }, to: { ...ch.pos }, tick: s.tick, ...(TRADING.has(a.type) ? { trade: true as const } : {}) });
   while (all.length > KEPT || (all[0] && all[0].tick <= s.tick - COUNTED)) all.shift();
 }
 
 /** The ground a road may take: not a field, nor what lies or stands in the way. */
 function clearOfFields(s: WorldState): WorldState {
-  const land: WorldState = { ...s, terrain: s.terrain.slice() }; delete land.roads;
+  const land: WorldState = { ...s, terrain: s.terrain.slice() };
   for (const n of Object.values(s.nodes)) for (let y = n.pos.y; y < n.pos.y + (n.kind === 'field' ? 2 : 1); y++) for (let x = n.pos.x - (n.kind === 'field' ? 2 : 0); x <= n.pos.x + (n.kind === 'field' ? 2 : 0); x++)
     if (x >= 0 && y >= 0 && x < s.width && y < s.height) land.terrain[y * s.width + x] = 'wall';
   return land;
 }
 const isLaid = (s: WorldState, p: Pos): boolean => s.roads?.laid.includes(p.y * s.width + p.x) ?? false;
 
-/** How many ticks each journey would save by a road along these tiles: from where it began onto the road, along it, and off again. */
-function saved(path: Pos[], from: Pos, to: Pos): number {
-  const off = (a: Pos, b: Pos): number => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-  let best = 2 * off(from, to); const direct = best;
-  for (const way of [path, [...path].reverse()]) { let here = Infinity; for (const p of way) { here = Math.min(here + 1, 2 * off(from, p)); best = Math.min(best, here + 2 * off(p, to)); } }
-  return direct - best;
+/** How many ticks a journey would take: straight there, or onto this way, along it, and off again, with stones on these of its tiles. */
+function takes(path: Pos[], stones: (p: Pos) => boolean, from: Pos, to: Pos, pace: { on: number; off: number }): number {
+  const straight = (a: Pos, b: Pos): number => pace.off * (Math.abs(a.x - b.x) + Math.abs(a.y - b.y));
+  let best = straight(from, to);
+  for (const way of [path, [...path].reverse()]) { let here = Infinity; for (const p of way) { here = Math.min(here + (stones(p) ? pace.on : pace.off), straight(from, p)); best = Math.min(best, here + straight(p, to)); } }
+  return best;
 }
 export type Road = { to: Id; tiles: Pos[]; why: string };
 const found = new WeakMap<WorldState, { tick: number; all: Road[] }>();
@@ -57,14 +58,14 @@ export function roadsWanted(s: WorldState): Road[] {
   const all: (Road & { good: number })[] = [], recent = (s.journeys ?? []).filter(j => j.tick > s.tick - COUNTED && own(s.characters, j.by)), market = Object.values(s.buildings).find(b => b.kind === 'market' && usable(s, b)), purse = Math.floor((s.treasury - RESERVE) / tilePay(s));
   if (market && purse >= LEAST && recent.length >= TIMES) {
     const land = clearOfFields(s), door = (b: Building): Pos | undefined => { const r = footprint(s.rules, b), mid = r.x + (r.w >> 1); return [...Array(r.w).keys()].map(i => ({ x: r.x + i, y: r.y + r.h })).sort((p, q) => Math.abs(p.x - mid) - Math.abs(q.x - mid)).find(p => isWalkable(land, p)); };
-    const start = door(market);
+    const start = door(market), pace = stepTicks(s, 1);
     if (start) for (const b of Object.values(s.buildings)) {
       if (b === market || b.kind === 'hut' || !usable(s, b)) continue;
       const end = door(b); if (!end || distance(start, tile(end)) > LONG) continue;
       const way = pathTo(land, start, tile(end), 0); if (!way) continue;
       const whole = [start, ...way], fresh = whole.filter(p => !isLaid(s, p)); if (fresh.length < LEAST) continue;
       const tiles = fresh.slice(0, purse), path = whole.slice(0, whole.indexOf(tiles.at(-1)!) + 1);
-      const helped = recent.map(j => ({ by: j.by, n: saved(path, j.from, j.to) })).filter(x => x.n >= WORTH), who = new Set(helped.map(x => x.by)).size;
+      const helped = recent.map(j => ({ by: j.by, n: takes(path, p => isLaid(s, p), j.from, j.to, pace) - takes(path, () => true, j.from, j.to, pace) })).filter(x => x.n >= WORTH), who = new Set(helped.map(x => x.by)).size;
       if (who < PEOPLE || helped.length < TIMES) continue;
       all.push({ to: b.id, tiles, why: `${who} people went this way ${helped.length} times in the last 3 days`, good: helped.reduce((n, x) => n + x.n, 0) / tiles.length });
     }
@@ -79,7 +80,7 @@ const ROUND = 2;
 /** Once there is a first road, the ground where many people come to trade: round the market, as far as the square was set aside for it. */
 function squareWanted(s: WorldState, market: Building, recent: NonNullable<WorldState['journeys']>, purse: number): Road | null {
   const area = s.plan?.areas.square, r = footprint(s.rules, market); if (!area || !s.roads?.laid.length) return null;
-  const came = recent.filter(j => distance(j.to, r) <= ROUND), who = new Set(came.map(j => j.by)).size; if (who < PEOPLE || came.length < TIMES) return null;
+  const came = recent.filter(j => j.trade && distance(j.to, r) <= ROUND), who = new Set(came.map(j => j.by)).size; if (who < PEOPLE || came.length < TIMES) return null;
   const land = clearOfFields(s), tiles: Pos[] = [], front = { x: r.x + (r.w >> 1), y: r.y + r.h }, far = (p: Pos): number => Math.abs(p.x - front.x) + Math.abs(p.y - front.y);
   for (let y = r.y - ROUND; y < r.y + r.h + ROUND; y++) for (let x = r.x - ROUND; x < r.x + r.w + ROUND; x++) { const p = { x, y }; if (distance(p, r) > 0 && distance(p, r) <= ROUND && distance(p, area) === 0 && isWalkable(land, p) && s.terrain[y * s.width + x] !== 'path' && !isLaid(s, p)) tiles.push(p); }
   return tiles.length < LEAST ? null : { to: market.id, tiles: tiles.sort((a, b) => far(a) - far(b)).slice(0, purse), why: `${who} people came here to trade ${came.length} times in the last 3 days` };
@@ -103,17 +104,24 @@ export function beginRoad(s: WorldState, ch: Character, to: Id): Road {
 /** What a stone is worth now: what the cheapest on offer costs, within reason. */
 function stoneWorth(s: WorldState): number {
   let least = Infinity; for (const id in s.offers) { const o = s.offers[id]!; if (o.side === 'sell' && o.item === 'stone' && o.unitPrice < least) least = o.unitPrice; }
-  return Math.min(DEAREST, least < Infinity ? least : s.sales.findLast(x => x.item === 'stone')?.unitPrice ?? USUAL);
+  // In whole coins: several sold together may have cost a part of one each.
+  return Math.max(1, Math.round(Math.min(DEAREST, least < Infinity ? least : s.sales.findLast(x => x.item === 'stone')?.unitPrice ?? USUAL)));
 }
 /** What the town pays for one tile: the stone, and the time it takes at the wage for town work. */
 export const tilePay = (s: WorldState): number => stoneWorth(s) + Math.max(1, Math.ceil((fee(s) * PAVE_TICKS) / 500));
 export const canPay = (s: WorldState): boolean => s.treasury >= tilePay(s) + RESERVE;
 /** Whether a stone can go here now. What has since been built or dug there is passed over. */
 const free = (s: WorldState, p: Pos): boolean => isWalkable(s, p) && s.terrain[p.y * s.width + p.x] !== 'soil' && !isLaid(s, p);
+/** What of the road under way may still be laid. Round the market that is only what lies in the square, for as long as there is one. */
+function toLay(s: WorldState): Pos[] {
+  const g = s.roads?.going; if (!g) return [];
+  const area = s.plan?.areas.square, round = own(s.buildings, g.to)?.kind === 'market';
+  return g.tiles.filter(p => free(s, p) && (!round || (area !== undefined && distance(p, area) === 0)));
+}
 /** Where the next stone goes: what has come loose is mended before anything new is laid. */
-export const nextTile = (s: WorldState): Pos | undefined => (s.roads?.worn ?? []).map(i => ({ x: i % s.width, y: Math.floor(i / s.width) })).find(p => free(s, p)) ?? s.roads?.going?.tiles.find(p => free(s, p));
+export const nextTile = (s: WorldState): Pos | undefined => (s.roads?.worn ?? []).map(i => ({ x: i % s.width, y: Math.floor(i / s.width) })).find(p => free(s, p)) ?? toLay(s)[0];
 /** How many stones are wanted for the roads now. */
-export const stonesWanted = (s: WorldState): number => (s.roads?.worn?.length ?? 0) + (s.roads?.going?.tiles.length ?? 0);
+export const stonesWanted = (s: WorldState): number => (s.roads?.worn?.length ?? 0) + toLay(s).length;
 /** Somebody has stepped on a stone. */
 export function tread(s: WorldState, to: Pos): void {
   const i = to.y * s.width + to.x, r = s.roads; if (!r || !paved(s)?.[i]) return;
@@ -126,11 +134,12 @@ export const paveRefusal = (s: WorldState, ch: Character): 'bad_target' | 'no_it
 /** Lays the next tile and is paid for it. True once the road is finished. */
 export function pave(s: WorldState, ch: Character): boolean {
   const r = s.roads!, g = r.going, p = nextTile(s)!, pay = tilePay(s);
-  destroyItem(s, holderOf(ch), 'stone', 1); moveCoins(s, { kind: 'treasury' }, holderOf(ch), pay);
+  if (!moveCoins(s, { kind: 'treasury' }, holderOf(ch), pay)) return false;
+  destroyItem(s, holderOf(ch), 'stone', 1);
   const i = p.y * s.width + p.x; r.laid.push(i);
   if (r.worn?.includes(i)) { r.worn = r.worn.filter(x => x !== i); if (r.worn.length === 0) delete r.worn; return false; }
   if (!g) return false;
-  g.tiles = g.tiles.filter(q => q !== p && free(s, q));
+  g.tiles = toLay(s);
   if (g.tiles.length > 0) return false;
   delete r.going; return true;
 }
@@ -150,7 +159,7 @@ export function runRoads(s: WorldState, events: WorldEvent[]): void {
   if (!s.roads) return;
   if ((s.roads.rest ?? Infinity) <= s.tick) delete s.roads.rest;
   const tell = (type: string, data: WorldEvent['data']): void => note({ state: s, events, args: {}, work: { left: RULE_WORK }, depth: 0 }, type, data);
-  if (s.roads.going && (!mayPlan(s) || !s.roads.going.tiles.some(p => free(s, p)))) { delete s.roads.going; tell('road_stopped', { by: 'nobody' }); }
+  if (s.roads.going && (!mayPlan(s) || toLay(s).length === 0)) { const by = mayPlan(s) && own(s.buildings, s.roads.going.to)?.kind === 'market' ? 'square' : 'nobody'; delete s.roads.going; tell('road_stopped', { by }); }
   settleRoad(s, tell);
   if (!s.roads.going && !s.roads.rest && !s.roads.worn && s.roads.laid.length === 0) delete s.roads;
 }

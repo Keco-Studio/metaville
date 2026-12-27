@@ -1,3 +1,5 @@
+import { num } from './expr';
+import { walkFactor } from './nature';
 import { own, sizeOf, type Building, type Pos, type RuleSet, type Terrain, type WorldState } from '@metaville/shared';
 
 /** A block of tiles: a building's footprint, or a single tile. */
@@ -76,6 +78,14 @@ function scratch(size: number): typeof marks {
   return marks;
 }
 
+/** How long a step takes on stones that people laid, and off them. Walking, the search for a way and the plans for roads all go by this. */
+export function stepTicks(s: WorldState, slower = walkFactor(s)): { on: number; off: number } {
+  const n = num(s.rules, 'move.ticks_per_tile') * slower, whole = (x: number): number => Math.max(1, Math.round(x));
+  return { on: whole(n / 2), off: whole(n) };
+}
+/** Of two ways that take as long, the one with fewer steps: each may cost something. A step weighs this much less than a tick. */
+const TICK = 128;
+
 const maps = new WeakMap<number[], { n: number; on: Uint8Array }>();
 /** Which tiles people have paved, or null if there are none. */
 export function paved(s: WorldState): Uint8Array | null {
@@ -96,10 +106,10 @@ export function pathTo(s: WorldState, from: Pos, goal: Rect, range: number): Pos
   const { cost, came, seen, done, turn } = scratch(w * h);
   const left = (x: number, y: number): number => Math.max(0, Math.max(goal.x - x, 0, x - right) + Math.max(goal.y - y, 0, y - bottom) - range);
   // Every step costs 1 and the estimate is exact on open ground, so buckets by total cost beat a heap.
-  // Once there are roads a step costs 2 off them and 1 on them, as long as it takes.
-  const quick = paved(s);
+  // Once there are roads a step costs what it takes, unless a road saves nothing just now.
+  const pace = stepTicks(s), quick = pace.on < pace.off ? paved(s) : null, on = quick ? pace.on * TICK + 1 : 1, off = quick ? pace.off * TICK + 1 : 1;
   const buckets: number[][] = [];
-  const push = (i: number, x: number, y: number): void => { (buckets[cost[i]! + left(x, y)] ??= []).push(i); };
+  const push = (i: number, x: number, y: number): void => { (buckets[cost[i]! + left(x, y) * on] ??= []).push(i); };
   cost[start] = 0; seen[start] = turn; push(start, from.x, from.y);
   for (let f = 0; f < buckets.length; f++) {
     const bucket = buckets[f];
@@ -118,7 +128,7 @@ export function pathTo(s: WorldState, from: Pos, goal: Rect, range: number): Pos
         if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
         const j = ny * w + nx;
         if (blocked[j] || solid(terrain[j]!)) continue;
-        const next = cost[i]! + (quick && !quick[j] ? 2 : 1);
+        const next = cost[i]! + (quick?.[j] ? on : off);
         if (seen[j] !== turn || next < cost[j]!) { seen[j] = turn; cost[j] = next; came[j] = i; push(j, nx, ny); }
       }
     }

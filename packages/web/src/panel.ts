@@ -44,7 +44,7 @@ export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): s
     case 'area_lifted': return `The ground for ${AREA_NAMES[d.use as AreaUse]} is free again: ${d.by === 'many' ? 'more than half of the town was against it' : 'whoever plans the town thought better of it'}`;
     case 'road_begun': return `${a} is having ${d.to === 'market' ? `the ground round the market paved with ${d.tiles} stones` : `a road of ${d.tiles} stones laid from the market towards the ${pretty(d.to)}`}, because ${d.why}`;
     case 'road_finished': return d.to === 'market' ? `${a} laid the last stone round the market` : `${a} laid the last stone of the road towards the ${pretty(d.to)}`;
-    case 'road_stopped': return `No more is laid of the road: ${d.by === 'many' ? 'more than half of the town was against it' : d.by === 'planner' ? 'whoever plans the town thought better of it' : 'nobody may plan the town any more, or there is no way on'}`;
+    case 'road_stopped': return `No more is laid of the road: ${d.by === 'many' ? 'more than half of the town was against it' : d.by === 'planner' ? 'whoever plans the town thought better of it' : d.by === 'square' ? 'there is no ground left for it in the square' : 'nobody may plan the town any more, or there is no way on'}`;
     case 'plan_ended': return 'No ground is set aside any more';
     case 'site_marked': return `${a} marked out ground for a ${pretty(d.kind)}${d.office ? ` for everyone, as ${d.office}` : ''}${d.why ? `, because ${d.why}` : ''}`;
     case 'builder_invited': return `${a} asked ${b} to come and build the ${pretty(d.kind)}`;
