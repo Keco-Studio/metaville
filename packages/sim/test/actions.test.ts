@@ -96,7 +96,7 @@ test('a new plan interrupts a walk but not a craft', () => {
   s.buildings.b1 = { id: 'b1', kind: 'bakery', pos: { x: 2, y: 3 }, ownerId: null, condition: 100 };
   applyTick(s, [plan('c1', { type: 'craft', recipe: 'bread', targetId: 'b1' })]); run(s, 5);
   applyTick(s, [plan('c1', { type: 'move', to: { x: 0, y: 0 } })]); run(s, 400);
-  expect(countItem(s, C('c1'), 'bread')).toBe(1);
+  expect(countItem(s, C('c1'), 'bread')).toBe(2);
   expect(s.characters.c1!.pos).toEqual({ x: 0, y: 0 });
   applyTick(s, [plan('c1', { type: 'move', to: { x: 11, y: 0 } })]); run(s, 4);
   applyTick(s, [plan('c1', { type: 'move', to: { x: 0, y: 0 } })]); run(s, 20);
@@ -229,7 +229,7 @@ test('with walking free, as today, a week of routine is unchanged', () => {
   const s = createWorld(1, 10); for (let i = 0; i < 7 * TICKS_PER_DAY; i++) applyTick(s, []);
   const { weather, season, disasters, lastDisaster, ...rest } = s; void [weather, season, disasters, lastDisaster];
   for (const c of Object.values(s.characters) as Partial<Character>[]) { delete c.lodged; delete c.joined; }
-  expect(hashState(rest as typeof s)).toBe('591f98b9c4f5e');
+  expect(hashState(rest as typeof s)).toBe('1f339a0bdeba8e');
 });
 test('a walk to a building ends beside it, not in a failure', () => {
   const s = createWorld(1, 10), c = Object.values(s.characters)[0]!;

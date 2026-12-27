@@ -45,7 +45,7 @@ export function defaultRules(): RuleSet {
     },
     recipes: {
       flour: { in: { grain: 2 }, out: 'flour', qty: 1, building: 'mill', ticks: 200, skill: 'milling' },
-      bread: { in: { flour: 1 }, out: 'bread', qty: 1, building: 'bakery', ticks: 300, skill: 'baking' },
+      bread: { in: { flour: 1 }, out: 'bread', qty: 2, building: 'bakery', ticks: 300, skill: 'baking' },
       meal: { in: { fish: 1, berries: 1 }, out: 'meal', qty: 1, building: 'inn', ticks: 300, skill: 'cooking' },
       stew: { in: { meat: 2, berries: 1 }, out: 'meal', qty: 2, building: 'inn', ticks: 400, skill: 'cooking' },
       plank: { in: { wood: 1 }, out: 'plank', qty: 2, building: 'workshop', ticks: 250, skill: 'carpentry' },
