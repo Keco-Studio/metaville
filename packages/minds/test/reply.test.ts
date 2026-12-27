@@ -2,6 +2,7 @@ import * as fc from 'fast-check';
 import { InputSchema, type WorldState } from '@metaville/shared';
 import { expect, test } from 'vitest';
 import { plainWords, quoted, readReply, readSummary } from '../src/index';
+import { createItem } from '@metaville/sim';
 import { field, marketWorld } from '../../sim/test/helpers';
 
 function world(): WorldState {
@@ -93,4 +94,11 @@ test('nobody goes to bed in the early evening unless they are tired or ill', () 
   c.needs.energy = 29; expect(read(both, s)).toMatchObject({ actions: [eat, { type: 'sleep' }] });
   c.needs.energy = 60; c.illUntil = s.tick + 9000; expect(read(bed, s)).toMatchObject({ ok: true }); delete c.illUntil;
   for (const h of [20, 23, 4]) { s.tick = h * 3000; expect(read(both, s)).toMatchObject({ actions: [eat, { type: 'sleep' }] }); }
+});
+test('nobody makes more of what they have a dozen of unsold', () => {
+  const s = world(), c = s.characters.c1!, eat = { type: 'eat', item: 'bread' }, bake = { type: 'craft', recipe: 'bread', targetId: 'b3' }, plan = { thought: 'x', actions: [bake, eat] };
+  s.tick = 30_000; c.items = []; createItem(s, { kind: 'character', id: 'c1' }, 'flour', 9); createItem(s, { kind: 'character', id: 'c1' }, 'bread', 11);
+  expect(read(plan, s)).toMatchObject({ actions: [bake, eat] });
+  createItem(s, { kind: 'character', id: 'c1' }, 'bread', 1); expect(read(plan, s)).toMatchObject({ ok: true, actions: [eat] });
+  expect(read({ thought: 'x', actions: [bake] }, s)).toMatchObject({ ok: false, why: expect.stringContaining('12 bread unsold') });
 });

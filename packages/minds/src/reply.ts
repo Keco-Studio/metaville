@@ -1,6 +1,6 @@
 import { ACTION_NAMES, ActionSchema, MAX_PLAN, hourOf, own, type Action, type ActionName, type Character, type Id, type WorldState } from '@metaville/shared';
 import { distance, mayUse, tile, usable } from '@metaville/sim';
-import { oneLine, placeName } from './observe';
+import { oneLine, placeName, plenty } from './observe';
 import { MOST_PLANS } from './prompt';
 
 export type Plan = { thought: string; actions: Action[] };
@@ -57,9 +57,11 @@ function readPlan(s: WorldState, id: Id, json: Loose): Reply {
     if ('missing' in got) return { ok: false, why: `actions.${i} (${type}): there is no "${got.missing}".`, missing: got.missing };
     actions.push(got);
   }
-  const awake = bedtime(s, s.characters[id]!) ? actions : actions.filter(a => a.type !== 'sleep');
+  const me = s.characters[id]!, awake = bedtime(s, me) ? actions : actions.filter(a => a.type !== 'sleep');
   if (awake.length === 0) return { ok: false, why: `It is only ${hourOf(s.tick)}:00 and you are not tired. Do something else than sleep.` };
-  return { ok: true, thought: plainWords(s, id, line(json.thought, 200)), actions: awake };
+  const out = (a: Action): string => (a.type === 'craft' ? own(s.rules.recipes, a.recipe)?.out ?? '' : ''), sensible = awake.filter(a => !plenty(s, me, out(a)));
+  if (sensible.length === 0) return { ok: false, why: `You have ${plenty(s, me, out(awake[0]!))} ${out(awake[0]!)} unsold. Do something else than make more of it.` };
+  return { ok: true, thought: plainWords(s, id, line(json.thought, 200)), actions: sensible };
 }
 /** A plan lasts about an hour, so one made at eight may end in bed. Whole evenings were slept away before. */
 const bedtime = (s: WorldState, c: Character): boolean => hourOf(s.tick) >= 20 || hourOf(s.tick) < 5 || c.needs.energy < 30 || c.illUntil !== undefined;

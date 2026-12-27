@@ -78,7 +78,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
       ...near(s.piles).slice(0, PILES).map(p => `Left on the ground, ${p.id}: ${p.items.map(k => `${k.qty} ${k.item}`).slice(0, 5).join(', ')}, ${far(p.pos)} tiles`),
       ...near(s.creatures).filter(a => a.ownerId === null && have(own(s.rules.species, a.species)?.eats ?? '') > 0).slice(0, CREATURES).map(a => `Wild ${a.species} ${a.id}, ${far(a.pos)} tiles`),
     ]),
-    section('You can make now', Object.entries(s.rules.recipes).filter(([, r]) => Object.entries(r.in).every(([i, n]) => have(i) >= n)).flatMap(([name, r]) => {
+    section('You can make now', Object.entries(s.rules.recipes).filter(([, r]) => Object.entries(r.in).every(([i, n]) => have(i) >= n) && !plenty(s, me, r.out)).flatMap(([name, r]) => {
       if (!r.building) return actionError(s, id, { type: 'craft', recipe: name, targetId: null }) ? [] : [`${name}: {"type":"craft","recipe":"${name}","targetId":null}`];
       const b = near(s.buildings).find(x => x.kind === r.building && usable(s, x) && !actionError(s, id, { type: 'craft', recipe: name, targetId: x.id }));
       return b ? [`${name}${slower(s, me, name)}: {"type":"craft","recipe":"${name}","targetId":"${b.id}"}`] : [];
@@ -134,12 +134,14 @@ function slower(s: WorldState, me: Character, recipe: string): string {
 /** How much of something they carry or have up for sale. */
 const stockOf = (s: WorldState, me: Character, item: string): number =>
   countItem(s, holderOf(me), item) + Object.values(s.offers).reduce((n, o) => n + (o.by === me.id && o.side === 'sell' && o.item === item ? o.qty : 0), 0);
+/** Enough of it that nobody would make more. One cook had thirty meals unsold, knew it, and cooked on. */
+export const plenty = (s: WorldState, me: Character, item: string): number => { const n = stockOf(s, me, item); return n >= PILE ? n : 0; };
 const PILE = 12, HUNGRY_ENOUGH = 70, WELL_OFF = 30;
 /** What they make and nobody buys. */
 function unsold(s: WorldState, me: Character): string | false {
   const made = new Set(Object.values(s.rules.recipes).map(r => r.out));
   const piles = [...made].map(item => ({ item, n: stockOf(s, me, item) })).filter(x => x.n >= PILE);
-  return piles.length > 0 && `You have ${piles.map(x => `${x.n} ${x.item}`).join(' and ')} unsold. More of it will not bring you coins now: ask less, offer it to somebody by name, or earn in another way.`;
+  return piles.length > 0 && `You have ${piles.map(x => `${x.n} ${x.item}`).join(' and ')} unsold. Buy nothing to make more of it: ask less, offer it to somebody by name, or earn in another way.`;
 }
 /** The best food for sale, for those who can well afford it and have nothing as good with them. */
 function properFood(s: WorldState, me: Character): string | false {
