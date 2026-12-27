@@ -12,7 +12,7 @@ export function characterView(s: WorldState, c: Character): CharacterView {
     // Right on top of it they turn to whoever is watching, or their back would hide the work.
     facing: spot && distance(c.pos, tile(spot.pos)) === 0 ? 'down' : c.facing, status: c.status, driver: c.driver, job: c.job, thought: c.thought, doing: doing(s, c),
     ...(place && distance(c.pos, footprint(s.rules, place)) <= 1 ? { indoors: place.id } : {}),
-    ...(recipe ? { making: { item: recipe.out, part: Math.max(0, Math.min(2, Math.floor((1 - c.current!.ticksLeft / (shop ? WORK_TICKS : recipe.ticks)) * 3))) as 0 | 1 | 2, stock: Math.min(20, countItem(s, holderOf(maker), recipe.out) + Object.values(s.offers).reduce((n, o) => n + (o.by === maker.id && o.side === 'sell' && o.item === recipe.out ? o.qty : 0), 0)) } } : {}), ...(c.illUntil !== undefined ? { ill: true as const } : {}) };
+    ...(recipe ? { making: { item: recipe.out, part: Math.max(0, Math.min(2, Math.floor((1 - c.current!.ticksLeft / (shop ? WORK_TICKS : recipe.ticks)) * 3))) as 0 | 1 | 2, stock: Math.min(20, countItem(s, holderOf(maker), recipe.out) + Object.values(s.offers).reduce((n, o) => n + (o.by === maker.id && o.side === 'sell' && o.item === recipe.out ? o.qty : 0), 0)) } } : {}), ...(c.illUntil !== undefined ? { ill: true as const } : {}), ...(c.hurtUntil !== undefined ? { hurt: true as const } : {}) };
 }
 
 const FEELINGS = 6, DAYS = 3, PAST = 10, LOOK_BACK = 200;
@@ -23,7 +23,7 @@ const feeling = (n: number): string => (n >= 30 ? 'a friend' : n >= 8 ? 'liked' 
 export function detailOf(s: WorldState, c: Character, book: MemoryStore): Detail {
   const { id, name, job, driver, status, needs, items, coins, skills, goals, thought } = c;
   return {
-    character: { id, name, job, driver, status, needs, items, coins, skills, goals, thought, ...(c.illUntil !== undefined ? { ill: true as const } : {}) },
+    character: { id, name, job, driver, status, needs, items, coins, skills, goals, thought, ...(c.illUntil !== undefined ? { ill: true as const } : {}), ...(c.hurtUntil !== undefined ? { hurt: true as const } : {}) },
     plan: c.plan.map(a => describe(s, a)[0]),
     feelings: Object.entries(c.relationships).flatMap(([who, n]) => { const other = own(s.characters, who); return other && Math.abs(n) >= 8 ? [{ n, name: other.name }] : []; })
       .sort((a, b) => Math.abs(b.n) - Math.abs(a.n)).slice(0, FEELINGS).map(x => ({ name: x.name, how: feeling(x.n) })),
@@ -59,7 +59,7 @@ function describe(s: WorldState, a: Action): [aim: string, now: string] {
     }
     case 'craft': { const x = item(own(s.rules.recipes, a.recipe)?.out); return [`make ${x}`, `making ${x}`]; }
     case 'build': return 'repairId' in a ? ['repair a building', 'repairing a building'] : 'furnishId' in a ? ['furnish their home', 'furnishing their home'] : ['build', 'building'];
-    case 'eat': return [`eat ${item(a.item)}`, `eating ${item(a.item)}`];
+    case 'eat': { const x = item(a.item), cure = !own(s.rules.items, a.item)?.feeds; return cure ? [`take ${x}`, `taking ${x}`] : [`eat ${x}`, `eating ${x}`]; }
     case 'sleep': return ['sleep', 'sleeping'];
     case 'give': return [`give ${who(a.targetId)} ${item(a.item)}`, `giving ${who(a.targetId)} ${item(a.item)}`];
     case 'trade': return ['trade', 'trading'];
@@ -71,6 +71,7 @@ function describe(s: WorldState, a: Action): [aim: string, now: string] {
     case 'talk': return [`talk to ${who(a.targetId)}`, `talking to ${who(a.targetId)}`];
     case 'work_for': return a.employerId === 'treasury' ? ['work for the town', 'working for the town'] : [`work for ${who(a.employerId)}`, `working for ${who(a.employerId)}`];
     case 'befriend': return ['befriend a creature', 'befriending a creature'];
+    case 'hunt': { const x = `hunt a ${(own(s.rules.species, own(s.creatures, a.targetId)?.species)?.name ?? 'beast').toLowerCase()}`; return [x, x.replace('hunt', 'hunting')]; }
     case 'petition': return ['petition', 'petitioning'];
     case 'wait': return ['rest', 'resting'];
   }

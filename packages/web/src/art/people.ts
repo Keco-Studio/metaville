@@ -25,7 +25,7 @@ export function toward(dx: number, dy: number): Angle {
   const a = Math.abs(dx), b = Math.abs(dy), left = dx < 0;
   return a > b * 2.4 ? facingTo('side', left) : b > a * 2.4 ? facingTo(dy < 0 ? 'up' : 'down') : facingTo(dy < 0 ? 'back' : 'front', left);
 }
-export type Tool = 'hands' | 'axe' | 'pick' | 'rod' | 'sickle' | 'hammer' | 'spoon' | 'peel' | 'saw';
+export type Tool = 'hands' | 'axe' | 'pick' | 'rod' | 'sickle' | 'hammer' | 'spoon' | 'peel' | 'saw' | 'spear';
 /** Someone tucked up in bed: only the head shows, without a hat. The rest of the picture is empty. */
 export function sleeper(o: Outfit): Sprite {
   const s = person({ ...o, hat: null }, 'down', { kind: 'blink' }), out = new Sprite(s.w, s.h);
@@ -41,6 +41,8 @@ export type Outfit = {
   seed: number; hair: Ramp; style: Style; curl: boolean; beard: boolean; part: number; skin: Ramp; eye: RGB;
   shirt: Ramp; pants: Ramp; boot: Ramp; dress: boolean; apron: boolean; overall: Ramp | null; scarf: Ramp | null; cape: Ramp | null; bag: boolean;
   hat: 'straw' | 'baker' | 'lamp' | 'cap' | 'kerchief' | 'flower' | null; rolled: boolean;
+  /** An arm bound up, for whoever a beast has wounded. */
+  hurt: boolean;
 };
 const SKINS = [
   ramp('#b06a5c', '#e09c7c', '#fac79e', '#ffe2be'), ramp('#a05c4e', '#d08c66', '#eeb284', '#fbd3a4'), ramp('#864838', '#b4714e', '#d79a6c', '#ecbc8c'),
@@ -49,19 +51,20 @@ const SKINS = [
 const EYES = ['#5a9a5a', '#5b86d6', '#a8713c', '#8a62c8', '#c0843c', '#4aa0a0'].map(rgb);
 
 /** What a person looks like. Always the same for the same person, and dressed for their work. */
-export function outfit(c: Pick<CharacterView, 'id' | 'name' | 'look' | 'job'>): Outfit {
+export function outfit(c: Pick<CharacterView, 'id' | 'name' | 'look' | 'job' | 'hurt'>): Outfit {
   // Whoever is sent in can be seen before they have an ID. Nobody else has their name.
   const seed = seedOf(c.name + (c.id.startsWith('j') ? '' : c.id)), n = (k: number): number => hash(k, 3, seed), any = <X>(k: number, of: X[]): X => of[fl(n(k) * of.length)];
   const style = any<Style>(1, ['long', 'short', 'bob', 'braid', 'bun', 'short']), short = style === 'short';
   const o: Outfit = {
     seed, hair: tones(c.look.hair), style, curl: n(2) < 0.25, beard: short && n(3) < 0.4, part: any(4, [-3, 3, -1]), skin: any(5, SKINS), eye: any(6, EYES),
     shirt: tones(c.look.shirt), pants: any(7, [P.blue.slice(0, 5), P.wood, P.slate, P.green.slice(0, 5)]), boot: any(8, [P.wood, P.bark]),
-    dress: !short && n(9) < 0.6, apron: false, overall: null, scarf: n(10) < 0.4 ? any(11, [P.red, P.gold, P.teal, P.violet]) : null, cape: null, bag: false, hat: !short && n(12) < 0.5 ? 'flower' : null, rolled: false,
+    dress: !short && n(9) < 0.6, apron: false, overall: null, scarf: n(10) < 0.4 ? any(11, [P.red, P.gold, P.teal, P.violet]) : null, cape: null, bag: false, hat: !short && n(12) < 0.5 ? 'flower' : null, rolled: false, hurt: !!c.hurt,
   };
   const wear: Record<string, Partial<Outfit>> = {
     farmer: { hat: 'straw', overall: o.dress ? null : P.blue, apron: o.dress, rolled: true }, miller: { apron: true, hat: 'cap', rolled: true }, baker: { apron: true, hat: 'baker', scarf: P.red },
     cook: { apron: true, hat: 'kerchief', rolled: true }, fisher: { hat: 'cap', overall: P.gold, dress: false }, woodcutter: { overall: P.wood, dress: false, rolled: true, hat: null }, miner: { hat: 'lamp', overall: P.slate, dress: false },
     carpenter: { overall: P.green, dress: false, rolled: true, hat: 'cap' }, healer: { cape: P.leaf2, bag: true, scarf: null }, forager: { bag: true, cape: P.olive, hat: 'flower' },
+    hunter: { cape: P.bark, bag: true, hat: 'cap', scarf: P.red, overall: P.wood, dress: false },
   };
   return Object.assign(o, own(wear, c.job));
 }
@@ -124,6 +127,7 @@ export function person(o: Outfit, view: View, pose: Pose): Sprite {
     const x0 = side ? cx - 0.5 : cx + n * 6.4, y0 = 28 + B, k = side ? -sw * n * 4.4 : 0;
     const x1 = working ? reach[0] + (side ? 0 : n * 1.6) : side ? x0 + k + 0.6 : x0 + n * 1.6, y1 = working ? reach[1] : (side ? 36 - Math.abs(k) * 0.25 : 36 + sw * n * 1.2) + B, m = o.rolled ? 0.45 : 0.8;
     limb(t, x0, y0, x1, y1, 2.1, 1.9, skin, far ? 0.5 : 0.76); limb(t, x0, y0, mix(x0, x1, m), mix(y0, y1, m), 2.6, 2.4, S, far ? 0.45 : 0.7); limb(t, x1, y1 + 0.6, x1, y1 + 0.7, 1.9, 1.9, skin, far ? 0.5 : 0.82);
+    if (o.hurt && n < 0) { limb(t, mix(x0, x1, 0.42), mix(y0, y1, 0.42), mix(x0, x1, 0.8), mix(y0, y1, 0.8), 3, 2.8, P.plaster, 0.98); t.rect(Math.round(mix(x0, x1, 0.6)) - 1, Math.round(mix(y0, y1, 0.6)), 2, 2, P.red[3]!); }
   });
   const tool = (): void => { if (working && pose.tool !== 'hands') part(s, t => drawTool(t, pose.tool, reach[0], reach[1], side ? mix(-2.2, 0.55, hit) : mix(-1.57, 1.2, hit), side)); };
 
@@ -222,6 +226,7 @@ function quarter(o: Outfit, view: View, pose: Pose): Sprite {
   const arm = (n: number, far = false): void => part(s, t => {
     const x0 = cx + n * 6, y0 = 28 + B, x1 = working ? reach[0] - (far ? 0 : 1.5) : x0 + n * 1.5 - sw * n * 3, y1 = working ? reach[1] : 36 - Math.abs(sw) + B, m = o.rolled ? 0.45 : 0.8;
     limb(t, x0, y0, x1, y1, 2.1, 1.9, skin, far ? 0.56 : 0.76); limb(t, x0, y0, mix(x0, x1, m), mix(y0, y1, m), 2.6, 2.4, S, far ? 0.5 : 0.7); limb(t, x1, y1 + 0.6, x1, y1 + 0.7, 1.9, 1.9, skin, far ? 0.56 : 0.82);
+    if (o.hurt && n < 0) { limb(t, mix(x0, x1, 0.42), mix(y0, y1, 0.42), mix(x0, x1, 0.8), mix(y0, y1, 0.8), 3, 2.8, P.plaster, 0.98); t.rect(Math.round(mix(x0, x1, 0.6)) - 1, Math.round(mix(y0, y1, 0.6)), 2, 2, P.red[3]!); }
   });
   const tool = (): void => { if (working && pose.tool !== 'hands') part(s, t => drawTool(t, pose.tool, reach[0], reach[1], mix(-2.2, up ? -0.2 : 0.55, hit), true)); };
 
@@ -284,9 +289,10 @@ function quarter(o: Outfit, view: View, pose: Pose): Sprite {
 }
 
 function drawTool(t: Sprite, tool: Tool, x: number, y: number, a: number, side: boolean): void {
-  const len = tool === 'rod' ? 24 : tool === 'sickle' ? 7 : tool === 'hammer' ? 10 : tool === 'spoon' ? 12 : tool === 'saw' ? 3 : 16, c = Math.cos(a) * (side ? 1 : 0.25), n = Math.sin(a);
-  for (let i = -3; i < len; i++) { const X = x + c * i, Y = y + n * i; t.px(X, Y, P.wood[4]); t.px(X, Y + 1, P.wood[2]); }
+  const len = tool === 'rod' ? 24 : tool === 'sickle' ? 7 : tool === 'hammer' ? 10 : tool === 'spoon' ? 12 : tool === 'saw' ? 3 : tool === 'spear' ? 20 : 16, c = Math.cos(a) * (side ? 1 : 0.25), n = Math.sin(a);
+  for (let i = tool === 'spear' ? -12 : -3; i < len; i++) { const X = x + c * i, Y = y + n * i; t.px(X, Y, P.wood[4]); t.px(X, Y + 1, P.wood[2]); }
   const hx = x + c * len, hy = y + n * len;
+  if (tool === 'spear') { for (let k = 0; k < 8; k++) for (let j = -2; j <= 2; j++) if (Math.abs(j) < 2.6 - k * 0.32) t.px(hx + c * k - n * j, hy + n * k + c * j, P.iron[j < 0 ? 5 : 3]); return; }
   if (tool === 'spoon') { t.ball(hx, hy, 2.6, 2.2, P.wood, 0.8); return; }
   if (tool === 'peel') { for (let k = 0; k < 7; k++) for (let j = -3; j <= 3; j++) if (k + Math.abs(j) < 9) t.px(hx + c * k - n * j, hy + n * k + c * j, P.wood[j < -1 ? 5 : 4]); return; }
   if (tool === 'saw') { for (let k = 0; k < 13; k++) for (let j = 0; j < 5 - k / 4; j++) t.px(hx + c * k - n * j, hy + n * k + c * j, P.iron[j > 3 - k / 4 && k & 1 ? 1 : j ? 4 : 5]); return; }

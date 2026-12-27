@@ -23,7 +23,7 @@ export const RESIDENTS: readonly Resident[] = [
   { name: 'Juno', personality: 'Quick, funny, and allergic to rules', goals: ['See every law bent at least once', 'Earn a living without taking orders'] },
   { name: 'Silas', personality: 'Grim, fair, and sparing with words', goals: ['See debts paid in full', 'Keep the town treasury full'] },
   { name: 'Odette', personality: 'Elegant, calculating, and polite to a fault', goals: ['Buy low before others notice', 'Be asked for advice by everyone'] },
-  { name: 'Kell', personality: 'Restless, brave, and bored by routine', goals: ['Try every trade in town', 'Leave fishing to Sela and Lise'] },
+  { name: 'Kell', personality: 'Restless, brave, and bored by routine', goals: ['Keep the woods and hills safe for those who work there', 'Never come home without meat'] },
   { name: 'Maren', personality: 'Wise, prickly, and close to the healer', goals: ['Keep Halden supplied with herbs', 'Stop anyone from getting rich on the sick'] },
   { name: 'Pike', personality: 'Boastful, hard-working, and easily hurt', goals: ['Be known as the best worker in town', 'Outsell Bram and Dov'] },
   { name: 'Vesna', personality: 'Calm, stubborn, and thinks years ahead', goals: ['Build something that outlasts everyone', 'Talk Isolde out of her greed'] },

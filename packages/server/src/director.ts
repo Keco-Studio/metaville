@@ -89,6 +89,8 @@ export class Director {
       case 'building_built': return this.add(s, a, 15, () => `${name(a)} has built a ${thing('buildings', d.kind)}`);
       case 'furnished': return this.add(s, a, 15, () => `${name(a)} has put ${d.thing} in their home`);
       case 'repaired': return this.add(s, a, 15, () => `${name(a)} has repaired a ${thing('buildings', d.kind)}`);
+      case 'wounded': return this.add(s, a, 45, () => `${name(a)} was wounded by a ${thing('species', d.by)}`);
+      case 'hunted': return this.add(s, a, 30, () => `${name(a)} hunted down a ${thing('species', d.species)}`);
       case 'befriended': return this.add(s, a, 15, () => `${name(a)} made friends with a ${thing('species', d.species)}`);
     }
   }

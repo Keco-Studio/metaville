@@ -139,7 +139,14 @@ price is that of recent completed trades; nothing sets it centrally.
 
 **Creatures. [call]** Original species live in the wild areas, eat resources
 and drop materials. Characters can befriend one, and it helps with a kind of
-work. There are no battles.
+work.
+
+**Beasts and hunters. [owner]** Some creatures are fierce. They keep to the woods
+and hills, never come near houses, and wound whoever lingers beside them. A wound
+slows work for two days and is healed at once by medicine; a beast alone never lays
+anyone low. Hunters go after them with a tool, for meat, and risk being wounded.
+Those hunted come back one a day. This is why people buy medicine: the town pays for
+it only for the ill and wounded who cannot.
 
 ## Actions and drivers
 
@@ -147,7 +154,7 @@ Every character has one body and one current driver: `ai`, `human` or
 `routine`. All three submit the same actions:
 
 `move, gather, craft, build, eat, sleep, give, trade, post_offer, take_offer,
-talk, work_for, befriend, petition, wait`
+talk, work_for, befriend, hunt, petition, wait`
 
 The simulation does not know who submitted an action and applies the same
 checks, durations and costs. `routine` is simple code that eats, sleeps and

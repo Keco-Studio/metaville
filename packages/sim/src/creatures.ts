@@ -4,6 +4,7 @@ import { countItem, createItem, destroyItem, newId } from './inventory';
 import { holderOf, type ActionKind } from './kinds';
 import { distance, isWalkable, tile } from './path';
 import { next, pick } from './rng';
+import { SPEAR, atBay, fierceness, nearHouses, preyOf } from './beasts';
 
 const STEP_EVERY = 5;
 const MEAL_HOUR = 12;
@@ -23,8 +24,8 @@ export const helpFactor = (s: WorldState, id: Id, skill: string): number => {
 export function runCreatures(s: WorldState, events: WorldEvent[]): void {
   if (s.tick % STEP_EVERY === 0) {
     // A creature holds still for whoever is making friends with it.
-    const held = new Set(Object.values(s.characters).map(c =>
-      c.current?.phase === 'doing' && c.current.action.type === 'befriend' ? c.current.action.targetId : null));
+    const held = new Set<Id | null>(atBay(s));
+    for (const c of Object.values(s.characters)) if (c.current?.phase === 'doing' && c.current.action.type === 'befriend') held.add(c.current.action.targetId);
     for (const a of Object.values(s.creatures)) if (!held.has(a.id)) step(s, a);
   }
   if (s.tick % TICKS_PER_HOUR === 0 && hourOf(s.tick) === MEAL_HOUR)
@@ -46,8 +47,15 @@ function step(s: WorldState, a: Creature): void {
   if (next(s.rng) < 0.5) return;
   const habitat = own(s.rules.species, a.species)?.habitat, here = s.terrain[a.pos.y * s.width + a.pos.x];
   // Stays in its habitat once there, and wanders freely if the land changed under it.
-  const open = around(a.pos).filter(p => isWalkable(s, p) && (here !== habitat || s.terrain[p.y * s.width + p.x] === habitat));
-  if (open.length > 0) a.pos = pick(s.rng, open);
+  const open = around(a.pos).filter(p => (here !== habitat || s.terrain[p.y * s.width + p.x] === habitat) && isWalkable(s, p));
+  if (open.length === 0) return;
+  // It creeps up to within a leap of whoever it is after, and there it stays.
+  const prey = preyOf(s, a), off = (p: Pos): number => Math.abs(distance(p, tile(prey!.pos)) - SPEAR);
+  if (prey && off(a.pos) === 0) return;
+  const better = prey ? open.filter(p => off(p) < off(a.pos)) : [];
+  const to = pick(s.rng, better.length > 0 ? better : open);
+  // A beast turns back before it comes near a house.
+  if (fierceness(s, a) === 0 || !nearHouses(s, to)) a.pos = to;
 }
 
 function forage(s: WorldState, events: WorldEvent[], a: Creature): void {
@@ -58,6 +66,8 @@ function forage(s: WorldState, events: WorldEvent[], a: Creature): void {
     .sort((x, y) => distance(a.pos, tile(x.pos)) - distance(a.pos, tile(y.pos)))[0];
   if (!food) return;
   food.amount--;
+  // What a beast gives has to be hunted for.
+  if (kind.fierce) return;
   const id = newId(s, 'g');
   s.piles[id] = { id, pos: { ...a.pos }, items: [], day: dayOf(s.tick) };
   createItem(s, { kind: 'pile', id }, kind.drops, 1);
@@ -71,7 +81,7 @@ export const befriend: ActionKind<'befriend'> = {
   },
   check: (s, ch, a) => {
     const t = own(s.creatures, a.targetId), kind = t && own(s.rules.species, t.species);
-    if (!t || !kind || t.ownerId !== null) return 'bad_target';
+    if (!t || !kind || t.ownerId !== null || kind.fierce) return 'bad_target';
     if (companionOf(s, ch.id)) return 'not_allowed';
     return countItem(s, holderOf(ch), kind.eats) > 0 ? null : 'no_item';
   },

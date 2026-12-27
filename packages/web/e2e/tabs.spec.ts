@@ -6,6 +6,8 @@ const tab = (page: Page, name: string) => page.getByRole('tab', { name }), body 
 const fits = (page: Page) => page.evaluate(() => { const p = document.getElementById('panel')!; return p.scrollWidth <= p.clientWidth && document.documentElement.scrollWidth <= innerWidth; });
 
 test('an empty town shows a sentence in every tab, not a blank', async ({ page }) => {
+  // A beast may strike in the first minutes, and that is history.
+  await page.route('**/api/history*', r => r.fulfill({ json: { events: [], more: null } }));
   await open(page); for (const [name, text] of [['Prices', /Nothing has been sold/], ['Laws', /No law/], ['History', /Nothing worth/]] as const) { await tab(page, name).click(); await expect(body(page)).toContainText(text); } await tab(page, 'World').click(); await expect(page.getByRole('list', { name: 'News' })).toBeVisible();
 });
 test('tabs work with arrow keys', async ({ page }) => {

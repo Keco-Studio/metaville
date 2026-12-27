@@ -54,7 +54,7 @@ Each change is {"in":section,"key":name,"to":the whole new entry}. "to":null rem
 - nodes, things to gather from: item, max (at most 24), regrowPerDay (at most 12), ticks, skill, tool (an item, or null)
 - recipes: in, out, qty (at most 5), building (or null), ticks (at least 50), skill
 - buildings: name, w (at most 6), h (at most 4), cost, decayPerDay
-- species: name, habitat (${TERRAINS.filter(t => t !== 'wall' && t !== 'water').join(', ')}), eats, drops, helps (a skill)
+- species: name, habitat (${TERRAINS.filter(t => t !== 'wall' && t !== 'water').join(', ')}), eats, drops, helps (a skill), and for a beast fierce (health it takes, at most 60)
 - actions: only these exist: ${ACTION_NAMES.join(', ')}. Each has enabled, ticks, requires, coins, effects.
 - triggers: {"id":same as key,"on":event,"when":condition,"effects":[...]}. Events: ${TRIGGER_EVENTS.join(', ')}.
 New items, nodes, buildings and species should say what they are in "about" (at most 160 letters). New nodes, buildings and species also have a "look": {"shape":..,"colour":"#rrggbb","accent":"#rrggbb"}. Shapes of nodes: ${LOOKS.nodes.join(', ')}; of buildings: ${LOOKS.buildings.join(', ')}; of species: ${LOOKS.species.join(', ')}.

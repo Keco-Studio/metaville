@@ -78,7 +78,7 @@ test('a waiting request names its id and how to accept it', () => {
 test('every action in the instructions passes the real check', () => {
   const s = marketWorld(); s.laws.l2 = { id: 'l2', title: 'Tax', reason: 'x', prediction: 'x', changes: [], announced: [], major: true, announcedTick: 0, effectTick: 9, petitions: [], delayed: false };
   const shown = [...texts(s, 'c1')[0].matchAll(/^- (\{.*?\}): /gm)].map(m => JSON.parse(m[1]!) as { type: string });
-  expect(new Set(shown.map(a => a.type)).size).toBe(15);
+  expect(new Set(shown.map(a => a.type)).size).toBe(16);
   for (const a of shown) expect(ActionSchema.safeParse(a).success, JSON.stringify(a)).toBe(true);
 });
 test('what they carry, need and can do now is there', () => {

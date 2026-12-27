@@ -70,7 +70,7 @@ function readPlan(s: WorldState, id: Id, json: Loose): Reply {
   return { ok: true, thought: plainWords(s, id, line(json.thought, 200)), actions: possible };
 }
 /** A plan lasts about an hour, so one made at eight may end in bed. Whole evenings were slept away before. */
-const bedtime = (s: WorldState, c: Character): boolean => hourOf(s.tick) >= 20 || hourOf(s.tick) < 5 || c.needs.energy < 30 || c.illUntil !== undefined;
+const bedtime = (s: WorldState, c: Character): boolean => hourOf(s.tick) >= 20 || hourOf(s.tick) < 5 || c.needs.energy < 30 || (c.illUntil ?? c.hurtUntil) !== undefined;
 
 /** Ids are for the game. Everyone watching reads the name of the person or place instead. */
 export function plainWords(s: WorldState, by: Id, text: string): string {
@@ -122,7 +122,7 @@ function unknownName(s: WorldState, a: Action): string | undefined {
     case 'take_offer': return lacks(a.offerId, s.offers);
     case 'talk': return lacks(a.targetId, s.characters);
     case 'work_for': return a.employerId === 'treasury' ? undefined : lacks(a.employerId, s.characters);
-    case 'befriend': return lacks(a.targetId, s.creatures);
+    case 'befriend': case 'hunt': return lacks(a.targetId, s.creatures);
     case 'petition': return lacks(a.lawId, s.laws);
     default: return undefined;
   }

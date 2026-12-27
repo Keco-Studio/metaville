@@ -1,4 +1,5 @@
 import { JOBS, TICKS_PER_HOUR, type Character, type Id, type Pos, type Terrain, type WorldState } from '@metaville/shared';
+import { release } from './beasts';
 import { defaultRules } from './defaultRules';
 import { createItem, newId } from './inventory';
 import { distance, findPath, footprint, isWalkable } from './path';
@@ -10,9 +11,11 @@ const SIZE = 96;
 const START_COINS = 100;
 const START_TREASURY = 200;
 
+/** Whom a town of eleven adds to the ten trades it cannot do without. */
+const HUNTER = 21;
 const MORE_JOBS = [
   'farmer', 'fisher', 'woodcutter', 'miner', 'farmer', 'forager', 'fisher', 'farmer', 'woodcutter', 'miner',
-  'farmer', 'fisher', 'forager', 'woodcutter', 'miner',
+  'farmer', 'hunter', 'forager', 'woodcutter', 'miner',
 ];
 const HAIR = ['#5b3a29', '#e0b04c', '#2e2a33', '#a34e2b', '#8a8f98', '#7a4b8c', '#d98c5f'];
 const SHIRT = ['#d2574a', '#4d7fc4', '#5a9e57', '#9560b0', '#dd9a3c', '#3f9a9a', '#c45d8a', '#6b6f7d'];
@@ -35,7 +38,7 @@ const STREAM: Spot[] = [[56, 19], [58, 25], [57, 30], [57, 36], [67, 38], [73, 4
 const POND = { x: 39, y: 54, across: 3.4, down: 2.2 };
 /** Homes stand near the work of whoever lives there. The first of each trade is the one closest to the green. */
 const HOMES: Record<string, Spot[]> = {
-  farmer: [[42, 62], [52, 62], [35, 61], [59, 62], [28, 63]], fisher: [[70, 43], [70, 52], [70, 58], [71, 27]],
+  farmer: [[42, 62], [52, 62], [35, 61], [59, 62], [28, 63]], fisher: [[70, 43], [70, 52], [70, 58]], hunter: [[71, 27]],
   woodcutter: [[27, 41], [27, 50], [26, 35], [27, 56]], miner: [[51, 25], [41, 25], [61, 26], [35, 24]], forager: [[36, 38], [29, 28], [64, 63]],
   miller: [[53, 37]], baker: [[41, 30]], carpenter: [[61, 51]], cook: [[53, 55]], healer: [[35, 30]],
 };
@@ -44,7 +47,7 @@ const WORKPLACES: [kind: string, at: Spot, ownerJob: string | null][] = [
   ['bakery', [43, 51], 'baker'], ['workshop', [56, 51], 'carpenter'], ['well', [47, 47], null],
 ];
 
-export function createWorld(seed: number, residents: 10 | 25): WorldState {
+export function createWorld(seed: number, residents: 10 | 11 | 25): WorldState {
   const s: WorldState = {
     schema: 1, tick: 6 * TICKS_PER_HOUR, rng: { s: seed | 0 }, nextId: 1, width: SIZE, height: SIZE,
     terrain: Array.from({ length: SIZE * SIZE }, (): Terrain => 'grass'),
@@ -53,9 +56,9 @@ export function createWorld(seed: number, residents: 10 | 25): WorldState {
     rules: defaultRules(), ruleVersion: 1, weather: { kind: 'clear', untilTick: 0 }, season: 'summer', disasters: {}, lastDisaster: null,
   };
   shapeLand(s);
-  const jobs = [...JOBS, ...MORE_JOBS].slice(0, residents);
+  const all = [...JOBS.filter(j => j !== 'hunter'), ...MORE_JOBS], who = residents === 11 ? [...all.slice(0, 10).keys(), HUNTER] : [...all.slice(0, residents).keys()], jobs = who.map(i => all[i]!);
   const homes = jobs.map((job, i) => build(s, 'house', HOMES[job]![jobs.slice(0, i).filter(j => j === job).length]!));
-  const people = jobs.map((job, i) => settle(s, job, i, homes[i]!));
+  const people = jobs.map((job, i) => settle(s, job, who[i]!, homes[i]!));
   const has = (job: string | null): Id | null => people.find(p => p.job === job)?.id ?? null;
   for (const [kind, spot, job] of WORKPLACES) s.buildings[build(s, kind, spot)]!.ownerId = has(job);
   lanes(s);
@@ -143,7 +146,7 @@ function settle(s: WorldState, job: string, i: number, homeId: Id): Character {
   s.characters[id] = p;
   s.buildings[homeId]!.ownerId = id;
   createItem(s, { kind: 'character', id }, 'bread', 2);
-  if (job === 'woodcutter' || job === 'miner') createItem(s, { kind: 'character', id }, 'tool', 1);
+  if (job === 'woodcutter' || job === 'miner' || job === 'hunter') createItem(s, { kind: 'character', id }, 'tool', 1);
   return p;
 }
 
@@ -200,9 +203,3 @@ function hedges(s: WorldState, count: number): void { for (const p of evenly(mea
 /** Trees between the houses, so that the village is not all lawn. */
 function orchard(s: WorldState, count: number): void { for (const p of evenly(meadow(s, 3, 3), count)) node(s, 'tree', p); }
 
-function release(s: WorldState, species: string): void {
-  const habitat = s.rules.species[species]!.habitat, open: Pos[] = [];
-  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (at(s, x, y) === habitat && isWalkable(s, { x, y })) open.push({ x, y });
-  const id = newId(s, 'a');
-  s.creatures[id] = { id, species, pos: pick(s.rng, open), ownerId: null };
-}

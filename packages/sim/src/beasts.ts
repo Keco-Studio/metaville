@@ -1,0 +1,110 @@
+import { TICKS_PER_DAY, TICKS_PER_HOUR, own, type Character, type Creature, type Id, type Pos, type WorldEvent, type WorldState } from '@metaville/shared';
+import { clampNeed, note } from './effects';
+import { RULE_WORK, type RuleContext } from './expr';
+import { countItem, createItem, newId, wearTool } from './inventory';
+import { holderOf, type ActionKind } from './kinds';
+import { distance, footprint, isWalkable, tile, type Rect } from './path';
+import { next, pick } from './rng';
+import { HANDY, learn } from './trades';
+
+// Beasts are the fierce kinds of creature. They keep to the wild, hurt whoever lingers beside them,
+// and are hunted for what they drop. They are why a town needs hunters, and medicine.
+
+const PROWL_EVERY = 250, STRIKES_WITHIN = 2, STRIKE_CHANCE = 0.5, STALKS_WITHIN = 7;
+/** After a strike a beast keeps its distance for a while, so nobody is set upon twice by the same one. */
+const CALM = 2 * TICKS_PER_HOUR;
+/** Beasts come no nearer to a building than this. */
+const SHY = 4;
+/** A wound never takes more than down to this, so no beast alone can lay anyone low. */
+const WOUND_LEAVES = 15, WOUND_DAYS = 2;
+/** How many of a kind the wild holds. Those hunted come back one a day. */
+const HOLDS = 6;
+const HUNT_WEAR = 2, CATCH = 3;
+/** How far apart hunter and beast stand. */
+export const SPEAR = 2;
+/** A beast turns to face a hunter who has come this near, and stands its ground. */
+const AT_BAY = 6;
+
+export const fierceness = (s: WorldState, a: Creature): number => own(s.rules.species, a.species)?.fierce ?? 0;
+export const nearHouses = (s: WorldState, p: Pos): boolean => Object.values(s.buildings).some(b => distance(p, footprint(s.rules, b)) <= SHY);
+
+/** Whom a beast is after: the nearest person who is up and about, sound, and away from the houses. */
+export function preyOf(s: WorldState, a: Creature, within = STALKS_WITHIN): Character | undefined {
+  if (!fierceness(s, a) || (a.calmUntil ?? 0) > s.tick) return undefined;
+  let best: Character | undefined, near = within + 1;
+  for (const c of Object.values(s.characters)) {
+    const d = Math.abs(c.pos.x - a.pos.x) + Math.abs(c.pos.y - a.pos.y);
+    if (d < near && c.status === 'awake' && !c.lodged && c.hurtUntil === undefined && !nearHouses(s, c.pos)) { best = c; near = d; }
+  }
+  return best;
+}
+
+/** The beasts that a hunter has found. */
+export const atBay = (s: WorldState): Id[] => Object.values(s.characters).flatMap(c => {
+  const a = c.current?.action.type === 'hunt' ? own(s.creatures, c.current.action.targetId) : undefined;
+  return a && distance(c.pos, tile(a.pos)) <= AT_BAY ? [a.id] : [];
+});
+
+export function runBeasts(s: WorldState, events: WorldEvent[]): void {
+  if (s.tick % PROWL_EVERY !== 0) return;
+  const hunted = new Set(Object.values(s.characters).map(c => (c.current?.phase === 'doing' && c.current.action.type === 'hunt' ? c.current.action.targetId : null)));
+  for (const a of Object.values(s.creatures)) {
+    if (a.ownerId !== null || hunted.has(a.id)) continue;
+    const prey = preyOf(s, a, STRIKES_WITHIN);
+    if (!prey || next(s.rng) >= STRIKE_CHANCE) continue;
+    a.calmUntil = s.tick + CALM;
+    wound({ state: s, events, actorId: prey.id, args: {}, work: { left: RULE_WORK }, depth: 0 }, prey, a, false);
+  }
+}
+
+function wound(c: RuleContext, ch: Character, a: Creature, hunting: boolean): void {
+  ch.needs.health = Math.max(Math.min(ch.needs.health, WOUND_LEAVES), clampNeed(ch.needs.health - fierceness(c.state, a)));
+  ch.hurtUntil = c.state.tick + WOUND_DAYS * TICKS_PER_DAY;
+  note(c, 'wounded', { by: a.species, hunting: hunting ? 1 : 0 });
+}
+
+/** Each dawn one more of every kind that has grown scarce. */
+export function breed(s: WorldState): void {
+  for (const [species, kind] of Object.entries(s.rules.species))
+    if (kind.fierce && Object.values(s.creatures).filter(a => a.species === species).length < HOLDS) release(s, species);
+}
+
+/** Lets one loose somewhere in the land it likes; a beast only where it is far from any house. */
+export function release(s: WorldState, species: string): Id | null {
+  const kind = s.rules.species[species]!, open: Pos[] = [];
+  const houses = Object.values(s.buildings).map(b => footprint(s.rules, b)), clear = (p: Pos): boolean => !kind.fierce || houses.every(r => distance(p, r) > SHY);
+  for (let y = 0; y < s.height; y++) for (let x = 0; x < s.width; x++)
+    if (s.terrain[y * s.width + x] === kind.habitat && clear({ x, y }) && isWalkable(s, { x, y })) open.push({ x, y });
+  if (open.length === 0) return null;
+  const id = newId(s, 'a');
+  s.creatures[id] = { id, species, pos: pick(s.rng, open), ownerId: null };
+  return id;
+}
+
+const practice = (ch: Character): number => own(ch.skills, 'hunting') ?? 0;
+
+export const hunt: ActionKind<'hunt'> = {
+  // To the left or right of it, so that both can be seen.
+  reach: (s, ch, a) => {
+    const t = own(s.creatures, a.targetId);
+    if (!t) return null;
+    const sides = [-SPEAR, SPEAR].map(d => ({ x: t.pos.x + d, y: t.pos.y })).filter(p => isWalkable(s, p) && isWalkable(s, { x: (p.x + t.pos.x) / 2, y: p.y }))
+      .map(tile).sort((p: Rect, q: Rect) => distance(ch.pos, p) - distance(ch.pos, q));
+    return sides[0] ? { rect: sides[0], range: 0 } : { rect: tile(t.pos), range: SPEAR };
+  },
+  check: (s, ch, a) => {
+    const t = own(s.creatures, a.targetId);
+    if (!t || t.ownerId !== null || !fierceness(s, t)) return 'bad_target';
+    return countItem(s, holderOf(ch), HANDY) > 0 ? null : 'no_tool';
+  },
+  finish: (c, ch, a) => {
+    const s = c.state, t = s.creatures[a.targetId]!, kind = s.rules.species[t.species]!, skill = practice(ch);
+    for (let i = 0; i < HUNT_WEAR && countItem(s, holderOf(ch), HANDY) > 0; i++) wearTool(s, holderOf(ch), HANDY, own(s.rules.items, HANDY)?.wearLimit ?? null);
+    // Danger and luck are separate: a good catch can still cost blood.
+    const got = next(s.rng) < Math.min(0.9, 0.6 + skill * 0.01), hurt = next(s.rng) < Math.max(0.1, 0.3 - skill * 0.005);
+    learn(ch, 'hunting');
+    if (got) { delete s.creatures[t.id]; createItem(s, holderOf(ch), kind.drops, CATCH); }
+    note(c, got ? 'hunted' : 'hunt_failed', { species: t.species, ...(got ? { item: kind.drops, qty: CATCH } : {}) });
+    if (hurt) wound(c, ch, t, true);
+  },
+};

@@ -36,6 +36,7 @@ test('the controls cover the ordinary action types available to inhabitants', ()
   s.buildings.b2 = { id: 'b2', kind: 'mill', pos: { x: 5, y: 1 }, ownerId: 'c1', condition: 100 };
   s.nodes.n1 = { ...field('n1', 2, 4, 5), ownerId: 'c2' };
   s.creatures.a1 = { id: 'a1', ownerId: null, species: 'mossling', pos: { x: 2, y: 1 } };
+  s.creatures.a2 = { id: 'a2', ownerId: null, species: 'tusker', pos: { x: 4, y: 5 } };
   s.laws.l1 = { id: 'l1', title: 'More tools', reason: 'Let people work', prediction: '', changes: [], announced: [], major: false, announcedTick: 0, delayed: false, effectTick: 72000, petitions: [] };
   for (const item of ['bread', 'berries', 'grain', 'plank', 'stone']) give(s, c.id, item, 20);
   s.offers.o1 = { id: 'o1', by: 'c2', side: 'sell', item: 'bread', qty: 1, unitPrice: 2, coins: 0, items: [], postedTick: 0, expiresTick: 100 };

@@ -4,6 +4,7 @@ import { RULE_WORK, num, type RuleContext } from './expr';
 import { countItem, destroyItem, moveItem, newId, type Holder } from './inventory';
 import { closeOffer, closeProposal } from './market';
 import { homeCold } from './furnish';
+import { breed } from './beasts';
 import { growthFactor } from './nature';
 import { distance, footprint, isWalkable, type Rect } from './path';
 import { next } from './rng';
@@ -36,9 +37,10 @@ function tireAndHunger(s: WorldState, events: WorldEvent[], ch: Character): void
   n.fed = clampNeed(n.fed - num(s.rules, 'needs.fed_per_day') * part);
   if (ch.status !== 'asleep') n.energy = clampNeed(n.energy - num(s.rules, 'needs.energy_per_day') * part);
   if (ch.illUntil !== undefined && s.tick >= ch.illUntil) { delete ch.illUntil; note(context(s, events, ch.id), 'got_well'); }
+  if (ch.hurtUntil !== undefined && s.tick >= ch.hurtUntil) { delete ch.hurtUntil; note(context(s, events, ch.id), 'healed'); }
   if (n.fed === 0) n.health = clampNeed(n.health - num(s.rules, 'needs.starve_per_day') * part);
   else if (ch.illUntil !== undefined) n.health = Math.max(Math.min(n.health, COLD_LEAVES), n.health - COLD_PER_DAY * part);
-  else if (n.fed > 50) n.health = clampNeed(n.health + HEALTH_PER_DAY * part);
+  else if (n.fed > 50 && ch.hurtUntil === undefined) n.health = clampNeed(n.health + HEALTH_PER_DAY * part);
   if (n.health === 0) return collapse(s, events, ch);
   if (n.energy === 0 && ch.status === 'awake' && s.rules.actions.sleep.enabled) {
     ch.current = null; ch.plan = [{ type: 'sleep' }];
@@ -58,6 +60,7 @@ function collapse(s: WorldState, events: WorldEvent[], ch: Character): void {
 function dawn(s: WorldState, events: WorldEvent[]): void {
   spoil(s, events);
   regrow(s);
+  breed(s);
   for (const b of Object.values(s.buildings)) b.condition = clampNeed(b.condition - (own(s.rules.buildings, b.kind)?.decayPerDay ?? 0));
   for (const p of Object.values(s.piles)) if (dayOf(s.tick) - p.day >= PILE_DAYS) {
     for (const item of new Set(p.items.map(k => k.item))) destroyItem(s, { kind: 'pile', id: p.id }, item, countItem(s, { kind: 'pile', id: p.id }, item));

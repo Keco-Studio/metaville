@@ -16,7 +16,8 @@ type World = Extract<ServerMessage, { t: 'world' }>;
 type Things = Extract<ServerMessage, { t: 'things' }>;
 type Image = Phaser.GameObjects.Image;
 /** Something that glides from tile to tile. */
-type Mover = { sprite: Image; shade: Image; label?: Phaser.GameObjects.Text; feather?: Image; food?: Image; at: Pos; from: Pos; to: Pos; start: number; ms: number; moved: number; seed: number; view?: CharacterView; species?: string;
+const LOOKS_WITHIN = 3.5;
+type Mover = { /** Which way a creature last looked. */ left?: boolean;  sprite: Image; shade: Image; label?: Phaser.GameObjects.Text; feather?: Image; food?: Image; at: Pos; from: Pos; to: Pos; start: number; ms: number; moved: number; seed: number; view?: CharacterView; species?: string;
   /** How far to the side they stand, for others on the same spot. */
   aside?: number;
   /** The building they are in, until when that holds, and what they make there. */
@@ -502,6 +503,16 @@ export class TownScene extends Phaser.Scene {
     this.setLight();
   }
 
+  /** A creature looks where it goes, and when it stands still, at whoever is beside it. */
+  private looksLeft(m: Mover, moving: boolean): boolean {
+    if (moving && m.to.x !== m.from.x) return m.left = m.to.x < m.from.x;
+    let near = LOOKS_WITHIN;
+    if (!moving) for (const o of this.movers.values()) if (o.view && o.view.status === 'awake' && !o.inside && o.at.x !== m.at.x) {
+      const d = Math.hypot(o.at.x - m.at.x, o.at.y - m.at.y);
+      if (d < near) { near = d; m.left = o.at.x < m.at.x; }
+    }
+    return !!m.left;
+  }
   private drawMover(m: Mover, now: number, zoom: number): void {
     const k = Math.min(1, (now - m.start) / m.ms), v = m.view;
     m.at = { x: m.from.x + (m.to.x - m.from.x) * k, y: m.from.y + (m.to.y - m.from.y) * k };
@@ -510,7 +521,7 @@ export class TownScene extends Phaser.Scene {
     m.shade.setPosition(x + 3, y).setAlpha(SHADOW * this.light.shadows);
     if (!v) {
       const hop = k < 1 ? Math.floor(now / 140) % 2 : Math.floor((now + m.seed) / 700) % 2;
-      m.sprite.setTexture(this.pics.creature(m.species!, hop, this.lookOf(m.species!))).setFlipX(m.to.x < m.from.x);
+      m.sprite.setTexture(this.pics.creature(m.species!, hop, this.lookOf(m.species!))).setFlipX(this.looksLeft(m, k < 1));
       this.shine(m.sprite);
       return;
     }
@@ -537,7 +548,7 @@ export class TownScene extends Phaser.Scene {
     m.drawn = [m.sprite.x, m.sprite.y]; if (room || m.from2) m.shade.setPosition(m.sprite.x + 3, m.sprite.y).setDepth(room ? room.image.depth + 0.004 : DEPTH.shadow + 0.5); else m.shade.setDepth(DEPTH.shadow + 0.5);
     const lx = lying ? x : m.sprite.x, ly = lying ? y : abed ? m.sprite.y - 12 : m.sprite.y;
     // Whoever eats holds the food, and lifts it to their mouth now and then.
-    const eats = v.status === 'awake' && k >= 1 && v.doing.startsWith('eating ');
+    const eats = v.status === 'awake' && k >= 1 && /^(eating|taking) /.test(v.doing);
     if (eats) {
       m.food ??= this.add.image(0, 0, this.pics.bite('bread'));
       m.sprite.setTexture(this.pics.person(v, 'down', pose)).setFlipX(false);
@@ -560,6 +571,7 @@ export class TownScene extends Phaser.Scene {
     if (moving) return { kind: 'walk', frame: Math.floor(t / 110) % 6 };
     if (making ?? v.making) { const tool = own(CRAFTS, (making ?? v.making)!.item) ?? 'hands'; return { kind: 'work', tool, frame: Math.floor(t / (tool === 'hammer' ? 190 : 320)) % 4 }; }
     const [verb, what] = v.doing.split(' ');
+    if (verb === 'hunting') return { kind: 'work', tool: 'spear', frame: Math.floor(t / 230) % 4 };
     if (['gathering', 'making', 'repairing', 'building', 'working'].includes(verb)) {
       const tool = verb === 'gathering' || verb === 'making' ? TOOLS[what] ?? 'hands' : 'hammer';
       return { kind: 'work', tool, frame: Math.floor(t / (tool === 'rod' ? 900 : 210)) % 4 };

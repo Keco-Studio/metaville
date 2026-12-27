@@ -208,7 +208,36 @@ export function garden(v: number): Sprite {
 
 // ---------- animals
 
+/** A boar as big as a barrel: a ridge of bristles, small eyes and two pale tusks. It faces right. */
+function tusker(f: number): Sprite {
+  const s = new Sprite(58, 44), hide = P.bark, step = f ? 1 : -1;
+  for (const [x, far, go] of [[14, 1, step], [36, 1, -step], [18, 0, -step], [40, 0, step]] as const) { for (let j = 0; j < 9; j++) s.rect(x + (j > 4 ? go : 0), 32 + j - far, 5, 1, hide[far ? 1 : 2]!); s.rect(x + go, 40 - far, 5, 2, P.slate[0]!); }
+  s.ball(24, 24, 18, 11.5, hide, 0.62); s.ball(35, 23, 12, 11.5, hide, 0.7); s.ball(44, 27, 9, 7.5, hide, 0.74);
+  for (let i = 0; i < 30; i++) { const x = 9 + i, top = 15 - Math.sin((i / 30) * Math.PI) * 5; for (let j = 0; j < 4 + (i * 7) % 4; j++) s.px(x - fl(j / 3), top - j + 2, hide[j > 3 ? 4 : i % 3 ? 0 : 1]!); }
+  for (let j = 0; j < 6; j++) s.rect(35 - fl(j / 2), 11 + j, 5 - fl(j / 2), 1, hide[j < 2 ? 1 : 3]!);
+  s.ball(51, 29, 3.6, 4, P.pink, 0.5); s.rect(51, 28, 1, 2, '#33233f'); s.rect(53, 28, 1, 2, '#33233f');
+  for (const x of [44, 49]) for (let j = 0; j < 7; j++) s.rect(x + fl(j / 3), 33 - j, j < 4 ? 2 : 1, 1, P.plaster[j < 2 ? 2 : 4]!);
+  s.rect(43, 21, 3, 3, '#33233f'); s.px(44, 21, rgb('#ffb14a')); s.rect(41, 19, 5, 1, hide[0]!);
+  s.rect(4, 19, 2, 1, hide[1]!); s.rect(3, 20 + f, 2, 4, hide[1]!);
+  return s.outline(0.34);
+}
+/** A long grey cat of the crags, striped and low to the ground, with bright eyes. It faces right. */
+function cragcat(f: number): Sprite {
+  const s = new Sprite(62, 40), fur = P.slate, step = f ? 2 : -2;
+  for (let i = 0; i < 17; i++) { const x = 12 - i * 0.55, y = 21 - i * 0.95 + Math.sin(i / 3 + f) * 1.6; s.ball(x, y, 2.3, 2.3, fur, i % 5 > 2 ? 0.3 : 0.62); }
+  for (const [x, far, go] of [[15, 1, step], [37, 1, -step], [19, 0, -step], [41, 0, step]] as const) { for (let j = 0; j < 12; j++) s.rect(x + (go * j) / 11, 25 + j - far, 4, 1, fur[far ? 1 : 3]!); s.ball(x + go + 3, 36.5 - far, 3.2, 1.8, fur, far ? 0.4 : 0.75); }
+  s.ball(18, 22, 9, 8, fur, 0.66); s.ball(29, 22, 13, 6.6, fur, 0.68); s.ball(40, 20, 8.5, 8, fur, 0.72); s.ball(30, 26, 11, 2.6, P.stone, 0.8);
+  for (const x of [15, 20, 25, 30, 35]) for (let j = 0; j < 7; j++) s.rect(x - fl(j / 3), 15 + j, 2, 1, fur[0]!);
+  s.ball(49, 16, 7.4, 6.6, fur, 0.76); s.ball(54, 19, 3.8, 3, P.stone, 0.86);
+  for (const x of [44, 51]) for (let j = 0; j < 6; j++) s.rect(x + 2 - fl(j / 2), 6 + j, 1 + j - fl(j / 3), 1, fur[j < 2 ? 0 : 3]!);
+  s.rect(49, 14, 3, 3, '#ffd24a'); s.rect(50, 14, 1, 3, '#33233f'); s.rect(55, 14, 2, 3, '#ffd24a'); s.rect(56, 14, 1, 3, '#33233f'); s.rect(48, 12, 5, 1, fur[0]!);
+  s.rect(56, 17, 2, 1, P.pink[2]!); s.rect(54, 21, 1, 2, P.plaster[4]!); s.rect(57, 20, 1, 2, P.plaster[4]!);
+  return s.outline(0.34);
+}
+
 export function creature(species: string, f: number): Sprite {
+  if (species === 'tusker') return tusker(f);
+  if (species === 'cragcat') return cragcat(f);
   const s = new Sprite(36, 38), eyes = (y: number): void => {
     for (const x of [10, 22]) { s.rect(x, y, 4, 6, '#33233f'); s.rect(x, y, 2, 2, '#fffaf0'); s.px(x + 2, y + 4, rgb('#9a7a5a')); }
     s.rect(7, y + 6, 3, 2, '#f2a08a'); s.rect(26, y + 6, 3, 2, '#f2a08a'); s.px(16, y + 5, rgb('#8a4a4a')); s.rect(17, y + 6, 2, 1, '#8a4a4a'); s.px(19, y + 5, rgb('#8a4a4a'));

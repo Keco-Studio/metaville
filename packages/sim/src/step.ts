@@ -1,5 +1,6 @@
 import { ActionSchema, MAX_PLAN, own, parseRules, type Action, type Character, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
 import { advance, fail, interrupt } from './actions';
+import { runBeasts } from './beasts';
 import { runCreatures } from './creatures';
 import { checkRulesAgainstWorld } from './effects';
 import { applyLaw } from './laws';
@@ -25,6 +26,7 @@ export function applyTick(s: WorldState, inputs: Input[]): WorldEvent[] {
   runNature(s, events);
   runUpkeep(s, events);
   runCreatures(s, events);
+  runBeasts(s, events);
   return events;
 }
 

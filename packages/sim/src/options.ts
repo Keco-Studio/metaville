@@ -37,7 +37,7 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
     add('here', 'Gather ' + itemName(i) + ' · ' + n.amount + ' left · ' + far(n.pos) + ' tiles', { type: 'gather', targetId: n.id });
   }
   for (const p of nearby(s.piles)) add('here', 'Pick up ' + p.items.map(k => k.qty + ' ' + itemName(k.item)).join(', '), { type: 'gather', targetId: p.id });
-  for (const a of nearby(s.creatures)) if (!a.ownerId) add('here', 'Befriend ' + s.rules.species[a.species]!.name, { type: 'befriend', targetId: a.id });
+  for (const a of nearby(s.creatures)) if (!a.ownerId) { const k = s.rules.species[a.species]!; add('here', (k.fierce ? 'Hunt the ' : 'Befriend ') + k.name, { type: k.fierce ? 'hunt' : 'befriend', targetId: a.id }); }
   for (const [recipe, r] of Object.entries(s.rules.recipes)) {
     for (const b of r.building ? buildings.filter(b => b.kind === r.building) : [null])
       add('here', 'Make ' + r.qty + ' ' + itemName(r.out), { type: 'craft', recipe, targetId: b?.id ?? null });

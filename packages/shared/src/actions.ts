@@ -27,6 +27,7 @@ export const ActionSchema = z.union([
   z.strictObject({ type: z.literal('talk'), targetId: id, text }),
   z.strictObject({ type: z.literal('work_for'), employerId: id, wage: qty }),
   z.strictObject({ type: z.literal('befriend'), targetId: id }),
+  z.strictObject({ type: z.literal('hunt'), targetId: id }),
   z.strictObject({ type: z.literal('petition'), lawId: id, stance: z.enum(['for', 'against']), text }),
   z.strictObject({ type: z.literal('wait'), ticks: z.number().int().min(1).max(3000) }),
 ]);

@@ -46,6 +46,8 @@ export type Character = {
   joined: boolean;
   /** Has a cold until this tick, or until they take medicine. */
   illUntil?: number;
+  /** Wounded by a beast until this tick, or until they take medicine. */
+  hurtUntil?: number;
 };
 export type ActiveAction = { action: Action; path: Pos[]; phase: 'walking' | 'doing'; ticksLeft: number; repaths: number;
   /** The agreed job being done, for hired work. Set by the engine when the work begins. */
@@ -55,7 +57,7 @@ export type ActiveAction = { action: Action; path: Pos[]; phase: 'walking' | 'do
 /** ownerId null means public. */
 export type Building = { id: Id; kind: string; pos: Pos; ownerId: Id | null; condition: number; /** Pieces of furniture beyond the plainest, in a home. */ comfort?: number };
 export type ResourceNode = { id: Id; kind: string; pos: Pos; amount: number; ownerId: Id | null };
-export type Creature = { id: Id; species: string; pos: Pos; ownerId: Id | null };
+export type Creature = { id: Id; species: string; pos: Pos; ownerId: Id | null; /** A beast that has just struck keeps its distance until this tick. */ calmUntil?: number };
 /** `day` is when it was dropped. */
 export type Pile = { id: Id; pos: Pos; items: Stack[]; day: number };
 export type Offer = {

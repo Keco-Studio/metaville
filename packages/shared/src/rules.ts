@@ -7,7 +7,7 @@ import { TERRAINS, type Terrain } from './world';
 
 export const ACTION_NAMES = [
   'move', 'gather', 'craft', 'build', 'eat', 'sleep', 'give', 'trade', 'post_offer', 'take_offer',
-  'talk', 'work_for', 'befriend', 'petition', 'wait',
+  'talk', 'work_for', 'befriend', 'hunt', 'petition', 'wait',
 ] as const;
 export type ActionName = (typeof ACTION_NAMES)[number];
 
@@ -108,7 +108,8 @@ export const RuleSetSchema = z.strictObject({
   buildings: recordOf(id, z.strictObject({
     name: label, w: positive.max(8), h: positive.max(8), cost: z.record(id, positive), decayPerDay: num.min(0), ...invented,
   })),
-  species: recordOf(id, z.strictObject({ name: label, habitat: terrain, eats: id, drops: id, helps: id, ...invented })),
+  /** `fierce` is the health it takes from whoever it hurts. Such a beast is hunted for what it drops, and makes no friends. */
+  species: recordOf(id, z.strictObject({ name: label, habitat: terrain, eats: id, drops: id, helps: id, fierce: positive.max(60).optional(), ...invented })),
   actions,
   triggers: z.array(z.strictObject({
     id, on: z.enum(TRIGGER_EVENTS), when: CondSchema, effects: z.array(EffectSchema).max(500),

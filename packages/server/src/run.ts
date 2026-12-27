@@ -26,7 +26,7 @@ const server = await startServer({
   port,
   dbPath,
   seed: Number(env.METAVILLE_SEED ?? 1),
-  residents: env.METAVILLE_RESIDENTS === '25' ? 25 : 10,
+  residents: env.METAVILLE_RESIDENTS === '25' ? 25 : 11,
   ...(minds ? { minds } : {}),
   ...(run ? { expect: run } : {}),
   speed: Math.min(FASTEST, Math.max(1, run?.speed ?? (Number(env.METAVILLE_SPEED) || 1))),

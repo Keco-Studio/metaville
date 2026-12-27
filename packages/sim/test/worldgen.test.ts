@@ -4,13 +4,13 @@ import { applyTick, audit, countItem, createWorld, findPath, hashState, footprin
 import { C, give, plan, run, testWorld } from './helpers';
 
 test.each([1, 2, 3, 4, 5])('seed %i gives a usable world', seed => {
-  for (const n of [10, 25] as const) {
+  for (const n of [10, 11, 25] as const) {
     const s = createWorld(seed, n);
     expect([s.width, s.height]).toEqual([96, 96]);
     expect(Object.keys(s.characters)).toHaveLength(n);
     expect(new Set(Object.values(s.characters).map(c => c.name)).size).toBe(n);
-    expect(new Set(Object.values(s.characters).map(c => c.job)).size).toBe(10);
-    expect(Object.keys(s.creatures)).toHaveLength(12);
+    expect(new Set(Object.values(s.characters).map(c => c.job)).size).toBe(n === 10 ? 10 : 11);
+    expect(Object.keys(s.creatures)).toHaveLength(20);
     expect(s.treasury).toBe(200);
     expect(audit(s)).toEqual([]);
     expect(parseRules(s.rules).ok).toBe(true);
@@ -71,9 +71,9 @@ test('every resident is their own person, and the first ten have opinions about 
   expect(ten.filter(r => r.goals.some(g => names.some(n => n !== r.name && g.includes(n)))).length).toBeGreaterThanOrEqual(6);
 });
 test('new worlds use them, and nobody wants something from a person who is not there', () => {
-  for (const n of [10, 25] as const) {
+  for (const n of [10, 11, 25] as const) {
     const s = createWorld(1, n), people = Object.values(s.characters), here = people.map(p => p.name);
-    expect(people.map(({ name, personality, goals }) => ({ name, personality, goals }))).toEqual(RESIDENTS.slice(0, n));
+    expect(people.map(({ name, personality, goals }) => ({ name, personality, goals }))).toEqual((n === 11 ? [...RESIDENTS.slice(0, 10), RESIDENTS[21]!] : RESIDENTS.slice(0, n)).map(({ name, personality, goals }) => ({ name, personality, goals })));
     for (const p of people) for (const r of RESIDENTS) if (p.goals.join().includes(r.name)) expect(here).toContain(r.name);
     people[0]!.goals.push('x'); expect(RESIDENTS[0]!.goals).toHaveLength(2);
   }
@@ -81,7 +81,7 @@ test('new worlds use them, and nobody wants something from a person who is not t
   expect({ terrain, nodes, buildings }).toEqual((({ terrain, nodes, buildings }) => ({ terrain, nodes, buildings }))(createWorld(1, 10)));
 });
 test('buildings stand on dry ground clear of the roads and of each other, but for the market and the well on the green', () => {
-  for (const seed of [1, 2, 3]) for (const n of [10, 25] as const) {
+  for (const seed of [1, 2, 3]) for (const n of [10, 11, 25] as const) {
     const s = createWorld(seed, n), used = new Set<string>();
     for (const b of Object.values(s.buildings)) {
       const f = footprint(s.rules, b), green = b.kind === 'market' || b.kind === 'well';

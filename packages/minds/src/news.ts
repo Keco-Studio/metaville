@@ -23,6 +23,8 @@ export function townNews(s: WorldState, events: WorldEvent[]): string[] {
       case 'character_collapsed': out.push(`${who(e.actorId)} collapsed.`); break;
       case 'building_built': out.push(`${who(e.actorId)} built a ${d.kind}.`); break;
       case 'befriended': out.push(`${who(e.actorId)} made friends with a ${d.species}.`); break;
+      case 'wounded': out.push(`${who(e.actorId)} was wounded by a ${d.by}${d.hunting ? ' while hunting it' : ''}.`); break;
+      case 'hunted': out.push(`${who(e.actorId)} hunted down a ${d.species}.`); break;
       case 'food_spoiled': out.push(`${d.qty} food spoiled.`); break;
       case 'weather_changed': out.push(WEATHER[String(d.weather)] ?? 'The weather changed.'); break;
       case 'season_changed': out.push(`It became ${d.season}.`); break;

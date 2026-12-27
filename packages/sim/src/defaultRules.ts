@@ -32,7 +32,7 @@ export function defaultRules(): RuleSet {
       grain: raw('Grain'), berries: food('Berries', 8), fish: food('Fish', 12), wood: raw('Wood'),
       stone: raw('Stone'), ore: raw('Ore'), herbs: raw('Herbs', { heals: 5 }),
       flour: raw('Flour'), bread: food('Bread', 30), meal: food('Hot meal', 45), plank: raw('Plank'),
-      tool: raw('Tool', { wearLimit: 40 }), medicine: raw('Medicine', { heals: 40 }),
+      tool: raw('Tool', { wearLimit: 40 }), medicine: raw('Medicine', { heals: 40 }), meat: food('Meat', 10),
     },
     nodes: {
       field: { item: 'grain', max: 12, regrowPerDay: 6, ticks: 150, skill: 'farming', tool: null },
@@ -47,6 +47,7 @@ export function defaultRules(): RuleSet {
       flour: { in: { grain: 2 }, out: 'flour', qty: 1, building: 'mill', ticks: 200, skill: 'milling' },
       bread: { in: { flour: 1 }, out: 'bread', qty: 1, building: 'bakery', ticks: 300, skill: 'baking' },
       meal: { in: { fish: 1, berries: 1 }, out: 'meal', qty: 1, building: 'inn', ticks: 300, skill: 'cooking' },
+      stew: { in: { meat: 2, berries: 1 }, out: 'meal', qty: 2, building: 'inn', ticks: 400, skill: 'cooking' },
       plank: { in: { wood: 1 }, out: 'plank', qty: 2, building: 'workshop', ticks: 250, skill: 'carpentry' },
       tool: { in: { plank: 1, ore: 1 }, out: 'tool', qty: 1, building: 'workshop', ticks: 600, skill: 'carpentry' },
       medicine: { in: { herbs: 2 }, out: 'medicine', qty: 1, building: 'healer', ticks: 400, skill: 'healing' },
@@ -65,11 +66,13 @@ export function defaultRules(): RuleSet {
       mossling: { name: 'Mossling', habitat: 'forest', eats: 'berries', drops: 'herbs', helps: 'woodcutting' },
       pebblit: { name: 'Pebblit', habitat: 'hill', eats: 'herbs', drops: 'stone', helps: 'mining' },
       reedfin: { name: 'Reedfin', habitat: 'tall_grass', eats: 'grain', drops: 'fish', helps: 'fishing' },
+      tusker: { name: 'Tusker', habitat: 'forest', eats: 'berries', drops: 'meat', helps: 'hunting', fierce: 30 },
+      cragcat: { name: 'Cragcat', habitat: 'hill', eats: 'herbs', drops: 'meat', helps: 'hunting', fierce: 40 },
     },
     actions: {
       move: act(1), gather: act(base, owned), craft: act(base, owned), build: act(base, owned),
       eat: act(25), sleep: act(400), give: act(5), trade: act(10), post_offer: act(10), take_offer: act(10),
-      talk: act(10), work_for: act(base), befriend: act(50), petition: act(10), wait: act({ arg: 'ticks' }),
+      talk: act(10), work_for: act(base), befriend: act(50), hunt: act(400), petition: act(10), wait: act({ arg: 'ticks' }),
     },
     triggers: [{
       id: 'sale_tax', on: 'item_sold', when: true,

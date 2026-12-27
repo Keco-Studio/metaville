@@ -20,14 +20,14 @@ const lines = (dir: string): Entry[] => (existsSync(join(dir, 'week.log')) ? rea
 const quick = { beatMs: 300, waits: [100, 200], lineMs: 2500, say: () => {} };
 
 test('each phase has its own people, hours and limits, and every start of one is a new town', () => {
-  expect(PHASES).toEqual({ rehearsal: { residents: 10, hours: 24, dailyCap: 5, limit: 5 }, full: { residents: 25, hours: 168, dailyCap: 10, limit: 70 }, quick: { residents: 10, hours: 8, dailyCap: 2, limit: 1, speed: 10 } });
+  expect(PHASES).toEqual({ rehearsal: { residents: 11, hours: 24, dailyCap: 5, limit: 5 }, full: { residents: 25, hours: 168, dailyCap: 10, limit: 70 }, quick: { residents: 11, hours: 8, dailyCap: 2, limit: 1, speed: 10 } });
   const a = newRun('full', root), b = newRun('full', root); expect(a.dir).not.toBe(b.dir); expect(a.m.run).not.toBe(b.m.run); expect(JSON.parse(readFileSync(join(a.dir, 'manifest.json'), 'utf8'))).toEqual(a.m); expect(a.m).toMatchObject({ phase: 'full', residents: 25 }); expect(existsSync(join(a.dir, 'world.db'))).toBe(false);
 });
 test('a killed town is started again and the run still gets all its time', async () => {
   const { dir, m } = make({ hours: 9000 / HOUR }); let killed = 0;
   const end = await supervise(dir, { ...quick, waits: [1500], env: env(), onBeat: (b, pid) => { if (!killed && b.tick > 18_012) { killed = b.tick; process.kill(pid, 'SIGKILL'); } } });
-  expect(end).toBe('finished'); expect(killed).toBeGreaterThan(0); const log = lines(dir); expect(log.filter(l => l.kind === 'stopped')).toHaveLength(1); expect(log.filter(l => l.kind === 'gap').length).toBeGreaterThanOrEqual(1); expect(log.at(-1)).toMatchObject({ kind: 'finished', run: m.run, population: 10 });
-  const hours = log.filter(l => l.kind === 'hour'); expect(hours.length).toBeGreaterThanOrEqual(2); for (const h of hours) expect(h).toMatchObject({ run: m.run, phase: 'rehearsal', population: 10 });
+  expect(end).toBe('finished'); expect(killed).toBeGreaterThan(0); const log = lines(dir); expect(log.filter(l => l.kind === 'stopped')).toHaveLength(1); expect(log.filter(l => l.kind === 'gap').length).toBeGreaterThanOrEqual(1); expect(log.at(-1)).toMatchObject({ kind: 'finished', run: m.run, population: 11 });
+  const hours = log.filter(l => l.kind === 'hour'); expect(hours.length).toBeGreaterThanOrEqual(2); for (const h of hours) expect(h).toMatchObject({ run: m.run, phase: 'rehearsal', population: 11 });
   const { active } = JSON.parse(readFileSync(join(dir, 'heartbeat.json'), 'utf8')) as { active: number }; expect(active).toBeGreaterThanOrEqual(9000); expect(active).toBeLessThan(10_500);
   // Awake for that long and no longer: the time it lay dead is not in it.
   const s = new Store(join(dir, 'world.db')); expect((s.restore()!.tick - 18_000) / 5).toBeGreaterThan(8); s.close(); expect(fake.bodies.length).toBeGreaterThan(0); const asked = fake.bodies.length; await new Promise(r => setTimeout(r, 1500)); expect(fake.bodies).toHaveLength(asked);

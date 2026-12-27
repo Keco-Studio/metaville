@@ -1,4 +1,5 @@
 import { own, type Character, type WorldState } from '@metaville/shared';
+import { clampNeed } from './effects';
 
 const TRADES: Record<string, string> = { miller: 'milling', baker: 'baking', cook: 'cooking', carpenter: 'carpentry', healer: 'healing' };
 /** How much practice makes up for not having the trade: about fifty pieces of work. */
@@ -6,7 +7,12 @@ const PRACTISED = 5;
 /** How much longer it takes whoever does not know how. */
 export const UNTRAINED = 3;
 
-/** How strong a remedy has to be to end a cold. Raw herbs only ease it. */
+/** A little practice, for each piece of work done. */
+export const learn = (ch: Character, skill: string): void => {
+  ch.skills[skill] = clampNeed(Math.round(((own(ch.skills, skill) ?? 0) + 0.1) * 10) / 10);
+};
+
+/** How strong a remedy has to be to end a cold or close a wound. Raw herbs only ease it. */
 export const CURES = 20;
 
 /** What makes gathering faster even where it can be done by hand, and how much of the time is left. */

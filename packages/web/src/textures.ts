@@ -139,7 +139,7 @@ export class Pictures {
   splash(): string { return this.make('splash', splash); }
   fall(kind: Parameters<typeof fallOf>[0]): string { return this.raw(`fall-${kind}`, FALL, FALL, () => fallSheet(fallOf(kind, false))); }
   person(c: CharacterView, view: View, pose: Pose | { kind: 'bed' }): string {
-    const who = `${c.id}-${c.name}-${c.job}-${c.look.hair}-${c.look.shirt}`, act = pose.kind === 'work' ? `${pose.tool}${pose.frame}` : pose.kind === 'walk' ? `walk${pose.frame}` : pose.kind;
+    const who = `${c.id}-${c.name}-${c.job}-${c.look.hair}-${c.look.shirt}${c.hurt ? '-hurt' : ''}`, act = pose.kind === 'work' ? `${pose.tool}${pose.frame}` : pose.kind === 'walk' ? `walk${pose.frame}` : pose.kind;
     return this.make(`person-${who}-${view}-${act}`, () => {
       let o = this.outfits.get(who);
       if (!o) this.outfits.set(who, o = outfit(c));

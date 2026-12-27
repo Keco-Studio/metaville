@@ -5,10 +5,10 @@ import type { Look } from './rules';
 import type { Building, Character, Creature, Id, Pile, ResourceNode, Terrain, WorldEvent } from './world';
 
 /** What everyone can see of a character. */
-export type CharacterView = Pick<Character, 'id' | 'name' | 'look' | 'pos' | 'facing' | 'status' | 'driver' | 'job' | 'thought'> & { doing: string; /** The building they are asleep or at work in. */ indoors?: Id; /** What they are making, and whether that has just begun, is under way or is nearly done. */ making?: { item: Id; part: 0 | 1 | 2; /** How many they have of it, at most 20. */ stock: number }; ill?: true };
+export type CharacterView = Pick<Character, 'id' | 'name' | 'look' | 'pos' | 'facing' | 'status' | 'driver' | 'job' | 'thought'> & { doing: string; /** The building they are asleep or at work in. */ indoors?: Id; /** What they are making, and whether that has just begun, is under way or is nearly done. */ making?: { item: Id; part: 0 | 1 | 2; /** How many they have of it, at most 20. */ stock: number }; ill?: true; /** Wounded, and bandaged for it. */ hurt?: true };
 
 /** What anyone may know of someone they follow. Named one by one, so that anything added to a character later stays private until someone decides otherwise. */
-export type PublicCharacter = Pick<Character, 'id' | 'name' | 'job' | 'driver' | 'status' | 'needs' | 'items' | 'coins' | 'skills' | 'goals' | 'thought'> & { ill?: true };
+export type PublicCharacter = Pick<Character, 'id' | 'name' | 'job' | 'driver' | 'status' | 'needs' | 'items' | 'coins' | 'skills' | 'goals' | 'thought'> & { ill?: true; hurt?: true };
 export type Detail = {
   character: PublicCharacter;
   /** What they mean to do after what they are doing, such as "buy bread". */

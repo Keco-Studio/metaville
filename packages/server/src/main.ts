@@ -29,7 +29,7 @@ import { startThinking, type Thinking } from './thinking';
 import { runTrial, stopTrials } from './trial';
 
 export type ServerOptions = {
-  port: number; dbPath: string; seed: number; residents: 10 | 25; host?: string; onFail?: (e: unknown) => void;
+  port: number; dbPath: string; seed: number; residents: 10 | 11 | 25; host?: string; onFail?: (e: unknown) => void;
   /** Without it, everyone lives by habit. */
   minds?: MindSettings;
   /** For the owner's page. Without a password, one is made up and told at each start. */

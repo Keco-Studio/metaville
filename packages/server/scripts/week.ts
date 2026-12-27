@@ -11,9 +11,9 @@ import type { Entry } from './weekReport';
 // Keeps a town running by itself for a day or a week, starts it again if it stops, and writes down how it goes.
 
 export type { Manifest };
-export const PHASES = { rehearsal: { residents: 10, hours: 24, dailyCap: 5, limit: 5 }, full: { residents: 25, hours: 168, dailyCap: 10, limit: 70 },
+export const PHASES = { rehearsal: { residents: 11, hours: 24, dailyCap: 5, limit: 5 }, full: { residents: 25, hours: 168, dailyCap: 10, limit: 70 },
   // Two days in town, ten times as fast: about three quarters of an hour.
-  quick: { residents: 10, hours: 8, dailyCap: 2, limit: 1, speed: 10 } } as const;
+  quick: { residents: 11, hours: 8, dailyCap: 2, limit: 1, speed: 10 } } as const;
 const ROOT = 'data/week', TOWN = fileURLToPath(new URL('../src/run.ts', import.meta.url));
 /** Five stops within ten minutes, and it is not worth trying again. */
 const STOPS = 5, WITHIN_MS = 600_000;

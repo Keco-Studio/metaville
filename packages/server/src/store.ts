@@ -9,7 +9,7 @@ import Database from 'better-sqlite3';
 const KEEP_SNAPSHOTS = 144;
 /** A saved moment is sound if the town can live on from it for this long. */
 const TRY_TICKS = 3000;
-const MILESTONES = ['law_announced', 'law_amended', 'law_withdrawn', 'law_enacted', 'law_repealed', 'character_collapsed', 'building_built', 'befriended', 'disaster_warned', 'disaster_struck', 'region_opened', 'placed', 'season_changed', 'arrived', 'left'];
+const MILESTONES = ['law_announced', 'law_amended', 'law_withdrawn', 'law_enacted', 'law_repealed', 'character_collapsed', 'building_built', 'befriended', 'wounded', 'disaster_warned', 'disaster_struck', 'region_opened', 'placed', 'season_changed', 'arrived', 'left'];
 /** Not part of the world: what is known of the people who send characters in. Never in a copy of it, and never taken back with it. */
 const ACCOUNTS = ['accounts', 'links', 'link_asks', 'sessions', 'bindings', 'arrivals', 'grants', 'requests', 'vault', 'players', 'reports', 'reported_by', 'suspensions'];
 export type Attempt = { lawIds: Id[]; reason: string };

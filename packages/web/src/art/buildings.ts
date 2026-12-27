@@ -44,6 +44,7 @@ const HOUSES: Record<string, Style[]> = {
     { walls: 'logs', cover: 'shingles', roof: P.green, paint: P.red, eaves: 84, pitch: 0.54, porch: true, yard: 0 },
     { walls: 'logs', cover: 'shingles', roof: P.bark, paint: P.green, eaves: 84, pitch: 0.48, porch: true, yard: 0 },
   ],
+  hunter: [{ walls: 'logs', cover: 'thatch', roof: MOSSY, paint: P.red, eaves: 82, pitch: 0.58, porch: true, yard: 0 }],
   miner: [
     { walls: 'stone', roof: P.slate, paint: P.gold, wide: 0.84, pitch: 0.46, yard: 5 },
     { walls: 'stone', cover: 'shingles', roof: P.bark, paint: P.blue, wide: 0.88, eaves: 82, pitch: 0.38, yard: 5 },

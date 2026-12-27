@@ -1,7 +1,8 @@
 import { TICKS_PER_DAY, isNight, own, type Action, type ActionError, type ActionName, type Character, type Cond, type Expr, type Pos, type Proposal, type WorldEvent, type WorldState } from '@metaville/shared';
+import { hunt } from './beasts';
 import { befriend, helpFactor } from './creatures';
 import { FURNISH_PLANKS, PIECES, plainHome, sleepShare } from './furnish';
-import { CURES, HANDIER, HANDY, trained, UNTRAINED } from './trades';
+import { CURES, HANDIER, HANDY, trained, UNTRAINED, learn } from './trades';
 import { clampNeed, emit, limitNote, note, relate, runEffects } from './effects';
 import { RULE_WORK, WorkLimit, evalCond, evalExpr, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, wearTool } from './inventory';
@@ -21,9 +22,6 @@ const AVOID_TICKS = 1500;
 export const WALKING = 'walking';
 const REPAIR = 25;
 
-const learn = (ch: Character, skill: string): void => {
-  ch.skills[skill] = clampNeed(Math.round(((own(ch.skills, skill) ?? 0) + 0.1) * 10) / 10);
-};
 const buildingAt = (s: WorldState, p: Pos): Rect | undefined => Object.values(s.buildings).map(b => footprint(s.rules, b)).find(r => distance(p, r) === 0);
 /** The row before the door, or any side of it if that row is taken up. */
 function inFront(s: WorldState, r: Rect): { rect: Rect; range: number } {
@@ -159,6 +157,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       ch.needs.fed = clampNeed(ch.needs.fed + i.feeds);
       ch.needs.health = clampNeed(ch.needs.health + i.heals);
       if (i.heals >= CURES && ch.illUntil !== undefined) { delete ch.illUntil; note(c, 'got_well', { by: a.item }); }
+      if (i.heals >= CURES && ch.hurtUntil !== undefined) { delete ch.hurtUntil; note(c, 'healed', { by: a.item }); }
       c.args = { item: a.item, qty: 1 };
     },
   },
@@ -186,7 +185,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     },
   },
   wait: { check: (_s, _ch, a) => (isWhole(a.ticks) ? null : 'invalid'), finish: () => {} },
-  trade, post_offer: postOffer, take_offer: takeOffer, work_for: workFor, befriend, petition,
+  trade, post_offer: postOffer, take_offer: takeOffer, work_for: workFor, befriend, hunt, petition,
 };
 
 /** What finishing each action tells the rest of the world. */
@@ -353,7 +352,7 @@ function begin(s: WorldState, events: WorldEvent[], ch: Character, a: Action): v
   if (a.type === 'sleep') ch.status = 'asleep';
   const ticksLeft = Math.min(TICKS_PER_DAY, sleepScale(s, ch, a) * illScale(ch, a) * Math.max(1, Math.ceil(number(c, s.rules.actions[a.type].ticks))));
   ch.current = { ...ch.current!, action: a, path: [], phase: 'doing', ticksLeft };
-  const to = kindOf(a).reach?.(s, ch, a)?.rect;
+  const beast = a.type === 'hunt' ? own(s.creatures, a.targetId) : undefined, to = beast ? tile(beast.pos) : kindOf(a).reach?.(s, ch, a)?.rect;
   if (to && a.type !== 'sleep') lookAt(ch, to);
   const job = jobOf(s, ch, a);
   if (job) {
@@ -377,9 +376,9 @@ function bed(s: WorldState, ch: Character): { rect: Rect; range: number } | null
   const front = { x: r.x, y: r.y + r.h, w: r.w, h: 1 };
   return Array.from({ length: r.w }, (_, i) => ({ x: r.x + i, y: front.y })).some(p => isWalkable(s, p)) ? { rect: front, range: 0 } : { rect: r, range: 1 };
 }
-/** Whoever has a cold works half as long again at everything. */
+/** Whoever has a cold or a wound works half as long again at everything. */
 const WORK = new Set<ActionName>(['gather', 'craft', 'build']);
-const illScale = (ch: Character, a: Action): number => (ch.illUntil !== undefined && WORK.has(a.type) ? 1.5 : 1);
+const illScale = (ch: Character, a: Action): number => ((ch.illUntil ?? ch.hurtUntil) !== undefined && WORK.has(a.type) ? 1.5 : 1);
 
 /** Sleeping away from home takes twice as long. */
 function sleepScale(s: WorldState, ch: Character, a: Action): number {

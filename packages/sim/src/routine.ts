@@ -1,5 +1,6 @@
 import { hourOf, own, type Action, type Building, type Character, type Id, type Offer, type Pos, type ResourceNode, type WorldState } from '@metaville/shared';
 import { WALKING, avoidKey } from './actions';
+import { fierceness } from './beasts';
 import { mayUse, num } from './expr';
 import { countItem } from './inventory';
 import { holderOf, usable } from './kinds';
@@ -12,16 +13,16 @@ import { CURES, HANDY } from './trades';
 // Plain habits, used when no AI is driving. It looks after a character and does its job,
 // reading the rules as they are now rather than assuming the ones the world began with.
 
-type Job = { gather?: string[]; craft?: string[] };
+type Job = { gather?: string[]; craft?: string[]; hunt?: true };
 const JOBS: Record<string, Job> = {
   farmer: { gather: ['field'] }, miller: { craft: ['flour'] }, baker: { craft: ['bread'] },
   fisher: { gather: ['fishing_spot'] }, woodcutter: { gather: ['tree'] }, miner: { gather: ['ore_vein', 'rock'] },
-  carpenter: { craft: ['tool', 'plank'] }, cook: { craft: ['meal'] }, healer: { gather: ['herb_patch'], craft: ['medicine'] },
-  forager: { gather: ['berry_bush', 'herb_patch'] },
+  carpenter: { craft: ['tool', 'plank'] }, cook: { craft: ['stew', 'meal'] }, healer: { gather: ['herb_patch'], craft: ['medicine'] },
+  forager: { gather: ['berry_bush', 'herb_patch'] }, hunter: { hunt: true },
 };
 /** First asking prices, before the market has an opinion. */
 const FIRST_PRICE: Record<string, number> = {
-  grain: 2, flour: 5, bread: 8, berries: 3, fish: 4, meal: 12, wood: 3, plank: 3, stone: 3, ore: 5, tool: 15, herbs: 2, medicine: 10,
+  grain: 2, flour: 5, bread: 8, berries: 3, fish: 4, meal: 12, wood: 3, plank: 3, stone: 3, ore: 5, tool: 15, herbs: 2, medicine: 10, meat: 6,
 };
 const SPARE_TO_SELL = 4;
 const ENOUGH_STOCK = 16;
@@ -29,6 +30,8 @@ const ENOUGH_STOCK = 16;
 const SLOW: Record<string, number> = { tool: 3, medicine: 4 };
 const enough = (item: string): number => own(SLOW, item) ?? ENOUGH_STOCK;
 const BATCH = 6;
+/** The health a hunter wants before facing a beast. */
+const FIT = 60;
 const MARGIN = 1.3;
 /** The most a tool is worth to someone who can do without. */
 const HANDY_WORTH = 25, PLANK_WORTH = 10;
@@ -70,8 +73,9 @@ const buy = (ch: Character, o: Offer, want: number): Action[] =>
   [{ type: 'take_offer', offerId: o.id, qty: Math.max(1, Math.min(want, o.qty, Math.floor(ch.coins / o.unitPrice))) }];
 
 function heal(s: WorldState, ch: Character): Action[] | null {
-  if (ch.needs.health >= 40 && ch.illUntil === undefined) return null;
-  const best = Object.entries(s.rules.items).filter(([i, d]) => d.heals >= (ch.illUntil !== undefined ? CURES : 1) && holds(s, ch, i) > 0).sort((a, b) => b[1].heals - a[1].heals)[0];
+  const sick = (ch.illUntil ?? ch.hurtUntil) !== undefined;
+  if (ch.needs.health >= 40 && !sick) return null;
+  const best = Object.entries(s.rules.items).filter(([i, d]) => d.heals >= (sick ? CURES : 1) && holds(s, ch, i) > 0).sort((a, b) => b[1].heals - a[1].heals)[0];
   if (best) return [{ type: 'eat', item: best[0] }];
   const o = own(s.rules.items, 'medicine') && cheapest(s, ch, 'medicine');
   return o ? buy(ch, o, 1) : null;
@@ -103,7 +107,7 @@ function rest(s: WorldState, ch: Character): Action[] | null {
 
 const jobOf = (ch: Character): Job => own(JOBS, ch.job) ?? {};
 /** The tool this job cannot be done without. */
-const jobTool = (s: WorldState, ch: Character): string | null => jobOf(ch).gather?.map(k => own(s.rules.nodes, k)?.tool).find(t => t) ?? null;
+const jobTool = (s: WorldState, ch: Character): string | null => jobOf(ch).hunt ? HANDY : jobOf(ch).gather?.map(k => own(s.rules.nodes, k)?.tool).find(t => t) ?? null;
 
 function equip(s: WorldState, ch: Character): Action[] | null {
   const tool = jobTool(s, ch), handy = !tool && jobOf(ch).gather !== undefined && !jobOf(ch).craft && ch.coins >= COMFORTABLE;
@@ -117,7 +121,8 @@ const products = (s: WorldState, ch: Character): string[] => {
   const j = jobOf(ch);
   return [
     ...(j.gather ?? []).flatMap(k => own(s.rules.nodes, k)?.item ?? []),
-    ...(j.craft ?? []).flatMap(r => own(s.rules.recipes, r)?.out ?? []),
+    ...new Set((j.craft ?? []).flatMap(r => own(s.rules.recipes, r)?.out ?? [])),
+    ...(j.hunt ? new Set(Object.values(s.rules.species).flatMap(k => (k.fierce ? k.drops : []))) : []),
   ];
 };
 function keep(s: WorldState, ch: Character, item: string): number {
@@ -152,6 +157,8 @@ function restock(s: WorldState, ch: Character): Action[] | null {
     // What all of it would cost together has to leave something to live on. What they carry was paid for too.
     const cost = Object.entries(r.in).reduce((sum, [item, n]) => sum + n * (cheapest(s, ch, item)?.unitPrice ?? own(FIRST_PRICE, item) ?? 0), 0);
     if (cost * MARGIN > askingPrice(ch, r.out) * r.qty) continue;
+    // Half of what a dish needs is no use while nobody sells the other half.
+    if (Object.entries(r.in).some(([item, n]) => holds(s, ch, item) < n && !products(s, ch).includes(item) && !cheapest(s, ch, item))) continue;
     for (const [item, n] of Object.entries(r.in)) {
       if (holds(s, ch, item) >= n || products(s, ch).includes(item)) continue;
       const o = cheapest(s, ch, item);
@@ -183,8 +190,17 @@ const open = (s: WorldState, ch: Character, want: (n: ResourceNode) => boolean):
 const gatherAt = (n: ResourceNode, times: number): Action[] =>
   Array.from({ length: Math.min(times, n.amount) }, () => ({ type: 'gather', targetId: n.id }));
 
+/** Beasts are hunted one at a time, by someone sound and with a tool, and only while the meat still sells. */
+function chase(s: WorldState, ch: Character): Action[] | null {
+  if (!jobOf(ch).hunt || ch.hurtUntil !== undefined || ch.needs.health < FIT || holds(s, ch, HANDY) === 0) return null;
+  if (products(s, ch).every(i => holds(s, ch, i) + listed(s, ch, i) >= ENOUGH_STOCK)) return null;
+  const a = nearest(ch, Object.values(s.creatures).filter(x => x.ownerId === null && fierceness(s, x) > 0 && willing(s, ch, { type: 'hunt', targetId: x.id })));
+  return a ? [{ type: 'hunt', targetId: a.id }] : null;
+}
+
 function work(s: WorldState, ch: Character): Action[] | null {
-  const tool = jobTool(s, ch);
+  const tool = jobTool(s, ch), prey = chase(s, ch);
+  if (prey) return prey;
   if (!tool || holds(s, ch, tool) > 0) for (const kind of jobOf(ch).gather ?? []) {
     const item = own(s.rules.nodes, kind)?.item;
     // Whoever makes something of it takes only what the next few pieces need.

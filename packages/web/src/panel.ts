@@ -45,6 +45,10 @@ export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): s
     case 'woke_up': return `${a} is up and about again`;
     case 'fell_ill': return `${a} has caught a cold`;
     case 'got_well': return `${a} is well again`;
+    case 'wounded': return `${a} was wounded by a ${pretty(d.by)}`;
+    case 'healed': return d.by ? `${a}'s wound was healed by ${pretty(d.by)}` : `${a}'s wound has closed`;
+    case 'hunted': return `${a} hunted down a ${pretty(d.species)}`;
+    case 'hunt_failed': return `The ${pretty(d.species)} got away from ${a}`;
     case 'recovered': return `${a} is back on their feet`;
     case 'food_spoiled': return `${d.qty} food went bad`;
     case 'announcement': return String(d.text);
@@ -178,7 +182,7 @@ export function showDetail(d: Detail | null, doing: string, name: (id: Id | unde
   card.children[1]!.replaceChildren(
     ...(c.driver === 'human' ? [el('p', 'Played by a person')] : []),
     el('p', doing.charAt(0).toUpperCase() + doing.slice(1)),
-    ...(c.ill ? [el('p', 'Has a cold')] : []),
+    ...(c.ill ? [el('p', 'Has a cold')] : []), ...(c.hurt ? [el('p', 'Wounded by a beast')] : []),
     ...(d.plan.length > 0 ? [el('p', `Then: ${d.plan.join(', ')}`)] : []),
     ...NEEDS.map(([label, key]) => {
       const row = el('label', label, 'need'), m = document.createElement('meter');

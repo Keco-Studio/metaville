@@ -19,6 +19,7 @@ export * from './town';
 export * from './trades';
 export * from './upkeep';
 export * from './creatures';
+export * from './beasts';
 export * from './worldgen';
 export * from './routine';
 export * from './residents';

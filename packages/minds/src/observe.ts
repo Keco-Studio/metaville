@@ -1,5 +1,5 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Building, type Character, type Id, type Law, type Offer, type Pos, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable } from '@metaville/sim';
+import { actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness } from '@metaville/sim';
 import type { Memory } from './budget';
 
 export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[] };
@@ -47,6 +47,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
       `Food ${level(me.needs.fed, 'very hungry', 'hungry')}, energy ${level(me.needs.energy, 'exhausted', 'tired')}, health ${level(me.needs.health, 'in danger', 'unwell')}.`,
       `You have ${me.coins} coins and carry ${items || 'nothing'}.`,
       me.illUntil !== undefined && `You have a cold, which will pass ${inTime(me.illUntil - s.tick)}. Medicine cures it at once.${remedy(s, me)}`,
+      me.hurtUntil !== undefined && `A beast wounded you. The wound will close ${inTime(me.hurtUntil - s.tick)}. Medicine heals it at once.${remedy(s, me)}`,
       home && `Home: your ${home.kind} ${home.id}, at x ${home.pos.x}, y ${home.pos.y}, ${far(home.pos)} tiles away. You stand at x ${me.pos.x}, y ${me.pos.y}.${furnished(home)}`,
       (mine.length > 0 || fields.length > 0) && `You own ${[...mine.map(b => `${kindName(b.kind)} ${b.id}${b.condition < 60 ? ` (condition ${Math.round(b.condition)}, repair it)` : ''}`), ...fields.map(n => `${n.kind} ${n.id} (${n.amount} left)`)].slice(0, 12).join(', ')}.`,
       job && `You are hired by ${nameOf(s, job.to)} for ${job.coins} coins, paid when the work is done: {"type":"work_for","employerId":"${job.to}","wage":${job.coins}}`,
@@ -66,7 +67,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
     })),
     section('Waiting for their answer', Object.values(s.proposals).filter(p => p.kind === 'trade' && p.from === id).slice(0, REQUESTS).map(p =>
       `You offered ${nameOf(s, p.to)} (${p.to}) ${goods(p.give)} for ${goods(p.want)}. It is set aside until they answer, and comes back ${inTime(p.expiresTick - s.tick)} if they do not.`)),
-    section('People near you', here.map(c => [`${nameOf(s, c.id)} (${c.id}), ${quoted(c.job, 30)}, ${far(c.pos)} tiles away`, c.status !== 'awake' && c.status, c.illUntil !== undefined && 'has a cold', feeling(own(me.relationships, c.id) ?? 0)].filter(Boolean).join(', '))),
+    section('People near you', here.map(c => [`${nameOf(s, c.id)} (${c.id}), ${quoted(c.job, 30)}, ${far(c.pos)} tiles away`, c.status !== 'awake' && c.status, c.illUntil !== undefined && 'has a cold', c.hurtUntil !== undefined && 'wounded', feeling(own(me.relationships, c.id) ?? 0)].filter(Boolean).join(', '))),
     section('Others in town', [people.filter(c => !seen.has(c.id)).slice(0, 24).map(c => `${nameOf(s, c.id)} (${c.id}${c.status === 'asleep' ? ', asleep' : ''})`).join(', ')]),
     section('How people are', [inNeed(s, id)]),
     section('Places in town', Object.values(s.buildings).filter(b => b.kind !== 'house').slice(0, PLACES).map(b => `${placeName(s, b.id, id)} (${b.id}), at x ${b.pos.x}, y ${b.pos.y}, ${far(b.pos)} tiles${barred(s, me, b) ? `, for ${nameOf(s, b.ownerId!)} only` : ''}`)),
@@ -76,7 +77,8 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
         .map(n => ({ n, need: s.rules.nodes[kind]!.tool })).filter(x => !x.need || have(x.need) > 0)
         .map(({ n }) => `${n.kind} ${n.id}: ${n.amount} ${s.rules.nodes[kind]!.item}, ${far(n.pos)} tiles`)),
       ...near(s.piles).slice(0, PILES).map(p => `Left on the ground, ${p.id}: ${p.items.map(k => `${k.qty} ${k.item}`).slice(0, 5).join(', ')}, ${far(p.pos)} tiles`),
-      ...near(s.creatures).filter(a => a.ownerId === null && !Object.values(s.creatures).some(x => x.ownerId === id) && have(own(s.rules.species, a.species)?.eats ?? '') > 0).slice(0, CREATURES).map(a => `Wild ${a.species} ${a.id}, ${far(a.pos)} tiles`),
+      ...near(s.creatures).filter(a => a.ownerId === null && !fierceness(s, a) && !Object.values(s.creatures).some(x => x.ownerId === id) && have(own(s.rules.species, a.species)?.eats ?? '') > 0).slice(0, CREATURES).map(a => `Wild ${a.species} ${a.id}, ${far(a.pos)} tiles`),
+      ...near(s.creatures).filter(a => a.ownerId === null && fierceness(s, a) > 0 && (me.job === 'hunter' || far(a.pos) <= CLOSE)).slice(0, EACH).map(a => `Beast: ${a.species} ${a.id}, ${far(a.pos)} tiles${far(a.pos) <= CLOSE ? ', dangerously close' : ''}`),
     ]),
     section('You can make now', Object.entries(s.rules.recipes).filter(([, r]) => Object.entries(r.in).every(([i, n]) => have(i) >= n) && !plenty(s, me, r.out)).flatMap(([name, r]) => {
       if (!r.building) return actionError(s, id, { type: 'craft', recipe: name, targetId: null }) ? [] : [`${name}: {"type":"craft","recipe":"${name}","targetId":null}`];
@@ -182,11 +184,13 @@ function furnished(home: Building): string {
 }
 const GATHERERS = new Set(['farmer', 'fisher', 'woodcutter', 'miner', 'forager']);
 /** Whose work cannot be done at all without a tool, by the skill it takes. */
-const TOOL_TRADES: Record<string, string> = { miner: 'mining', woodcutter: 'woodcutting' };
+const TOOL_TRADES: Record<string, string> = { miner: 'mining', woodcutter: 'woodcutting', hunter: 'hunting' };
+/** How near a beast has to be for people to notice it. */
+const CLOSE = 6;
 const LAST_USES = 10;
 /** A miner whose tool had worn out went on planning to dig for five hours, and picked herbs. */
 function ownTool(s: WorldState, me: Character): string | false {
-  const nodes = Object.values(s.rules.nodes).filter(n => n.tool && n.skill === own(TOOL_TRADES, me.job)), tool = nodes[0]?.tool;
+  const nodes = Object.values(s.rules.nodes).filter(n => n.tool && n.skill === own(TOOL_TRADES, me.job)), hunts = me.job === 'hunter', tool = hunts ? HANDY : nodes[0]?.tool;
   if (!tool) return false;
   const mine = me.items.filter(k => k.item === tool), limit = own(s.rules.items, tool)?.wearLimit;
   if (mine.length > 0) {
@@ -194,7 +198,7 @@ function ownTool(s: WorldState, me: Character): string | false {
     return left <= LAST_USES && `Your ${tool} will break after ${left} more use${left === 1 ? '' : 's'}. Get another in time.`;
   }
   const o = Object.values(s.offers).filter(x => x.side === 'sell' && x.item === tool && x.by !== me.id).sort((a, b) => a.unitPrice - b.unitPrice)[0], maker = makerOf(s, tool);
-  return `You have no ${tool}, and without one you cannot gather ${[...new Set(nodes.map(n => n.item))].join(' or ')}. ${o ? `${nameOf(s, o.by)} sells one for ${o.unitPrice}${o.unitPrice > me.coins ? ', more than you have.' : `: {"type":"take_offer","offerId":"${o.id}","qty":1}`}` : `Nobody sells one${maker && maker.id !== me.id ? `: ask ${maker.name} for one` : ''}.`}`;
+  return `You have no ${tool}, and without one you cannot ${hunts ? 'hunt' : `gather ${[...new Set(nodes.map(n => n.item))].join(' or ')}`}. ${o ? `${nameOf(s, o.by)} sells one for ${o.unitPrice}${o.unitPrice > me.coins ? ', more than you have.' : `: {"type":"take_offer","offerId":"${o.id}","qty":1}`}` : `Nobody sells one${maker && maker.id !== me.id ? `: ask ${maker.name} for one` : ''}.`}`;
 }
 /** A tool for sale, for those who live by gathering and can well afford it. */
 function handyTool(s: WorldState, me: Character): string | false {
@@ -207,9 +211,9 @@ function handyTool(s: WorldState, me: Character): string | false {
 /** Who is really ill or hungry, so that nobody has to imagine it. */
 function inNeed(s: WorldState, id: Id): string {
   const others = Object.values(s.characters).filter(c => c.id !== id && !c.lodged), names = (xs: Character[]): string => xs.slice(0, PEOPLE).map(c => nameOf(s, c.id)).join(', ');
-  const ill = others.filter(c => c.illUntil !== undefined || c.needs.health < 40), hungry = others.filter(c => c.needs.fed < 25);
+  const ill = others.filter(c => c.hurtUntil === undefined && (c.illUntil !== undefined || c.needs.health < 40)), hurt = others.filter(c => c.hurtUntil !== undefined), hungry = others.filter(c => c.needs.fed < 25);
   const n = others.length + 1, all = ` Only ${n} people live here, you among them. None of them has workers, family or guests besides these ${n}.`;
-  return (ill.length + hungry.length === 0 ? `Nobody else in town is ill or going hungry.${own(s.characters, id)?.illUntil === undefined ? ' There is no fever or cough about.' : ''}` : [ill.length > 0 ? `Ill: ${names(ill)}.` : 'Nobody else is ill.', hungry.length > 0 ? `Going hungry: ${names(hungry)}.` : 'Nobody else goes hungry.'].join(' ')) + all;
+  return (hurt.length > 0 ? `Wounded by beasts: ${names(hurt)}. ` : '') + (ill.length + hungry.length === 0 ? `Nobody else in town is ill or going hungry.${own(s.characters, id)?.illUntil === undefined ? ' There is no fever or cough about.' : ''}` : [ill.length > 0 ? `Ill: ${names(ill)}.` : 'Nobody else is ill.', hungry.length > 0 ? `Going hungry: ${names(hungry)}.` : 'Nobody else goes hungry.'].join(' ')) + all;
 }
 /** What a kind of building is called. The one named after its owner's trade would sound like a person. */
 export const kindName = (kind: string): string => (kind === 'healer' ? 'healing house' : kind.replaceAll('_', ' '));
