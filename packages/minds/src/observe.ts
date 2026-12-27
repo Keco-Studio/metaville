@@ -1,5 +1,5 @@
-import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Building, type Character, type Id, type Law, type Offer, type Pos, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { SITE_STEPS, has, isBuilder, isShared, missing, placeFor, reasonToBuild, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
+import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Building, type Character, type Id, type Law, type Offer, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
+import { beastBy, SITE_STEPS, has, isBuilder, isShared, missing, placeFor, reasonToBuild, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
 
 export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[]; /** Coins and goods handed over for nothing back, within a day. */ paid?: string[] };
@@ -79,9 +79,9 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
     building(s, me),
     market(s, me),
     section('Within reach', [
-      ...Object.keys(s.rules.nodes).flatMap(kind => near(s.nodes).filter(n => n.kind === kind && n.amount > 0 && !actionError(s, id, { type: 'gather', targetId: n.id })).slice(0, EACH)
+      ...Object.keys(s.rules.nodes).flatMap(kind => safeFirst(s, near(s.nodes).filter(n => n.kind === kind && n.amount > 0 && !actionError(s, id, { type: 'gather', targetId: n.id }))).slice(0, EACH)
         .map(n => ({ n, need: s.rules.nodes[kind]!.tool })).filter(x => !x.need || have(x.need) > 0)
-        .map(({ n }) => `${n.kind} ${n.id}: ${n.amount} ${s.rules.nodes[kind]!.item}, ${far(n.pos)} tiles`)),
+        .map(({ n }) => `${n.kind} ${n.id}: ${n.amount} ${s.rules.nodes[kind]!.item}, ${far(n.pos)} tiles${beside(s, n.pos)}`)),
       ...near(s.piles).slice(0, PILES).map(p => `Left on the ground, ${p.id}: ${p.items.map(k => `${k.qty} ${k.item}`).slice(0, 5).join(', ')}, ${far(p.pos)} tiles`),
       ...near(s.creatures).filter(a => a.ownerId === null && !fierceness(s, a) && !Object.values(s.creatures).some(x => x.ownerId === id) && have(own(s.rules.species, a.species)?.eats ?? '') > 0).slice(0, CREATURES).map(a => `Wild ${a.species} ${a.id}, ${far(a.pos)} tiles`),
       ...near(s.creatures).filter(a => a.ownerId === null && fierceness(s, a) > 0 && (me.job === 'hunter' || far(a.pos) <= CLOSE)).slice(0, EACH).map(a => `Beast: ${a.species} ${a.id}, ${far(a.pos)} tiles${far(a.pos) <= CLOSE ? ', dangerously close' : ''}`),
@@ -95,6 +95,9 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
   ].filter(Boolean).join('\n\n');
 }
 
+/** Isolde was wounded seven times in a day: always told of the nearest ore, and never that a beast lay beside it. */
+const safeFirst = (s: WorldState, nodes: ResourceNode[]): ResourceNode[] => [...nodes.filter(n => !beastBy(s, n.pos)), ...nodes.filter(n => beastBy(s, n.pos))];
+const beside = (s: WorldState, p: Pos): string => { const a = beastBy(s, p); return a ? `, but a ${kindName(a.species)} is beside it` : ''; };
 /** What somebody has a reason to build, and how far along what they have to do with is. */
 function building(s: WorldState, me: Character): string {
   if (!s.rules.actions.build.enabled) return '';

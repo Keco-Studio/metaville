@@ -30,6 +30,13 @@ test('a site is no place to go to yet, a hut is somebody\'s home, and there is n
   const { s, by } = town(), c = by('baker'); s.buildings.b900 = { id: 'b900', kind: 'market', pos: { x: 48, y: 47 }, ownerId: c.id, condition: 100, site: { step: 2, has: {} } }; s.tick = 18 * 3000;
   const t = told(s, by('miner').id); expect(t).not.toContain('meet at the inn'); expect(t.split('## Places in town')[1]?.split('##')[0] ?? '').not.toMatch(/hut|market/); expect(t).toMatch(/The market \(b900\): 2 of 5 steps/);
 });
+test('they are told which places have a beast beside them, and the safe ones come first', () => {
+  const { s, by } = town('settled'), c = by('miner'), veins = () => told(s, c.id).split('\n').filter(l => l.startsWith('ore_vein ')); for (const id in s.creatures) delete s.creatures[id];
+  const [first] = veins(), id = first!.match(/n\d+/)![0]; expect(first).not.toContain('beside it');
+  const species = Object.entries(s.rules.species).find(([, k]) => k.fierce)![0]; s.creatures.a900 = { id: 'a900', species, pos: { ...s.nodes[id]!.pos }, ownerId: null };
+  const now = veins(); expect(now).toHaveLength(2); expect(now[0]).not.toContain(id); expect(now[0]).not.toContain('beside it');
+  for (const n of Object.values(s.nodes)) if (n.kind === 'ore_vein' && n.id !== id) n.amount = 0; expect(veins()).toEqual([expect.stringMatching(new RegExp(`${id}.*a ${species.replaceAll('_', ' ')} is beside it`))]);
+});
 test('what happens while building is remembered in words', () => {
   const { s, by } = town(), miner = by('miner'), carpenter = by('carpenter'); s.buildings.b900 = { id: 'b900', kind: 'house', pos: { x: 48, y: 47 }, ownerId: miner.id, condition: 100, site: { step: 0, has: {} } };
   const e = (type: string, a: string, b: string | undefined, data: object) => ({ tick: s.tick, type, actorId: a, ...(b ? { targetId: b } : {}), data }) as never;

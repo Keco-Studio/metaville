@@ -10,7 +10,7 @@ const town = (port: number, command: string) => {
   const folder = join(tmpdir(), `metaville-e2e-${port}-${Date.now()}`);
   return {
     command, url: `http://127.0.0.1:${port}`, reuseExistingServer: false, timeout: 60_000,
-    env: { METAVILLE_PORT: String(port), METAVILLE_DB: join(folder, 'world.db'), METAVILLE_BILLING_DB: join(folder, 'billing.db'), METAVILLE_KEY_FILES: 'off', DEEPSEEK_API_KEY: '' },
+    env: { METAVILLE_PORT: String(port), METAVILLE_DB: join(folder, 'world.db'), METAVILLE_BILLING_DB: join(folder, 'billing.db'), METAVILLE_KEY_FILES: 'off', METAVILLE_LAND: 'settled', DEEPSEEK_API_KEY: '' },
   };
 };
 const DESKTOP = { viewport: { width: 1280, height: 800 } }, PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true }, ALONE = /@alone/;

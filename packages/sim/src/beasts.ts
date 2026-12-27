@@ -28,6 +28,14 @@ const AT_BAY = 6;
 export const fierceness = (s: WorldState, a: Creature): number => own(s.rules.species, a.species)?.fierce ?? 0;
 export const nearHouses = (s: WorldState, p: Pos): boolean => Object.values(s.buildings).some(b => distance(p, footprint(s.rules, b)) <= SHY);
 
+/** Closer than this to a beast, work is asking for a wound. */
+const WARY = 6;
+/** A beast beside a place, if there is one. */
+export const beastBy = (s: WorldState, p: Pos): Creature | undefined => {
+  for (const id in s.creatures) { const a = s.creatures[id]!; if (a.ownerId === null && Math.abs(a.pos.x - p.x) + Math.abs(a.pos.y - p.y) <= WARY && fierceness(s, a) > 0) return a; }
+  return undefined;
+};
+
 /** Whom a beast is after: the nearest person who is up and about, sound, and away from the houses. */
 export function preyOf(s: WorldState, a: Creature, within = STALKS_WITHIN): Character | undefined {
   if (!fierceness(s, a) || (a.calmUntil ?? 0) > s.tick) return undefined;

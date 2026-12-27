@@ -25,6 +25,7 @@ world back to just before the last rule change. A full copy of the broken world 
 | Setting | Default | |
 |---|---|---|
 | `METAVILLE_RESIDENTS` | 10 | 10 or 25, for a new world |
+| `METAVILLE_LAND` | `wild` | How a new world begins. `wild`: everyone has a hut and a plot, and builds the rest. `settled`: the town is there already |
 | `METAVILLE_SEED` | 1 | A different number gives a different map |
 | `METAVILLE_PORT` | 8797 | The world server |
 | `METAVILLE_DB` | `data/world.db` | Where the world is saved |

@@ -6,7 +6,7 @@ import { createWorld } from '@metaville/sim';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { fakeDeepSeek, type Fake } from '../../minds/test/fake';
-import { BillingStore, Store, startServer } from '../src/index';
+import { BillingStore, Store, landFrom, startServer } from '../src/index';
 import { PHASES, newRun, shortOfMoney, silence, supervise, type Manifest } from '../scripts/week';
 import { alike, readRun, weekText, type Day, type Entry } from '../scripts/weekReport';
 
@@ -20,7 +20,7 @@ const lines = (dir: string): Entry[] => (existsSync(join(dir, 'week.log')) ? rea
 const quick = { beatMs: 300, waits: [100, 200], lineMs: 2500, say: () => {} };
 
 test('each phase has its own people, hours and limits, and every start of one is a new town', () => {
-  expect(PHASES).toEqual({ rehearsal: { residents: 11, hours: 24, dailyCap: 5, limit: 5 }, full: { residents: 25, hours: 168, dailyCap: 10, limit: 70 }, quick: { residents: 11, hours: 8, dailyCap: 2, limit: 1, speed: 10 } });
+  expect(PHASES).toEqual({ rehearsal: { residents: 11, hours: 24, dailyCap: 5, limit: 5, land: 'wild' }, full: { residents: 25, hours: 168, dailyCap: 10, limit: 70, land: 'wild' }, quick: { residents: 11, hours: 8, dailyCap: 2, limit: 1, speed: 10, land: 'wild' } });
   const a = newRun('full', root), b = newRun('full', root); expect(a.dir).not.toBe(b.dir); expect(a.m.run).not.toBe(b.m.run); expect(JSON.parse(readFileSync(join(a.dir, 'manifest.json'), 'utf8'))).toEqual(a.m); expect(a.m).toMatchObject({ phase: 'full', residents: 25 }); expect(existsSync(join(a.dir, 'world.db'))).toBe(false);
 });
 test('a killed town is started again and the run still gets all its time', async () => {
@@ -42,6 +42,13 @@ test('a town with the wrong number of people, or of another run, is refused befo
   const b = new Store(db); expect(b.restore()!.tick).toBe(createWorld(1, 10).tick); b.close(); expect(fake.bodies).toHaveLength(0);
   const other = { port: 0, dbPath: join(root, 'x.db'), seed: 1, residents: 10 as const }; await (await startServer({ ...other, expect: { run: 'a', phase: 'rehearsal', residents: 10 } })).close();
   await expect(startServer({ ...other, expect: { run: 'b', phase: 'rehearsal', residents: 10 } })).rejects.toThrow(/another run/); await expect(startServer({ ...other, expect: { run: 'a', phase: 'full', residents: 10 } })).rejects.toThrow(/another run/);
+}, 30_000);
+test('a new town begins with huts and plots, and one of the old kind if asked for', async () => {
+  expect(landFrom({})).toBe('wild'); expect(landFrom({ METAVILLE_LAND: 'settled' })).toBe('settled'); expect(() => landFrom({ METAVILLE_LAND: 'moon' })).toThrow(/wild or settled/);
+  const kinds = (dir: string) => { const s = new Store(join(dir, 'world.db')), all = new Set(Object.values(s.restore()!.buildings).map(b => b.kind)); s.close(); return [...all]; };
+  // What the manifest says counts, whatever the settings are. One from before there was a choice says nothing.
+  const [a, b] = [make({ hours: 2000 / HOUR }), make({ hours: 2000 / HOUR, land: undefined })]; await Promise.all([a, b].map(r => supervise(r.dir, { ...quick, env: { ...env(), METAVILLE_LAND: 'settled' } })));
+  expect(kinds(a.dir)).toEqual(['hut']); expect(kinds(b.dir)).toContain('market');
 }, 30_000);
 test('the same run cannot be going twice', async () => {
   const { dir } = make({ hours: 4000 / HOUR }), first = supervise(dir, { ...quick, env: env() }); await expect(supervise(dir, { ...quick, env: env() })).rejects.toThrow(/already/); expect(await first).toBe('finished'); expect(await supervise(dir, { ...quick, env: env() })).toBe('finished');

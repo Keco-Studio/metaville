@@ -29,8 +29,16 @@ export function settings(env: NodeJS.ProcessEnv, folder: string, say: (line: str
   return out;
 }
 
+/** wild: open land, where everyone has a hut and a plot and everything else has to be built. settled: a town that is there already. */
+export type Land = 'wild' | 'settled';
+export function landFrom(env: NodeJS.ProcessEnv): Land {
+  const land = env.METAVILLE_LAND?.trim() || 'wild';
+  if (land !== 'wild' && land !== 'settled') throw new Error(`METAVILLE_LAND must be wild or settled, not ${land}`);
+  return land;
+}
+
 /** What is true of one run of a day or a week, from its first moment to its last. */
-export type Manifest = { run: string; phase: 'rehearsal' | 'full' | 'quick'; seed: number; residents: 10 | 11 | 25; hours: number; start: string; dailyCap: number; limit: number; /** Times faster than usual, for a quick test. The hours are counted as if it were not. */ speed?: number };
+export type Manifest = { run: string; phase: 'rehearsal' | 'full' | 'quick'; seed: number; residents: 10 | 11 | 25; hours: number; start: string; dailyCap: number; limit: number; /** Times faster than usual, for a quick test. The hours are counted as if it were not. */ speed?: number; /** How it began. Runs from before there was a choice began settled. */ land?: Land };
 export const FASTEST = 10;
 /** With this the program that keeps a town running is told that it must not be started again as it is. */
 export const REFUSED = 78;
