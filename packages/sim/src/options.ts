@@ -62,7 +62,7 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
   const next = nextArea(s, c);
   if (next) add('here', `Set ground aside for ${AREA_NAMES[next.use]} · ${next.why} · ${STAKES} wood`, { type: 'build', area: next.use, at: { x: next.x, y: next.y }, w: next.w, h: next.h, why: next.why });
   const road = nextRoad(s, c), going = s.roads?.going;
-  if (road) add('here', `Have a road of ${road.tiles.length} stones laid to the ${s.rules.buildings[s.buildings[road.to]!.kind]!.name.toLowerCase()} · ${road.why}`, { type: 'build', roadTo: road.to, why: road.why });
+  if (road) add('here', `Have ${s.buildings[road.to]!.kind === 'market' ? `the ground round the market paved with ${road.tiles.length} stones` : `a road of ${road.tiles.length} stones laid to the ${s.rules.buildings[s.buildings[road.to]!.kind]!.name.toLowerCase()}`} · ${road.why}`, { type: 'build', roadTo: road.to, why: road.why });
   if (stonesWanted(s) > 0) add('here', `${s.roads!.worn ? 'Mend the road' : 'Lay a stone for the road'} · ${stonesWanted(s)} to go · the town pays ${coins(tilePay(s))}`, { type: 'build', pave: true });
   if (going) { const no = going.against.includes(id); add('people', `${no ? 'No longer speak' : 'Speak'} against the road being laid · ${againstRoad(s, going).length} against it`, { type: 'petition', road: true, stance: no ? 'for' : 'against', text: 'Why' }, 'text'); }
   for (const [use, a] of areasOf(s)) { const no = a.against.includes(id); add('people', `${no ? 'No longer speak' : 'Speak'} against the ground for ${AREA_NAMES[use]} · ${opposed(s, a).length} against it`, { type: 'petition', area: use, stance: no ? 'for' : 'against', text: 'Why' }, 'text'); }

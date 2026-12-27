@@ -77,8 +77,8 @@ export class Director {
       case 'recovered': if (a) this.collapsed.delete(a); return this.add(s, a, 15, () => `${name(a)} is back on their feet`);
       case 'petitioned': return this.add(s, a, 40, () => (d.office ? `${name(a)} wants ${d.title}` : `${name(a)} speaks ${d.stance} "${d.title}"`), true);
       case 'area_marked': return this.add(s, a, 40, () => `${name(a)} set ground aside for ${AREA_NAMES[d.use as AreaUse]}: ${d.why}`);
-      case 'road_begun': return this.add(s, a, 40, () => `${name(a)} is having a road laid: ${d.why}`);
-      case 'road_finished': return this.add(s, a, 30, () => `${name(a)} laid the last stone of a road`);
+      case 'road_begun': return this.add(s, a, 40, () => `${name(a)} is having ${d.to === 'market' ? 'the ground round the market paved' : 'a road laid'}: ${d.why}`);
+      case 'road_finished': return this.add(s, a, 30, () => `${name(a)} laid the last stone ${d.to === 'market' ? 'round the market' : 'of a road'}`);
       case 'elected': return this.add(s, a, 45, () => `${name(a)} is now the ${d.office}`);
       case 'law_announced': {
         const l = own(s.laws, String(d.law));

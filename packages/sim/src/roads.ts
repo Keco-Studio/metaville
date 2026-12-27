@@ -69,9 +69,21 @@ export function roadsWanted(s: WorldState): Road[] {
       all.push({ to: b.id, tiles, why: `${who} people went this way ${helped.length} times in the last 3 days`, good: helped.reduce((n, x) => n + x.n, 0) / tiles.length });
     }
   }
-  all.sort((a, b) => b.good - a.good); found.set(s, { tick: s.tick, all }); return all;
+  all.sort((a, b) => b.good - a.good);
+  const square = market && purse >= LEAST ? squareWanted(s, market, recent, purse) : null; if (square) all.unshift({ ...square, good: Infinity });
+ found.set(s, { tick: s.tick, all }); return all;
 }
 
+/** How far the ground round the market is paved. */
+const ROUND = 2;
+/** Once there is a first road, the ground where many people come to trade: round the market, as far as the square was set aside for it. */
+function squareWanted(s: WorldState, market: Building, recent: NonNullable<WorldState['journeys']>, purse: number): Road | null {
+  const area = s.plan?.areas.square, r = footprint(s.rules, market); if (!area || !s.roads?.laid.length) return null;
+  const came = recent.filter(j => distance(j.to, r) <= ROUND), who = new Set(came.map(j => j.by)).size; if (who < PEOPLE || came.length < TIMES) return null;
+  const land = clearOfFields(s), tiles: Pos[] = [], front = { x: r.x + (r.w >> 1), y: r.y + r.h }, far = (p: Pos): number => Math.abs(p.x - front.x) + Math.abs(p.y - front.y);
+  for (let y = r.y - ROUND; y < r.y + r.h + ROUND; y++) for (let x = r.x - ROUND; x < r.x + r.w + ROUND; x++) { const p = { x, y }; if (distance(p, r) > 0 && distance(p, r) <= ROUND && distance(p, area) === 0 && isWalkable(land, p) && s.terrain[y * s.width + x] !== 'path' && !isLaid(s, p)) tiles.push(p); }
+  return tiles.length < LEAST ? null : { to: market.id, tiles: tiles.sort((a, b) => far(a) - far(b)).slice(0, purse), why: `${who} people came here to trade ${came.length} times in the last 3 days` };
+}
 export function roadRefusal(s: WorldState, ch: Character, to: Id): 'not_allowed' | 'busy' | 'bad_target' | 'no_reason' | null {
   if (!officeWith(s, ch.id, 'plan') || (s.roads?.rest ?? 0) > s.tick) return 'not_allowed';
   if (s.roads?.going) return 'busy';

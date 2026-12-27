@@ -1,7 +1,7 @@
 import type { Input, WorldState } from '@metaville/shared';
 import { afterEach, expect, test, vi } from 'vitest';
 import * as actions from '../src/actions';
-import { BEARS, EXPERIMENTS, actionError, applyTick, audit, createItem, createWorld, deserialize, footprint, hashState, isWalkable, nextRoad, pathTo, probe, roadsWanted, serialize, tile, tilePay } from '../src/index';
+import { BEARS, EXPERIMENTS, actionError, applyTick, audit, createItem, createWorld, deserialize, distance, footprint, hashState, isWalkable, nextRoad, pathTo, probe, roadsWanted, serialize, tile, tilePay } from '../src/index';
 afterEach(() => vi.restoreAllMocks());
 
 const OFFICE = { planner: { name: 'Planner', chosenBy: 'vote' as const, seats: 1, days: 30, powers: ['plan' as const] } };
@@ -80,4 +80,16 @@ test('a stone works loose after many steps, and is laid again by somebody who is
   const step = (to: number): void => { run(s, 12, doing(c.id, { type: 'move', to: { x: to, y } })); }; step(x + 1); expect(s.roads!.laid).toEqual([tile0]); step(x); step(x + 1); expect(s.roads!.laid).toEqual([]); expect(s.roads!.worn).toEqual([tile0]);
   step(x); expect(actionError(s, c.id, { type: 'build', kind: 'well', at: { x: x + 1, y } })).not.toBeNull(); createItem(s, { kind: 'character', id: c.id }, 'stone', 1); const coins = c.coins; run(s, 1200, doing(c.id, { type: 'build', pave: true }));
   expect(s.roads).toEqual({ laid: [tile0], steps: {} }); expect(c.coins).toBeGreaterThan(coins); expect(audit(s)).toEqual([]);
+});
+/** The same town with a square set aside round the market, a first road laid, and so many people come to trade so often. */
+function trading(people = 6, times = 4): ReturnType<typeof town> {
+  const t = town(people, times), { s, ids } = t, market = Object.values(s.buildings).find(b => b.kind === 'market')!, r = footprint(s.rules, market); s.journeys = s.journeys!.map(j => ({ ...j, from: j.to, to: { x: r.x, y: r.y + r.h } }));
+  s.plan = { areas: { square: { x: r.x - 3, y: r.y - 3, w: r.w + 6, h: r.h + 6, by: ids[0]!, why: 'x', against: [] } } }; s.roads = { laid: [0] }; return t;
+}
+test('where many come to trade, the ground round the market is paved, inside the square and nowhere else', () => {
+  const { s, ids } = trading(), market = Object.values(s.buildings).find(b => b.kind === 'market')!, r = footprint(s.rules, market); for (let y = r.y - 3; y < r.y + r.h + 3; y++) for (let x = r.x - 3; x < r.x + r.w + 3; x++) if (s.terrain[y * s.width + x] === 'path') s.terrain[y * s.width + x] = 'grass';
+  const all = roadsWanted(s)[0]!; expect(all.to).toBe(market.id); expect(all.why).toBe('6 people came here to trade 24 times in the last 3 days'); expect(all.tiles.length).toBeGreaterThan(10);
+  for (const p of all.tiles) { expect(distance(p, r)).toBeGreaterThan(0); expect(distance(p, r)).toBeLessThanOrEqual(2); expect(isWalkable(s, p)).toBe(true); }
+  run(s, 2500, doing(ids[0]!, { type: 'build', roadTo: market.id })); expect(s.roads!.going?.to).toBe(market.id);
+  for (const how of [(x: WorldState) => { delete x.plan; }, (x: WorldState) => { x.roads = { laid: [] }; }, (x: WorldState) => { x.journeys = x.journeys!.slice(0, 5); }]) { const t = trading().s; how(t); expect(roadsWanted(t).some(x => x.to === market.id)).toBe(false); }
 });
