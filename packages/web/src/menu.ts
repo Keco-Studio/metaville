@@ -1,5 +1,5 @@
 import type { Action, Bundle, Dashboard, Option } from '@metaville/shared';
-
+import './menu.css';
 
 export class ActionMenu {
   private board?: Dashboard;

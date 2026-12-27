@@ -14,10 +14,11 @@ const reasons: Record<ActionError, string> = {
 export function explain(error: ActionError, a?: Action): string {
   if (error === 'bad_target' && a?.type === 'take_offer') return 'That offer has sold out or expired.';
   if (error === 'bad_target' && a?.type === 'build') return 'You cannot build there.';
+  if (error === 'bad_target' && a?.type === 'work_for') return a.employerId === 'treasury' ? 'Nothing in town needs repair.' : 'They have no work to give right now.';
   return reasons[error];
 }
 
-const goods = (b: Bundle): string => [b.item && b.qty + ' ' + b.item, b.coins && b.coins + ' coins'].filter(Boolean).join(' and ') || 'nothing';
+const coins = (n: number): string => n + (n === 1 ? ' coin' : ' coins');
 
 /** Generate ordinary actions. The same checks run again when a step starts and finishes. */
 export function optionsFor(s: WorldState, id: Id): Option[] {
@@ -29,7 +30,9 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
   };
   const far = (p: Pos) => distance(c.pos, tile(p));
   const nearby = <T extends { pos: Pos }>(xs: Record<Id, T>) => Object.values(xs).filter(x => far(x.pos) <= 6).sort((a, b) => far(a.pos) - far(b.pos));
-  const itemName = (i: string) => own(s.rules.items, i)?.name ?? i;
+  const itemName = (i: string) => own(s.rules.items, i)?.name ?? i, some = (n: number, i: string) => n + ' ' + itemName(i).toLowerCase();
+  const goods = (b: Bundle): string => [b.item && some(b.qty, b.item), b.coins && coins(b.coins)].filter(Boolean).join(' and ') || 'nothing';
+  const takes = (all: Record<string, number>) => { const list = Object.entries(all).map(([i, n]) => some(n, i)); return list.length ? ' · takes ' + list.join(' and ') : ''; };
   const buildings = Object.values(s.buildings).filter(b => distance(c.pos, footprint(s.rules, b)) <= 6);
   const bag = [...new Set(c.items.map(k => k.item))];
   for (const n of nearby(s.nodes)) {
@@ -40,14 +43,14 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
   for (const a of nearby(s.creatures)) if (!a.ownerId) { const k = s.rules.species[a.species]!; add('here', (k.fierce ? 'Hunt the ' : 'Befriend ') + k.name, { type: k.fierce ? 'hunt' : 'befriend', targetId: a.id }); }
   for (const [recipe, r] of Object.entries(s.rules.recipes)) {
     for (const b of r.building ? buildings.filter(b => b.kind === r.building) : [null])
-      add('here', 'Make ' + r.qty + ' ' + itemName(r.out), { type: 'craft', recipe, targetId: b?.id ?? null });
+      add('here', 'Make ' + r.qty + ' ' + itemName(r.out) + takes(r.in), { type: 'craft', recipe, targetId: b?.id ?? null });
   }
   for (const b of buildings) if (b.condition < 100) add('here', 'Repair ' + s.rules.buildings[b.kind]!.name, { type: 'build', repairId: b.id });
   const home = plainHome(s, s.characters[id]!);
   if (home && buildings.includes(home)) add('here', `Furnish your home with ${PIECES[home.comfort ?? 0]!} · ${FURNISH_PLANKS} planks`, { type: 'build', furnishId: home.id });
   for (const p of Object.values(s.proposals)) if (p.to === id && !(p.kind === 'work' && p.coins)) {
     const who = s.characters[p.from]?.name ?? 'someone';
-    add('people', p.kind === 'work' ? 'Hire ' + who + ' for ' + p.want.coins + ' coins' : 'Accept from ' + who + ' · receive ' + goods(p.give) + ', pay ' + goods(p.want), { type: 'trade', accept: p.id });
+    add('people', p.kind === 'work' ? 'Hire ' + who + ' for ' + coins(p.want.coins) : 'Accept from ' + who + ' · receive ' + goods(p.give) + ', pay ' + goods(p.want), { type: 'trade', accept: p.id });
   }
   const job = hired(s, id);
   if (job) add('people', 'Finish hired work', { type: 'work_for', employerId: job.to, wage: job.coins });
@@ -72,7 +75,7 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
     if (to) add('market', 'Walk to the market', { type: 'move', to });
   } else if (board) {
     for (const o of Object.values(s.offers))
-      add('market', (o.by === id ? 'Take back ' : o.side === 'sell' ? 'Buy ' : 'Sell ') + itemName(o.item) + ' · ' + o.unitPrice + ' coins each · ' + o.qty + ' left', { type: 'take_offer', offerId: o.id, qty: 1 }, 'qty');
+      add('market', (o.by === id ? 'Take back ' : o.side === 'sell' ? 'Buy ' : 'Sell ') + itemName(o.item) + ' · ' + coins(o.unitPrice) + ' each · ' + o.qty + ' left', { type: 'take_offer', offerId: o.id, qty: 1 }, 'qty');
     for (const side of ['sell', 'buy'] as const) for (const item of side === 'sell' ? bag : Object.keys(s.rules.items))
       add('market', (side === 'sell' ? 'Offer to sell ' : 'Offer to buy ') + itemName(item), { type: 'post_offer', item, side, qty: 1, unitPrice: 1 }, 'price');
   }
@@ -88,7 +91,7 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
       a.at = { x: c.pos.x + dx, y: c.pos.y + dy };
       if (actionError(s, id, a) !== 'bad_target') break search;
     }
-    add('town', 'Build ' + b.name, a, 'site');
+    add('town', 'Build ' + b.name + takes(b.cost), a, 'site');
   }
   return out;
 }

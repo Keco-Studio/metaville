@@ -28,6 +28,8 @@ test('the whole menu works with the keyboard alone on a computer, and with a fin
   };
   const send = () => press(/^Do it$/);
 
+  // Its buttons look like the others in the game, not like the browser's own.
+  await page.locator('#actions').click(); const look = await menu.locator('li button').first().evaluate(e => { const c = getComputedStyle(e); return [c.backgroundColor, c.borderRadius]; }); expect(look).toEqual(['rgb(255, 250, 240)', '6px']); await menu.getByRole('button', { name: 'Close' }).click();
   await choose('people', /^Accept from /); await expect(bar).toContainText('1 plank', { timeout: 15_000 });
   await choose('people', /^Talk to /); const words = menu.getByLabel('Message'); await expect(words).toBeFocused(); await words.press('ControlOrMeta+a'); await page.keyboard.type('We saw a wasp, dad'); await send(); await expect(page.locator('body')).toHaveAttribute('data-controlling', 'j1');
   await choose('here', /^Gather Berries/); await expect(bar).toContainText(/\d+ berries/, { timeout: 30_000 }); const before = Number(/(\d+) berries/.exec((await bar.textContent())!)![1]);

@@ -1,0 +1,9 @@
+/* The buttons and fields of the action menu, in the colours of the town. */
+#control-menu ul { list-style: none; margin: 8px 0 0; padding: 0; }
+#control-menu ul button, #control-menu form button { padding: 8px 12px; color: #3b2436; background: #fffaf0; border: 2px solid #b98a5a; border-radius: 6px; cursor: pointer; }
+#control-menu ul button:hover:enabled, #control-menu form button:hover { background: #ffe3a1; }
+#control-menu ul button:disabled { color: #3b2436a0; background: #f3e3c3; border-color: #d9bd92; cursor: default; }
+#control-menu form button { margin: 8px 8px 0 0; min-width: 88px; }
+#control-menu form button[type="submit"], #control-menu form button[type="submit"]:hover { color: #fff3d6; background: #6b4038; border-color: #6b4038; }
+#control-menu select, #control-menu input, #control-menu textarea { padding: 6px 10px; color: #3b2436; background: #fffaf0; border: 2px solid #b98a5a; border-radius: 6px; }
+#control-menu :focus-visible { outline: 3px solid #e09a2c; outline-offset: 2px; }

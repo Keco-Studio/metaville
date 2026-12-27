@@ -77,3 +77,15 @@ test('at the market one may take back what one offered', () => {
   s.offers.o1 = { id: 'o1', by: c.id, side: 'sell', item: 'grain', qty: 3, unitPrice: 5, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 9000 };
   expect(optionsFor(s, c.id)).toContainEqual(expect.objectContaining({ label: 'Take back Grain · 5 coins each · 3 left', action: { type: 'take_offer', offerId: 'o1', qty: 1 } }));
 });
+test('the menu says what a recipe takes, counts coins properly, and is honest when there is no work', () => {
+  const s = testWorld(), c = s.characters.c1!, label = (r: RegExp) => optionsFor(s, c.id).find(o => r.test(o.label));
+  s.buildings.b1 = { id: 'b1', kind: 'inn', pos: { x: 3, y: 3 }, ownerId: null, condition: 100 };
+  expect(label(/^Make 1 /)!.label).toMatch(/ · takes 1 fish and 1 berries$/i); expect(label(/^Make 2 /)!.label).toMatch(/ · takes 2 meat and 1 berries$/i);
+  give(s, 'c2', 'meal', 2); s.characters.c2!.pos = { x: 1, y: 3 };
+  applyTick(s, [plan('c2', { type: 'trade', targetId: 'c1', give: { item: 'meal', qty: 2, coins: 0 }, want: { item: null, qty: 0, coins: 1 } })]);
+  for (let i = 0; i < 100 && !Object.keys(s.proposals).length; i++) applyTick(s, []);
+  expect(label(/^Accept from /)!.label).toMatch(new RegExp(`receive 2 ${s.rules.items.meal!.name}, pay 1 coin$`, 'i'));
+  expect(label(/^Ask .* for work/)!.why).toBe('They have no work to give right now.');
+  expect(label(/^Build House/)!.label).toMatch(/ · takes \d+ [a-z]+( and \d+ [a-z]+)*$/);
+  expect(label(/^Work for the town/)!.why).toBe('Nothing in town needs repair.');
+});
