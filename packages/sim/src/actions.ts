@@ -362,6 +362,9 @@ export function advance(s: WorldState, events: WorldEvent[], ch: Character): voi
   const calling = caller(s, ch);
   if (calling) { lookAt(ch, tile(calling.pos)); cur.ticksLeft = 1; return; }
   const next = cur.path[0];
+  // Only a law takes the way out from under somebody's feet: before looking for another, is there still a place to go to?
+  const gone = !next && needsRoom(cur.action) ? noLonger(s, events, ch, cur.action) : null;
+  if (gone) return fail(s, events, ch, gone, cur.action);
   if (!next || !isWalkable(s, next)) return approach(s, events, ch);
   ch.facing = next.x > ch.pos.x ? 'right' : next.x < ch.pos.x ? 'left' : next.y > ch.pos.y ? 'down' : 'up';
   const no = step(s, events, ch, next);
@@ -401,6 +404,12 @@ function applyEffects(c: RuleContext, action: ActionName): void {
 const needsRoom = (a: Action): a is Extract<Action, { at: Pos }> => a.type === 'build' && 'at' in a;
 /** Near enough to do it, and not standing on ground that has to be clear for it. Asked again at the end: a law may have made that ground larger. */
 const inPlace = (ch: Character, a: Action, at: { rect: Rect; range: number }): boolean => { const d = distance(ch.pos, at.rect); return d <= at.range && !(needsRoom(a) && d === 0); };
+
+/** Why this can no longer be begun, if so. Whoever happens to be standing there now is no reason: they will have moved on. */
+function noLonger(s: WorldState, events: WorldEvent[], ch: Character, a: Action): ActionError | null {
+  const no = refusal(context(s, events, ch, a), ch, a);
+  return no === 'bad_target' && kindOf(a).check({ ...s, characters: { [ch.id]: ch } }, ch, a) !== 'bad_target' ? null : no;
+}
 
 /** Starts doing the action if close enough, or finds a way there. */
 function approach(s: WorldState, events: WorldEvent[], ch: Character): void {

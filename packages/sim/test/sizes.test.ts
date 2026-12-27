@@ -100,3 +100,21 @@ test('whoever is on the way to mark out a house goes by its size as the law has 
   }
   expect(go({ x: 20, y: 7 }, 6, 4, 4, 'before', true)).toMatchObject({ steps: 4, site: true });
 }, 30_000);
+test('whoever is on the way to a plot that the law has since made too large for the ground stops there, and pays for no further step', () => {
+  /** On the way to mark out a house at 10, 6, with each step costing a coin, when houses become 6 wide and 4 high and something is in the way of that. */
+  const go = (wait: number, prepare: (s: WorldState) => void, meanwhile: (s: WorldState) => void = () => {}): { steps: number; coins: number; fails: (string | undefined)[]; site: boolean; s: WorldState } => {
+    const s = createWorld(4, 11, 'settled'), all = Object.values(s.characters), c = all[0]!, at = { x: 10, y: 6 }; for (const x of all) { x.driver = 'human'; x.plan = []; x.current = null; }
+    for (const n of Object.values(s.nodes)) if (distance(n.pos, { x: 4, y: 2, w: 24, h: 14 }) === 0) delete s.nodes[n.id]; s.nextId++; for (let y = 2; y < 16; y++) for (let x = 4; x < 28; x++) s.terrain[y * s.width + x] = 'grass';
+    c.pos = { x: 25, y: 7 }; prepare(s); applyTick(s, [{ kind: 'set_rules', rules: { ...s.rules, actions: { ...s.rules.actions, move: { ...s.rules.actions.move, coins: 1 } } } }]);
+    applyTick(s, [{ kind: 'plan', characterId: c.id, actions: [{ type: 'build', kind: 'house', at }] }]); for (let i = 0; i < wait; i++) applyTick(s, []); expect(c.current?.phase).toBe('walking');
+    const coins = c.coins, fails: (string | undefined)[] = []; let steps = 0, last = c.pos; meanwhile(s);
+    for (let i = 0; i < 900; i++) { const ev = applyTick(s, i === 0 ? [{ kind: 'set_rules', rules: { ...s.rules, buildings: { ...s.rules.buildings, house: { ...s.rules.buildings.house!, w: 6, h: 4 } } } }] : []); if (c.pos !== last) steps++; last = c.pos; for (const e of ev) if (e.type === 'action_failed' && e.actorId === c.id) fails.push(e.data!.error as string); if (i === 8) for (const x of all.slice(1, 2)) if (distance(x.pos, { ...at, w: 6, h: 4 }) === 0) x.pos = { x: 5, y: 14 }; }
+    expect(audit(s)).toEqual([]); return { steps, coins: coins - c.coins, fails, site: Object.values(s.buildings).some(b => b.site), s };
+  };
+  const inTheWay: [string, (s: WorldState) => void][] = [
+    ['water', s => { s.terrain[7 * s.width + 15] = 'water'; }], ['a road', s => { s.terrain[7 * s.width + 15] = 'path'; }], ['a tree', s => { s.nodes.n9 = { id: 'n9', kind: 'tree', pos: { x: 15, y: 9 }, amount: 3, ownerId: null }; }],
+    ['a house', s => { s.buildings.b9 = { id: 'b9', kind: 'house', pos: { x: 12, y: 9 }, ownerId: null, condition: 100 }; }]];
+  for (const [what, prepare] of inTheWay) for (const wait of [0, 5, 12]) expect(go(wait, prepare), `${what}, ${wait}`).toMatchObject({ steps: 0, coins: 0, fails: ['bad_target'], site: false });
+  // Somebody who only happens to be walking across it is gone by the time they get there.
+  expect(go(0, () => {}, s => { Object.values(s.characters)[1]!.pos = { x: 14, y: 8 }; }), 'a passer-by').toMatchObject({ steps: 9, fails: [], site: true });
+}, 30_000);

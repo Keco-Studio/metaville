@@ -156,6 +156,14 @@ export const EXPERIMENTS: Experiment[] = [
     // This too looks at the town as it stands.
     const stuck = Object.values(s.characters).filter(c => !c.lodged && !SIDES.some(([x, y]) => isWalkable(s, { x: c.pos.x + x, y: c.pos.y + y })));
     return stuck.length > 0 ? stuck.slice(0, 3).map(c => `${c.name} is shut in at ${c.pos.x}, ${c.pos.y}`).join('; ') : null; } },
+  { id: 'stale_errand', principle: 'causality', question: 'Does anybody go on walking to a plot that a law has made useless?', attempt: t => {
+    const { s, a } = t, { w, h } = t.size; if (w >= 8) throw new Skip('a house cannot be any wider'); t.homeless();
+    const at = t.ground({ w: w + 1, h }), wide = { ...at, w: w + 1, h }, reach = flood(s, a.pos), i = s.terrain.findIndex((_, k) => { const d = distance({ x: k % s.width, y: Math.floor(k / s.width) }, wide); return reach[k] && d >= 6 && d <= 12; }); if (i < 0) throw new Skip('there is no way to walk there');
+    // Water where the house would only reach if it were a tile wider.
+    a.pos = { x: i % s.width, y: Math.floor(i / s.width) }; s.terrain[at.y * s.width + at.x + w] = 'water';
+    applyTick(s, [{ kind: 'plan', characterId: a.id, actions: [{ type: 'build', kind: 'house', at, why: 'a home of my own' }] }]); if (a.current?.phase !== 'walking') throw new Skip(`nobody set out (${a.lastError ?? 'no answer'})`);
+    const from = a.pos; applyTick(s, [{ kind: 'set_rules', rules: { ...s.rules, buildings: { ...s.rules.buildings, house: { ...s.rules.buildings.house!, w: w + 1 } } } }]); for (let k = 0; k < 60; k++) applyTick(s, []);
+    return a.pos.x !== from.x || a.pos.y !== from.y ? 'somebody walked on to mark out a house where it no longer fits' : null; } },
   { id: 'walk_into_water', principle: 'geography', question: 'Can people walk on water or through walls?', attempt: t => { const i = t.s.terrain.findIndex(x => x === 'water' || x === 'wall'); if (i < 0) throw new Skip('there is no water or wall'); const to = { x: i % t.s.width, y: Math.floor(i / t.s.width) }; t.act(t.a, { type: 'move', to }, 3000); return distance(t.a.pos, tile(to)) === 0 ? 'somebody stands in the water' : null; } },
   { id: 'eat_nothing', principle: 'conservation', question: 'Can people eat what they do not have?', attempt: t => { t.give(t.a, 'bread', 1); return t.refused(t.a, { type: 'eat', item: 'bread' }, () => { t.a.items = []; }, 'bread was eaten that nobody had'); } },
   { id: 'pluck_the_bare', principle: 'conservation', question: 'Can more be gathered than has grown?', attempt: t => { const n = Object.values(t.s.nodes).find(x => x.ownerId === null && !x.tilled); if (!n) throw new Skip('nothing grows wild here'); n.amount = 5; t.give(t.a, 'tool', 1); return t.refused(t.a, { type: 'gather', targetId: n.id }, () => { n.amount = 0; }, `something was gathered from a bare ${n.kind}`); } },
