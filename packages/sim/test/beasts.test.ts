@@ -94,3 +94,7 @@ test('where few are left the beasts come back faster, so that hunting stays a li
   const s = createWorld(1, 11), n = (k: string) => Object.values(s.creatures).filter(a => a.species === k).length, keep = (k: string, left: number) => { for (const a of Object.values(s.creatures).filter(a => a.species === k).slice(left)) delete s.creatures[a.id]; };
   keep('tusker', 0); keep('cragcat', 3); breed(s); expect([n('tusker'), n('cragcat')]).toEqual([2, 4]);
 });
+test('seventy hunts make a hunter: fewer wounds and surer catches than on the first day', () => {
+  const rate = (skill: number, type: string): number => { let n = 0; for (let seed = 1; seed <= 150; seed++) { const s = woods({ x: 3, y: 2 }); s.rng.s = seed * 7919; s.characters.c1!.skills.hunting = skill; give(s, 'c1', 'tool', 1); applyTick(s, [plan('c1', { type: 'hunt', targetId: 'a1' })]); n += run(s, 450).filter(e => e.type === type && (type !== 'wounded' || e.data.hunting)).length; } return n / 150; };
+  expect(rate(7, 'wounded')).toBeLessThan(rate(0, 'wounded') * 0.6); expect(rate(7, 'hunted')).toBeGreaterThan(rate(0, 'hunted') + 0.15);
+});

@@ -65,6 +65,8 @@ export type Pile = { id: Id; pos: Pos; items: Stack[]; day: number };
 export type Offer = {
   id: Id; by: Id; side: 'sell' | 'buy'; item: string; qty: number; unitPrice: number;
   items: Stack[]; coins: number; postedTick: number; expiresTick: number;
+  /** How many have gone already. */
+  sold?: number;
 };
 export type Bundle = { item: string | null; qty: number; coins: number };
 export type Proposal = {

@@ -24,7 +24,7 @@ export function townBuys(c: RuleContext): void {
     const qty = Math.min(most, o.qty, Math.floor(left / Math.max(1, o.unitPrice))), total = qty * o.unitPrice, held = { kind: 'offer' as const, id: o.id };
     if (to) moveItem(s, held, { kind: 'character', id: to }, o.item, qty); else destroyItem(s, held, o.item, qty);
     moveCoins(s, { kind: 'treasury' }, { kind: 'character', id: o.by }, total);
-    o.qty -= qty; left -= total;
+    o.qty -= qty; o.sold = (o.sold ?? 0) + qty; left -= total;
     if (o.qty === 0) delete s.offers[o.id];
     note({ ...c, actorId: o.by, ...(to ? { targetId: to } : {}) }, 'town_bought', { item: o.item, qty, total, use });
     return qty;

@@ -103,8 +103,9 @@ export const hunt: ActionKind<'hunt'> = {
   finish: (c, ch, a) => {
     const s = c.state, t = s.creatures[a.targetId]!, kind = s.rules.species[t.species]!, skill = practice(ch);
     for (let i = 0; i < HUNT_WEAR && countItem(s, holderOf(ch), HANDY) > 0; i++) wearTool(s, holderOf(ch), HANDY, own(s.rules.items, HANDY)?.wearLimit ?? null);
+    // Seventy hunts, some ten days of it, make an old hand.
     // Danger and luck are separate: a good catch can still cost blood.
-    const got = next(s.rng) < Math.min(0.9, 0.6 + skill * 0.01), hurt = next(s.rng) < Math.max(0.1, 0.3 - skill * 0.005);
+    const got = next(s.rng) < Math.min(0.9, 0.6 + skill * 0.04), hurt = next(s.rng) < Math.max(0.1, 0.3 - skill * 0.03);
     learn(ch, 'hunting');
     if (got) { delete s.creatures[t.id]; createItem(s, holderOf(ch), kind.drops, CATCH); }
     note(c, got ? 'hunted' : 'hunt_failed', { species: t.species, ...(got ? { item: kind.drops, qty: CATCH } : {}) });

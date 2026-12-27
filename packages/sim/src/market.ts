@@ -35,6 +35,8 @@ function recordSale(c: RuleContext, sellerId: Id, buyerId: Id, item: string, qty
   emit({ ...c, actorId: sellerId, targetId: buyerId }, 'item_sold', { item, qty, unitPrice, total });
 }
 
+/** The part of an offer that has to sell for its price to stand. */
+const SOLD_WELL = 0.25;
 function askMore(s: WorldState, o: Offer, by: number): void {
   const seller = own(s.characters, o.by);
   if (!seller) return;
@@ -104,7 +106,7 @@ export const takeOffer: ActionKind<'take_offer'> = {
     const me = holderOf(ch), poster = { kind: 'character' as const, id: o.by }, held = { kind: 'offer' as const, id: o.id };
     if (o.side === 'sell') { moveItem(s, held, me, o.item, qty); moveCoins(s, me, poster, total); }
     else { moveItem(s, me, poster, o.item, qty); moveCoins(s, held, me, total); }
-    o.qty -= qty;
+    o.qty -= qty; o.sold = (o.sold ?? 0) + qty;
     if (o.qty === 0) {
       delete s.offers[o.id];
       // Sold out within a day: ask a little more next time.
@@ -321,7 +323,8 @@ export function expireOffers(s: WorldState, events: WorldEvent[]): void {
 function endOffers(s: WorldState, events: WorldEvent[]): void {
   for (const o of Object.values(s.offers)) if (o.expiresTick <= s.tick) {
     closeOffer(s, o);
-    if (o.side === 'sell') askMore(s, o, -1);
+    // Too dear only if hardly any of it went. Everyone used to ask less each day whatever they had sold, down to one coin.
+    if (o.side === 'sell' && (o.sold ?? 0) < ((o.sold ?? 0) + o.qty) * SOLD_WELL) askMore(s, o, -1);
     events.push({ tick: s.tick, type: 'offer_expired', actorId: o.by, data: { item: o.item, qty: o.qty } });
   }
 }
