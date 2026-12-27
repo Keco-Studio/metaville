@@ -174,6 +174,7 @@ function receive(m: ServerMessage): void {
     case 'events': {
       addNews(m.events, name);
       for (const e of m.events) if (e.type === 'disaster_struck') scene.strike(e.data.disaster as Disaster['kind'], e.tick);
+      for (const e of m.events) if (e.type === 'wounded' && e.actorId) scene.pounce(e.actorId, String(e.data.by));
       for (const e of m.events) if (e.type === 'talked' && e.actorId && e.targetId) scene.talk(e.actorId, e.targetId);
       for (const e of m.events) if (e.type === 'talked' && e.actorId) dialogue.say({ who: e.actorId, ...(e.targetId ? { to: e.targetId } : {}), text: String(e.data.text), kind: 'speech', tick: e.tick });
       return caption();

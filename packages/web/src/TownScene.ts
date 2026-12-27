@@ -1,6 +1,6 @@
 import { TICKS_PER_DAY, own, type CharacterView, type Creature, type Disaster, type Id, type Look, type Pile, type Pos, type Season, type ServerMessage, type Weather } from '@metaville/shared';
 import Phaser from 'phaser';
-import { roost } from './pets';
+import { leap, roost } from './pets';
 import { TH, TW, inFront, spot } from './art/angle';
 import { CHUNK, Land, groundJobs } from './art/ground';
 import { spread } from './crowd';
@@ -17,7 +17,7 @@ type Things = Extract<ServerMessage, { t: 'things' }>;
 type Image = Phaser.GameObjects.Image;
 /** Something that glides from tile to tile. */
 const LOOKS_WITHIN = 3.5;
-type Mover = { /** Which way a creature last looked. */ left?: boolean;  sprite: Image; shade: Image; label?: Phaser.GameObjects.Text; feather?: Image; food?: Image; at: Pos; from: Pos; to: Pos; start: number; ms: number; moved: number; seed: number; view?: CharacterView; species?: string;
+type Mover = { /** A blow given or taken: since when, how far off the other is, and which way it knocks them. */ struck?: { at: number; x: number; y: number; away: number }; /** Which way a creature last looked. */ left?: boolean;  sprite: Image; shade: Image; label?: Phaser.GameObjects.Text; feather?: Image; food?: Image; at: Pos; from: Pos; to: Pos; start: number; ms: number; moved: number; seed: number; view?: CharacterView; species?: string;
   /** How far to the side they stand, for others on the same spot. */
   aside?: number;
   /** The building they are in, until when that holds, and what they make there. */
@@ -365,6 +365,15 @@ export class TownScene extends Phaser.Scene {
   }
 
   /** Turns two people to each other for a moment. */
+  /** The nearest beast of that kind leaps at whoever it has wounded. */
+  pounce(who: Id, species: string): void {
+    const m = this.movers.get(who); let beast: Mover | undefined, near = 5;
+    if (!m) return;
+    for (const o of this.movers.values()) if (o.species === species) { const d = Math.hypot(o.at.x - m.at.x, o.at.y - m.at.y); if (d < near) { near = d; beast = o; } }
+    const at = this.time.now, away = beast && beast.at.x > m.at.x ? -1 : 1;
+    m.struck = { at, x: 0, y: 0, away };
+    if (beast) { const [bx, by] = spot(beast.at.x, beast.at.y), [mx, my] = spot(m.at.x, m.at.y); beast.struck = { at, x: mx - bx, y: my - by, away }; }
+  }
   talk(a: Id, b: Id): void { for (const [who, to] of [[a, b], [b, a]] as const) { const m = this.movers.get(who); if (m) m.gaze = { id: to, until: this.time.now + GAZE }; } }
 
   follow(id: Id | null): void { this.followed = id; this.dragged = false; }
@@ -516,12 +525,14 @@ export class TownScene extends Phaser.Scene {
   private drawMover(m: Mover, now: number, zoom: number): void {
     const k = Math.min(1, (now - m.start) / m.ms), v = m.view;
     m.at = { x: m.from.x + (m.to.x - m.from.x) * k, y: m.from.y + (m.to.y - m.from.y) * k };
-    const [middle, y] = spot(m.at.x, m.at.y), x = Math.round(middle + (m.aside ?? 0));
+    const blow = m.struck && leap(now - m.struck.at, calm.matches); if (!blow) delete m.struck;
+    const [middle, y] = spot(m.at.x, m.at.y), x = Math.round(middle + (m.aside ?? 0) + (blow && v ? blow.flinch * m.struck!.away : 0));
     m.sprite.setPosition(x, y).setDepth(this.depthAt(m.at.x, m.at.y));
     m.shade.setPosition(x + 3, y).setAlpha(SHADOW * this.light.shadows);
     if (!v) {
       const hop = k < 1 ? Math.floor(now / 140) % 2 : Math.floor((now + m.seed) / 700) % 2;
       m.sprite.setTexture(this.pics.creature(m.species!, hop, this.lookOf(m.species!))).setFlipX(this.looksLeft(m, k < 1));
+      if (blow) m.sprite.setPosition(x + m.struck!.x * blow.toward, y + m.struck!.y * blow.toward - 14 * blow.toward);
       this.shine(m.sprite);
       return;
     }
@@ -533,7 +544,7 @@ export class TownScene extends Phaser.Scene {
     m.sprite.setTexture(this.pics.person(v, abed ? 'down' : view, abed ? { kind: 'bed' } : pose)).setFlipX(flip && !abed)
       .setAlpha(v.status === 'awake' ? 1 : 0.9);
     // At home they are out of sight. Out of doors they lie on the ground.
-    const inside = !!m.inside && !room, lying = v.status !== 'awake' && !m.inside, own = v.status === 'collapsed' ? 0x8888aa : v.ill ? 0xd2ecc4 : 0xffffff;
+    const inside = !!m.inside && !room, lying = v.status !== 'awake' && !m.inside, own = blow?.red ? 0xff7a6a : v.status === 'collapsed' ? 0x8888aa : v.ill ? 0xd2ecc4 : 0xffffff;
     m.sprite.setVisible(!inside).setAngle(lying ? -90 : 0); m.shade.setVisible(!inside && !abed);
     if (lying) m.sprite.setPosition(x + 28, y - 8);
     this.shine(m.sprite, own);
