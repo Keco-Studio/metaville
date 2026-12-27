@@ -1,4 +1,4 @@
-import { TICKS_PER_DAY, isNight, own, type Action, type ActionError, type ActionName, type Character, type Cond, type Expr, type Pos, type Proposal, type WorldEvent, type WorldState } from '@metaville/shared';
+import { TICKS_PER_DAY, isNight, own, type Action, type ActionError, type ActionName, type Character, type Cond, type Expr, type Id, type Pos, type Proposal, type WorldEvent, type WorldState } from '@metaville/shared';
 import { hunt } from './beasts';
 import { befriend, helpFactor } from './creatures';
 import { FURNISH_PLANKS, PIECES, plainHome, sleepShare } from './furnish';
@@ -236,7 +236,37 @@ export function avoidKey(a: Action): string {
 const jobOf = (s: WorldState, ch: Character, a: Action): Proposal | undefined =>
   a.type === 'work_for' && a.employerId !== 'treasury' ? agreement(s, ch.id, a.employerId) : undefined;
 
+/** How far someone goes for another plant or rock of the same kind when theirs is bare. */
+const NEXT_ONE = 8;
+function nextOne(s: WorldState, ch: Character, targetId: Id): Action | undefined {
+  const bare = own(s.nodes, targetId), near = (n: { pos: Pos }): number => distance(bare!.pos, tile(n.pos));
+  if (!bare || ch.driver === 'human') return undefined;
+  const others = Object.values(s.nodes).filter(n => n.kind === bare.kind && n.amount > 0 && near(n) <= NEXT_ONE).sort((a, b) => near(a) - near(b));
+  return others.map(n => ({ type: 'gather' as const, targetId: n.id })).find(a => actionError(s, ch.id, a) === null);
+}
+
+/** How near a caller has to be to be heard, and how often they have already found the other gone. */
+const EARSHOT = 10, MISSED = 2;
+/** Whom someone is trying to catch, or is speaking to. */
+function wanted(c: Character): Id | null {
+  const cur = c.current, a = cur?.action;
+  if (!cur || !a || (a.type !== 'talk' && a.type !== 'give' && a.type !== 'trade') || !('targetId' in a)) return null;
+  return cur.phase === 'doing' || cur.repaths >= MISSED ? a.targetId : null;
+}
+/** Those calling after somebody, looked up once a tick: mostly there are none. */
+const callers = new WeakMap<WorldState, { tick: number; who: Character[] }>();
+/** Someone close by who wants a word. Those who are after somebody themselves wait only for a lower id, so that no ring of people stands waiting. */
+function caller(s: WorldState, ch: Character): Character | undefined {
+  let now = callers.get(s);
+  if (now?.tick !== s.tick) callers.set(s, now = { tick: s.tick, who: Object.values(s.characters).filter(c => wanted(c) !== null) });
+  if (now.who.length === 0 || ch.driver === 'human') return undefined;
+  const a = ch.current?.action, busy = a?.type === 'talk' || a?.type === 'give' || a?.type === 'trade';
+  return now.who.find(c => c !== ch && wanted(c) === ch.id && distance(ch.pos, tile(c.pos)) <= EARSHOT && (!busy || c.id < ch.id));
+}
+
 export function fail(s: WorldState, events: WorldEvent[], ch: Character, error: ActionError, a?: Action): void {
+  const other = error === 'empty' && a?.type === 'gather' ? nextOne(s, ch, a.targetId) : undefined;
+  if (other) { ch.current = null; ch.plan.unshift(other); return; }
   // A job that cannot be done is called off, and the wage goes back at once.
   const job = a && jobOf(s, ch, a);
   if (job) closeProposal(s, job);
@@ -277,6 +307,8 @@ export function advance(s: WorldState, events: WorldEvent[], ch: Character): voi
   if (!s.rules.actions[cur.action.type].enabled) return fail(s, events, ch, 'not_enabled', cur.action);
   if (--cur.ticksLeft > 0) return;
   if (cur.phase === 'doing') return complete(s, events, ch, cur.action);
+  const calling = caller(s, ch);
+  if (calling) { lookAt(ch, tile(calling.pos)); cur.ticksLeft = 1; return; }
   const next = cur.path[0];
   if (!next || !isWalkable(s, next)) return approach(s, events, ch);
   ch.facing = next.x > ch.pos.x ? 'right' : next.x < ch.pos.x ? 'left' : next.y > ch.pos.y ? 'down' : 'up';

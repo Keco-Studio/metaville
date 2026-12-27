@@ -39,6 +39,9 @@ export function doing(s: WorldState, c: Character): string {
   if (c.status === 'asleep') return 'sleeping';
   if (!c.current) return 'thinking';
   const what = describe(s, c.current.action), a = c.current.action;
+  // They stand still for it, unless someone else is steering them.
+  const speaker = c.current.phase === 'walking' && c.driver !== 'human' ? Object.values(s.characters).find(o => o.current?.phase === 'doing' && o.current.action.type === 'talk' && o.current.action.targetId === c.id && distance(c.pos, tile(o.pos)) <= 10) : undefined;
+  if (speaker && a.type !== 'talk' && a.type !== 'give' && a.type !== 'trade') return `listening to ${speaker.name}`;
   if (a.type === 'work_for' && a.employerId !== 'treasury' && c.current.phase === 'doing') {
     const boss = own(s.characters, a.employerId)?.name ?? 'someone', site = jobSite(s, c, a.employerId);
     if (!site) return `asking ${boss} for work`;
