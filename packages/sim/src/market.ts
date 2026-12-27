@@ -110,6 +110,8 @@ function hand(s: WorldState, from: Holder & Purse, to: Holder & Purse, b: Bundle
 
 /** What is in a bundle, in words. */
 export const goodsText = (b: Bundle): string => [b.item && `${b.qty} ${b.item}`, b.coins > 0 && `${b.coins} coins`].filter(Boolean).join(' and ') || 'nothing';
+/** The same exchange seen from the other side, whatever the price. */
+const mirrors = (p: Proposal, give: Bundle, want: Bundle): boolean => p.give.item === want.item && p.give.qty === want.qty && p.want.item === give.item && p.want.qty === give.qty;
 const alike = (a: Bundle, b: Bundle): boolean => a.item === b.item && a.qty === b.qty && a.coins === b.coins;
 export const trade: ActionKind<'trade'> = {
   reach: (s, _ch, a) => personReach(s, 'accept' in a ? own(s.proposals, a.accept)?.from ?? '' : a.targetId, 3),
@@ -127,6 +129,7 @@ export const trade: ActionKind<'trade'> = {
   coins: (s, _ch, a) => ('accept' in a ? own(s.proposals, a.accept)?.want.coins ?? 0 : a.give.coins),
   finish: (c, ch, a) => {
     const s = c.state;
+    let met: Proposal | undefined;
     if (!('accept' in a)) {
       // Nothing is asked for, so there is nothing to answer. Debts stood unpaid while the coins waited to be accepted.
       if (a.want.item === null && a.want.coins === 0) {
@@ -135,14 +138,19 @@ export const trade: ActionKind<'trade'> = {
         return note(c, 'traded', { got: goodsText(a.want), gave: goodsText(a.give) });
       }
       // Said again, a proposal waits longer; they may be accepting it right now. On other terms it takes the place of the one before.
-      const before = Object.values(s.proposals).filter(p => p.kind === 'trade' && p.from === ch.id && p.to === a.targetId), same = before.find(p => alike(p.give, a.give) && alike(p.want, a.want));
-      if (same) { same.expiresTick = s.tick + PROPOSAL_TICKS; return note(c, 'trade_proposed', { proposal: same.id }); }
+      const before = Object.values(s.proposals).filter(p => p.kind === 'trade' && p.from === ch.id && p.to === a.targetId),
+        same = before.find(p => alike(p.give, a.give) && alike(p.want, a.want));
+      // The other has offered the same or better already: that is a deal. Two people once took each other's offer, and one paid twice.
+      met = Object.values(s.proposals).find(p => p.kind === 'trade' && p.from === a.targetId && p.to === ch.id && mirrors(p, a.give, a.want) && a.give.coins >= p.want.coins && a.want.coins <= p.give.coins);
+      if (!met && same) { same.expiresTick = s.tick + PROPOSAL_TICKS; return note(c, 'trade_proposed', { proposal: same.id }); }
       for (const p of before) closeProposal(s, p);
-      const id = propose(s, 'trade', ch.id, a.targetId, a.give, a.want);
-      hand(s, holderOf(ch), { kind: 'proposal', id }, a.give);
-      return note(c, 'trade_proposed', { proposal: id });
+      if (!met) {
+        const id = propose(s, 'trade', ch.id, a.targetId, a.give, a.want);
+        hand(s, holderOf(ch), { kind: 'proposal', id }, a.give);
+        return note(c, 'trade_proposed', { proposal: id });
+      }
     }
-    const p = s.proposals[a.accept]!, from = s.characters[p.from]!, held = { kind: 'proposal' as const, id: p.id };
+    const p = met ?? s.proposals['accept' in a ? a.accept : '']!, from = s.characters[p.from]!, held = { kind: 'proposal' as const, id: p.id };
     if (p.kind === 'work') {
       moveCoins(s, holderOf(ch), held, p.want.coins);
       const job = { type: 'work_for' as const, employerId: ch.id, wage: p.want.coins }, now = from.current?.action;
@@ -156,6 +164,7 @@ export const trade: ActionKind<'trade'> = {
     hand(s, held, holderOf(ch), p.give);
     hand(s, holderOf(ch), holderOf(from), p.want);
     delete s.proposals[p.id];
+    for (const x of Object.values(s.proposals)) if (x.kind === 'trade' && x.from === ch.id && x.to === from.id && mirrors(x, p.give, p.want)) closeProposal(s, x);
     relate(ch.relationships, from.id, 2); relate(from.relationships, ch.id, 2);
     const goods = (b: Bundle): boolean => b.item !== null && b.coins === 0, money = (b: Bundle): boolean => b.item === null && b.coins > 0;
     if (goods(p.give) && money(p.want)) recordSale(c, from.id, ch.id, p.give.item!, p.give.qty, p.want.coins);
