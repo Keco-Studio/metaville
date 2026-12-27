@@ -39,7 +39,8 @@ function show(m: Me): void {
     const lines = [...m.events].reverse().flatMap(e => { const x = sentence(e, id => (id && m.names[id]) || 'Someone'); return x ? [`${when(e.tick)}: ${x}`] : []; });
     $('events').replaceChildren(...(lines.length > 0 ? lines : ['Nothing to tell yet.']).map(l => { const li = document.createElement('li'); li.textContent = l; return li; }));
   }
-  $('spending').textContent = `${usd(m.spentToday)} of ${usd(m.limit)} spent today. ${m.estimate.from === 'own' ? `At this pace a day costs about ${usd(m.estimate.perDay)}.` : `A day usually costs about ${usd(m.estimate.perDay)}.`}`;
+  const spent = usd(m.spentToday);
+  $('spending').textContent = `${spent[0]!.toUpperCase()}${spent.slice(1)} of ${usd(m.limit)} spent today. ${m.estimate.from === 'own' ? `At this pace a day costs about ${usd(m.estimate.perDay)}.` : `A day usually costs about ${usd(m.estimate.perDay)}.`}`;
   $('has-key').textContent = m.keyAdded ? `Key added on ${day(m.keyAdded)}.` : 'No key.'; $('drop-key').hidden = !m.hasKey; $('retry').hidden = !(m.hasKey && (m.trouble === 'key' || m.trouble === 'balance'));
   // Only once, so that nothing is pulled away while it is being typed.
   if (first) { first = false; $<HTMLInputElement>('dollars').value = String(m.limit); $<HTMLInputElement>('instructions').value = m.instructions; if (c) { $<HTMLInputElement>('personality').value = c.personality; setGoals($('goals'), c.goals); } }

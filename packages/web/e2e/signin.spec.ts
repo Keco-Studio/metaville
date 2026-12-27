@@ -10,3 +10,10 @@ test('asking for a link says what happens next, against the real server', async 
   await page.goto('/signin.html'); await page.getByLabel('Your email address').fill('nonsense'); await page.getByRole('button', { name: 'Send me a link' }).click(); await expect(page.getByRole('status')).toContainText('does not look like an email address');
   await page.getByLabel('Your email address').fill(`p${Date.now()}@example.com`); await page.keyboard.press('Enter'); await expect(page.getByRole('status')).toContainText('Look in your mail'); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+test('the page says what joining is and what it takes, before it asks for anything', async ({ page }) => {
+  await page.goto('/signin.html'); const what = page.locator('#what');
+  for (const words of ['someone of your own', 'take the controls', 'DeepSeek key', 'no password']) await expect(what).toContainText(words);
+  expect((await what.boundingBox())!.y).toBeLessThan((await page.getByLabel('Your email address').boundingBox())!.y);
+  // Whoever comes from their mail knows all that.
+  await page.goto('/'); await page.goto('/signin.html#abc'); await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible(); await expect(what).toBeHidden();
+});
