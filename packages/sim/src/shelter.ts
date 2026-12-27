@@ -1,4 +1,4 @@
-import { hourOf, own, type Action, type Building, type Character, type Pos, type WorldState } from '@metaville/shared';
+import { hourOf, own, type Action, type Building, type Character, type Disaster, type Pos, type WorldState } from '@metaville/shared';
 import { usable } from './kinds';
 import { distance, footprint, isWalkable } from './path';
 import { int, pick } from './rng';
@@ -45,10 +45,31 @@ export function answer(s: WorldState, by: Character, asked: Character, text: str
     : asked.coins < 10 ? 'I have hardly a coin left, to be honest.' : asked.needs.energy < 40 ? 'Tired, but well.' : asked.coins >= 150 ? 'Very well. I cannot complain about business.' : 'Well enough, thank you.';
   asked.current = null; asked.plan.unshift({ type: 'talk', targetId: by.id, text: how });
 }
+const OF_WORK: Record<string, string> = {
+  farmer: 'I have been thinking about the fields.', miller: 'I still hear the millstones turning.', baker: 'The oven will want lighting early again.', fisher: 'You need patience for fish, I always say.',
+  woodcutter: 'My arms know every tree in that forest.', miner: 'It is good to see the sky after the mine.', carpenter: 'I look at every table and see how it was made.', cook: 'A good soup cannot be hurried.',
+  healer: 'I would rather see people here than in my sickbed.', forager: 'You would not believe what grows out there.', hunter: 'You have to be quiet out there, with the beasts.',
+};
+const MANY: Record<string, string> = { plank: 'planks', tool: 'tools', meal: 'hot meals' };
+const COMING: Record<Disaster['kind'], string> = { blight: 'A blight', flood: 'A flood', wildfire: 'A wildfire', quake: 'An earthquake' };
+/** What there is to tell besides: what they sell, who is unwell, how their house is, what is on its way. */
+function tidings(s: WorldState, ch: Character, other: Character): string[] {
+  const out: string[] = [], work = own(OF_WORK, ch.job), home = own(s.buildings, ch.homeId);
+  if (work) out.push(work);
+  const sells = Object.values(s.offers).find(o => o.by === ch.id && o.side === 'sell');
+  if (sells) out.push(`I am selling ${own(MANY, sells.item) ?? (own(s.rules.items, sells.item)?.name ?? sells.item).toLowerCase()} at the market, ${sells.unitPrice} coin${sells.unitPrice === 1 ? '' : 's'} apiece.`);
+  const unwell = Object.values(s.characters).find(c => c.id !== ch.id && c.id !== other.id && (c.hurtUntil !== undefined || c.illUntil !== undefined));
+  if (unwell) out.push(`Poor ${unwell.name} has ${unwell.hurtUntil !== undefined ? 'a wound to heal' : 'a cold'}, I hear.`);
+  if (home && home.ownerId === ch.id && home.condition < 50) out.push('The roof at home wants mending.');
+  else if (home && home.ownerId === ch.id && home.comfort) out.push('It is getting quite cosy at my place.');
+  const coming = Object.values(s.disasters)[0];
+  if (coming) out.push(`${COMING[coming.kind]} is on its way, they say.`);
+  return out;
+}
 /** A few words between two people who live by habit. Only what is so. */
 function smallTalk(s: WorldState, ch: Character, other: Character): string {
   const felt = [ch.hurtUntil !== undefined && 'That wound of mine still hurts.', ch.illUntil !== undefined && 'I cannot shake off this cold.', ch.needs.energy < 40 && 'I am tired tonight.', ch.coins < 10 && 'I am short of coins again.'].filter(x => x !== false);
-  return pick(s.rng, [`Good ${isEvening(s) ? 'evening' : 'day'}, ${other.name}.`, OF_WEATHER[s.weather.kind], OF_SEASON[s.season], `${ASKING}, ${other.name}?`, ...felt]);
+  return pick(s.rng, [`Good ${isEvening(s) ? 'evening' : 'day'}, ${other.name}.`, OF_WEATHER[s.weather.kind], OF_SEASON[s.season], `${ASKING}, ${other.name}?`, ...felt, ...tidings(s, ch, other)]);
 }
 
 /** The building someone is resting, thinking or having a bite in: until the rain or snow is over, or of an evening at the inn. */

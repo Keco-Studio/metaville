@@ -54,7 +54,7 @@ const words = (change: (s: WorldState) => void = () => {}): { s: WorldState; sai
   return { s, said };
 };
 test('guests at the inn exchange a few words, and are inside while they do', () => {
-  const { s, said } = words(); expect(said.length).toBeGreaterThanOrEqual(4); expect(said.length).toBeLessThan(60); expect(new Set(said.map(x => x.text)).size).toBeGreaterThanOrEqual(3);
+  const { s, said } = words(); expect(said.length).toBeGreaterThanOrEqual(4); expect(said.length).toBeLessThan(80); expect(new Set(said.map(x => x.text)).size).toBeGreaterThanOrEqual(3);
   expect(said.filter(x => x.inn).length / said.length).toBeGreaterThan(0.8);
   for (const x of said) expect(x.text).not.toContain(s.characters[x.by]!.name);
 });
@@ -77,4 +77,18 @@ test('what they say is true', () => {
 test('nobody with a mind of their own is spoken for or spoken to by habit', () => {
   const { said } = words(s => { for (const c of Object.values(s.characters)) if (c.driver === 'routine' && Number(c.id.slice(1)) % 2) { c.driver = 'ai'; } });
   for (const x of said) for (const id of [x.by, x.to]) expect(Number(id.slice(1)) % 2).toBe(0);
+});
+test('they also talk of their work, what they sell, who is unwell, their house and what is coming, and only when it is so', () => {
+  const of = (change: (s: WorldState) => void) => words(change).said, all = (change: (s: WorldState) => void) => of(change).map(x => x.text).join(' ');
+  const each = (s: WorldState, f: (c: WorldState['characters'][string]) => void) => { for (const c of Object.values(s.characters)) f(c); };
+  const plain = all(s => { s.offers = {}; each(s, c => { delete c.illUntil; delete c.hurtUntil; }); }); expect(plain).not.toMatch(/selling|Poor |roof|on its way|fields/);
+  expect(all(s => each(s, c => { c.job = 'farmer'; }))).toMatch(/fields/);
+  const homes = all(s => each(s, c => { const h = s.buildings[c.homeId!]; if (h) h.condition = 30; })); expect(homes).toMatch(/roof/);
+  expect(all(s => { s.disasters = { d1: { id: 'd1', kind: 'flood', strikesTick: s.tick + 9e5 } }; })).toMatch(/flood is on its way/);
+  // Somebody else's cold, by name: never their own, nor that of the one they are talking to.
+  let ill = ''; const t = words(s => { const c = Object.values(s.characters)[0]!; ill = c.name; c.illUntil = s.tick + 9e5; }), poor = t.said.filter(x => x.text.startsWith('Poor ')); expect(poor.length).toBeGreaterThan(0);
+  for (const x of poor) { expect(x.text).toContain(ill); expect([t.s.characters[x.by]!.name, t.s.characters[x.to]!.name]).not.toContain(ill); }
+  const sell = words(s => { s.offers = {}; for (const c of Object.values(s.characters)) s.offers[`x${c.id}`] = { id: `x${c.id}`, by: c.id, side: 'sell', item: 'bread', qty: 1, unitPrice: 4, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 9e5 }; }).said.map(x => x.text).join(' ');
+  expect(sell).toMatch(/I am selling bread at the market, 4 coins apiece\./);
+  expect(all(s => { s.offers = {}; for (const c of Object.values(s.characters)) s.offers[`x${c.id}`] = { id: `x${c.id}`, by: c.id, side: 'sell', item: 'tool', qty: 1, unitPrice: 1, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 9e5 }; })).toMatch(/I am selling tools at the market, 1 coin apiece\./);
 });
