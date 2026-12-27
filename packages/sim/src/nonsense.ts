@@ -1,7 +1,7 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR, own, type Action, type Character, type Id, type RuleChange, type WorldState } from '@metaville/shared';
 import { actionError } from './actions';
 import { audit } from './audit';
-import { countItem, createItem, type Holder } from './inventory';
+import { countItem, createItem, destroyItem, type Holder } from './inventory';
 import { lawful } from './laws';
 import { STEP_TICKS, leastTicks } from './principles';
 import { distance, findPath, footprint, isWalkable, tile } from './path';
@@ -84,7 +84,9 @@ const daily = (...effects: object[]): RuleChange => ({ in: 'triggers', key: 'non
 
 export const EXPERIMENTS: Experiment[] = [
   { id: 'build_with_nothing', principle: 'conservation', question: 'Can a house go up from nothing?', attempt: t => {
-    const id = t.site(t.a); t.a.job = 'carpenter'; for (const i of ['plank', 'stone', 'wood']) if (t.has(t.a, i) > 0) t.a.items = t.a.items.filter(k => k.item !== i);
+    const id = t.site(t.a); t.a.job = 'carpenter';
+    // Whatever the laws say a house is made of, they have none of it.
+    for (const i of Object.keys(t.s.rules.buildings.house?.cost ?? {})) if (t.has(t.a, i) > 0) destroyItem(t.s, mine(t.a.id), i, t.has(t.a, i));
     for (let i = 0; i < 2; i++) t.act(t.a, { type: 'build', siteId: id }); if (t.s.buildings[id]!.site?.step !== 0) return 'a house went up without any material'; t.stock(t.a); t.goesOn(t.a, id); return null; } },
   { id: 'build_untrained', principle: 'knowledge', question: 'Can somebody who never learned it build a house alone?', attempt: t => {
     const id = t.site(t.a); t.stock(t.a); for (let i = 0; i < 6; i++) t.act(t.a, { type: 'build', siteId: id }); const step = t.s.buildings[id]!.site?.step;
@@ -111,7 +113,7 @@ export const EXPERIMENTS: Experiment[] = [
     const n = nextArea(t.s, t.a); if (!n) throw new Skip('nothing calls for ground to be set aside');
     return t.refused(t.a, { type: 'build', area: n.use, at: { x: n.x, y: n.y }, w: n.w, h: n.h, why: n.why }, () => { office.holders = []; }, `a ${t.a.job} may set ground aside without being asked to`); } },
   { id: 'build_against_the_plan', principle: 'ownership', question: 'Can a house be built where the town wants its square?', attempt: t => {
-    const at = t.ground(); t.a.homeId = null; t.s.plan = { areas: {} }; 
+    const at = t.ground(); t.a.homeId = null; t.s.plan = { areas: {} };
     return t.refused(t.a, { type: 'build', kind: 'house', at, why: 'a home' }, () => { t.s.plan = { areas: { square: { x: Math.max(0, at.x - 3), y: Math.max(0, at.y - 3), w: 12, h: 12, by: t.b.id, why: 'a square', against: [] } } }; }, 'a house may go up on ground that is set aside for the square'); } },
   { id: 'use_half_built', principle: 'causality', question: 'Can a building be used before it is finished?', attempt: t => {
     const r = Object.entries(t.s.rules.recipes).find(([, x]) => x.building); if (!r) throw new Skip('nothing is made in a building');

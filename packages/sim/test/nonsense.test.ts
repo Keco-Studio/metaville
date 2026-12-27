@@ -1,7 +1,7 @@
 import type { WorldState } from '@metaville/shared';
 import { afterEach, expect, test, vi } from 'vitest';
 import * as actions from '../src/actions';
-import { EXPERIMENTS, createWorld, hashState, probe } from '../src/index';
+import { EXPERIMENTS, createItem, createWorld, hashState, lawful, probe } from '../src/index';
 import * as offices from '../src/offices';
 import { run } from './helpers';
 
@@ -35,3 +35,11 @@ for (const land of ['settled', 'wild'] as const) for (const people of [10, 11, 2
 test('a builder who gets nowhere with everything at hand proves nothing', () => {
   const s = createWorld(1, 11, 'wild'); s.rules.actions.build.enabled = false; const p = probe(s, EXPERIMENTS.filter(e => ['build_with_nothing', 'build_untrained'].includes(e.id))); expect(p.tried).toBe(0); expect(p.skipped).toHaveLength(2);
 });
+for (const cost of [{ grain: 4, wood: 6, stone: 3 }, { ore: 4, plank: 6 }, { berries: 2, wood: 4 }]) test(`no false alarm where a law builds houses of ${Object.keys(cost).join(', ')}, whatever people carry`, () => {
+  for (const land of ['settled', 'wild'] as const) for (const seed of [1, 2, 3]) {
+    const s = createWorld(seed, 11, land), r = lawful(s, [{ in: 'buildings', key: 'house', to: { ...s.rules.buildings.house!, cost } }]); if (!r.ok) throw new Error(r.reason); s.rules = r.rules;
+    for (const id in s.characters) for (const item of Object.keys(cost)) createItem(s, { kind: 'character', id }, item, 4);
+    const before = hashState(s), p = probe(s); expect(p.findings, `${land} ${seed}`).toEqual([]); expect(p.skipped).toEqual([]); expect(hashState(s)).toBe(before);
+  }
+});
+test('a house that really costs nothing is found', () => { expect(broken(s => { s.rules.buildings.house!.cost = {}; })).toContain('build_with_nothing'); });

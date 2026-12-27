@@ -205,9 +205,15 @@ export class TownScene extends Phaser.Scene {
     if (this.last) this.setThings(this.last);
   }
 
+  /** Puts the lights out where nobody needs them. Goes by the clock too, so it is looked at whenever that moves on. */
+  private darken(): void {
+    const dark = new Set([...unlit(hoursOf(this.tick), (this.last ?? this.world)?.buildings.map(b => b.id) ?? [], [...this.movers.values()].flatMap(m => m.view ?? []))].map(b => `building-${b}`));
+    if (dark.size !== this.dark.size || [...dark].some(d => !this.dark.has(d))) { this.dark = dark; document.body.dataset.dark = [...dark].map(d => d.replace('building-', '')).join(' '); this.setLight(); }
+  }
   setTime(tick: number): void {
     const before = this.light.sky;
     this.tick = tick;
+    this.darken();
     this.light = lightAt(hoursOf(tick), hazeOf(this.weather, this.pics.season), cloudOf(this.weather));
     this.sky?.setFillStyle(this.light.sky);
     if (this.light.sky !== before) for (const i of [...[...this.things.values()].map(o => o.image), ...this.turning, ...this.pets.map(p => p.sprite)]) this.shine(i);
@@ -368,8 +374,6 @@ export class TownScene extends Phaser.Scene {
   move(characters: CharacterView[], creatures: Creature[]): void {
     for (const c of characters) this.place(c.id, c.pos, c);
     for (const a of creatures) this.place(a.id, a.pos, undefined, a.species);
-    const dark = new Set([...unlit(hoursOf(this.tick), (this.last ?? this.world)?.buildings.map(b => b.id) ?? [], [...this.movers.values()].flatMap(m => m.view ?? []))].map(b => `building-${b}`));
-    if (dark.size !== this.dark.size || [...dark].some(d => !this.dark.has(d))) { this.dark = dark; this.setLight(); }
   }
 
   private lookOf(species: string): Look | undefined { return this.world && own(this.world.looks.species, species); }
