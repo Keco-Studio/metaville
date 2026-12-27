@@ -4,7 +4,7 @@ import { rhythm, type Digest, type PastLaw } from './digest';
 import type { Line } from './line';
 import { townNews } from './news';
 import type { Message } from './prices';
-import { decisionPrompt, reviewPrompt, revisePrompt } from './worldPrompt';
+import { copied, decisionPrompt, reviewPrompt, revisePrompt } from './worldPrompt';
 import { readObject } from './reply';
 import { readDecision, readProposal, type WorldProposal } from './worldReply';
 
@@ -80,6 +80,8 @@ export class WorldMind {
     const failure = await this.ask(s, 'review', REVIEW_TOKENS, reviewPrompt(s, this.digest(s)), gone, async (text, reservation) => {
       const r = readProposal(s, text);
       if (!r.ok) { this.o.unusable(reservation); return last = r.why; }
+      // Twice the town got the very mushrooms that the instructions only show the form with.
+      if (copied(r.proposal)) { this.o.unusable(reservation); return last = 'That is only an example of the form. Propose something of your own that answers what you see in this town, or do nothing'; }
       const no = await this.carryOut(s, r.proposal, gone);
       if (no) last = no;
       return no;

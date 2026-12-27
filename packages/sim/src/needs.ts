@@ -25,18 +25,39 @@ const TRADES: Record<string, [kind: string, trouble: string, times: number, why:
   healer: ['healer', 'untreated', 2, n => `${n} times somebody lay ill or hurt and there was nothing to give them`],
 };
 
+const badNights = (nights: number, wet: number): string => `${nights} bad nights in a hut${wet ? `, ${wet} of them with the rain coming in` : ''}`;
+const noMarket = (stuck: number): string => `${stuck} people have goods and nowhere to sell them`;
+
 export type Reason = { kind: string; why: string };
 /** What someone has a reason to begin now, and the reason. */
 export function reasonToBuild(s: WorldState, ch: Character): Reason | null {
   if (!isNewLand(s)) return null;
   const stuck = people(s, 'unsold');
-  if (had(ch, 'unsold') > 0 && stuck >= STUCK && !begun(s, 'market')) return { kind: 'market', why: `${stuck} people have goods and nowhere to sell them` };
+  if (had(ch, 'unsold') > 0 && stuck >= STUCK && !begun(s, 'market')) return { kind: 'market', why: noMarket(stuck) };
   const nights = had(ch, 'rough_night'), wet = had(ch, 'wet_night');
-  if (nights + wet >= patience(ch) && own(s.buildings, ch.homeId)?.kind === 'hut') return { kind: 'house', why: `${nights} bad nights in a hut${wet ? `, ${wet} of them with the rain coming in` : ''}` };
+  if (nights + wet >= patience(ch) && own(s.buildings, ch.homeId)?.kind === 'hut') return { kind: 'house', why: badNights(nights, wet) };
   const t = own(TRADES, ch.job);
   if (!t || begun(s, t[0])) return null;
   const n = together(s, t[1]);
   return n >= t[2] ? { kind: t[0], why: t[3](n) } : null;
+}
+/**
+ * Why a building of this kind is called for, as it really happened, whoever wants to begin it. Null if nothing calls for it.
+ * Undefined for a kind that nobody has kept count for, such as one a law brought: then their own words have to do.
+ */
+export function causeFor(s: WorldState, ch: Character, kind: string): string | null | undefined {
+  const home = own(s.buildings, ch.homeId);
+  if (kind === 'house' || kind === 'hut') {
+    if (Object.values(s.buildings).some(b => b.site && b.ownerId === ch.id && b.kind === kind)) return null;
+    if (!home) return 'they have no home of their own';
+    const nights = had(ch, 'rough_night'), wet = had(ch, 'wet_night');
+    return kind === 'house' && home.kind === 'hut' && nights + wet >= NIGHTS ? badNights(nights, wet) : null;
+  }
+  if (kind === 'market') { const stuck = people(s, 'unsold'); return stuck >= STUCK && !begun(s, kind) ? noMarket(stuck) : null; }
+  const t = Object.values(TRADES).find(x => x[0] === kind);
+  if (!t) return undefined;
+  const n = together(s, t[1]);
+  return n >= t[2] && !begun(s, kind) ? t[3](n) : null;
 }
 /** What someone is in the middle of building, or is needed for: their own site, or a market when they have goods to sell. */
 export function siteOf(s: WorldState, ch: Character): Building | undefined {

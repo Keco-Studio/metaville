@@ -1,7 +1,7 @@
 import type { Input, RuleChange, WorldEvent } from '@metaville/shared';
 import { applyTick, defaultRules, type TrialResult } from '@metaville/sim';
 import { expect, test } from 'vitest';
-import { Budget, Line, WorldMind, type Answer, type Failure, type Message, type PastLaw, type WorldHistory } from '../src/index';
+import { Budget, EXAMPLES, Line, WorldMind, type Answer, type Failure, type Message, type PastLaw, type WorldHistory } from '../src/index';
 import { marketWorld } from '../../sim/test/helpers';
 import { testStore } from './memoryStore';
 
@@ -60,6 +60,16 @@ test('what was refused or broke the world is not tried again', async () => {
 test('with too little money left it says so, and does not blame DeepSeek', async () => {
   const t = town([law()], [good], 0.0001); await t.step(2); expect(t.calls).toEqual([]); expect(t.h.notes.at(-1)!.text).toBe("Skipped: today's money is used up.");
   t.s.tick = 35_999; await t.step(2); expect(t.h.notes).toHaveLength(2); expect(t.h.notes.at(-1)!.text).toBe("Skipped: today's money is used up.");
+});
+test('the examples in its instructions are not ideas of its own, whatever name it gives them', async () => {
+  const shown = EXAMPLES.find(e => e.do === 'content')! as Extract<(typeof EXAMPLES)[number], { do: 'content' }>, own = { do: 'nothing', reason: 'Then I wait.' };
+  const t = town([shown, { ...shown, title: 'Something in the grass' }, own]);
+  for (const [i, kind] of ['mill', 'inn'].entries()) t.s.buildings[`b${50 + i}`] = { id: `b${50 + i}`, kind, pos: { x: 1 + 5 * i, y: 9 }, ownerId: null, condition: 100 };
+  t.s.nodes.n50 = { id: 'n50', kind: 'field', pos: { x: 10, y: 2 }, amount: 5, ownerId: null }; await t.step(2);
+  expect(t.tried).toEqual([]); expect(t.laws()).toEqual([]); expect(t.asked(1)).toContain('only an example'); expect(t.asked(2)).toContain('only an example'); expect(t.h.notes.at(-1)!.text).toContain('Then I wait.');
+  const u = town([EXAMPLES.find(e => e.do === 'idea')!, own]); await u.step(2); expect(u.h.wishes).toEqual([]);
+  // Rain is rain: what nature does is not somebody's invention.
+  const v = town([EXAMPLES[0]!]); await v.step(2); expect(v.calls).toHaveLength(1);
 });
 test('nature happens without a trial, and an idea is kept for the owner and changes nothing', async () => {
   const t = town([{ do: 'nature', reason: 'Dry.', input: { kind: 'set_weather', weather: 'rain', hours: 3 } }, { do: 'idea', text: 'Boats' }]);

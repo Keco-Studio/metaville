@@ -1,11 +1,11 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Building, type Character, type Id, type Law, type Offer, type Pos, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
+import { SITE_STEPS, has, isBuilder, isShared, missing, placeFor, reasonToBuild, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
 
 export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[]; /** Coins and goods handed over for nothing back, within a day. */ paid?: string[] };
 
 const SIGHT = 12;
-const PEOPLE = 12, SELL = 12, BUY = 6, NOTES = 8, PLACES = 16, PILES = 5, CREATURES = 3, EACH = 2, REQUESTS = 6;
+const PEOPLE = 12, SELL = 12, BUY = 6, NOTES = 8, PLACES = 16, PILES = 5, CREATURES = 3, EACH = 2, REQUESTS = 6, SITES = 4;
 
 /** Someone's words, made safe to put between quotation marks: one line, and no way out of the quotation. */
 export const quoted = (text: string, max = 200): string => oneLine(text.replace(/["“”„«»`]/g, "'"), max);
@@ -33,7 +33,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
 
   const items = [...new Set(me.items.map(k => k.item))].map(i => `${have(i)} ${i}`).join(', ');
   const home = own(s.buildings, me.homeId), job = hired(s, id);
-  const mine = Object.values(s.buildings).filter(b => b.ownerId === id && (b !== home || b.condition < 60));
+  const mine = Object.values(s.buildings).filter(b => b.ownerId === id && !b.site && (b !== home || b.condition < 60));
   const fields = Object.values(s.nodes).filter(n => n.ownerId === id);
 
   return [
@@ -43,7 +43,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
     section('Already paid or given, with nothing owed back for it', recall.paid ?? []),
     section('Coming laws', Object.values(s.laws).map(l => comingLaw(s, l, id))),
     section('You now', [
-      `Day ${dayOf(s.tick)}, ${String(h).padStart(2, '0')}:00${isNight(s.tick) ? ', night, when most people sleep' : h >= 17 ? ', evening: people meet at the inn until 21:00' : ''}. It is ${s.season}, ${WEATHER[s.weather.kind]}.`,
+      `Day ${dayOf(s.tick)}, ${String(h).padStart(2, '0')}:00${isNight(s.tick) ? ', night, when most people sleep' : h >= 17 && has(s, 'inn') ? ', evening: people meet at the inn until 21:00' : ''}. It is ${s.season}, ${WEATHER[s.weather.kind]}.`,
       ...Object.values(s.disasters).map(d => `A ${d.kind} is coming ${inTime(d.strikesTick - s.tick)}.`),
       `Food ${level(me.needs.fed, 'very hungry', 'hungry')}, energy ${level(me.needs.energy, 'exhausted', 'tired')}, health ${level(me.needs.health, 'in danger', 'unwell')}.`,
       `You have ${me.coins} coins and carry ${items || 'nothing'}.`,
@@ -75,7 +75,8 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
     section('People near you', here.map(c => [`${nameOf(s, c.id)} (${c.id}), ${quoted(c.job, 30)}, ${far(c.pos)} tiles away`, c.status !== 'awake' && c.status, c.illUntil !== undefined && 'has a cold', c.hurtUntil !== undefined && 'wounded', feeling(own(me.relationships, c.id) ?? 0)].filter(Boolean).join(', '))),
     section('Others in town', [people.filter(c => !seen.has(c.id)).slice(0, 24).map(c => `${nameOf(s, c.id)} (${c.id}${c.status === 'asleep' ? ', asleep' : ''})`).join(', ')]),
     section('How people are', [inNeed(s, id)]),
-    section('Places in town', Object.values(s.buildings).filter(b => b.kind !== 'house').slice(0, PLACES).map(b => `${placeName(s, b.id, id)} (${b.id}), at x ${b.pos.x}, y ${b.pos.y}, ${far(b.pos)} tiles${barred(s, me, b) ? `, for ${nameOf(s, b.ownerId!)} only` : ''}`)),
+    section('Places in town', Object.values(s.buildings).filter(b => b.kind !== 'house' && b.kind !== 'hut' && !b.site).slice(0, PLACES).map(b => `${placeName(s, b.id, id)} (${b.id}), at x ${b.pos.x}, y ${b.pos.y}, ${far(b.pos)} tiles${barred(s, me, b) ? `, for ${nameOf(s, b.ownerId!)} only` : ''}`)),
+    building(s, me),
     market(s, me),
     section('Within reach', [
       ...Object.keys(s.rules.nodes).flatMap(kind => near(s.nodes).filter(n => n.kind === kind && n.amount > 0 && !actionError(s, id, { type: 'gather', targetId: n.id })).slice(0, EACH)
@@ -92,6 +93,31 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
     })),
     townWork(s),
   ].filter(Boolean).join('\n\n');
+}
+
+/** What somebody has a reason to build, and how far along what they have to do with is. */
+function building(s: WorldState, me: Character): string {
+  if (!s.rules.actions.build.enabled) return '';
+  const lines: string[] = [], wage = Number(s.rules.values['work.public_wage']), write = (a: object): string => JSON.stringify({ type: 'build', ...a });
+  const reason = siteOf(s, me) ? null : reasonToBuild(s, me), at = reason && placeFor(s, me, reason.kind);
+  if (reason && at) lines.push(`You have a reason to build a ${kindName(reason.kind)}: ${reason.why}. It takes ${list(Object.entries(s.rules.buildings[reason.kind]!.cost))}, which can come later. Mark out the ground: ${write({ kind: reason.kind, at, why: reason.why })}`);
+  const sites = Object.values(s.buildings).filter(b => b.site && (b.ownerId === me.id || isShared(b.kind) || b.site.builder === me.id)).slice(0, SITES);
+  for (const b of sites) {
+    const { step, builder } = b.site!, lacks = missing(s, b), no = siteRefusal(s, b, me), guest = own(s.characters, builder ?? null), its = b.ownerId === me.id ? `Your ${kindName(b.kind)}` : isShared(b.kind) || !b.ownerId ? `The ${kindName(b.kind)}` : `${nameOf(s, b.ownerId)}'s ${kindName(b.kind)}`;
+    const next = !no ? `Go on with it: ${write({ siteId: b.id })}`
+      : no === 'no_item' ? (builder === me.id ? 'Wait until it is there.' : 'Bring some of that.')
+      : no === 'no_coins' ? `${nameOf(s, b.ownerId!)} cannot pay you now.`
+      : guest && b.ownerId === me.id && me.coins < wage ? `${nameOf(s, guest.id)} is to build it. You cannot pay them: each step costs ${wage} coins and you have ${me.coins}. Earn some first.`
+      : guest ? `${nameOf(s, guest.id)} is to build it. Stay beside it while they work, and you learn to build.` : askBuilder(s, me, b, write);
+    lines.push(`${its} (${b.id}): ${step} of ${SITE_STEPS} steps done.${lacks.length > 0 ? ` It still needs ${list(lacks)}.` : ' Everything for it is there.'}${builder === me.id && b.ownerId !== me.id ? ` ${isShared(b.kind) ? 'The town' : nameOf(s, b.ownerId!)} asked you to build it, for ${wage} coins a step.` : ''} ${next}`);
+  }
+  return section('Building', lines);
+}
+const list = (all: [string, number][]): string => all.map(([i, n]) => `${n} ${i}`).join(' and ');
+/** For who has all the materials and does not know how. */
+function askBuilder(s: WorldState, me: Character, b: Building, write: (a: object) => string): string {
+  const who = Object.values(s.characters).filter(c => c.id !== me.id && isBuilder(c) && c.status === 'awake').sort((x, y) => distance(tile(x.pos), tile(me.pos)) - distance(tile(y.pos), tile(me.pos))).slice(0, EACH);
+  return `You have not learned to build. ${who.length === 0 ? 'Nobody who can is awake.' : `${who.map(c => `${nameOf(s, c.id)} (${c.id})`).join(' and ')} can. Ask, for ${s.rules.values['work.public_wage']} coins a step${isShared(b.kind) ? ', which the town pays' : ''}: ${write({ siteId: b.id, inviteId: who[0]!.id })}`}`;
 }
 
 /** What something goes for now: the cheapest on the market, or else what it sold for lately. */

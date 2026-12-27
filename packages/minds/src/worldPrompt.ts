@@ -25,6 +25,11 @@ export const EXAMPLES: WorldProposal[] = [
   { do: 'nothing', reason: 'The fishers are only now finding buyers. I will see where that goes.' },
 ];
 
+const inside = (p: WorldProposal): string | null => (p.do === 'content' ? JSON.stringify(p.changes) : p.do === 'idea' ? p.text : null);
+const SHOWN = new Set(EXAMPLES.flatMap(e => [inside(e) ?? [], 'title' in e ? e.title : []].flat()));
+/** Whether this is one of the examples again. What nature does may well be the same. */
+export const copied = (p: WorldProposal): boolean => SHOWN.has(inside(p) ?? '') || ('title' in p && SHOWN.has(p.title));
+
 const MANUAL = `You are the mind of the world of Metaville, a small town of people who each decide for themselves. About once an hour you look at the town and may change one thing: its nature, what exists in it, or its laws. You are not one of the people, and you do not tell them what to do.
 
 Your purpose is to keep the town alive, changing and interesting to watch.

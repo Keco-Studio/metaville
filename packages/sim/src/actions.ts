@@ -9,7 +9,7 @@ import { clampNeed, emit, limitNote, note, relate, runEffects } from './effects'
 import { RULE_WORK, WorkLimit, evalCond, evalExpr, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, wearTool } from './inventory';
 import { SITE_STEPS, isBuilder, isShared, pullDown, siteRefusal, workOn } from './sites';
-import { feel, has, isNewLand } from './needs';
+import { causeFor, feel, has, isNewLand } from './needs';
 import { buildingReach, frontReach, holderOf, inFront, isWhole, personReach, usable, type ActionKind } from './kinds';
 import { petition } from './laws';
 import { walkFactor } from './nature';
@@ -133,7 +133,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       const site = footprint(s.rules, { kind: a.kind, pos: a.at });
       // The builder may be standing on the site; they step off it before starting.
       const others = { ...s, characters: Object.fromEntries(Object.entries(s.characters).filter(([id]) => id !== ch.id)) };
-      return !siteFree(others, site) ? 'bad_target' : cutsOff(others, site) ? 'blocks_way' : null;
+      return !siteFree(others, site) ? 'bad_target' : cutsOff(others, site) ? 'blocks_way' : isNewLand(s) && causeFor(s, ch, a.kind) === null ? 'no_reason' : null;
     },
     baseTicks: (_s, _ch, a) => ('repairId' in a ? 300 : 'furnishId' in a ? 600 : 'siteId' in a ? (a.inviteId ? 20 : 500) : 200),
     finish: (c, ch, a) => {
@@ -167,9 +167,10 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         note(c, 'furnished', { comfort: b.comfort, thing: PIECES[had]! });
         return 'reported';
       }
-      const id = newId(s, 'b');
-      s.buildings[id] = { id, kind: a.kind, pos: { ...a.at }, ownerId: ch.id, condition: 100, site: { step: 0, has: {} }, ...(a.why ? { why: a.why } : {}) };
-      note({ ...c, targetId: id }, 'site_marked', { kind: a.kind, ...(a.why ? { why: a.why } : {}) });
+      // What really happened is written down, rather than what they say about it.
+      const id = newId(s, 'b'), why = (isNewLand(s) && causeFor(s, ch, a.kind)) || a.why;
+      s.buildings[id] = { id, kind: a.kind, pos: { ...a.at }, ownerId: ch.id, condition: 100, site: { step: 0, has: {} }, ...(why ? { why } : {}) };
+      note({ ...c, targetId: id }, 'site_marked', { kind: a.kind, ...(why ? { why } : {}) });
       return 'reported';
     },
   },

@@ -2,11 +2,13 @@ import { own, type Action, type ActionError, type Bundle, type Id, type Option, 
 import { FURNISH_PLANKS, PIECES, plainHome } from './furnish';
 import { actionError } from './actions';
 import { distance, footprint, isWalkable, tile } from './path';
+import { causeFor, isNewLand } from './needs';
+import { SITE_STEPS, isBuilder, isShared, missing } from './sites';
 import { hired, recentPrice } from './market';
 import { FIRST_PRICE } from './routine';
 
 const reasons: Record<ActionError, string> = {
-  blocks_way: 'That would close the only way through.', not_enabled: 'The law forbids this action.', not_allowed: 'You do not have permission.',
+  no_reason: 'Nothing calls for that building now.',  blocks_way: 'That would close the only way through.', not_enabled: 'The law forbids this action.', not_allowed: 'You do not have permission.',
   unreachable: 'There is no path there.', bad_target: 'That is no longer available.',
   no_item: 'You do not have enough of the required goods.', no_coins: 'You do not have enough coins.',
   no_tool: 'You need a tool.', empty: 'Nothing is left here.', asleep: 'They are asleep.', invalid: 'Check the items and amounts.',
@@ -46,7 +48,12 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
     for (const b of r.building ? buildings.filter(b => b.kind === r.building) : [null])
       add('here', 'Make ' + r.qty + ' ' + itemName(r.out) + takes(r.in), { type: 'craft', recipe, targetId: b?.id ?? null });
   }
-  for (const b of buildings) if (b.condition < 100) add('here', 'Repair ' + s.rules.buildings[b.kind]!.name, { type: 'build', repairId: b.id });
+  for (const b of buildings) if (b.site && (b.ownerId === id || isShared(b.kind) || b.site.builder === id)) {
+    const name = s.rules.buildings[b.kind]!.name.toLowerCase(), lacks = missing(s, b), mine = b.ownerId === id || isShared(b.kind);
+    add('here', `Build on at the ${name} · step ${b.site.step + 1} of ${SITE_STEPS}${lacks.length ? ` · still needs ${lacks.map(([i, n]) => some(n, i)).join(' and ')}` : ''}`, { type: 'build', siteId: b.id });
+    if (mine && !isBuilder(c)) for (const p of nearby(s.characters)) if (p !== c && isBuilder(p)) add('people', `Ask ${p.name} to build the ${name} · ${coins(Number(s.rules.values['work.public_wage']))} a step`, { type: 'build', siteId: b.id, inviteId: p.id });
+  }
+  for (const b of buildings) if (!b.site && b.condition < 100) add('here', 'Repair ' + s.rules.buildings[b.kind]!.name, { type: 'build', repairId: b.id });
   const home = plainHome(s, s.characters[id]!);
   if (home && buildings.includes(home)) add('here', `Furnish your home with ${PIECES[home.comfort ?? 0]!} · ${FURNISH_PLANKS} planks`, { type: 'build', furnishId: home.id });
   for (const p of Object.values(s.proposals)) if (p.to === id && !(p.kind === 'work' && p.coins)) {
@@ -89,13 +96,16 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
   for (const l of Object.values(s.laws)) for (const stance of ['for', 'against'] as const)
     add('town', 'Petition ' + stance + ' ' + l.title, { type: 'petition', lawId: l.id, stance, text: 'My view' }, 'text');
   for (const [kind, b] of Object.entries(s.rules.buildings)) {
-    const a: Action = { type: 'build', kind, at: { ...c.pos } };
+    const why = isNewLand(s) ? causeFor(s, c, kind) : undefined;
+    // On new land only what something calls for is offered.
+    if (why === null) continue;
+    const a = { type: 'build' as const, kind, at: { ...c.pos }, ...(isNewLand(s) ? { why: why ?? 'I would like the town to have one' } : {}) };
     // Suggest the nearest valid footprint. The builder can adjust it before submitting.
     search: for (let d = 0; d <= 6; d++) for (let dx = -d; dx <= d; dx++) for (const dy of [d - Math.abs(dx), Math.abs(dx) - d]) {
       a.at = { x: c.pos.x + dx, y: c.pos.y + dy };
       if (actionError(s, id, a) !== 'bad_target') break search;
     }
-    add('town', 'Build ' + b.name + takes(b.cost), a, 'site');
+    add('town', 'Build ' + b.name + takes(b.cost) + (why ? ' · ' + why : ''), a, 'site');
   }
   return out;
 }

@@ -1,6 +1,6 @@
 import type { WorldState } from '@metaville/shared';
 import { beforeAll, expect, test } from 'vitest';
-import { applyTick, audit, createItem, createWorld, isBuilder, reasonToBuild, routinePlan } from '../src/index';
+import { actionError, applyTick, audit, createItem, createWorld, isBuilder, reasonToBuild, routinePlan } from '../src/index';
 import { C, plan, run } from './helpers';
 
 const town = () => { const s = createWorld(1, 11, 'wild'); return { s, by: (job: string) => Object.values(s.characters).find(c => c.job === job)! }; };
@@ -16,9 +16,18 @@ test('what went badly for someone is what they build against', () => {
   miner.troubles = { plank_by_hand: 10 }; expect(reasonToBuild(s, carpenter)).toMatchObject({ kind: 'workshop' });
 });
 test('nothing is begun without a reason, and the reason stays with the building', () => {
-  const { s, by } = town(), c = by('miner'), at = { x: 48, y: 47 }; c.driver = 'human';
+  const { s, by } = town(), c = by('miner'), at = { x: 48, y: 47 }; for (const p of Object.values(s.characters)) p.driver = 'human';
   applyTick(s, [plan(c.id, { type: 'build', kind: 'house', at })]); run(s, 900); expect(sites(s)).toHaveLength(0); expect(c.lastError).toBe('invalid');
-  c.avoid = {}; applyTick(s, [plan(c.id, { type: 'build', kind: 'house', at, why: 'my hut leaks' })]); run(s, 900); expect(sites(s)).toMatchObject([{ kind: 'house', why: 'my hut leaks' }]);
+  // Words alone are not a reason. It has to have happened, and what happened is what is written down.
+  const mark = (kind: string): void => { c.avoid = {}; applyTick(s, [plan(c.id, { type: 'build', kind, at, why: 'my hut leaks' })]); run(s, 900); };
+  mark('house'); expect(sites(s)).toHaveLength(0); expect(c.lastError).toBe('no_reason'); mark('inn'); expect(sites(s)).toHaveLength(0);
+  c.troubles = { rough_night: 3 }; mark('house'); expect(sites(s)).toMatchObject([{ kind: 'house', why: '3 bad nights in a hut' }]);
+  // One is enough.
+  expect(actionError(s, c.id, { type: 'build', kind: 'house', at: { x: 48, y: 54 }, why: 'I want two' })).toBe('no_reason');
+});
+test('for a kind of building the town has not had before, their own words are the reason', () => {
+  const { s, by } = town(), c = by('miner'); s.rules.buildings.chapel = { ...s.rules.buildings.house!, name: 'Chapel' };
+  expect(actionError(s, c.id, { type: 'build', kind: 'chapel', at: { x: 48, y: 47 }, why: 'a place to be quiet' })).toBeNull();
 });
 test('a night in the rain in a hut is remembered, and goods that cannot be sold are too', () => {
   const { s, by } = town(), c = by('fisher'); createItem(s, C(c.id), 'fish', 20); s.weather = { kind: 'rain', untilTick: s.tick + 200000 };
@@ -38,7 +47,7 @@ test('left to themselves they farm, live, and build what they had reasons for', 
 test('who cannot build brings the materials and invites a builder, is taught by working beside them, and pays', () => {
   const { s, by } = town(), miner = by('miner'), builder = by('carpenter'), at = { x: 48, y: 47 };
   for (const c of [miner, builder]) { c.driver = 'human'; c.needs.fed = 100; } miner.pos = { x: 50, y: 50 }; builder.pos = { x: 52, y: 52 };
-  applyTick(s, [plan(miner.id, { type: 'build', kind: 'house', at, why: 'my hut leaks' })]); run(s, 600); const b = sites(s)[0]!;
+  miner.troubles = { rough_night: 3 }; applyTick(s, [plan(miner.id, { type: 'build', kind: 'house', at, why: 'my hut leaks' })]); run(s, 600); const b = sites(s)[0]!;
   createItem(s, C(miner.id), 'plank', 10); createItem(s, C(miner.id), 'stone', 6);
   const work = (c: typeof miner): void => { applyTick(s, [plan(c.id, { type: 'build', siteId: b.id })]); run(s, 700); };
   work(miner); expect(b.site).toMatchObject({ step: 0, has: { plank: 10, stone: 6 } }); work(miner); expect(b.site!.step).toBe(0); expect(miner.lastError).toBe('not_allowed');
@@ -55,6 +64,16 @@ test('without a tool wood and stone are only what lies about: slow, but never ou
   const { s, by } = town(), c = by('baker'); c.driver = 'human'; expect(c.items.some(k => k.item === 'tool')).toBe(false);
   const tree = Object.values(s.nodes).filter(n => n.kind === 'tree').sort((a, b) => Math.abs(a.pos.x - c.pos.x) + Math.abs(a.pos.y - c.pos.y) - Math.abs(b.pos.x - c.pos.x) - Math.abs(b.pos.y - c.pos.y))[0]!;
   applyTick(s, [plan(c.id, { type: 'gather', targetId: tree.id })]); run(s, 500); expect(c.items.some(k => k.item === 'wood')).toBe(false); run(s, 600); expect(c.items.some(k => k.item === 'wood')).toBe(true);
+});
+test('who has no coins and no trade to live by yet fetches what the others buy, and sells it', () => {
+  const { s, by } = town(), c = by('cook'); s.buildings.b900 = { id: 'b900', kind: 'market', pos: { x: 48, y: 47 }, ownerId: null, condition: 100 };
+  for (const n of Object.values(s.nodes)) if (n.ownerId === c.id) { delete n.tilled; n.amount = 0; } createItem(s, C(c.id), 'bread', 3);
+  s.treasury += c.coins; c.coins = 0; for (const b of Object.values(s.buildings)) b.condition = 100; const odd = () => routinePlan(s, c.id);
+  // Nobody has bought anything yet: there is nothing to earn by it.
+  expect(odd()).not.toContainEqual(expect.objectContaining({ type: 'gather' }));
+  s.sales.push({ tick: s.tick, item: 'wood', qty: 3, unitPrice: 4 } as never); const [first] = odd(); expect(first).toMatchObject({ type: 'gather' }); expect(s.nodes[(first as { targetId: string }).targetId]!.kind).toBe('tree');
+  createItem(s, C(c.id), 'wood', 6); expect(odd()).toEqual([{ type: 'post_offer', side: 'sell', item: 'wood', qty: 6, unitPrice: 4 }]);
+  s.treasury -= 80; c.coins = 80; expect(odd()).not.toContainEqual(expect.objectContaining({ item: 'wood' }));
 });
 test('goods are not carried to a market that is not there', () => {
   const { s, by } = town(), c = by('fisher'); createItem(s, C(c.id), 'fish', 20); expect(routinePlan(s, c.id)).not.toContainEqual(expect.objectContaining({ type: 'post_offer' }));

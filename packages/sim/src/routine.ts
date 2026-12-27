@@ -5,6 +5,7 @@ import { mayUse, num } from './expr';
 import { countItem } from './inventory';
 import { holderOf, usable } from './kinds';
 import { distance, footprint, isWalkable, tile, type Rect } from './path';
+import { recentPrice } from './market';
 import { has, isNewLand, reasonToBuild, siteOf } from './needs';
 import { canWorkOn, isBuilder, isShared, missing, ready } from './sites';
 import { int, pick } from './rng';
@@ -49,7 +50,7 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!;
-  for (const habit of [heal, feed, rest, equip, sell, tend, raise, restock, repair, furnish, work, prepare, helpTown, stay, shelter, evening, visit, shore, stroll]) {
+  for (const habit of [heal, feed, rest, equip, sell, tend, raise, restock, repair, furnish, work, prepare, helpTown, oddJob, stay, shelter, evening, visit, shore, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
   }
@@ -218,7 +219,7 @@ function tend(s: WorldState, ch: Character): Action[] | null {
 
 /** Room around whatever is built, and how far from home people look for a place. */
 const ROOM = 2, FAR = 16;
-function placeFor(s: WorldState, ch: Character, kind: string): Pos | undefined {
+export function placeFor(s: WorldState, ch: Character, kind: string): Pos | undefined {
   const d = s.rules.buildings[kind]!, homes = Object.values(s.characters).flatMap(c => own(s.buildings, c.homeId) ?? []), home = own(s.buildings, ch.homeId);
   const mean = (f: (b: Building) => number): number => Math.round(homes.reduce((n, b) => n + f(b), 0) / Math.max(1, homes.length));
   // What everyone uses goes in the middle of them all.
@@ -324,6 +325,22 @@ function work(s: WorldState, ch: Character): Action[] | null {
     if (!Object.entries(r.in).every(([i, n]) => holds(s, ch, i) >= n)) continue;
     const place = r.building === null ? null : nearest(ch, Object.values(s.buildings).filter(b => b.kind === r.building && usable(s, b) && mayUse(s, ch.id, b.id)));
     if (place !== undefined) return [{ type: 'craft', recipe: name, targetId: place?.id ?? null }];
+  }
+  return null;
+}
+
+/** With fewer coins than this and nothing to do in their own trade, people fetch whatever the others are buying. */
+const BROKE = 20;
+function oddJob(s: WorldState, ch: Character): Action[] | null {
+  if (!isNewLand(s) || ch.coins >= BROKE || !has(s, 'market')) return null;
+  const wanted = [...new Set(Object.values(s.rules.nodes).map(n => n.item))]
+    .flatMap(item => { const price = recentPrice(s, item); return price !== null && forSale(s, item).reduce((n, o) => n + o.qty, 0) < BATCH ? [{ item, price: Math.max(1, Math.round(price)) }] : []; })
+    .sort((a, b) => b.price - a.price);
+  for (const { item, price } of wanted) {
+    const spare = holds(s, ch, item) - keep(s, ch, item);
+    if (spare > SPARE_TO_SELL) return [{ type: 'post_offer', side: 'sell', item, qty: spare, unitPrice: price }];
+    const n = open(s, ch, x => own(s.rules.nodes, x.kind)?.item === item);
+    if (n) return gatherAt(n, 4);
   }
   return null;
 }

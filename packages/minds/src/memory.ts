@@ -1,6 +1,6 @@
 import { TICKS_PER_DAY, hourOf, own, type Id, type WorldEvent, type WorldState } from '@metaville/shared';
 import type { MemoryStore } from './budget';
-import { quoted, type Recall } from './observe';
+import { kindName, quoted, type Recall } from './observe';
 
 const RECENT = 12, DAYS = 3, LOOK_BACK = 300, PAID = 6;
 
@@ -18,6 +18,8 @@ export function retell(s: WorldState, e: WorldEvent, id: Id): string | null {
     case 'traded': if (d.got === 'nothing') return mine ? `You gave ${them} ${d.gave}.` : `${them} gave you ${d.gave}.`;
       return `You and ${them} made a swap${d.got ? `: you gave ${mine ? d.gave : d.got} and got ${mine ? d.got : d.gave}` : ''}.`;
     case 'trade_proposed': return mine ? 'You proposed a trade.' : `${them} proposed a trade to you.`;
+    case 'builder_invited': return mine ? `You asked ${them} to come and build the ${kindName(String(d.kind))}.` : `${them} asked you to come and build their ${kindName(String(d.kind))}.`;
+    case 'learned_building': return mine ? `You learned to build from ${them}.` : `${them} learned to build from you.`;
     case 'work_proposed': return mine ? `You asked ${them} for work at ${d.wage} coins.` : `${them} asked you for work at ${d.wage} coins.`;
     case 'hired': return mine ? `You hired ${them} for ${d.wage} coins.` : `${them} hired you for ${d.wage} coins.`;
     case 'worked': return mine ? `You finished the work for ${them} and were paid ${d.wage} coins.` : `${them} finished the work for you and was paid ${d.wage} coins.`;
@@ -33,6 +35,8 @@ export function retell(s: WorldState, e: WorldEvent, id: Id): string | null {
     case 'offer_withdrawn': return `You took back ${thing} from the market.`;
     case 'offer_expired': return `Your offer of ${thing} ended without a buyer.`;
     case 'building_built': return `You built a ${d.kind}.`;
+    case 'site_marked': return `You marked out ground for a ${kindName(String(d.kind))}${d.why ? `: ${quoted(String(d.why), 120)}` : ''}.`;
+    case 'site_worked': return d.stepped ? `You built on at the ${kindName(String(d.kind))}: step ${d.step} of 5.` : `You brought ${d.brought} things for the ${kindName(String(d.kind))}.`;
     case 'furnished': return `You put ${d.thing} in your home.`;
     case 'repaired': return `You repaired a ${d.kind}.`;
     case 'befriended': return `You made friends with a ${d.species}.`;
