@@ -37,7 +37,7 @@ export class WorldLoop {
 
   /** The owner has stopped the world. It stays stopped through a restart. */
   paused: boolean;
-  /** What the owner asked for and no tick has taken in yet. Saved, so that a restart does not lose it. */
+  /** What the owner asked for, or a player changed about their character while the world stood still, and no tick has taken in yet. Saved, so that a restart does not lose it. */
   waiting: Input[];
   /** When the world last moved, or was told to go on. By the clock of `performance`. */
   movedAt = performance.now();
@@ -63,7 +63,14 @@ export class WorldLoop {
   onLoad(fn: () => void): void { this.loadListeners.add(fn); }
 
   /** Applied on the next tick. */
-  submit(input: Input): void { const { input: i } = clean(input); if (i) this.inbox.submit(i); }
+  submit(input: Input): void {
+    const { input: i } = clean(input);
+    if (!i) return;
+    // A tick takes it in at once, unless the world stands still. Then it is saved, and a later change replaces an earlier one.
+    if (!this.paused || i.kind !== 'edit_character') return this.inbox.submit(i);
+    this.waiting = this.waiting.filter(x => x.kind !== 'edit_character' || x.characterId !== i.characterId);
+    this.command(i);
+  }
   /** From the owner: applied on the next tick, even if the program stops before then. */
   command(input: Input): void { this.waiting = [...this.waiting, input]; this.store.setWaiting(this.waiting); this.inbox.submit(input); }
   /** From a mind: applied on the next tick, whole, unless something has made it out of date by then. */

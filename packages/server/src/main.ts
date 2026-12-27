@@ -50,7 +50,7 @@ export type ServerOptions = {
   say?: (line: string) => void;
 };
 /** The parts of a running server, for tests that need to look closer. */
-export type Inside = { state: WorldState; sessions: Sessions; door: Admissions; players: Players | null };
+export type Inside = { loop: WorldLoop; state: WorldState; sessions: Sessions; door: Admissions; players: Players | null };
 export type RunningServer = { inside: Inside; port: number; tick(): number; submit(input: Input): void; /** How it is doing, for whoever keeps it running. */ beat(): Beat; close(): Promise<void> };
 export type Beat = { tick: number; people: number; behindMs: number; memoryMb: number; /** Dollars, by this run or else today. */ spent: number; refused?: string };
 
@@ -112,7 +112,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   } catch (e) { sessions?.close(); viewers.close(); http.close(); store.close(); lock.release(); throw e; }
   loop.start();
   return {
-    inside: { state: loop.state, sessions, door, players: thinking.players },
+    inside: { loop, state: loop.state, sessions, door, players: thinking.players },
     port: (http.address() as AddressInfo).port,
     tick: () => loop.state.tick,
     submit: input => loop.submit(input),

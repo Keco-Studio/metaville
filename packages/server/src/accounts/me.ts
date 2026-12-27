@@ -114,10 +114,12 @@ export class Mine {
   private all(who: Account, req: IncomingMessage): object {
     const { door, players, loop } = this.o, p = players.forAccount(who.id)!, at = door.status(who.id), c = at.state === 'living' ? own(loop.state.characters, at.characterId) : undefined;
     const events: WorldEvent[] = c ? this.book.eventsAbout(c.id, 0, EVENTS) : [], ids = new Set(events.flatMap(e => [e.actorId, e.targetId]));
+    // Changed while the town stands still: theirs already, though the town takes it in later.
+    const edited = loop.waiting.find(x => x.kind === 'edit_character' && x.characterId === c?.id), about = edited?.kind === 'edit_character' ? edited : c;
     return {
       email: who.email, tick: loop.state.tick, state: p.state, characterId: p.characterId, hasKey: p.hasKey, keyAdded: p.keyAdded, limit: p.limit, least: LEAST_LIMIT, most: MOST_LIMIT, spentToday: p.spentToday, estimate: players.estimate(who.id),
       trouble: p.trouble, troubleSince: p.troubleSince, instructions: p.instructions, thinking: c?.driver === 'ai',
-      character: c ? { name: c.name, job: c.job, look: c.look, personality: c.personality, goals: c.goals, coins: c.coins, status: c.status } : null,
+      character: c ? { name: c.name, job: c.job, look: c.look, personality: about!.personality, goals: about!.goals, coins: c.coins, status: c.status } : null,
       gift: at.state === 'living' ? { kit: at.kit, coins: at.coins } : null, wait: at.state === 'waiting' ? { reason: at.reason, until: at.until, place: at.place } : null,
       preview: at.state === 'none' ? door.preview(who.id, who.email, this.o.addressOf(req)) : null,
       events, names: Object.fromEntries([...ids].flatMap(id => { const x = own(loop.state.characters, id); return x ? [[x.id, x.name]] : []; })),
