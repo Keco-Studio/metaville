@@ -1,8 +1,8 @@
-import type { Input, WorldState } from '@metaville/shared';
+import type { Character, Input, WorldState } from '@metaville/shared';
 import { afterEach, expect, test, vi } from 'vitest';
 import * as actions from '../src/actions';
 import * as inventory from '../src/inventory';
-import { BEARS, EXPERIMENTS, actionError, applyTick, audit, createItem, createWorld, deserialize, distance, footprint, hashState, isWalkable, nextRoad, pathTo, probe, roadsWanted, serialize, tile, tilePay } from '../src/index';
+import { BEARS, EXPERIMENTS, actionError, applyTick, audit, countItem, createItem, createWorld, deserialize, distance, footprint, hashState, isWalkable, nextRoad, pathTo, probe, roadsWanted, serialize, tile, tilePay } from '../src/index';
 afterEach(() => vi.restoreAllMocks());
 
 const OFFICE = { planner: { name: 'Planner', chosenBy: 'vote' as const, seats: 1, days: 30, powers: ['plan' as const] } };
@@ -162,4 +162,15 @@ test('whoever can only pay for the direct way takes it, though the road would be
   const s = createWorld(1, 11, 'wild'), row = Array.from({ length: s.height }, (_, y) => y).find(y => y > 3 && Array.from({ length: 17 }, (_, i) => [0, 1, 2].every(j => isWalkable(s, { x: 20 + i, y: y + j }))).every(Boolean))!, c = Object.values(s.characters)[0]!; for (const x of Object.values(s.characters)) { x.driver = 'human'; x.plan = []; x.current = null; } s.creatures = {};
   s.rules = { ...s.rules, actions: { ...s.rules.actions, move: { ...s.rules.actions.move, coins: 1 } } }; s.roads = { laid: Array.from({ length: 17 }, (_, i) => (row + 2) * s.width + 20 + i) };
   for (const [coins, left] of [[16, 0], [19, 3], [20, 0], [30, 10]] as const) { c.pos = { x: 20, y: row }; s.ledger.coins += coins - c.coins; c.coins = coins; run(s, 200, doing(c.id, { type: 'move', to: { x: 36, y: row } })); expect([c.pos, c.coins], `${coins}`).toEqual([{ x: 36, y: row }, left]); }
+});
+test('whoever goes to buy keeps enough for it, and walks the direct way if the road would eat it up', () => {
+  const s = createWorld(1, 11, 'wild'), [c, seller] = Object.values(s.characters) as [Character, Character], row = 40, hut = s.buildings[c.homeId!]!; for (const x of Object.values(s.characters)) { x.driver = 'human'; x.plan = []; x.current = null; x.pos = { x: 2, y: 2 }; }
+  s.terrain = s.terrain.map(() => 'grass'); s.nodes = {}; s.creatures = {}; s.buildings = { m1: { ...hut, id: 'm1', kind: 'market', pos: { x: 37, y: row }, ownerId: null } }; c.homeId = seller.homeId = null;
+  s.roads = { laid: Array.from({ length: 17 }, (_, i) => (row + 2) * s.width + 20 + i) }; const from = { x: 20, y: row }, at = footprint(s.rules, s.buildings.m1!), direct = pathTo(s, from, at, 1, true)!.length, road = pathTo(s, from, at, 1)!.length; expect(road).toBeGreaterThan(direct);
+  const bought = (coins: number, qty: number, fee: number): [number, number] => {
+    s.rules = { ...s.rules, actions: { ...s.rules.actions, move: { ...s.rules.actions.move, coins: 1 }, take_offer: { ...s.rules.actions.take_offer, coins: fee } } };
+    c.pos = { ...from }; s.ledger.coins += coins - c.coins; c.coins = coins; s.offers = { o1: { id: 'o1', by: seller.id, side: 'sell', item: 'medicine', qty, unitPrice: 6, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 90000 } }; createItem(s, { kind: 'offer', id: 'o1' }, 'medicine', qty);
+    const had = countItem(s, { kind: 'character', id: c.id }, 'medicine'); run(s, 200, doing(c.id, { type: 'take_offer', offerId: 'o1', qty })); return [countItem(s, { kind: 'character', id: c.id }, 'medicine') - had, c.coins];
+  };
+  for (const [qty, fee] of [[1, 0], [3, 0], [1, 2]] as const) { const due = qty * 6 + fee; for (const spare of [0, 1, road - direct - 1]) expect(bought(direct + due + spare, qty, fee), `${qty} ${fee} ${spare}`).toEqual([qty, spare]); expect(bought(road + due, qty, fee)).toEqual([qty, 0]); }
 });

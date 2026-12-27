@@ -278,9 +278,10 @@ function refusal(c: RuleContext, ch: Character, a: Action, later = false): Actio
   if (!allowed(c, rule.requires)) return 'not_allowed';
   const error = kindOf(a).check(c.state, ch, a, later);
   if (error) return error;
-  // Walking is paid for step by step instead.
-  return ch.coins >= (a.type === 'move' ? 0 : price(c, a)) + (kindOf(a).coins?.(c.state, ch, a) ?? 0) ? null : 'no_coins';
+  return ch.coins >= due(c, ch, a) ? null : 'no_coins';
 }
+/** The coins it takes to do it once there: the fee, and what is bought or handed over. Walking is paid for step by step instead. */
+const due = (c: RuleContext, ch: Character, a: Action): number => (a.type === 'move' ? 0 : price(c, a)) + (kindOf(a).coins?.(c.state, ch, a) ?? 0);
 
 /** What to stay away from after this action fails: its target, or the whole kind if it has none. */
 export function avoidKey(a: Action): string {
@@ -424,9 +425,9 @@ function approach(s: WorldState, events: WorldEvent[], ch: Character): void {
   if (!reach || inPlace(ch, a, reach)) return begin(s, events, ch, a);
   if (cur.repaths++ >= MAX_REPATHS) return a.type === 'sleep' ? begin(s, events, ch, a) : fail(s, events, ch, 'unreachable', a);
   let path = needsRoom(a) && d === 0 ? wayOff(s, ch.pos, reach.rect) : pathTo(s, ch.pos, reach.rect, reach.range);
-  // A road may be quicker and yet longer. Where each step is paid for, whoever has too little for that goes straight there.
+  // A road may be quicker and yet longer. Where each step is paid for, whoever would have too little left for what they go there to do goes straight there.
   const toll = path && paved(s) ? price(context(s, events, ch, { type: 'move', to: ch.pos }), { type: 'move', to: ch.pos }) : 0;
-  if (path && toll * path.length > ch.coins) { const direct = pathTo(s, ch.pos, reach.rect, reach.range, true); if (direct && direct.length < path.length && !(needsRoom(a) && d === 0)) path = direct; }
+  if (path && toll > 0 && toll * path.length + due(context(s, events, ch, a), ch, a) > ch.coins) { const direct = pathTo(s, ch.pos, reach.rect, reach.range, true); if (direct && direct.length < path.length && !(needsRoom(a) && d === 0)) path = direct; }
   // Whoever cannot get to a bed lies down where they are.
   if (!path && a.type === 'sleep') return begin(s, events, ch, a);
   if (!path) return fail(s, events, ch, 'unreachable', a);
