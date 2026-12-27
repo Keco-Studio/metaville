@@ -41,6 +41,8 @@ export class Line {
   constructor(private readonly o: { ask: Ask; budget: Budget; store: Billing; model: Model; now(): number; say(line: string): void; quiet?: boolean; crowd?: Crowd; heard?(t: Trouble | null): void }) { this.paid = paid(o); }
 
   say(line: string): void { this.o.say(line); }
+  /** The money ran out, the day's or the run's: nothing is wrong with DeepSeek. */
+  broke(): 'day' | 'run' | null { return this.trouble === 'run' ? 'run' : this.trouble === 'cap' || this.pace() === 'stop' ? 'day' : null; }
   pace(): 'full' | 'half' | 'stop' { return this.o.budget.pace(); }
 
   /** full: worth waiting a moment. shut: not for a while. */

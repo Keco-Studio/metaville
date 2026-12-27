@@ -5,7 +5,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { TICKS_PER_SECOND, type Input } from '@metaville/shared';
 import Database from 'better-sqlite3';
-import { REFUSED, billingPath, lockWorld, mindsFrom, settings, type Beat, type Manifest } from '../src/index';
+import { utcDay } from '@metaville/minds';
+import { BillingStore, REFUSED, billingPath, lockWorld, mindsFrom, settings, type Beat, type Manifest } from '../src/index';
 import type { Entry } from './weekReport';
 
 // Keeps a town running by itself for a day or a week, starts it again if it stops, and writes down how it goes.
@@ -19,6 +20,13 @@ const ROOT = 'data/week', TOWN = fileURLToPath(new URL('../src/run.ts', import.m
 const STOPS = 5, WITHIN_MS = 600_000;
 /** After this many beats without one, the time since the last is not counted. */
 const MISSED = 3;
+
+/** Why a run that is over the same day would run out of money long before its end, or null. Longer ones go on into days with money of their own. */
+export function shortOfMoney({ hours, dailyCap, limit, speed = 1 }: { hours: number; dailyCap: number; limit: number; speed?: number }, spentToday: number): string | null {
+  const left = Math.max(0, dailyCap - spentToday);
+  if (hours / speed >= 24 || left >= limit) return null;
+  return `$${spentToday.toFixed(2)} of the $${dailyCap} for today are already spent. That leaves $${left.toFixed(2)}, and this test needs up to $${limit}: most of it would be lived by habit, without thinking. There is money again from 00:00 UTC.`;
+}
 
 /** A folder of its own for a new town, with all that will be true of it. */
 export function newRun(phase: keyof typeof PHASES, root = ROOT): { dir: string; m: Manifest } {
@@ -142,6 +150,11 @@ async function main(): Promise<void> {
   if ((v.phase === undefined) === (v.resume === undefined) || (v.phase !== undefined && !Object.hasOwn(PHASES, v.phase))) throw new Error('Say which: --phase quick, --phase rehearsal, --phase full, or --resume and the name of a run');
   const env = settings(process.env, process.cwd(), console.log);
   if (!mindsFrom(env)) throw new Error('There is no key. Put a DeepSeek API key in the file .deepseek-key and try again.');
+  if (v.phase) {
+    const billing = new BillingStore(billingPath(env)), short = shortOfMoney(PHASES[v.phase as keyof typeof PHASES], billing.spent('town', utcDay(Date.now())));
+    billing.close();
+    if (short) throw new Error(short);
+  }
   const dir = v.resume ? runDir(v.resume) : newRun(v.phase as keyof typeof PHASES).dir, stop = new AbortController();
   for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, () => stop.abort());
   // Its own door, so that it can run beside the town you are working on.

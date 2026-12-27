@@ -8,6 +8,8 @@ import { decisionPrompt, reviewPrompt, revisePrompt } from './worldPrompt';
 import { readObject } from './reply';
 import { readDecision, readProposal, type WorldProposal } from './worldReply';
 
+const SPENT = { day: "today's money is used up", run: 'the money for this run is used up' };
+
 /** Lives through some days on a copy of the town, with and without the changes. Never rejects. */
 export type Trial = (s: WorldState, changes: RuleChange[], o?: { place?: { count: number } }) => Promise<TrialResult>;
 export interface WorldHistory {
@@ -49,7 +51,7 @@ export class WorldMind {
       for (const l of Object.values(s.laws)) if (l.effectTick - s.tick <= DECIDE_BEFORE && !this.deciding.has(l.id) && !this.o.history.decided(l.id)) { this.deciding.add(l.id); const era = this.era; this.start(this.decide(s, l, () => this.stopped || era !== this.era)); }
       if (s.tick % REVIEW_EVERY !== 0) return;
       if (this.reviewing) return this.note(s, 'Skipped: the last review is still under way.');
-      if (this.o.line.state() !== 'open') return this.note(s, `Skipped: ${this.o.line.pace() === 'stop' ? "today's money is used up" : 'DeepSeek is not answering'}.`);
+      if (this.o.line.state() !== 'open') return this.note(s, `Skipped: ${this.o.line.broke() ? SPENT[this.o.line.broke()!] : 'DeepSeek is not answering'}.`);
       this.reviewing = true;
       const era = this.era;
       this.start(this.review(s, () => this.stopped || era !== this.era).finally(() => { if (era === this.era) this.reviewing = false; }));
@@ -82,7 +84,7 @@ export class WorldMind {
       if (no) last = no;
       return no;
     });
-    if (failure && !gone()) this.note(s, failure === 'refused' ? `Changed nothing: ${last}` : `Skipped: DeepSeek gave no answer (${failure}).`);
+    if (failure && !gone()) this.note(s, failure === 'refused' ? `Changed nothing: ${last}` : `Skipped: ${failure === 'budget' ? SPENT.day : failure === 'run' ? SPENT.run : `DeepSeek gave no answer (${failure})`}.`);
   }
 
   /** Does what was proposed, or says why not. */

@@ -57,6 +57,10 @@ test('what was refused or broke the world is not tried again', async () => {
   const t = town([law(tax(90)), { do: 'nothing', reason: 'Rest.' }]); t.h.all.push({ law: { id: 'l1', title: 'Old', prediction: 'P', changes: tax(90) }, outcome: 'failed', tick: 5, undo: [], before: null, after: { day1: null, day3: null } } as never);
   await t.step(2); expect(t.tried).toEqual([]); expect(t.asked(1)).toContain('already'); expect(t.h.notes.at(-1)!.text).toContain('Rest.');
 });
+test('with too little money left it says so, and does not blame DeepSeek', async () => {
+  const t = town([law()], [good], 0.0001); await t.step(2); expect(t.calls).toEqual([]); expect(t.h.notes.at(-1)!.text).toBe("Skipped: today's money is used up.");
+  t.s.tick = 35_999; await t.step(2); expect(t.h.notes).toHaveLength(2); expect(t.h.notes.at(-1)!.text).toBe("Skipped: today's money is used up.");
+});
 test('nature happens without a trial, and an idea is kept for the owner and changes nothing', async () => {
   const t = town([{ do: 'nature', reason: 'Dry.', input: { kind: 'set_weather', weather: 'rain', hours: 3 } }, { do: 'idea', text: 'Boats' }]);
   await t.step(2); expect(t.s.weather.kind).toBe('rain'); expect(t.tried).toEqual([]);

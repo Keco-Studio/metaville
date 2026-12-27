@@ -7,7 +7,7 @@ import Database from 'better-sqlite3';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { fakeDeepSeek, type Fake } from '../../minds/test/fake';
 import { BillingStore, Store, startServer } from '../src/index';
-import { PHASES, newRun, silence, supervise, type Manifest } from '../scripts/week';
+import { PHASES, newRun, shortOfMoney, silence, supervise, type Manifest } from '../scripts/week';
 import { alike, readRun, weekText, type Day, type Entry } from '../scripts/weekReport';
 
 const HOUR = 3_600_000, T0 = Date.parse('2026-12-28T20:00:00Z');
@@ -46,6 +46,13 @@ test('a town with the wrong number of people, or of another run, is refused befo
 test('the same run cannot be going twice', async () => {
   const { dir } = make({ hours: 4000 / HOUR }), first = supervise(dir, { ...quick, env: env() }); await expect(supervise(dir, { ...quick, env: env() })).rejects.toThrow(/already/); expect(await first).toBe('finished'); expect(await supervise(dir, { ...quick, env: env() })).toBe('finished');
 }, 30_000);
+test('a quick test does not begin on a day whose money is nearly gone, and says what is left', () => {
+  const quick = PHASES.quick; expect(shortOfMoney(quick, 0)).toBeNull(); expect(shortOfMoney(quick, 1)).toBeNull();
+  // What really happened: $1.86 of the $2 were gone, so the people thought on the first day and lived by habit on the second.
+  expect(shortOfMoney(quick, 1.86)).toMatch(/\$1\.86 of the \$2.*\$0\.14.*\$1.*00:00 UTC/); expect(shortOfMoney(quick, 5)).toContain('$0.00');
+  // The longer ones go on into the next day, where there is money again.
+  expect(shortOfMoney(PHASES.rehearsal, 4.9)).toBeNull(); expect(shortOfMoney(PHASES.full, 9.9)).toBeNull();
+});
 test('a run keeps to both limits over eight dates, whatever else is paid for on them', () => {
   const b = new BillingStore(join(root, 'b.db')); b.startRun('w', 70); let spent = 0, stopped = '';
   for (let d = 0; d < 8; d++) { const day = new Date(T0 + d * 24 * HOUR).toISOString().slice(0, 10); if (d === 2) (b.tryReserve('town', day, 10, 4) as { settle(n: number): void }).settle(4); for (;;) { const r = b.tryReserve('town', day, 10, 0.5, 'w'); if (typeof r === 'string') { stopped = r; break; } r.settle(0.5); spent += 0.5; } expect(b.spent('town', day)).toBeLessThanOrEqual(10); }
