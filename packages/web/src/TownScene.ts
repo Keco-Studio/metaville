@@ -4,7 +4,7 @@ import { densityFor, fitTown } from './frame';
 import { leap, roost } from './pets';
 import { TH, TW, inFront, spot } from './art/angle';
 import { CHUNK, Land, groundJobs } from './art/ground';
-import { keepPlaces, spread } from './crowd';
+import { keepPlaces, spread, stackNames } from './crowd';
 import { eaten, CHIN, FOOT, SEAT, toward, turned, type Pose, type Tool } from './art/people';
 import { stocked, type Room } from './art/rooms';
 import { PASS_MS, along, type Passing } from './exchange';
@@ -21,7 +21,7 @@ type Image = Phaser.GameObjects.Image;
 const LOOKS_WITHIN = 3.5;
 type Mover = { /** A blow given or taken: since when, how far off the other is, and which way it knocks them. */ struck?: { at: number; x: number; y: number; away: number }; /** Which way a creature last looked. */ left?: boolean;  sprite: Image; shade: Image; label?: Phaser.GameObjects.Text; feather?: Image; food?: Image; at: Pos; from: Pos; to: Pos; start: number; ms: number; moved: number; seed: number; view?: CharacterView; species?: string;
   /** How far to the side they stand, for others on the same spot. */
-  aside?: number;
+  aside?: number; /** How far up their name goes to clear the others. */ lift?: number;
   /** The building they are in, until when that holds, and what they make there. */
   inside?: { id: Id; until: number; making?: CharacterView['making'] };
   /** Whom they look at while they talk. */
@@ -446,6 +446,7 @@ export class TownScene extends Phaser.Scene {
     this.openRooms(now, still);
     const out = [...this.movers].flatMap(([id, m]) => (m.view && !m.inside ? [{ id, x: m.to.x, y: m.to.y }] : [])), places = spread(out), ease = still ? 1 : Math.min(1, delta / 160);
     for (const [id, m] of this.movers) { const want = places.get(id) ?? 0, a = m.aside ?? want; m.aside = Math.abs(want - a) < 0.5 ? want : a + (want - a) * ease; this.drawMover(m, now, zoom); }
+    this.clearNames(now, zoom, ease);
     const target = this.followed && !this.dragged ? this.movers.get(this.followed)?.sprite : undefined, seen = target?.visible ? target : undefined;
     // With the whole town in view there is no need to move for anyone.
     if (target && !this.whole) cam.centerOn(Math.round(target.x), Math.round(target.y - 30));
@@ -591,6 +592,17 @@ export class TownScene extends Phaser.Scene {
     }
     return !!m.left;
   }
+  /** People close together would hide each other's names. */
+  private clearNames(time: number, zoom: number, ease: number): void {
+    const shown = [...this.movers].flatMap(([id, m]) => (m.label?.visible ? [{ id, m, l: m.label }] : []));
+    const up = stackNames(shown.map(({ id, m, l }) => ({ id, x: l.x, y: l.y + (m.lift ?? 0), w: l.displayWidth + 2 / zoom, h: l.displayHeight + (m.feather ? 26 : 2) / zoom, walks: time < m.start + m.ms + 400 })));
+    for (const { id, m, l } of shown) {
+      const was = m.lift ?? 0, want = up.get(id)!;
+      // Up at once, so that it is never over the other. Down again gently.
+      const now = want > was || was - want < 0.5 ? want : was + (want - was) * ease;
+      m.lift = now; l.y += was - now; if (m.feather) m.feather.y += was - now;
+    }
+  }
   private drawMover(m: Mover, now: number, zoom: number): void {
     const k = Math.min(1, (now - m.start) / m.ms), v = m.view;
     m.at = { x: m.from.x + (m.to.x - m.from.x) * k, y: m.from.y + (m.to.y - m.from.y) * k };
@@ -638,13 +650,13 @@ export class TownScene extends Phaser.Scene {
     } else if (m.food) { m.food.destroy(); delete m.food; }
     if (v.driver === 'human') {
       m.feather ??= this.add.image(0, 0, this.pics.feather()).setDepth(DEPTH.label + 1);
-      m.feather.setPosition(lx, ly - 72 - 31 / zoom).setScale(1.5 / zoom).setVisible(true);
+      m.feather.setPosition(lx, ly - 72 - (m.lift ?? 0) - 31 / zoom).setScale(1.5 / zoom).setVisible(true);
     } else if (m.feather) { m.feather.destroy(); delete m.feather; }
     if (!m.label) return;
     const text = v.status === 'asleep' ? `${v.name} z z` : v.name;
     if (m.label.text !== text) m.label.setText(text);
     // Names stay the same size on screen at any zoom.
-    m.label.setPosition(lx, ly - 72).setScale(1 / zoom).setVisible(!(inside && v.status === 'awake') && (this.close || v.id === this.followed));
+    m.label.setPosition(lx, ly - 72 - (m.lift ?? 0)).setScale(1 / zoom).setVisible(!(inside && v.status === 'awake') && (this.close || v.id === this.followed));
   }
 
   private pose(v: CharacterView, moving: boolean, t: number, making?: CharacterView['making']): Pose {

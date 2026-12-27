@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { keepPlaces, spread } from '../src/crowd';
+import { keepPlaces, spread, stackNames } from '../src/crowd';
 
 const at = (id: string, x: number, y = 0) => ({ id, x, y });
 test('whoever has a spot to themselves stands in the middle of it', () => { expect([...spread([at('a', 1), at('b', 2)]).values()]).toEqual([0, 0]); });
@@ -14,4 +14,16 @@ test('whoever is in a room keeps their place as others come and go', () => {
   const a = keepPlaces(new Map(), ['x', 'y', 'z']); expect([...a.values()]).toEqual([0, 1, 2]);
   const b = keepPlaces(a, ['y', 'z']); expect(b).toEqual(new Map([['y', 1], ['z', 2]]));
   expect(keepPlaces(b, ['a', 'y', 'z'])).toEqual(new Map([['y', 1], ['z', 2], ['a', 0]]));
+});
+
+test('no name lies over another: whoever is in front keeps theirs in place, the others go up', () => {
+  const at = (id: string, x: number, y: number, w = 60, h = 18) => ({ id, x, y, w, h }), over = (all: ReturnType<typeof at>[]) => { const up = stackNames(all), b = all.map(l => ({ ...l, y: l.y - up.get(l.id)! })); return b.some((p, i) => b.some((q, j) => i < j && Math.abs(p.x - q.x) < (p.w + q.w) / 2 && p.y > q.y - q.h && q.y > p.y - p.h)); };
+  const two = [at('back', 0, 100), at('front', 36, 106)]; expect(stackNames(two).get('front')).toBe(0); expect(stackNames(two).get('back')).toBeGreaterThan(0); expect(over(two)).toBe(false);
+  // Apart from each other they stay; in a crowd none covers another; the order they come in does not matter.
+  expect([...stackNames([at('a', 0, 100), at('b', 90, 100), at('c', 0, 60)]).values()]).toEqual([0, 0, 0]);
+  const crowd = Array.from({ length: 7 }, (_, i) => at(`p${i}`, i * 20, 100 + (i % 3) * 5, 50 + i * 6, i === 2 ? 44 : 18)); expect(over(crowd)).toBe(false); expect(stackNames([...crowd].reverse())).toEqual(stackNames(crowd));
+});
+test('whoever walks past someone standing takes their own name over the other, and never through it', () => {
+  // From behind to in front: the one who stands keeps theirs where it is all the way.
+  for (let y = 60; y <= 140; y += 2) { const up = stackNames([{ id: 'stands', x: 0, y: 100, w: 100, h: 18 }, { id: 'walks', x: 60, y, w: 50, h: 18, walks: true }]), at = y - up.get('walks')!; expect(up.get('stands')).toBe(0); expect(at <= 82 || at >= 118).toBe(true); }
 });
