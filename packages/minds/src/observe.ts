@@ -2,7 +2,7 @@ import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Buildi
 import { actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
 
-export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[] };
+export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[]; /** Coins and goods handed over for nothing back, within a day. */ paid?: string[] };
 
 const SIGHT = 12;
 const PEOPLE = 12, SELL = 12, BUY = 6, NOTES = 8, PLACES = 16, PILES = 5, CREATURES = 3, EACH = 2, REQUESTS = 6;
@@ -40,6 +40,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
     section('Your own recent decisions', [recall.handover && 'You may comment on this memory: "' + quoted(recall.handover, 600) + '"']),
     section('What you remember', [...recall.days.map(m => `Day ${dayOf(m.tick)}: ${quoted(m.text, 400)}`), ...notes.map(m => `About ${nameOf(s, m.about!)}: ${quoted(m.text, 160)}`)]),
     section('What just happened', recall.recent),
+    section('Already paid or given, with nothing owed back for it', recall.paid ?? []),
     section('Coming laws', Object.values(s.laws).map(l => comingLaw(s, l, id))),
     section('You now', [
       `Day ${dayOf(s.tick)}, ${String(h).padStart(2, '0')}:00${isNight(s.tick) ? ', night, when most people sleep' : h >= 17 ? ', evening: people stay up until dark at 21:00' : ''}. It is ${s.season}, ${WEATHER[s.weather.kind]}.`,
@@ -48,6 +49,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
       `You have ${me.coins} coins and carry ${items || 'nothing'}.`,
       me.illUntil !== undefined && `You have a cold, which will pass ${inTime(me.illUntil - s.tick)}. Medicine cures it at once.${remedy(s, me)}`,
       me.hurtUntil !== undefined && `A beast wounded you. The wound will close ${inTime(me.hurtUntil - s.tick)}. Medicine heals it at once.${remedy(s, me)}`,
+      me.job === 'hunter' && s.rules.actions.hunt.enabled && !Object.values(s.creatures).some(a => a.ownerId === null && fierceness(s, a) > 0) && 'No beast is left in the wild. A few come back each dawn: do something else until then.',
       sickbedFor(s, me) && s.rules.actions.sleep.enabled && 'The bed at the healing house is free and costs nothing: sleep, and it passes three times as fast.',
       home && `Home: your ${home.kind} ${home.id}, at x ${home.pos.x}, y ${home.pos.y}, ${far(home.pos)} tiles away. You stand at x ${me.pos.x}, y ${me.pos.y}.${furnished(home)}`,
       (mine.length > 0 || fields.length > 0) && `You own ${[...mine.map(b => `${kindName(b.kind)} ${b.id}${b.condition < 60 ? ` (condition ${Math.round(b.condition)}, repair it)` : ''}`), ...fields.map(n => `${n.kind} ${n.id} (${n.amount} left)`)].slice(0, 12).join(', ')}.`,

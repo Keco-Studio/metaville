@@ -17,7 +17,7 @@ const CALM = 2 * TICKS_PER_HOUR;
 const SHY = 4;
 /** A wound never takes more than down to this, so no beast alone can lay anyone low. */
 const WOUND_LEAVES = 15, WOUND_DAYS = 2;
-/** How many of a kind the wild holds. Those hunted come back one a day. */
+/** How many of a kind the wild holds. Those hunted come back a few a day. */
 const HOLDS = 6;
 const HUNT_WEAR = 2, CATCH = 3;
 /** How far apart hunter and beast stand. */
@@ -63,10 +63,13 @@ function wound(c: RuleContext, ch: Character, a: Creature, hunting: boolean): vo
   note(c, 'wounded', { by: a.species, hunting: hunting ? 1 : 0 });
 }
 
-/** Each dawn one more of every kind that has grown scarce. */
+/** Each dawn one more of every kind that has grown scarce, and two where few are left. One hunter emptied the woods in a morning and had no living the day after. */
 export function breed(s: WorldState): void {
-  for (const [species, kind] of Object.entries(s.rules.species))
-    if (kind.fierce && Object.values(s.creatures).filter(a => a.species === species).length < HOLDS) release(s, species);
+  for (const [species, kind] of Object.entries(s.rules.species)) {
+    if (!kind.fierce) continue;
+    const left = Object.values(s.creatures).filter(a => a.species === species).length;
+    for (let i = 0; i < (left < HOLDS / 2 ? 2 : left < HOLDS ? 1 : 0); i++) release(s, species);
+  }
 }
 
 /** Lets one loose somewhere in the land it likes; a beast only where it is far from any house. */

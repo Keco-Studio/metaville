@@ -1,8 +1,8 @@
-import { TICKS_PER_DAY, own, type Id, type WorldEvent, type WorldState } from '@metaville/shared';
+import { TICKS_PER_DAY, hourOf, own, type Id, type WorldEvent, type WorldState } from '@metaville/shared';
 import type { MemoryStore } from './budget';
 import { quoted, type Recall } from './observe';
 
-const RECENT = 12, DAYS = 3, LOOK_BACK = 200;
+const RECENT = 12, DAYS = 3, LOOK_BACK = 300, PAID = 6;
 
 /** The event as this character would tell it, or null if it is not theirs to tell or not worth it. */
 export function retell(s: WorldState, e: WorldEvent, id: Id): string | null {
@@ -64,11 +64,13 @@ export function tellAll(s: WorldState, events: WorldEvent[], id: Id): string[] {
 
 /** `after` leaves out what happened up to then. */
 export function recall(store: MemoryStore, s: WorldState, id: Id, after = 0): Recall {
-  const handover = store.handover?.(id);
+  const handover = store.handover?.(id), events = store.eventsAbout(id, Math.max(after, s.tick - TICKS_PER_DAY), LOOK_BACK);
+  // A debt was paid twice, because neither side remembered the first time.
+  const paid = events.filter(e => e.type === 'gave' || (e.type === 'traded' && e.data.got === 'nothing')).slice(-PAID).flatMap(e => { const line = retell(s, e, id); return line ? [`At ${String(hourOf(e.tick)).padStart(2, '0')}:00 ${line.startsWith('You ') ? `y${line.slice(1)}` : line}`] : []; });
   return {
     ...(handover && handover.tick > after ? { handover: handover.text } : {}),
     days: store.days(id, DAYS), notes: store.notes(id),
-    recent: tellAll(s, store.eventsAbout(id, Math.max(after, s.tick - TICKS_PER_DAY), LOOK_BACK), id).slice(-RECENT),
+    recent: tellAll(s, events, id).slice(-RECENT), ...(paid.length > 0 ? { paid } : {}),
   };
 }
 

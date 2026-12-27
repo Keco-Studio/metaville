@@ -1,6 +1,6 @@
 import { parseRules, TICKS_PER_DAY, type Pos, type WorldState } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { applyTick, audit, countItem, createWorld, deserialize, distance, footprint, optionsFor, routinePlan, serialize } from '../src/index';
+import { breed, applyTick, audit, countItem, createWorld, deserialize, distance, footprint, optionsFor, routinePlan, serialize } from '../src/index';
 import { C, give, plan, run, runToDawn, testWorld } from './helpers';
 
 /** A clearing in the woods, with c1 in it and c2 far off. */
@@ -65,7 +65,7 @@ test('a hunt may wound the hunter, and practice makes that rarer', () => {
 test('hunted beasts come back slowly, and never past what the woods hold', () => {
   const s = createWorld(1, 10), count = () => Object.values(s.creatures).filter(a => a.species === 'tusker').length;
   for (const a of Object.values(s.creatures)) if (a.species === 'tusker') delete s.creatures[a.id];
-  runToDawn(s); expect(count()).toBe(1); s.tick += 60; for (let i = 0; i < 6; i++) { s.tick += TICKS_PER_DAY - 3000 - (s.tick % 3000); runToDawn(s); } expect(count()).toBeLessThanOrEqual(6);
+  runToDawn(s); expect(count()).toBe(2); s.tick += 60; for (let i = 0; i < 6; i++) { s.tick += TICKS_PER_DAY - 3000 - (s.tick % 3000); runToDawn(s); } expect(count()).toBeLessThanOrEqual(6);
 });
 test('beasts begin well away from houses', () => {
   for (const seed of [1, 2, 3]) { const s = createWorld(seed, 25); for (const a of Object.values(s.creatures)) if (s.rules.species[a.species]!.fierce) for (const b of Object.values(s.buildings)) expect(distance(a.pos, footprint(s.rules, b))).toBeGreaterThan(4); }
@@ -89,4 +89,8 @@ test('someone in control is offered the hunt, and not a beast to befriend', () =
 test('towns saved before there were beasts still load, and may hunt what the world mind adds', () => {
   const s = createWorld(1, 10), old = JSON.parse(serialize(s)); delete old.rules.actions.hunt;
   const back = deserialize(JSON.stringify(old)); expect(back.rules.actions.hunt.enabled).toBe(true); expect(parseRules(back.rules).ok).toBe(true);
+});
+test('where few are left the beasts come back faster, so that hunting stays a living', () => {
+  const s = createWorld(1, 11), n = (k: string) => Object.values(s.creatures).filter(a => a.species === k).length, keep = (k: string, left: number) => { for (const a of Object.values(s.creatures).filter(a => a.species === k).slice(left)) delete s.creatures[a.id]; };
+  keep('tusker', 0); keep('cragcat', 3); breed(s); expect([n('tusker'), n('cragcat')]).toEqual([2, 4]);
 });

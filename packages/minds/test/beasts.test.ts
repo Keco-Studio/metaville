@@ -34,3 +34,8 @@ test('the rules name the beasts, and only while there are any', () => {
   const { s } = town(); expect(lawsText(s.rules)).toContain('Beasts wound whoever lingers beside them: tusker (forest), cragcat (hill).'); expect(lawsText(s.rules)).not.toContain('tusker likes');
   delete s.rules.species.tusker; delete s.rules.species.cragcat; expect(lawsText(s.rules)).not.toContain('Beasts');
 });
+test('a hunter hears that the wild is empty, and when the beasts come back', () => {
+  const s = createWorld(1, 11), h = Object.values(s.characters).find(c => c.job === 'hunter')!, w = Object.values(s.characters).find(c => c.job === 'fisher')!, says = 'No beast is left in the wild. A few come back each dawn: do something else until then.', see = (id: string) => observe(s, id, { days: [], notes: [], recent: [] });
+  expect(see(h.id)).not.toContain(says); for (const a of Object.values(s.creatures)) if (s.rules.species[a.species]!.fierce) delete s.creatures[a.id];
+  expect(see(h.id)).toContain(says); expect(see(w.id)).not.toContain(says);
+});
