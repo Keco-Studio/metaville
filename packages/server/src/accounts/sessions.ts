@@ -8,8 +8,8 @@ type Row = { id: string; email: string; suspended: number; created: number };
 type Live = { sessionId: string; expiresAt: number };
 
 const HOUR = 3_600_000, LINK_MS = 15 * 60_000, SESSION_MS = 30 * 24 * HOUR;
-/** Links in an hour, for one mailbox and from one address. */
-const PER_EMAIL = 3, PER_ADDRESS = 10;
+/** Links in an hour: for one mailbox from one address, so that a stranger cannot use up what its owner may ask for; for one mailbox from anywhere, so that nobody floods it; and from one address. */
+const PER_PAIR = 3, PER_EMAIL = 12, PER_ADDRESS = 10;
 /** The longest a timer can wait is under 25 days, so expiry is looked at at least this often. */
 const LOOK_MS = 24 * HOUR;
 const hash = (text: string): string => createHash('sha256').update(text).digest('hex');
@@ -50,10 +50,10 @@ export class Sessions {
    * whether someone has an account. Throws a Refusal that is the same for everyone.
    */
   async requestLink(address_: string, address: string): Promise<void> {
-    const email = mailbox(address_), now = this.o.now(), since = now - HOUR, box = hash(`mail ${email}`), from = hash(`from ${address}`);
+    const email = mailbox(address_), now = this.o.now(), since = now - HOUR, box = hash(`mail ${email}`), from = hash(`from ${address}`), pair = hash(`pair ${email} ${address}`), full = (who: string, most: number): boolean => (this.sql.asks.get(who, since) as number) >= most;
     this.sql.oldAsks.run(since); this.sql.oldLinks.run(now);
-    if ((this.sql.asks.get(box, since) as number) >= PER_EMAIL || (this.sql.asks.get(from, since) as number) >= PER_ADDRESS) throw new Refusal(429, 'That is enough links for now. Look for the last one in your mail, or try again in an hour.');
-    this.sql.ask.run(box, now); this.sql.ask.run(from, now);
+    if (full(pair, PER_PAIR) || full(box, PER_EMAIL) || full(from, PER_ADDRESS)) throw new Refusal(429, 'That is enough links for now. Look for the last one in your mail, or try again in an hour.');
+    for (const who of [box, from, pair]) this.sql.ask.run(who, now);
     const who = this.sql.byEmail.get(email) as Row | undefined;
     let text: string;
     if (who?.suspended) text = 'Someone, probably you, asked to sign in to Metaville. This account is suspended, so there is no link this time.';

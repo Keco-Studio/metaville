@@ -39,8 +39,16 @@ test('the reply is the same for known, unknown and blocked addresses, and takes 
   await expect(s.requestLink('not an address', 'x')).rejects.toThrow(/email address/); for (const bad of ['a@b', 'a@b.c\r\nBcc: x@y.zz', 'a@b.com,c@d.com', `${'a'.repeat(300)}@b.com`, '<a@b.com>', '']) await expect(s.requestLink(bad, 'x'), bad).rejects.toThrow(/email address/);
 });
 test('too many links are not sent', async () => {
-  const s = door(); for (let i = 0; i < 3; i++) await s.requestLink('a@example.com', `h${i}`); await expect(s.requestLink('A@example.com', 'h9')).rejects.toThrow(/hour/); expect(sent).toHaveLength(3); now += HOUR + 1; await s.requestLink('a@example.com', 'h9'); expect(sent).toHaveLength(4);
-  for (let i = 0; i < 10; i++) await s.requestLink(`n${i}@example.com`, 'one'); await expect(door().requestLink('n11@example.com', 'one')).rejects.toThrow(/hour/); expect(sent).toHaveLength(14);
+  const s = door(), full = (email: string, from: string) => expect(s.requestLink(email, from)).rejects.toThrow(/hour/);
+  for (let i = 0; i < 3; i++) await s.requestLink('a@example.com', 'home'); await full('A@example.com', 'home'); expect(sent).toHaveLength(3); now += HOUR + 1; await s.requestLink('a@example.com', 'home'); expect(sent).toHaveLength(4);
+  // From one place, for whatever mailboxes.
+  for (let i = 0; i < 10; i++) await s.requestLink(`n${i}@example.com`, 'one'); await full('n11@example.com', 'one'); expect(sent).toHaveLength(14);
+  // To one mailbox, from wherever.
+  for (let i = 0; i < 12; i++) await s.requestLink('b@example.com', `h${i}`); await full('b@example.com', 'h99'); expect(sent).toHaveLength(26);
+});
+test('a stranger who asks for links to your mailbox does not keep you out', async () => {
+  const s = door(); for (let i = 0; i < 3; i++) await s.requestLink('a@example.com', 'stranger'); await expect(s.requestLink('a@example.com', 'stranger')).rejects.toThrow(/hour/);
+  await s.requestLink('a@example.com', 'home'); expect(s.useLink(token())).not.toBeNull();
 });
 test('the database holds neither links nor cookies that would work', async () => {
   const s = door(), c = await enter(s); await s.requestLink('b@example.com', '9.9.9.9'); db.pragma('wal_checkpoint(TRUNCATE)'); const bytes = readFileSync(join(dir, 'a.db')).toString('latin1');

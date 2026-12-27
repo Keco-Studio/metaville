@@ -58,8 +58,9 @@ like that one instead, unless yours is told to pass on the real address as the l
 ten seconds. Docker asks it too. To have a town that stands still started again, or to be told of it, use a service that
 watches that address: Docker alone only marks it as unhealthy. If the program itself stops, Docker starts it again.
 
-Set a limit on mails a day at your email provider. The town sends at most three links an hour to one mailbox and ten to
-one visitor, but someone with many addresses could still have it write to many strangers.
+Set a limit on mails a day at your email provider. In an hour the town sends one visitor at most
+three links to one mailbox and ten in all, and one mailbox at most twelve. Someone with many addresses could still have
+it write to many strangers, or use up the twelve of one mailbox.
 
 Before you open sign-ups, sign in yourself, and send in someone of your own.
 
