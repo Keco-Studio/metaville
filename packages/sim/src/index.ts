@@ -27,4 +27,4 @@ export { holderOf, usable } from './kinds';
 export * from './measure';
 export * from './trial';
 export * from './sickbed';
-export { shelterOf } from './shelter';
+export { isWet, shelterOf } from './shelter';

@@ -1,4 +1,5 @@
 import type { MemoryStore } from '@metaville/minds';
+import { pastime } from './pastime';
 import { countItem, distance, footprint, holderOf, inSickbed, jobSite, shelterOf, sickbed, tile, WORK_TICKS } from '@metaville/sim';
 import { own, type Action, type Character, type CharacterView, type Detail, type WorldState } from '@metaville/shared';
 
@@ -8,9 +9,10 @@ export function characterView(s: WorldState, c: Character): CharacterView {
   const recipe = a?.type === 'craft' ? own(s.rules.recipes, a.recipe) : shop ? own(s.rules.recipes, shop.recipe) : undefined, maker = shop && a?.type === 'work_for' ? own(s.characters, a.employerId) ?? c : c,
     spot = site && 'node' in site ? site.node : a?.type === 'gather' ? own(s.nodes, a.targetId) : undefined,
     place = home ?? shelterOf(s, c) ?? shop?.building ?? (recipe?.building && a?.type === 'craft' ? own(s.buildings, a.targetId) : a?.type === 'eat' ? Object.values(s.buildings).find(b => b.kind === 'inn' && distance(c.pos, footprint(s.rules, b)) <= 1) : undefined);
+  const idle = pastime(s, c);
   return { id: c.id, name: c.name, look: c.look, pos: c.pos,
     // Right on top of it they turn to whoever is watching, or their back would hide the work.
-    facing: spot && distance(c.pos, tile(spot.pos)) === 0 ? 'down' : c.facing, status: c.status, driver: c.driver, job: c.job, thought: c.thought, doing: doing(s, c),
+    facing: spot && distance(c.pos, tile(spot.pos)) === 0 ? 'down' : idle?.facing ?? c.facing, status: c.status, driver: c.driver, job: c.job, thought: c.thought, doing: (c.current && idle?.doing) || doing(s, c),
     ...(place && distance(c.pos, footprint(s.rules, place)) <= 1 ? { indoors: place.id } : {}),
     ...(recipe ? { making: { item: recipe.out, part: Math.max(0, Math.min(2, Math.floor((1 - c.current!.ticksLeft / (shop ? WORK_TICKS : recipe.ticks)) * 3))) as 0 | 1 | 2, stock: Math.min(20, countItem(s, holderOf(maker), recipe.out) + Object.values(s.offers).reduce((n, o) => n + (o.by === maker.id && o.side === 'sell' && o.item === recipe.out ? o.qty : 0), 0)) } } : {}), ...(c.illUntil !== undefined ? { ill: true as const } : {}), ...(c.hurtUntil !== undefined ? { hurt: true as const } : {}) };
 }

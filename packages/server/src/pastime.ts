@@ -1,0 +1,35 @@
+import { distance, footprint, isWet, shelterOf, tile } from '@metaville/sim';
+import { own, type Character, type Pos, type WorldState } from '@metaville/shared';
+
+const NEAR = 2;
+const turn = (from: Pos, to: Pos): Character['facing'] =>
+  Math.abs(to.x - from.x) >= Math.abs(to.y - from.y) ? (to.x < from.x ? 'left' : 'right') : to.y < from.y ? 'up' : 'down';
+const resting = (c: Character): boolean => c.status === 'awake' && !c.lodged && (c.current ? c.current.phase === 'doing' && c.current.action.type === 'wait' : c.plan.length === 0);
+
+/** What someone with nothing to do is looking at: only ever something that is really beside them. */
+export function pastime(s: WorldState, c: Character): { doing: string; facing: Character['facing'] } | null {
+  if (c.driver === 'human' || !resting(c) || isWet(s) || shelterOf(s, c)) return null;
+  let friend: Character | undefined, near = NEAR + 1;
+  for (const id in s.characters) {
+    const o = s.characters[id]!, d = distance(c.pos, tile(o.pos));
+    if (d > 0 && d < near && resting(o) && !shelterOf(s, o)) { friend = o; near = d; }
+  }
+  if (friend) return { doing: `standing with ${friend.name}`, facing: turn(c.pos, friend.pos) };
+  for (const id in s.creatures) {
+    const a = s.creatures[id]!, d = distance(c.pos, tile(a.pos));
+    if (d > 0 && d <= NEAR) return { doing: `watching a ${(own(s.rules.species, a.species)?.name ?? 'creature').toLowerCase()}`, facing: turn(c.pos, a.pos) };
+  }
+  for (const id in s.buildings) {
+    const b = s.buildings[id]!, home = id === c.homeId;
+    if (!home && b.kind !== 'market') continue;
+    const r = footprint(s.rules, b);
+    if (distance(c.pos, r) > 1) continue;
+    if (home) return { doing: 'resting outside their home', facing: c.facing };
+    return { doing: 'looking over the market', facing: turn(c.pos, { x: Math.max(r.x, Math.min(c.pos.x, r.x + r.w - 1)), y: Math.max(r.y, Math.min(c.pos.y, r.y + r.h - 1)) }) };
+  }
+  for (const [x, y] of [[-1, 0], [1, 0], [0, 1], [0, -1]] as const) {
+    const to = { x: c.pos.x + x, y: c.pos.y + y };
+    if (to.x >= 0 && to.x < s.width && s.terrain[to.y * s.width + to.x] === 'water') return { doing: 'watching the water', facing: turn(c.pos, to) };
+  }
+  return null;
+}

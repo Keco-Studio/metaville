@@ -30,7 +30,7 @@ test('whoever waits at home or at the inn while it rains is shown inside', () =>
   const s = createWorld(1, 10), c = Object.values(s.characters)[0]!, at = (b: { id: string }) => { const r = footprint(s.rules, s.buildings[b.id]!); c.pos = { x: r.x, y: r.y + r.h }; return characterView(s, c); };
   const home = s.buildings[c.homeId!]!, inn = Object.values(s.buildings).find(b => b.kind === 'inn')!, other = Object.values(s.buildings).find(b => b.kind === 'house' && b.id !== home.id)!;
   c.current = { action: { type: 'wait', ticks: 50 }, path: [], phase: 'doing', ticksLeft: 5, repaths: 0 };
-  expect(at(home)).not.toHaveProperty('indoors'); expect(at(home).doing).toBe('resting');
+  expect(at(home)).not.toHaveProperty('indoors'); expect(at(home).doing).toBe('resting outside their home');
   s.weather = { kind: 'rain', untilTick: 9e6 }; expect(at(home)).toMatchObject({ indoors: home.id, doing: 'waiting for the rain to stop' }); expect(at(inn)).toMatchObject({ indoors: inn.id }); expect(at(other)).not.toHaveProperty('indoors');
   // Whoever thinks for a moment, or has a bite there, stays in for it.
   const was = c.current; c.current = null; c.plan = []; expect(at(home)).toMatchObject({ indoors: home.id, doing: 'thinking' }); c.current = was;
