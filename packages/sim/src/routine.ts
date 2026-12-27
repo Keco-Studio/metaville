@@ -41,7 +41,7 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!;
-  for (const habit of [heal, feed, rest, equip, sell, restock, repair, furnish, work, helpTown, stroll]) {
+  for (const habit of [heal, feed, rest, equip, sell, restock, repair, furnish, work, helpTown, stay, visit, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
   }
@@ -211,8 +211,21 @@ function helpTown(s: WorldState, ch: Character): Action[] | null {
   return worst < (ch.coins < 10 ? 100 : 70) ? [{ type: 'work_for', employerId: 'treasury', wage: 1 }] : null;
 }
 
+const pause = (s: WorldState): Action => ({ type: 'wait', ticks: int(s.rng, 30, 120) });
+/** Whoever has asked for something, or been asked, stays where the other can find them. */
+const stay = (s: WorldState, ch: Character): Action[] | null =>
+  Object.values(s.proposals).some(p => p.from === ch.id || p.to === ch.id) ? [pause(s)] : null;
+const NEIGHBOURLY = 25;
+/** Now and then, over to somebody who is up and about, to stand beside them for a while. */
+function visit(s: WorldState, ch: Character): Action[] | null {
+  if (int(s.rng, 0, 2) > 0) return null;
+  const near = Object.values(s.characters).filter(c => c.id !== ch.id && c.status === 'awake' && !c.lodged && distance(ch.pos, tile(c.pos)) <= NEIGHBOURLY);
+  if (near.length === 0) return null;
+  const { x, y } = pick(s.rng, near).pos, beside = [{ x: x - 1, y }, { x: x + 1, y }, { x, y: y + 1 }].filter(p => isWalkable(s, p) && !Object.values(s.characters).some(c => c.pos.x === p.x && c.pos.y === p.y));
+  return beside.length > 0 ? [{ type: 'move', to: pick(s.rng, beside) }, pause(s)] : null;
+}
 function stroll(s: WorldState): Action[] {
-  const wait: Action = { type: 'wait', ticks: int(s.rng, 100, 300) };
+  const wait = pause(s);
   const buildings: Building[] = Object.values(s.buildings);
   if (buildings.length === 0) return [wait];
   const r = footprint(s.rules, pick(s.rng, buildings)), free: Pos[] = [];

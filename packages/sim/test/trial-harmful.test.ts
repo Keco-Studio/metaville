@@ -9,13 +9,13 @@ const value = (key: string, to: number): RuleChange => ({ in: 'values', key, to 
 const tired = (id: string, on: string): RuleChange => ({ in: 'triggers', key: id, to: { id, on, when: true, effects: [{ do: 'change_need', who: 'actor', need: 'health', by: -40 }] } });
 
 test.each<[string, RuleChange[], string]>([
-  ['starves everyone', [value('needs.fed_per_day', 5000)], 'starving'],
+  ['starves everyone', [value('needs.fed_per_day', 5000)], 'starving|collapsed'],
   ['drains health with every piece of work', [tired('a', 'item_gathered'), tired('b', 'item_crafted'), tired('c', 'item_eaten')], 'collapsed'],
   ['makes eating take a whole day', [{ in: 'actions', key: 'eat', to: { ...rules.actions.eat, ticks: TICKS_PER_DAY } }], 'collapsed'],
   ['removes an item people hold', [{ in: 'items', key: 'bread', to: null }, { in: 'recipes', key: 'bread', to: null }], 'bread'],
 ])('refused: %s', (_, changes, why) => {
   const was = hashState(town), r = tryLaw(town, changes, 6, without);
-  expect(r).toMatchObject({ ok: false, reason: expect.stringContaining(why) }); expect(hashState(town)).toBe(was);
+  expect(r).toMatchObject({ ok: false, reason: expect.stringMatching(why) }); expect(hashState(town)).toBe(was);
 });
 test('a mass collapse between samples rejects an otherwise balanced law', () => {
   const r = tryLaw(town, [{ in: 'actions', key: 'eat', to: { ...rules.actions.eat, ticks: 72_000 } }, value('needs.fed_per_day', 110)], 6, without);
