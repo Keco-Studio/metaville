@@ -1,5 +1,5 @@
-import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Building, type Bundle, type Character, type Id, type Law, type Offer, type Pos, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { actionError, countItem, distance, FURNISH_PLANKS, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable } from '@metaville/sim';
+import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Building, type Character, type Id, type Law, type Offer, type Pos, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
+import { actionError, countItem, distance, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable } from '@metaville/sim';
 import type { Memory } from './budget';
 
 export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[] };
@@ -13,7 +13,6 @@ export const quoted = (text: string, max = 200): string => oneLine(text.replace(
 export const oneLine = (text: string, max: number): string =>
   text.replace(/\p{Cs}/gu, '').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/gu, ' ').trim().slice(0, max).replace(/\p{Cs}$/u, '').trim();
 const nameOf = (s: WorldState, id: Id): string => { const c = own(s.characters, id); return c ? quoted(c.name, 30) : 'someone who left'; };
-const goods = (b: Bundle): string => [b.item && `${b.qty} ${b.item}`, b.coins > 0 && `${b.coins} coins`].filter(Boolean).join(' and ') || 'nothing';
 const feeling = (n: number): string => (n >= 30 ? 'a friend' : n >= 8 ? 'you like them' : n <= -30 ? 'an enemy' : n <= -8 ? 'you dislike them' : '');
 const level = (n: number, low: string, mid: string): string => `${Math.round(n)}/100${n < 25 ? ` (${low})` : n < 50 ? ` (${mid})` : ''}`;
 const section = (title: string, lines: (string | null | undefined | false)[]): string => {
@@ -208,7 +207,7 @@ function comingLaw(s: WorldState, l: Law, id: Id): string {
 
 function market(s: WorldState, me: Character): string {
   const all = Object.values(s.offers), others = all.filter(o => o.by !== me.id);
-  const line = (o: Offer): string => `${o.id}: ${o.qty} ${o.item} at ${o.unitPrice} each, from ${nameOf(s, o.by)}`;
+  const line = (o: Offer): string => `${o.id}: ${o.qty} ${o.item} at ${o.unitPrice}, from ${nameOf(s, o.by)}`;
   // The best price for each thing first, then the rest.
   const best = (xs: Offer[], sign: number): Offer[] => {
     const sorted = xs.sort((a, b) => sign * (a.unitPrice - b.unitPrice)), first = new Map<string, Offer>();
@@ -218,7 +217,7 @@ function market(s: WorldState, me: Character): string {
   const prices = Object.keys(s.rules.items).flatMap(i => { const p = recentPrice(s, i); return p === null ? [] : [`${i} ${Math.round(p * 10) / 10}`]; });
   const own = all.filter(o => o.by === me.id);
   return section('Market', [
-    ...best(others.filter(o => o.side === 'sell'), 1).slice(0, SELL).map(o => `For sale, ${line(o)}`),
+    ...best(others.filter(o => o.side === 'sell'), 1).slice(0, SELL).map(o => { const n = Math.floor(me.coins / o.unitPrice); return `For sale, ${line(o)}${n >= o.qty ? '' : n > 0 ? `, you can pay for ${n}` : ', too dear'}`; }),
     ...best(others.filter(o => o.side === 'buy'), -1).slice(0, BUY).map(o => `Wanted, ${line(o)}`),
     own.length > 0 && `Yours: ${own.slice(0, 6).map(o => `${o.id} ${o.side === 'sell' ? 'selling' : 'buying'} ${o.qty} ${o.item} at ${o.unitPrice}`).join(', ')}`,
     prices.length > 0 && `Sold lately for: ${prices.join(', ')}`,

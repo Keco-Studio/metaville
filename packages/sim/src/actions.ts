@@ -239,6 +239,8 @@ export function fail(s: WorldState, events: WorldEvent[], ch: Character, error: 
   ch.lastError = error;
   // The rest of the plan may do without this step. Only the same step would fail the same way again.
   ch.plan = a ? ch.plan.filter(x => avoidKey(x) !== avoidKey(a)) : [];
+  // Words planned for right after a deed are about it: "I took your four loaves" would now be a lie.
+  if (a && a.type !== 'talk') while (ch.plan[0]?.type === 'talk') ch.plan.shift();
   // A rest after a failed search, so nobody hunts for a way through a wall on every tick.
   ch.current = error === 'unreachable'
     ? { action: { type: 'wait', ticks: UNREACHABLE_REST }, path: [], phase: 'doing', ticksLeft: UNREACHABLE_REST, repaths: 0 }

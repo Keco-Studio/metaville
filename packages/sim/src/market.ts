@@ -108,6 +108,8 @@ function hand(s: WorldState, from: Holder & Purse, to: Holder & Purse, b: Bundle
   moveCoins(s, from, to, b.coins);
 }
 
+/** What is in a bundle, in words. */
+export const goodsText = (b: Bundle): string => [b.item && `${b.qty} ${b.item}`, b.coins > 0 && `${b.coins} coins`].filter(Boolean).join(' and ') || 'nothing';
 const alike = (a: Bundle, b: Bundle): boolean => a.item === b.item && a.qty === b.qty && a.coins === b.coins;
 export const trade: ActionKind<'trade'> = {
   reach: (s, _ch, a) => personReach(s, 'accept' in a ? own(s.proposals, a.accept)?.from ?? '' : a.targetId, 3),
@@ -152,7 +154,7 @@ export const trade: ActionKind<'trade'> = {
     const goods = (b: Bundle): boolean => b.item !== null && b.coins === 0, money = (b: Bundle): boolean => b.item === null && b.coins > 0;
     if (goods(p.give) && money(p.want)) recordSale(c, from.id, ch.id, p.give.item!, p.give.qty, p.want.coins);
     else if (money(p.give) && goods(p.want)) recordSale(c, ch.id, from.id, p.want.item!, p.want.qty, p.give.coins);
-    else note({ ...c, targetId: from.id }, 'traded');
+    else note({ ...c, targetId: from.id }, 'traded', { got: goodsText(p.give), gave: goodsText(p.want) });
   },
 };
 

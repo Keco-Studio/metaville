@@ -2,6 +2,8 @@ import { expect, test } from 'vitest';
 import { createItem, createWorld } from '@metaville/sim';
 import { lawsText } from '../src/laws';
 import { observe, placeName } from '../src/observe';
+import { retell } from '../src/memory';
+import { thoughtPrompt } from '../src/prompt';
 
 const none = { days: [], notes: [], recent: [] };
 const town = () => { const s = createWorld(1, 10), by = (job: string) => Object.values(s.characters).find(c => c.job === job)!; return { s, by, see: (job: string) => observe(s, by(job).id, none) }; };
@@ -21,4 +23,19 @@ test('whoever has a pile unsold is not told what they lack to make more of it', 
 test('people know how their home is furnished', () => {
   const { s, by, see } = town(), home = s.buildings[by('fisher').homeId!]!; expect(see('fisher')).not.toContain('You have added'); expect(see('fisher')).not.toContain(`You own house ${home.id}`);
   home.comfort = 2; expect(see('fisher')).toContain('You have added a chair and a chest of drawers.'); home.comfort = 3; expect(see('fisher')).toContain('You have added a chair, a chest of drawers and a shelf of books.');
+});
+test('the market says how many of a thing they can pay for', () => {
+  const { s, by, see } = town(), baker = by('baker'), me = by('fisher'); s.offers = {};
+  s.offers.o9 = { id: 'o9', by: baker.id, side: 'sell', item: 'bread', qty: 4, unitPrice: 8, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 9000 } as never;
+  me.coins = 40; expect(see('fisher')).toMatch(/4 bread at 8, from \w+$/m); me.coins = 14; expect(see('fisher')).toContain(', you can pay for 1'); me.coins = 7; expect(see('fisher')).toContain(', too dear');
+});
+test('people know how a debt is paid, and that buying pays none', () => {
+  const { s, by } = town(), text = thoughtPrompt(s, by('fisher').id, none, 'You are free to decide.')[0]!.content;
+  expect(text).toContain('Buying on the market costs the full price and pays off no debt'); expect(text).toContain('a trade that asks for nothing');
+});
+test('a swap is remembered with what changed hands, by both', () => {
+  const { s, by } = town(), a = by('baker'), b = by('fisher');
+  const e = { tick: s.tick, type: 'traded', actorId: b.id, targetId: a.id, data: { got: '8 coins', gave: 'nothing' } };
+  expect(retell(s, e, b.id)).toBe(`You and ${a.name} made a swap: you gave nothing and got 8 coins.`); expect(retell(s, e, a.id)).toBe(`You and ${b.name} made a swap: you gave 8 coins and got nothing.`);
+  expect(retell(s, { ...e, data: {} }, a.id)).toBe(`You and ${b.name} made a swap.`);
 });

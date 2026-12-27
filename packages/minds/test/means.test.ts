@@ -39,7 +39,7 @@ test('a baker without flour hears what is missing, and that their own grain can 
   createItem(s, me, 'grain', 4); expect(see()).toContain(`Make flour first, from the grain you carry: {"type":"craft","recipe":"flour","targetId":"${mill.id}"}`);
   createItem(s, me, 'flour', 1); expect(see()).not.toContain('You cannot make bread');
 });
-test('sleep is for the night, or for the tired', () => { const s = createWorld(1, 10); expect(JSON.stringify(thoughtPrompt(s, Object.keys(s.characters)[0]!, none, ''))).toContain('at night, or when your energy is under 30'); });
+test('sleep is for the night, or for the tired', () => { const s = createWorld(1, 10); expect(JSON.stringify(thoughtPrompt(s, Object.keys(s.characters)[0]!, none, ''))).toContain('from 21:00, or when your energy is under 30'); });
 test('people know that there is nobody in town besides the people in town', () => {
   const s = createWorld(1, 10), [a, b] = Object.values(s.characters); const see = () => observe(s, a!.id, none);
   expect(see()).toContain('Nobody else in town is ill or going hungry. There is no fever or cough about.');

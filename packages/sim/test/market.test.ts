@@ -237,3 +237,8 @@ test('repeating a proposal while it is being accepted does not take it away', ()
   applyTick(s, [plan('c2', { type: 'trade', accept: id })]); run(s, 20);
   expect(countItem(s, C('c2'), 'bread')).toBe(2); expect(s.proposals).toEqual({}); expect(audit(s)).toEqual([]);
 });
+test('a debt can be paid for nothing in return, and the event tells what changed hands', () => {
+  const s = marketWorld(); applyTick(s, [plan('c1', { type: 'trade', targetId: 'c2', give: { item: null, qty: 0, coins: 8 }, want: { item: null, qty: 0, coins: 0 } })]); run(s, 20);
+  applyTick(s, [plan('c2', { type: 'trade', accept: Object.keys(s.proposals)[0]! })]); const e = run(s, 20).find(x => x.type === 'traded');
+  expect(e).toMatchObject({ actorId: 'c2', targetId: 'c1', data: { got: '8 coins', gave: 'nothing' } }); expect(s.characters.c2!.coins).toBe(108); expect(audit(s)).toEqual([]);
+});
