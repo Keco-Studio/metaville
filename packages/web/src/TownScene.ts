@@ -1,5 +1,6 @@
 import { TICKS_PER_DAY, own, type CharacterView, type Creature, type Disaster, type Id, type Look, type Pile, type Pos, type Season, type ServerMessage, type Weather } from '@metaville/shared';
 import Phaser from 'phaser';
+import { fitTown } from './frame';
 import { leap, roost } from './pets';
 import { TH, TW, inFront, spot } from './art/angle';
 import { CHUNK, Land, groundJobs } from './art/ground';
@@ -379,12 +380,15 @@ export class TownScene extends Phaser.Scene {
   follow(id: Id | null): void { this.followed = id; this.dragged = false; }
   setClose(close: boolean): void { this.close = close; this.dragged = false; this.frameUp(); }
 
+  private whole = false;
   /** Whole-number zoom keeps the pixels square. */
   private frameUp(): void {
     const { width, height } = this.scale, cam = this.cameras.main;
     const close = Math.max(1, Math.round(Math.max(width, height * 0.8) / (TILES_ACROSS * TW)));
-    cam.setZoom(this.close ? close : width >= 900 ? 1 : 0.5);
-    if (!this.followed && this.world) cam.centerOn(...spot(this.world.width / 2, this.world.height / 2));
+    const w = this.world, all = this.close || !w ? null : fitTown(w.buildings.map(b => { const d = w.sizes[b.kind] ?? { w: 1, h: 1 }; return { x: b.pos.x * TW, y: b.pos.y * TH, w: d.w * TW, h: d.h * TH }; }), width, height);
+    this.whole = !!all; cam.setZoom(this.close ? close : all ? all.zoom : width >= 900 ? 1 : 0.5);
+    if (all) cam.centerOn(Math.round(all.x), Math.round(all.y));
+    else if (!this.followed && this.world) cam.centerOn(...spot(this.world.width / 2, this.world.height / 2));
   }
 
   private landName(x: number, y: number, season: Season): string { return `land-${x}-${y}${season === 'summer' ? '' : `~${season}`}`; }
@@ -421,7 +425,8 @@ export class TownScene extends Phaser.Scene {
     const out = [...this.movers].flatMap(([id, m]) => (m.view && !m.inside ? [{ id, x: m.to.x, y: m.to.y }] : [])), places = spread(out), ease = still ? 1 : Math.min(1, delta / 160);
     for (const [id, m] of this.movers) { const want = places.get(id) ?? 0, a = m.aside ?? want; m.aside = Math.abs(want - a) < 0.5 ? want : a + (want - a) * ease; this.drawMover(m, now, zoom); }
     const target = this.followed && !this.dragged ? this.movers.get(this.followed)?.sprite : undefined, seen = target?.visible ? target : undefined;
-    if (target) cam.centerOn(Math.round(target.x), Math.round(target.y - 30));
+    // With the whole town in view there is no need to move for anyone.
+    if (target && !this.whole) cam.centerOn(Math.round(target.x), Math.round(target.y - 30));
     this.work();
     this.paintLand();
     const v = cam.worldView, wind = still ? 0 : WIND[Math.floor(now / 520) % 4], gust = wind !== this.wind;

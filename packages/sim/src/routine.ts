@@ -265,14 +265,19 @@ function visit(s: WorldState, ch: Character): Action[] | null {
   if (int(s.rng, 0, 2) > 0) return null;
   const near = Object.values(s.characters).filter(c => c.id !== ch.id && c.status === 'awake' && !c.lodged && distance(ch.pos, tile(c.pos)) <= NEIGHBOURLY);
   if (near.length === 0) return null;
-  const { x, y } = pick(s.rng, near).pos, beside = [{ x: x - 1, y }, { x: x + 1, y }, { x, y: y + 1 }].filter(p => isWalkable(s, p) && !atInn(s, p) && !Object.values(s.characters).some(c => c.pos.x === p.x && c.pos.y === p.y));
+  const { x, y } = pick(s.rng, near).pos, beside = [{ x: x - 1, y }, { x: x + 1, y }, { x, y: y + 1 }].filter(p => isWalkable(s, p) && !atInn(s, p) && !isBehind(s, p) && !Object.values(s.characters).some(c => c.pos.x === p.x && c.pos.y === p.y));
   return beside.length > 0 ? [{ type: 'move', to: pick(s.rng, beside) }, pause(s)] : null;
 }
+/** Behind a building nobody can be seen or met. */
+const HIDDEN = 3;
+const isBehind = (s: WorldState, p: Pos): boolean => { for (const id in s.buildings) { const b = s.buildings[id]!; if (Math.abs(b.pos.x - p.x) < 16 && b.pos.y > p.y && b.pos.y - p.y <= HIDDEN) { const r = footprint(s.rules, b); if (r.h > 1 && p.x >= r.x && p.x < r.x + r.w) return true; } } return false; };
 function stroll(s: WorldState): Action[] {
   const wait = pause(s);
   const buildings: Building[] = Object.values(s.buildings);
   if (buildings.length === 0) return [wait];
   const r = footprint(s.rules, pick(s.rng, buildings)), free: Pos[] = [];
-  for (let y = r.y - 2; y < r.y + r.h + 2; y++) for (let x = r.x - 2; x < r.x + r.w + 2; x++) if (isWalkable(s, { x, y }) && !atInn(s, { x, y })) free.push({ x, y });
-  return free.length > 0 ? [{ type: 'move', to: pick(s.rng, free) }, wait] : [wait];
+  for (let y = r.y - 2; y < r.y + r.h + 2; y++) for (let x = r.x - 2; x < r.x + r.w + 2; x++) if (isWalkable(s, { x, y })) free.push({ x, y });
+  // Looked at one by one, since most will do.
+  while (free.length > 0) { const to = pick(s.rng, free); if (!atInn(s, to) && !isBehind(s, to)) return [{ type: 'move', to }, wait]; free.splice(free.indexOf(to), 1); }
+  return [wait];
 }
