@@ -53,6 +53,22 @@ export function flood(s: WorldState, from: Pos): Uint8Array {
   return seen;
 }
 
+/** Whether something put here would cut one part of the land off from another that can be reached now. */
+export function cutsOff(s: WorldState, r: Rect): boolean {
+  // Once round the outside. Where every free stretch is joined up there, nobody has to go far to get past.
+  const ring: Pos[] = [];
+  for (let x = r.x - 1; x <= r.x + r.w; x++) ring.push({ x, y: r.y - 1 });
+  for (let y = r.y; y <= r.y + r.h; y++) ring.push({ x: r.x + r.w, y });
+  for (let x = r.x + r.w - 1; x >= r.x - 1; x--) ring.push({ x, y: r.y + r.h });
+  for (let y = r.y + r.h - 1; y >= r.y; y--) ring.push({ x: r.x - 1, y });
+  const free = ring.map(p => isWalkable(s, p)), starts = ring.filter((_, i) => free[i] && !free[(i + ring.length - 1) % ring.length]);
+  if (starts.length < 2) return false;
+  const now = flood(s, starts[0]!), then: WorldState = { ...s, terrain: s.terrain.slice() };
+  for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) then.terrain[y * s.width + x] = 'wall';
+  const after = flood(then, starts[0]!), at = (p: Pos): number => p.y * s.width + p.x;
+  return starts.some(p => now[at(p)] && !after[at(p)]);
+}
+
 // Kept from one search to the next, since most look at a small part of the map. A tile counts only if marked by this search.
 let marks = { cost: new Int32Array(0), came: new Int32Array(0), seen: new Uint32Array(0), done: new Uint32Array(0), turn: 0 };
 function scratch(size: number): typeof marks {

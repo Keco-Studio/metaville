@@ -1,6 +1,7 @@
 import type { Id, WorldEvent } from '@metaville/shared';
 import type { PastLaw, WorldHistory } from '@metaville/minds';
 import type { Measures } from '@metaville/sim';
+import type { Audit } from './auditor';
 import type { Store } from './store';
 
 /** How a law did in its last trial. `key` says which changes were tried on which rules. */
@@ -25,6 +26,8 @@ export class History implements WorldHistory {
       setVerdict: db.prepare('INSERT OR REPLACE INTO verdicts VALUES (?, ?, ?)'),
       verdict: db.prepare('SELECT body FROM verdicts WHERE law = ?'),
       addIdea: db.prepare('INSERT INTO ideas (tick, text) VALUES (?, ?)'),
+      addAudit: db.prepare('INSERT OR REPLACE INTO audits VALUES (?, ?)'),
+      audits: db.prepare('SELECT body FROM audits ORDER BY tick DESC LIMIT ?'),
       ideas: db.prepare('SELECT tick, text FROM ideas ORDER BY id'),
     };
   }
@@ -48,6 +51,9 @@ export class History implements WorldHistory {
   setVerdict(id: Id, tick: number, v: Verdict): void { this.sql.setVerdict.run(id, tick, JSON.stringify(v)); }
   verdict(id: Id): Verdict | null { const r = this.sql.verdict.get(id) as { body: string } | undefined; return r ? JSON.parse(r.body) as Verdict : null; }
 
+  addAudit(a: Audit): void { this.sql.addAudit.run(a.tick, JSON.stringify(a)); }
+  /** What the auditor's last mornings showed, newest last. */
+  audits(limit: number): Audit[] { return (this.sql.audits.all(limit) as { body: string }[]).reverse().map(r => JSON.parse(r.body) as Audit); }
   addIdea(tick: number, text: string): void { this.sql.addIdea.run(tick, text); }
   ideas(): { tick: number; text: string }[] { return this.sql.ideas.all() as { tick: number; text: string }[]; }
 }

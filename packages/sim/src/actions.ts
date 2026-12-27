@@ -14,7 +14,7 @@ import { buildingReach, frontReach, holderOf, inFront, isWhole, personReach, usa
 import { petition } from './laws';
 import { walkFactor } from './nature';
 import { agreement, closeProposal, postOffer, takeOffer, trade, workFor } from './market';
-import { distance, footprint, isWalkable, pathTo, tile, type Rect } from './path';
+import { cutsOff, distance, footprint, isWalkable, pathTo, tile, type Rect } from './path';
 
 // Every action goes: check it, walk into reach, do it for a while, check again, finish.
 // Nothing changes hands until the finish, so an interrupted action costs nothing.
@@ -133,7 +133,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       const site = footprint(s.rules, { kind: a.kind, pos: a.at });
       // The builder may be standing on the site; they step off it before starting.
       const others = { ...s, characters: Object.fromEntries(Object.entries(s.characters).filter(([id]) => id !== ch.id)) };
-      return siteFree(others, site) ? null : 'bad_target';
+      return !siteFree(others, site) ? 'bad_target' : cutsOff(others, site) ? 'blocks_way' : null;
     },
     baseTicks: (_s, _ch, a) => ('repairId' in a ? 300 : 'furnishId' in a ? 600 : 'siteId' in a ? (a.inviteId ? 20 : 500) : 200),
     finish: (c, ch, a) => {

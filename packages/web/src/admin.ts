@@ -8,6 +8,7 @@ type Status = {
   tick: number; oldest: number; paused: boolean; behindMs: number; messages: { at: number; text: string }[]; people: number; thinking: number; collapsed: number;
   spending: { cap: number; today: number; residents: number; world: number; run: { id: string; limit: number; spent: number } | null } | null;
   reviews: { tick: number; text: string }[]; ideas: { tick: number; text: string }[];
+  audits: { tick: number; tried: number; skipped: number; findings: { id: string; principle: string; question: string; evidence: string }[] }[];
   pending: { id: string; title: string; reason: string; prediction: string; major: boolean; effectTick: number; petitions: { stance: string }[]; changes: Changed[] }[];
   reports: { event: number; name: string; tick: number; text: string; times: number; sentIn: boolean }[]; suspended: { account: string; name: string; reason: string; at: number }[];
   /** Asked for, and done when the world goes on. */
@@ -83,6 +84,10 @@ function show(s: Status): void {
     ...(l.outcome === 'enacted' && !s.waiting.includes(l.id) ? { button: ['Repeal', () => sure(`Repeal "${l.title}"? The rules go back at once. What happened stays.`, 'repeal', { lawId: l.id })] as [string, () => void] } : {}),
   })));
   list('reviews', [...s.reviews].reverse().map(r => ({ lines: [`${when(r.tick)}: ${r.text}`] }))); list('ideas', [...s.ideas].reverse().map(r => ({ lines: [r.text] })));
+  // The last morning in full; of the ones before, only those that found something.
+  list('audits', [...s.audits].reverse().filter((a, i) => i === 0 || a.findings.length > 0).map(a => ({ lines: [
+    `${when(a.tick)}: ${a.tried} silly things tried in a copy of the town, ${a.findings.length === 0 ? 'and none of them worked' : `${a.findings.length} worked`}`,
+    ...a.findings.map(f => `${f.question} Yes: ${f.evidence} (${f.principle}).`), ...(a.skipped > 0 ? [`${a.skipped} could not be tried here`] : [])] })));
   $('range').textContent = `From ${when(s.oldest)} to ${when(s.tick)}.`;
 }
 

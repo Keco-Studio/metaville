@@ -5,11 +5,11 @@ import { C, field, give, plan, run, testWorld } from './helpers';
 
 const work = (s: WorldState, id: string, who = 'c1'): void => { applyTick(s, [plan(who, { type: 'build', siteId: id })]); run(s, 700); };
 test('a building goes up step by step, from what is carried there, and is of no use before it is finished', () => {
-  const s = testWorld(); applyTick(s, [plan('c1', { type: 'build', kind: 'well', at: { x: 5, y: 5 } })]); run(s, 400);
+  const s = testWorld(); for (const c of Object.values(s.characters)) c.job = 'carpenter'; applyTick(s, [plan('c1', { type: 'build', kind: 'well', at: { x: 5, y: 5 } })]); run(s, 400);
   const b = Object.values(s.buildings)[0]!; expect(b.site).toEqual({ step: 0, has: {} }); expect(usable(s, b)).toBe(false);
   // Nothing brought, nothing built.
   work(s, b.id); expect(b.site!.step).toBe(0);
-  give(s, 'c1', 'stone', 4); work(s, b.id); expect(b.site).toEqual({ step: 1, has: { stone: 4 } }); expect(countItem(s, C('c1'), 'stone')).toBe(0); expect(audit(s)).toEqual([]);
+  give(s, 'c1', 'stone', 4); work(s, b.id); expect(b.site).toEqual({ step: 1, has: { stone: 4 }, hands: ['c1'] }); expect(countItem(s, C('c1'), 'stone')).toBe(0); expect(audit(s)).toEqual([]);
   work(s, b.id); expect(b.site!.step).toBe(2); work(s, b.id); expect(b.site!.step).toBe(2);
   // Somebody else brings the rest, and takes home what is too much.
   give(s, 'c2', 'stone', 9); for (let i = 0; i < SITE_STEPS - 2; i++) work(s, b.id, 'c2');

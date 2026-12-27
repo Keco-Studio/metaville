@@ -4,6 +4,7 @@ import { checkRulesAgainstWorld, note } from './effects';
 import { newId } from './inventory';
 import type { ActionKind } from './kinds';
 import { releaseDisabled } from './market';
+import { unnatural } from './principles';
 import { place } from './regions';
 
 export const NOTICE = { small: TICKS_PER_DAY, major: 6 * TICKS_PER_DAY };
@@ -14,7 +15,8 @@ type LawInput = Extract<Input, { kind: `${string}_law` }>;
 
 /** The rules as a law would leave them, or why it cannot be. */
 export function lawful(s: WorldState, changes: RuleChange[]): { ok: true; rules: RuleSet } | { ok: false; reason: string } {
-  const parsed = applyChanges(s.rules, changes), errors = parsed.ok ? checkRulesAgainstWorld(s, parsed.rules) : parsed.errors;
+  const parsed = applyChanges(s.rules, changes), errors: string[] = parsed.ok ? checkRulesAgainstWorld(s, parsed.rules) : parsed.errors;
+  if (parsed.ok && errors.length === 0) errors.push(...unnatural(s, s.rules, parsed.rules));
   return parsed.ok && errors.length === 0 ? { ok: true, rules: parsed.rules } : { ok: false, reason: errors.slice(0, 5).join('; ').slice(0, 300) };
 }
 

@@ -8,6 +8,7 @@ export * from './mindStore';
 export * from './settings';
 export * from './thinking';
 export * from './trial';
+export * from './auditor';
 export * from './history';
 export * from './lawKeeper';
 export * from './admin';

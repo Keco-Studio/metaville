@@ -47,6 +47,8 @@ ${EXAMPLES.map(e => JSON.stringify(e)).join('\n')}
 
 A law or new content is first tried on a copy of the town for six days, then announced. It takes effect after 1 day, or after 6 if it touches property, trade or money, or allows or forbids an action. Until then people may speak for or against it. Only one such major law may wait at a time, and three small ones.
 
+No law can break these, and one that tries is refused: everything is made or built of something; work takes time; skill is learned bit by bit; new coins go to the treasury and are paid out from there; nothing may ask for what nobody can get, and there must be something left to build with and to eat.
+
 ## The rules
 Each change is {"in":section,"key":name,"to":the whole new entry}. "to":null removes an entry. Names use a-z, 0-9 and _. At most 10 changes. The sections, and what an entry holds:
 - values: a number, or true or false. Laws may add their own, but only together with a trigger or action that reads it: a new number alone does nothing, and there is none for prices, which people set themselves.

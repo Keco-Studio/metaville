@@ -25,6 +25,7 @@ export * from './routine';
 export * from './residents';
 export { holderOf, usable } from './kinds';
 export { SITE_STEPS, canWorkOn, isBuilder, missing, ready } from './sites';
+export { EXPERIMENTS, probe, type Finding, type Probe } from './nonsense';
 export { isNewLand, reasonToBuild, siteOf } from './needs';
 export * from './measure';
 export * from './trial';

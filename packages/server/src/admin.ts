@@ -85,7 +85,7 @@ export class Admin {
       tick: s.tick, oldest: store.oldest(), paused: loop.paused, behindMs: Math.round(loop.behindMs), messages: this.messages,
       people: all.length, thinking: all.filter(c => c.driver === 'ai').length, collapsed: all.filter(c => c.status === 'collapsed').length,
       reports: this.o.moderation()?.open() ?? [], suspended: this.o.moderation()?.suspended() ?? [],
-      spending: this.o.thinking()?.spending() ?? null, reviews: history.reviews(10), ideas: history.ideas().slice(-20),
+      spending: this.o.thinking()?.spending() ?? null, reviews: history.reviews(10), ideas: history.ideas().slice(-20), audits: history.audits(10),
       pending: Object.values(s.laws).map(l => ({ id: l.id, title: l.title, reason: l.reason, prediction: l.prediction, major: l.major, effectTick: l.effectTick, petitions: l.petitions, changes: l.changes.map(c => ({ ...c, was: entryNow(s.rules, c) ?? null })) })),
       waiting: loop.waiting.flatMap(x => ('lawId' in x ? [x.lawId] : [])),
       past: past.reverse().map(({ law, outcome, tick, before, after }) => ({ id: law.id, title: law.title, reason: law.reason, prediction: law.prediction, outcome, tick, before, after })),

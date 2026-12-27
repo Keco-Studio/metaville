@@ -26,7 +26,8 @@ import { Moderation, useWords } from './moderation';
 import { addressOf, behindProxy, serveViewers } from './sockets';
 import { Store, WrongWorld, lockWorld } from './store';
 import { startThinking, type Thinking } from './thinking';
-import { runTrial, stopTrials } from './trial';
+import { Auditor } from './auditor';
+import { runProbe, runTrial, stopTrials } from './trial';
 
 export type ServerOptions = {
   port: number; dbPath: string; seed: number; residents: 10 | 11 | 25; /** `wild`: open land where people build everything themselves. */ land?: 'settled' | 'wild'; host?: string; onFail?: (e: unknown) => void;
@@ -70,6 +71,8 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const loop = new WorldLoop(world, store, o.speed);
   const keeper = new LawKeeper({ history, trial: runTrial, submit: i => loop.submit(i) });
   loop.keep(keeper);
+  const auditor = new Auditor({ history, probe: runProbe });
+  loop.onTick(s => auditor.onTick(s)); loop.onLoad(() => auditor.reset());
   const whence = o.addressOf ?? (o.trustProxy ? behindProxy : addressOf);
   if (o.accounts?.master) store.keepPrivate();
   const master = o.accounts?.master ?? randomBytes(32);
@@ -118,7 +121,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     submit: input => loop.submit(input),
     beat: () => { const m = thinking?.spending(); return { tick: loop.state.tick, people: Object.keys(loop.state.characters).length, behindMs: Math.round(loop.behindMs), memoryMb: Math.round(process.memoryUsage().rss / 1e6), spent: m?.run?.spent ?? m?.today ?? 0 }; },
     close: async () => {
-      loop.stop(); viewers.close(); keeper.stop(); stopTrials();
+      loop.stop(); viewers.close(); keeper.stop(); auditor.reset(); stopTrials();
       await thinking?.close();
       await new Promise<void>(ok => { http.close(() => ok()); http.closeAllConnections(); });
       sessions?.close(); store.close(); lock.release();

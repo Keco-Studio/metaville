@@ -45,6 +45,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS decisions (law TEXT PRIMARY KEY, tick INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS verdicts (law TEXT PRIMARY KEY, tick INTEGER NOT NULL, body TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS ideas (id INTEGER PRIMARY KEY, tick INTEGER NOT NULL, text TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS audits (tick INTEGER PRIMARY KEY, body TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS bindings (account TEXT PRIMARY KEY, character TEXT NOT NULL UNIQUE, kit INTEGER NOT NULL, coins INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS arrivals (seq INTEGER PRIMARY KEY AUTOINCREMENT, account TEXT NOT NULL UNIQUE, who TEXT NOT NULL, address TEXT NOT NULL, character TEXT NOT NULL UNIQUE, form TEXT NOT NULL, broken INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS grants (who TEXT PRIMARY KEY, account TEXT, at INTEGER NOT NULL, tick INTEGER NOT NULL, world TEXT NOT NULL, coins INTEGER NOT NULL, address TEXT, left INTEGER, erased INTEGER NOT NULL, forget INTEGER);
@@ -195,7 +196,7 @@ export class Store {
     // What was given after that moment is not in the world any more, so it may be given once more.
     this.db.prepare('UPDATE grants SET erased = 1, left = NULL WHERE tick > ?').run(tick);
     this.db.prepare('UPDATE control_intervals SET ended=NULL WHERE ended > ?').run(tick);
-    for (const table of ['control_intervals', 'snapshots', 'inputs', 'events', 'memories', 'stats', 'laws', 'ideas', 'reviews', 'decisions', 'verdicts']) this.db.prepare(`DELETE FROM ${table} WHERE tick > ?`).run(tick);
+    for (const table of ['control_intervals', 'snapshots', 'inputs', 'events', 'memories', 'stats', 'laws', 'ideas', 'audits', 'reviews', 'decisions', 'verdicts']) this.db.prepare(`DELETE FROM ${table} WHERE tick > ?`).run(tick);
     this.setLastTick(tick);
     this.endAttempt();
     this.db.prepare("DELETE FROM meta WHERE key IN ('world_id', 'waiting')").run();
