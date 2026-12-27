@@ -25,6 +25,8 @@ export function toward(dx: number, dy: number): Angle {
   const a = Math.abs(dx), b = Math.abs(dy), left = dx < 0;
   return a > b * 2.4 ? facingTo('side', left) : b > a * 2.4 ? facingTo(dy < 0 ? 'up' : 'down') : facingTo(dy < 0 ? 'back' : 'front', left);
 }
+/** What someone is putting in their mouth, if anything. Whoever takes wood back from the market is not eating it. */
+export const eaten = (doing: string): string | null => /^(eating|taking) (?!back )(.+ )?(\S+)$/.exec(doing)?.[3] ?? null;
 export type Tool = 'hands' | 'axe' | 'pick' | 'rod' | 'sickle' | 'hammer' | 'spoon' | 'peel' | 'saw' | 'spear';
 /** Someone tucked up in bed: only the head shows, without a hat. The rest of the picture is empty. */
 export function sleeper(o: Outfit): Sprite {
@@ -34,7 +36,7 @@ export function sleeper(o: Outfit): Sprite {
 }
 /** How far down the picture of a person their head ends. */
 export const CHIN = 47;
-export type Pose = { kind: 'still' | 'blink' } | { kind: 'walk'; frame: number } | { kind: 'work'; frame: number; tool: Tool };
+export type Pose = { kind: 'still' | 'blink' } | { kind: 'walk'; frame: number } | { kind: 'work'; frame: number; tool: Tool } | { kind: 'eat'; up: boolean };
 
 type Style = 'long' | 'short' | 'bob' | 'braid' | 'bun';
 export type Outfit = {
@@ -91,11 +93,12 @@ function cloth(t: Sprite, cx: number, y0: number, y1: number, half: (k: number) 
 }
 
 export function person(o: Outfit, view: View, pose: Pose): Sprite {
+  if (pose.kind === 'eat') view = 'down';
   if (view === 'front' || view === 'back') return quarter(o, view, pose);
-  const s = new Sprite(W, H), cx = AT.x, side = view === 'side', up = view === 'up', walking = pose.kind === 'walk', working = pose.kind === 'work';
+  const s = new Sprite(W, H), cx = AT.x, side = view === 'side', up = view === 'up', walking = pose.kind === 'walk', eating = pose.kind === 'eat', working = pose.kind === 'work' || eating;
   const ph = walking ? (pose.frame / 6) * Math.PI * 2 : 0, sw = walking ? Math.sin(ph) : 0;
   // 0 is the top of the swing and 1 the bottom.
-  const hit = working ? [0, 0.35, 1, 0.8][pose.frame % 4] : 0;
+  const hit = pose.kind === 'eat' ? (pose.up ? 0.3 : 0.72) : working ? [0, 0.35, 1, 0.8][(pose as { frame: number }).frame % 4]! : 0;
   const B = UP + (walking && Math.abs(Math.cos(ph)) > 0.6 ? -1 : 0) + (working && hit > 0.7 ? 1 : 0), foot = 47 + UP, { skin } = o, S = o.shirt;
 
   const strand = (x: number, y: number, extra = 0): RGB => {
@@ -129,7 +132,7 @@ export function person(o: Outfit, view: View, pose: Pose): Sprite {
     limb(t, x0, y0, x1, y1, 2.1, 1.9, skin, far ? 0.5 : 0.76); limb(t, x0, y0, mix(x0, x1, m), mix(y0, y1, m), 2.6, 2.4, S, far ? 0.45 : 0.7); limb(t, x1, y1 + 0.6, x1, y1 + 0.7, 1.9, 1.9, skin, far ? 0.5 : 0.82);
     if (o.hurt && n < 0) { limb(t, mix(x0, x1, 0.42), mix(y0, y1, 0.42), mix(x0, x1, 0.8), mix(y0, y1, 0.8), 3, 2.8, P.plaster, 0.98); t.rect(Math.round(mix(x0, x1, 0.6)) - 1, Math.round(mix(y0, y1, 0.6)), 2, 2, P.red[3]!); }
   });
-  const tool = (): void => { if (working && pose.tool !== 'hands') part(s, t => drawTool(t, pose.tool, reach[0], reach[1], side ? mix(-2.2, 0.55, hit) : mix(-1.57, 1.2, hit), side)); };
+  const tool = (): void => { if (pose.kind === 'work' && pose.tool !== 'hands') part(s, t => drawTool(t, pose.tool, reach[0], reach[1], side ? mix(-2.2, 0.55, hit) : mix(-1.57, 1.2, hit), side)); };
 
   if (!up) part(s, back); else if (working) tool();
   if (side) { arm(-1, true); leg(-1, true); leg(1); } else { leg(-1); leg(1); }
@@ -164,7 +167,7 @@ export function person(o: Outfit, view: View, pose: Pose): Sprite {
     if (side) t.px(cx + 9, 20 + B, skin[2]); else for (const n of [-1, 1]) t.ball(cx + n * 8.6, 19.5 + B, 1.7, 2.2, skin, 0.74);
   }, 0.66);
   if (!up) {
-    const dark = rgb('#33233f'), mouth = skin[0], shut = pose.kind === 'blink' || (working && hit === 1);
+    const dark = rgb('#33233f'), mouth = skin[0], shut = pose.kind === 'blink' || (working && hit === 1) || (eating && hit < 0.5);
     for (const x of side ? [cx + 4] : [cx - 6, cx + 3]) {
       s.rect(x, 14 + B, 3, 1, o.hair[1]);
       if (shut) { s.rect(x, 20 + B, 3, 1, dark); continue; }

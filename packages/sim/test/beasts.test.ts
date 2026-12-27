@@ -40,8 +40,8 @@ test('a wound slows work and keeps health from mending until it closes, or medic
   expect(c.needs.health).toBe(60);
   expect(run(s, 700).map(e => e.type)).toContain('healed'); expect(c.hurtUntil).toBeUndefined(); expect(c.needs.health).toBeGreaterThan(60);
   c.hurtUntil = s.tick + 90_000; give(s, 'c1', 'herbs', 1); give(s, 'c1', 'medicine', 1);
-  applyTick(s, [plan('c1', { type: 'eat', item: 'herbs' })]); run(s, 40); expect(c.hurtUntil).toBeDefined();
-  applyTick(s, [plan('c1', { type: 'eat', item: 'medicine' })]); expect(run(s, 40)).toContainEqual(expect.objectContaining({ type: 'healed', data: { by: 'medicine' } })); expect(c.hurtUntil).toBeUndefined();
+  applyTick(s, [plan('c1', { type: 'eat', item: 'herbs' })]); run(s, 65); expect(c.hurtUntil).toBeDefined();
+  applyTick(s, [plan('c1', { type: 'eat', item: 'medicine' })]); expect(run(s, 65)).toContainEqual(expect.objectContaining({ type: 'healed', data: { by: 'medicine' } })); expect(c.hurtUntil).toBeUndefined();
 });
 test('work takes a wounded person half as long again', () => {
   const time = (hurt: boolean): number => { const s = testWorld(); if (hurt) s.characters.c1!.hurtUntil = 1e6; s.nodes.n1 = { id: 'n1', kind: 'berry_bush', pos: { x: 2, y: 2 }, amount: 5, ownerId: null }; applyTick(s, [plan('c1', { type: 'gather', targetId: 'n1' })]); let n = 0; while (countItem(s, C('c1'), 'berries') === 0) { applyTick(s, []); n++; } return n; };

@@ -4,7 +4,7 @@ import { leap, roost } from './pets';
 import { TH, TW, inFront, spot } from './art/angle';
 import { CHUNK, Land, groundJobs } from './art/ground';
 import { spread } from './crowd';
-import { CHIN, FOOT, toward, turned, type Pose, type Tool } from './art/people';
+import { eaten, CHIN, FOOT, toward, turned, type Pose, type Tool } from './art/people';
 import { stocked, type Room } from './art/rooms';
 import { hash, seedOf } from './art/pixels';
 import { decorate } from './decor';
@@ -559,12 +559,12 @@ export class TownScene extends Phaser.Scene {
     m.drawn = [m.sprite.x, m.sprite.y]; if (room || m.from2) m.shade.setPosition(m.sprite.x + 3, m.sprite.y).setDepth(room ? room.image.depth + 0.004 : DEPTH.shadow + 0.5); else m.shade.setDepth(DEPTH.shadow + 0.5);
     const lx = lying ? x : m.sprite.x, ly = lying ? y : abed ? m.sprite.y - 12 : m.sprite.y;
     // Whoever eats holds the food, and lifts it to their mouth now and then.
-    const eats = v.status === 'awake' && k >= 1 && /^(eating|taking) /.test(v.doing);
+    const eats = v.status === 'awake' && k >= 1 ? eaten(v.doing) : null;
     if (eats) {
       m.food ??= this.add.image(0, 0, this.pics.bite('bread'));
-      m.sprite.setTexture(this.pics.person(v, 'down', pose)).setFlipX(false);
-      const up = !calm.matches && (now + m.seed % 1300) % 1300 < 420;
-      m.food.setTexture(this.pics.bite(v.doing.split(' ').at(-1)!)).setPosition(m.sprite.x, m.sprite.y - (up ? 30 : 21)).setDepth(m.sprite.depth + (room ? 1e-6 : 0.01)); if (room) m.food.setTint(m.sprite.getData('light') as number); else this.shine(m.food);
+      const up = !calm.matches && (now + m.seed % 1300) % 1300 < 520;
+      m.sprite.setTexture(this.pics.person(v, 'down', { kind: 'eat', up })).setFlipX(false);
+      m.food.setTexture(this.pics.bite(eats)).setPosition(m.sprite.x, m.sprite.y - (up ? 30 : 21)).setDepth(m.sprite.depth + (room ? 1e-6 : 0.01)); if (room) m.food.setTint(m.sprite.getData('light') as number); else this.shine(m.food);
     } else if (m.food) { m.food.destroy(); delete m.food; }
     if (v.driver === 'human') {
       m.feather ??= this.add.image(0, 0, this.pics.feather()).setDepth(DEPTH.label + 1);

@@ -15,3 +15,7 @@ test('whoever is held up by someone speaking to them is listening, not walking',
   b.pos = { x: a.pos.x + 2, y: a.pos.y }; a.current = step({ type: 'move', to: { x: 50, y: 46 } }, 'walking'); b.current = step({ type: 'talk', targetId: a.id, text: 'Hi' }, 'walking'); expect(doing(s, a)).toBe('walking');
   b.current = step({ type: 'talk', targetId: a.id, text: 'Hi' }, 'doing'); expect(doing(s, a)).toBe(`listening to ${b.name}`); a.driver = 'human'; expect(doing(s, a)).toBe('walking');
 });
+test('one eats a hot meal, and bread', () => {
+  const s = createWorld(1, 11), c = Object.values(s.characters)[0]!, now = (item: string) => { c.current = { action: { type: 'eat', item }, path: [], phase: 'doing', ticksLeft: 5, repaths: 0 }; return characterView(s, c).doing; };
+  expect([now('meal'), now('bread')]).toEqual(['eating a hot meal', 'eating bread']);
+});

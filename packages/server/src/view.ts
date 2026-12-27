@@ -62,7 +62,7 @@ function describe(s: WorldState, a: Action, by?: string): [aim: string, now: str
     }
     case 'craft': { const x = item(own(s.rules.recipes, a.recipe)?.out); return [`make ${x}`, `making ${x}`]; }
     case 'build': return 'repairId' in a ? ['repair a building', 'repairing a building'] : 'furnishId' in a ? ['furnish their home', 'furnishing their home'] : ['build', 'building'];
-    case 'eat': { const x = item(a.item), cure = !own(s.rules.items, a.item)?.feeds; return cure ? [`take ${x}`, `taking ${x}`] : [`eat ${x}`, `eating ${x}`]; }
+    case 'eat': { const x = item(a.item), cure = !own(s.rules.items, a.item)?.feeds; if (a.item === 'meal') return [`eat a ${x}`, `eating a ${x}`]; return cure ? [`take ${x}`, `taking ${x}`] : [`eat ${x}`, `eating ${x}`]; }
     case 'sleep': return ['sleep', 'sleeping'];
     case 'give': return [`give ${who(a.targetId)} ${item(a.item)}`, `giving ${who(a.targetId)} ${item(a.item)}`];
     case 'trade': return ['trade', 'trading'];

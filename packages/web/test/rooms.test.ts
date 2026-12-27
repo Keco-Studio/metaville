@@ -31,8 +31,8 @@ test('it is dark outside the windows at night', () => {
   const day = room('inn', 5, 3, 1).sprite, night = room('inn', 5, 3, 1, undefined, false, true).sprite; expect(night.w).toBe(day.w); expect(night.d).not.toEqual(day.d);
 });
 test('food in the hand looks like what it is', () => {
-  const all = ['meal', 'bread', 'fish', 'medicine', 'berries', 'moon cake'].map(bite); for (const b of all) expect(painted(b)).toBeGreaterThan(20);
-  expect(new Set(all.map(b => b.d.join())).size).toBe(6);
+  const all = ['meal', 'bread', 'fish', 'medicine', 'berries', 'meat', 'moon cake'].map(bite); for (const b of all) expect(painted(b)).toBeGreaterThan(20);
+  expect(new Set(all.map(b => b.d.join())).size).toBe(7);
 });
 test('shelves fill up with what has been made', () => {
   expect([0, 1, 3, 4, 13, 20].map(stocked)).toEqual([0, 1, 1, 2, 5, 5]);

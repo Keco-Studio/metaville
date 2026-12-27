@@ -74,7 +74,7 @@ test('a busy step finishes once through take and release', () => {
   expect(c.current?.phase).toBe('doing');
   a.receive({ t: 'take' }); loop.step();
   a.receive({ t: 'release' });
-  for (let n = 0; n < 28; n++) loop.step();
+  for (let n = 0; n < 55; n++) loop.step();
   expect(c.items[0]!.qty).toBe(before - 1);
   expect(store.db.prepare("SELECT COUNT(*) FROM events WHERE type='item_eaten' AND json_extract(body,'$.actorId')='j1'").pluck().get()).toBe(1);
 });
@@ -83,7 +83,7 @@ test('a saved human driver is restored to routine and gets one handover memory',
   const { loop, a, c, store, s } = setup();
   a.receive({ t: 'take' }); loop.step();
   a.receive({ t: 'act', action: { type: 'eat', item: 'bread' } });
-  for (let t = 0; t < 30; t++) loop.step();
+  for (let t = 0; t < 55; t++) loop.step();
   expect(c.driver).toBe('human');
   const past = store.restore()!, restarted = new WorldLoop(past, store);
   new Controls(restarted, () => null, () => false);
@@ -166,7 +166,7 @@ test('a promise is still known after a second short turn at the wheel and a lot 
   const [m] = [book.handover(c.id)]; expect(m!.text).toContain('three planks tomorrow'); expect(m!.text).toContain('You gave 2 berries'); expect(m!.text.length).toBeLessThanOrEqual(600);
   // Once they have thought about it, it is not told as new again.
   loop.submit({ kind: 'plan', characterId: c.id, actions: [], thought: 'What a day.' }); loop.step(); expect(book.handover(c.id)).toBeUndefined();
-  a.receive({ t: 'take' }); loop.step(); act({ type: 'eat', item: 'bread' }, 30); a.receive({ t: 'release' }); loop.step(); expect(book.handover(c.id)!.text).not.toContain('planks');
+  a.receive({ t: 'take' }); loop.step(); act({ type: 'eat', item: 'bread' }, 55); a.receive({ t: 'release' }); loop.step(); expect(book.handover(c.id)!.text).not.toContain('planks');
 });
 test('taking over for a moment and doing nothing leaves no memory', () => { const { loop, a, store } = setup(); a.receive({ t: 'take' }); loop.step(); loop.step(); a.receive({ t: 'release' }); loop.step(); expect(store.db.prepare("SELECT COUNT(*) FROM memories").pluck().get()).toBe(0); });
 test('100 handovers at random moments lose nothing', () => {

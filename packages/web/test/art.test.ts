@@ -4,7 +4,7 @@ import { building } from '../src/art/buildings';
 import { CHUNK, Land, waterSheet } from '../src/art/ground';
 import { creature } from '../src/art/nature';
 import { decorate } from '../src/decor';
-import { FOOT, outfit, person, type Pose, type View } from '../src/art/people';
+import { eaten, FOOT, outfit, person, type Pose, type View } from '../src/art/people';
 import { rgb, tones, type Sprite } from '../src/art/pixels';
 
 const painted = (s: Sprite): number => { let n = 0; for (let k = 3; k < s.d.length; k += 4) if (s.d[k]) n++; return n; };
@@ -75,4 +75,11 @@ test('a road has a bridge over a stream, and nowhere else', () => {
   const spans = decorate({ width: 20, height: 20, terrain, nodes: [], buildings: [], sizes: {} }).filter(d => d.kind.startsWith('bridge'));
   expect(spans.map(d => [d.kind, Math.floor(d.x), Math.floor(d.y)]).sort()).toEqual([[8, 10], [8, 11], [9, 10], [9, 11]].map(p => ['bridge-along', ...p]).sort());
   expect(spans.every(d => d.flat)).toBe(true);
+});
+test('whoever eats lifts their hands to the mouth, facing the viewer', () => {
+  const o = outfit({ id: 'c1', name: 'Mira', job: 'farmer', look, pos: { x: 0, y: 0 }, facing: 'up', status: 'awake', driver: 'routine', thought: '', doing: 'eating bread' } as never), key = (s: Sprite): string => s.d.join();
+  const low = key(person(o, 'back', { kind: 'eat', up: false })), high = key(person(o, 'back', { kind: 'eat', up: true })); expect(low).not.toBe(high); expect(low).not.toBe(key(person(o, 'down', { kind: 'still' }))); expect(low).toBe(key(person(o, 'down', { kind: 'eat', up: false })));
+});
+test('only what goes in the mouth is shown there', () => {
+  expect(['eating bread', 'eating a hot meal', 'taking medicine', 'taking back wood', 'talking to Oren', 'making bread'].map(eaten)).toEqual(['bread', 'meal', 'medicine', null, null, null]);
 });
