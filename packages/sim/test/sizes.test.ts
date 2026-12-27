@@ -107,7 +107,7 @@ test('whoever is on the way to a plot that the law has since made too large for 
     for (const n of Object.values(s.nodes)) if (distance(n.pos, { x: 4, y: 2, w: 24, h: 14 }) === 0) delete s.nodes[n.id]; s.nextId++; for (let y = 2; y < 16; y++) for (let x = 4; x < 28; x++) s.terrain[y * s.width + x] = 'grass';
     c.pos = { x: 25, y: 7 }; prepare(s); applyTick(s, [{ kind: 'set_rules', rules: { ...s.rules, actions: { ...s.rules.actions, move: { ...s.rules.actions.move, coins: 1 } } } }]);
     applyTick(s, [{ kind: 'plan', characterId: c.id, actions: [{ type: 'build', kind: 'house', at }] }]); for (let i = 0; i < wait; i++) applyTick(s, []); expect(c.current?.phase).toBe('walking');
-    const coins = c.coins, fails: (string | undefined)[] = []; let steps = 0, last = c.pos; meanwhile(s);
+    meanwhile(s); const coins = c.coins, fails: (string | undefined)[] = []; let steps = 0, last = c.pos;
     for (let i = 0; i < 900; i++) { const ev = applyTick(s, i === 0 ? [{ kind: 'set_rules', rules: { ...s.rules, buildings: { ...s.rules.buildings, house: { ...s.rules.buildings.house!, w: 6, h: 4 } } } }] : []); if (c.pos !== last) steps++; last = c.pos; for (const e of ev) if (e.type === 'action_failed' && e.actorId === c.id) fails.push(e.data!.error as string); if (i === 8) for (const x of all.slice(1, 2)) if (distance(x.pos, { ...at, w: 6, h: 4 }) === 0) x.pos = { x: 5, y: 14 }; }
     expect(audit(s)).toEqual([]); return { steps, coins: coins - c.coins, fails, site: Object.values(s.buildings).some(b => b.site), s };
   };
@@ -115,6 +115,14 @@ test('whoever is on the way to a plot that the law has since made too large for 
     ['water', s => { s.terrain[7 * s.width + 15] = 'water'; }], ['a road', s => { s.terrain[7 * s.width + 15] = 'path'; }], ['a tree', s => { s.nodes.n9 = { id: 'n9', kind: 'tree', pos: { x: 15, y: 9 }, amount: 3, ownerId: null }; }],
     ['a house', s => { s.buildings.b9 = { id: 'b9', kind: 'house', pos: { x: 12, y: 9 }, ownerId: null, condition: 100 }; }]];
   for (const [what, prepare] of inTheWay) for (const wait of [0, 5, 12]) expect(go(wait, prepare), `${what}, ${wait}`).toMatchObject({ steps: 0, coins: 0, fails: ['bad_target'], site: false });
+  // The other reasons stand, whoever happens to be on the ground just then.
+  const crossing = (s: WorldState): void => { Object.values(s.characters)[1]!.pos = { x: 14, y: 8 }; };
+  const wall = (s: WorldState): void => { for (let x = 0; x < s.width; x++) for (const y of [5, 10]) s.terrain[y * s.width + x] = 'water'; }, square = (s: WorldState): void => { s.plan = { areas: { square: { x: 15, y: 6, w: 6, h: 6, by: 'c1', why: 'x', against: [] } } }; };
+  const dear = (s: WorldState): void => { applyTick(s, [{ kind: 'set_rules', rules: { ...s.rules, actions: { ...s.rules.actions, build: { ...s.rules.actions.build, coins: Object.values(s.characters)[0]!.coins + 1 } } } }]); };
+  for (const who of [undefined, crossing]) for (const wait of [0, 5]) {
+    expect(go(wait, wall, who), `the only way through, ${wait}`).toMatchObject({ steps: 0, coins: 0, fails: ['blocks_way'], site: false }); expect(go(wait, square, who), `the square, ${wait}`).toMatchObject({ steps: 0, coins: 0, fails: ['planned'], site: false });
+    expect(go(wait, () => {}, s => { who?.(s); dear(s); }), `too dear, ${wait}`).toMatchObject({ coins: 0, fails: ['no_coins'], site: false });
+  }
   // Somebody who only happens to be walking across it is gone by the time they get there.
   expect(go(0, () => {}, s => { Object.values(s.characters)[1]!.pos = { x: 14, y: 8 }; }), 'a passer-by').toMatchObject({ steps: 9, fails: [], site: true });
 }, 30_000);

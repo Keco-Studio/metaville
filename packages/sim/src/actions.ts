@@ -39,10 +39,10 @@ function buildingAt(s: WorldState, p: Pos): Rect | undefined {
   for (const id in s.buildings) { const r = footprint(s.rules, s.buildings[id]!); if (distance(p, r) === 0) return r; }
   return undefined;
 }
-function siteFree(s: WorldState, r: Rect): boolean {
+function siteFree(s: WorldState, r: Rect, later = false): boolean {
   for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++)
     if (!isWalkable(s, { x, y }) || s.terrain[y * s.width + x] === 'path') return false;
-  const taken = [...Object.values(s.characters), ...Object.values(s.nodes), ...Object.values(s.piles)];
+  const taken = [...(later ? [] : Object.values(s.characters)), ...Object.values(s.nodes), ...Object.values(s.piles)];
   return !taken.some(t => distance(t.pos, r) === 0);
 }
 
@@ -117,7 +117,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
   },
   build: {
     reach: (s, _ch, a) => ('siteId' in a ? (a.inviteId ? personReach(s, a.inviteId, 2) : frontReach(s, a.siteId)) : 'repairId' in a ? frontReach(s, a.repairId) : 'furnishId' in a ? buildingReach(s, a.furnishId) : 'area' in a ? { rect: { ...a.at, w: a.w, h: a.h }, range: 1 } : { rect: footprint(s.rules, { kind: a.kind, pos: a.at }), range: 1 }),
-    check: (s, ch, a) => {
+    check: (s, ch, a, later) => {
       if ('siteId' in a) { const b = own(s.buildings, a.siteId); if (!b?.site) return 'bad_target';
         if (!a.inviteId) return siteRefusal(s, b, ch);
         const guest = own(s.characters, a.inviteId);
@@ -140,7 +140,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       const site = footprint(s.rules, { kind: a.kind, pos: a.at });
       // The builder may be standing on the site; they step off it before starting.
       const others = { ...s, characters: Object.fromEntries(Object.entries(s.characters).filter(([id]) => id !== ch.id)) };
-      return !siteFree(others, site) ? 'bad_target' : meantFor(s, a.kind, site) ? 'planned' : cutsOff(others, site) ? 'blocks_way' : isNewLand(s) && causeFor(s, ch, a.kind) === null ? 'no_reason' : null;
+      return !siteFree(others, site, later) ? 'bad_target' : meantFor(s, a.kind, site) ? 'planned' : cutsOff(others, site) ? 'blocks_way' : isNewLand(s) && causeFor(s, ch, a.kind) === null ? 'no_reason' : null;
     },
     baseTicks: (_s, _ch, a) => ('repairId' in a ? 300 : 'furnishId' in a ? 600 : 'siteId' in a ? (a.inviteId ? 20 : STEP_TICKS) : 200),
     finish: (c, ch, a) => {
@@ -264,11 +264,11 @@ export function actionError(s: WorldState, id: string, a: Action): ActionError |
   return ch && !ch.lodged && ch.status !== 'collapsed' ? refusal(context(s, [], ch, a), ch, a) : 'bad_target';
 }
 
-function refusal(c: RuleContext, ch: Character, a: Action): ActionError | null {
+function refusal(c: RuleContext, ch: Character, a: Action, later = false): ActionError | null {
   const rule = c.state.rules.actions[a.type];
   if (!rule.enabled) return 'not_enabled';
   if (!allowed(c, rule.requires)) return 'not_allowed';
-  const error = kindOf(a).check(c.state, ch, a);
+  const error = kindOf(a).check(c.state, ch, a, later);
   if (error) return error;
   // Walking is paid for step by step instead.
   return ch.coins >= (a.type === 'move' ? 0 : price(c, a)) + (kindOf(a).coins?.(c.state, ch, a) ?? 0) ? null : 'no_coins';
@@ -363,7 +363,7 @@ export function advance(s: WorldState, events: WorldEvent[], ch: Character): voi
   if (calling) { lookAt(ch, tile(calling.pos)); cur.ticksLeft = 1; return; }
   const next = cur.path[0];
   // Only a law takes the way out from under somebody's feet: before looking for another, is there still a place to go to?
-  const gone = !next && needsRoom(cur.action) ? noLonger(s, events, ch, cur.action) : null;
+  const gone = !next && needsRoom(cur.action) ? refusal(context(s, events, ch, cur.action), ch, cur.action, true) : null;
   if (gone) return fail(s, events, ch, gone, cur.action);
   if (!next || !isWalkable(s, next)) return approach(s, events, ch);
   ch.facing = next.x > ch.pos.x ? 'right' : next.x < ch.pos.x ? 'left' : next.y > ch.pos.y ? 'down' : 'up';
@@ -404,12 +404,6 @@ function applyEffects(c: RuleContext, action: ActionName): void {
 const needsRoom = (a: Action): a is Extract<Action, { at: Pos }> => a.type === 'build' && 'at' in a;
 /** Near enough to do it, and not standing on ground that has to be clear for it. Asked again at the end: a law may have made that ground larger. */
 const inPlace = (ch: Character, a: Action, at: { rect: Rect; range: number }): boolean => { const d = distance(ch.pos, at.rect); return d <= at.range && !(needsRoom(a) && d === 0); };
-
-/** Why this can no longer be begun, if so. Whoever happens to be standing there now is no reason: they will have moved on. */
-function noLonger(s: WorldState, events: WorldEvent[], ch: Character, a: Action): ActionError | null {
-  const no = refusal(context(s, events, ch, a), ch, a);
-  return no === 'bad_target' && kindOf(a).check({ ...s, characters: { [ch.id]: ch } }, ch, a) !== 'bad_target' ? null : no;
-}
 
 /** Starts doing the action if close enough, or finds a way there. */
 function approach(s: WorldState, events: WorldEvent[], ch: Character): void {

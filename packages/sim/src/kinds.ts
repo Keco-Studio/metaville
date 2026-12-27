@@ -11,7 +11,8 @@ export type ActionKind<T extends ActionName = ActionName> = {
   /** Where the character has to stand. Omitted when anywhere will do. */
   reach?(s: WorldState, ch: Character, a: Of<T>): Reach | null;
   /** The built-in reasons it cannot be done. */
-  check(s: WorldState, ch: Character, a: Of<T>): ActionError | null;
+  /** `later`: whoever stands in the way now will have moved on by then. */
+  check(s: WorldState, ch: Character, a: Of<T>, later?: boolean): ActionError | null;
   /** Coins it will hand over, which must be there on top of any fee. */
   coins?(s: WorldState, ch: Character, a: Of<T>): number;
   /** The time it takes, for rules that leave it to the node, recipe or building. */
