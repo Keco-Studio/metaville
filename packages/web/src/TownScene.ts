@@ -4,7 +4,7 @@ import { leap, roost } from './pets';
 import { TH, TW, inFront, spot } from './art/angle';
 import { CHUNK, Land, groundJobs } from './art/ground';
 import { spread } from './crowd';
-import { eaten, CHIN, FOOT, toward, turned, type Pose, type Tool } from './art/people';
+import { eaten, CHIN, FOOT, SEAT, toward, turned, type Pose, type Tool } from './art/people';
 import { stocked, type Room } from './art/rooms';
 import { hash, seedOf } from './art/pixels';
 import { decorate } from './decor';
@@ -33,7 +33,7 @@ type Block = { x: number; y: number; w: number; h: number; depth: number };
 /** Something that stands still. `draw` gives its picture for the wind of the moment. */
 type Standing = { glow?: Image; key: string; image: Image; parts: Phaser.GameObjects.GameObject[]; draw: (wind: number) => string; moves: boolean; bare: boolean; tall: boolean; /** What it looks like inside, if it has an inside. */ within?: (night: boolean) => { name: string; room: Omit<Room, 'sprite'> } };
 /** An animal of no importance to the world, there to make it feel lived in. */
-type Pet = { sprite: Image; at: Pos; home: Pos; to: Pos; wait: number };
+type Pet = { sprite: Image; at: Pos; home: Pos; to: Pos; wait: number; /** The house a cat goes into when it is wet. */ house?: Id };
 
 const TILES_ACROSS = 12;
 const DRAG = 6;
@@ -319,7 +319,7 @@ export class TownScene extends Phaser.Scene {
     w.buildings.filter(b => b.kind === 'house').slice(0, 7).forEach((b, i) => {
       const d = w.sizes.house ?? { w: 4, h: 3 }, home = { x: b.pos.x + d.w / 2, y: b.pos.y + d.h + 1 };
       for (let n = 0; n < (i % 3 === 0 ? 3 : i % 3 === 1 ? 1 : 0); n++) this.pets.push({ sprite: this.add.image(0, 0, this.pics.chicken(0)).setOrigin(0.5, 1), at: { x: home.x + n * 0.6 - 0.6, y: home.y }, home, to: home, wait: n * 900 });
-      if (i % 3 === 2) { const at = { x: home.x + 1.6, y: home.y - 0.5 }, [x, y] = spot(at.x, at.y); this.pets.push({ sprite: this.add.image(x, y, this.pics.cat(0)).setOrigin(0.5, 1).setDepth(this.depthAt(at.x, at.y)), at, home, to: home, wait: Infinity }); }
+      if (i % 3 === 2) { const at = { x: home.x + 1.6, y: home.y - 0.5 }, [x, y] = spot(at.x, at.y); this.pets.push({ sprite: this.add.image(x, y, this.pics.cat(0)).setOrigin(0.5, 1).setDepth(this.depthAt(at.x, at.y)), at, home, to: home, wait: Infinity, house: b.id }); }
     });
     for (const p of this.pets) this.shine(p.sprite);
   }
@@ -485,8 +485,13 @@ export class TownScene extends Phaser.Scene {
       const lit = made ? evening * 0.8 : evening * 0.22, tint = part(16, lit) | part(8, lit) | part(0, lit), busy = !!made && !still;
       o.image.setTint(tint).setTexture(o.of.within!(evening > 0.5).name);
       // Makers stand at their work, guests keep to the table.
+      const sitter = o.room.sit && who.find(m => !m.inside!.making && m.view!.status === 'awake');
       let guests = 0, makers = 0;
-      who.forEach(m => { const guest = !m.inside!.making && !!o.room.seats, places = guest ? o.room.seats! : o.room.spots, n = guest ? guests++ : makers++, at = m.view!.status === 'asleep' && o.room.bed ? o.room.bed : places[n % places.length]!; m.sprite.setData('spot', [o.x + at[0] + Math.floor(n / places.length) * 9, o.y + at[1], o.image.depth + 0.02 + at[1] / 1e5]).setData('light', tint); });
+      who.forEach(m => {
+        // Whoever has no work to look at faces into the room.
+        m.sprite.setData('sit', m === sitter ? o.room.sit!.flip : null);
+        if (m === sitter) { const at = o.room.sit!.at; m.sprite.setData('spot', [o.x + at[0], o.y + at[1], o.image.depth + 0.02 + at[1] / 1e5]).setData('light', tint); return; }
+        const guest = !m.inside!.making && !!o.room.seats, places = guest ? o.room.seats! : o.room.spots, n = guest ? guests++ : makers++, at = m.view!.status === 'asleep' && o.room.bed ? o.room.bed : places[n % places.length]!; m.sprite.setData('left', !m.inside!.making && at[0] > o.room.base[0]).setData('spot', [o.x + at[0] + Math.floor(n / places.length) * 9, o.y + at[1], o.image.depth + 0.02 + at[1] / 1e5]).setData('light', tint); });
       o.ware?.setVisible(!!made).setTint(tint); if (made) o.ware?.setTexture(this.pics.wares(made.item, made.part)).setOrigin(0.5, 23 / 26);
       if (made) o.stock.forEach((g, n) => g.setVisible(n < stocked(made.stock)).setTexture(this.pics.good(made.item)).setTint(tint));
       o.stone?.setTint(tint).setTexture(this.pics.millstone(busy ? Math.floor(now / 90) % 8 : 0));
@@ -540,8 +545,9 @@ export class TownScene extends Phaser.Scene {
     const room = m.inside ? this.opened.get(`building-${m.inside.id}`) : undefined, pose = this.pose(v, k < 1, now + m.seed % 4000, m.inside?.making), doing = pose.kind === 'work' ? 'work' : now < m.start + m.ms + 400 ? 'walk' : 'rest';
     // A new angle at every stop, and now and then while standing about. Sleepers and workers keep theirs.
     const turn = doing === 'rest' && v.status === 'awake' ? Math.floor((now + m.seed % TURN_MS) / TURN_MS) : 0, to = m.gaze && now < m.gaze.until ? this.movers.get(m.gaze.id) : undefined;
-    const { view, flip } = room ? { view: 'side' as const, flip: false } : to && doing === 'rest' && v.status === 'awake' && (to.at.x !== m.at.x || to.at.y !== m.at.y) ? toward((to.at.x - m.at.x) * TW, (to.at.y - m.at.y) * TH) : turned(v.facing, doing, hash(m.to.x * 2 + m.seed % 9973, m.to.y * 2, turn)), abed = !!room?.room.bed && v.status === 'asleep';
-    m.sprite.setTexture(this.pics.person(v, abed ? 'down' : view, abed ? { kind: 'bed' } : pose)).setFlipX(flip && !abed)
+    const seat = room && v.status === 'awake' && (pose.kind === 'still' || pose.kind === 'blink') ? m.sprite.getData('sit') as boolean | null : null;
+    const { view, flip } = typeof seat === 'boolean' ? { view: 'front' as const, flip: seat } : room ? { view: 'side' as const, flip: m.sprite.getData('left') as boolean } : to && doing === 'rest' && v.status === 'awake' && (to.at.x !== m.at.x || to.at.y !== m.at.y) ? toward((to.at.x - m.at.x) * TW, (to.at.y - m.at.y) * TH) : turned(v.facing, doing, hash(m.to.x * 2 + m.seed % 9973, m.to.y * 2, turn)), abed = !!room?.room.bed && v.status === 'asleep';
+    m.sprite.setTexture(this.pics.person(v, abed ? 'down' : view, abed ? { kind: 'bed' } : typeof seat === 'boolean' ? { kind: pose.kind as 'still' | 'blink', sit: true } : pose)).setFlipX(flip && !abed)
       .setAlpha(v.status === 'awake' ? 1 : 0.9);
     // At home they are out of sight. Out of doors they lie on the ground.
     const inside = !!m.inside && !room, lying = v.status !== 'awake' && !m.inside, own = blow?.red ? 0xff7a6a : v.status === 'collapsed' ? 0x8888aa : v.ill ? 0xd2ecc4 : 0xffffff;
@@ -563,8 +569,8 @@ export class TownScene extends Phaser.Scene {
     if (eats) {
       m.food ??= this.add.image(0, 0, this.pics.bite('bread'));
       const up = !calm.matches && (now + m.seed % 1300) % 1300 < 520;
-      m.sprite.setTexture(this.pics.person(v, 'down', { kind: 'eat', up })).setFlipX(false);
-      m.food.setTexture(this.pics.bite(eats)).setPosition(m.sprite.x, m.sprite.y - (up ? 30 : 21)).setDepth(m.sprite.depth + (room ? 1e-6 : 0.01)); if (room) m.food.setTint(m.sprite.getData('light') as number); else this.shine(m.food);
+      m.sprite.setTexture(this.pics.person(v, 'down', { kind: 'eat', up, ...(typeof seat === 'boolean' ? { sit: true as const } : {}) })).setFlipX(false);
+      m.food.setTexture(this.pics.bite(eats)).setPosition(m.sprite.x, m.sprite.y - (up ? 30 : 21) + (typeof seat === 'boolean' ? SEAT * 1.5 : 0)).setDepth(m.sprite.depth + (room ? 1e-6 : 0.01)); if (room) m.food.setTint(m.sprite.getData('light') as number); else this.shine(m.food);
     } else if (m.food) { m.food.destroy(); delete m.food; }
     if (v.driver === 'human') {
       m.feather ??= this.add.image(0, 0, this.pics.feather()).setDepth(DEPTH.label + 1);
@@ -591,10 +597,15 @@ export class TownScene extends Phaser.Scene {
   }
 
   private drawPets(now: number, delta: number): void {
+    const wet = ['rain', 'storm', 'snow'].includes(this.weather);
     for (const [i, p] of this.pets.entries()) {
       const s = p.sprite;
-      if (p.wait === Infinity) { s.setTexture(this.pics.cat(Math.floor(now / 1100) % 2)); continue; }
-      const asleep = roost(p, this.light.lamps, (i % 3) - 1);
+      if (p.wait === Infinity) {
+        // In the wet it is in the house, seen only when that is open.
+        const o = wet ? this.opened.get(`building-${p.house}`) : undefined, mat = o?.room.mat, [x, y] = mat ? [o!.x + mat[0], o!.y + mat[1]] : spot(p.at.x, p.at.y);
+        s.setTexture(this.pics.cat(Math.floor(now / 1100) % 2)).setVisible(!wet || !!mat).setPosition(x, y).setDepth(mat ? o!.image.depth + 0.02 + mat[1] / 1e5 : this.depthAt(p.at.x, p.at.y)); continue;
+      }
+      const asleep = roost(p, this.light.lamps, (i % 3) - 1, wet);
       const dx = p.to.x - p.at.x, dy = p.to.y - p.at.y, d = Math.hypot(dx, dy);
       if (d > 0.06) { p.at = { x: p.at.x + (dx / d) * delta * 0.0007, y: p.at.y + (dy / d) * delta * 0.0007 }; s.setFlipX(dx < 0).setTexture(this.pics.chicken(Math.floor(now / 150) % 2)); }
       else if (asleep) s.setTexture(this.pics.chicken(3));

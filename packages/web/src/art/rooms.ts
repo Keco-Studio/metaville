@@ -11,8 +11,12 @@ export type Room = {
   sprite: Sprite; base: [number, number];
   /** Where people stand. The first is at the work table, and looks at it. */
   spots: [number, number][];
-  /** Where guests sit. */
+  /** Where further guests stand. */
   seats?: [number, number][];
+  /** The seat for whoever only rests here, and whether they look to the left from it. */
+  sit?: { at: [number, number]; flip: boolean };
+  /** Where the cat lies when it comes in. */
+  mat?: [number, number];
   /** Where finished goods are kept. */
   stock: [number, number][];
   /** What is being made lies here. */
@@ -104,10 +108,11 @@ export function room(kind: string, w: number, h: number, seed: number, trade?: s
     shelf(s, to, W * 0.68, 46, 30, [jar, plate, bottle][seed % 3]!);
     table(s, to, W * 0.12, D * 0.34, 26, 17, 18); loaf(s, ...to(W * 0.12 + 9, D * 0.34 + 8, 19)); jar(s, ...to(W * 0.12 + 19, D * 0.34 + 7, 19), 1);
     { const [X, Y] = to(7, D * 0.22, 0); barrel(s, X, Y, true, seed); }
-    if (comfort > 0) {
-      // A chair at the table, its back towards us.
-      const cx0 = W * 0.12 + 5, cy0 = D * 0.34 + 22; for (const [a, b] of [[0, 0], [11, 0], [0, 11], [11, 11]] as const) for (let z = 0; z < 9; z++) { const [X, Y] = to(cx0 + a, cy0 + b, z); s.rect(X, Y, 2, 1, P.wood[2]!); }
-      slab(s, to, cx0, cy0, 8, 13, 12, 2, P.wood); slab(s, to, cx0 + 1, cy0 + 1, 10, 11, 9, 2, P.red); slab(s, to, cx0, cy0 + 11, 10, 13, 2, 13, P.wood);
+    {
+      // A stool at the table, or a chair once there is some comfort, looking across the table.
+      const cx0 = W * 0.12 + 31, cy0 = D * 0.34 + 2; for (const [a, b] of [[0, 0], [11, 0], [0, 11], [11, 11]] as const) for (let z = 0; z < 9; z++) { const [X, Y] = to(cx0 + a, cy0 + b, z); s.rect(X, Y, 2, 1, P.wood[2]!); }
+      slab(s, to, cx0, cy0, 8, 13, 12, 2, P.wood); if (comfort > 0) { slab(s, to, cx0 + 11, cy0, 10, 2, 13, 14, P.wood); slab(s, to, cx0 + 1, cy0 + 1, 10, 10, 10, 2, P.red); }
+      out.sit = { at: spotAt(cx0 + 5, cy0 + 7), flip: true }; out.mat = spotAt(W * 0.5, D * 0.74);
     }
     if (comfort > 1) {
       // Drawers at the foot of the bed, with a lamp.
@@ -130,7 +135,8 @@ export function room(kind: string, w: number, h: number, seed: number, trade?: s
       // A corner for guests.
       table(s, to, 12, 10, 30, 18, 18); for (const n of [8, 22]) { const [X, Y] = to(12 + n, 19, 19); s.rect(X - 2, Y - 6, 5, 6, P.wood[4]!); s.rect(X - 2, Y - 7, 5, 2, P.plaster[4]!); s.px(X + 3, Y - 4, P.wood[2]!); }
       slab(s, to, 14, 33, 0, 26, 6, 9, P.wood);
-      out.seats = [spotAt(27, 42), spotAt(16, 88), spotAt(W - 22, D * 0.72)];
+      out.sit = { at: spotAt(27, 38), flip: false };
+      out.seats = [spotAt(16, 88), spotAt(W - 22, D * 0.72), spotAt(W * 0.52, D * 0.92)];
     } else if (kind === 'bakery') {
       shelf(s, to, W * 0.28, 48, 44, () => {}); keep(W * 0.28 + 5, 4, 49, 8.5); slab(s, to, W - 62, 0, 0, 44, 24, 30, P.red);
       for (let i = 0; i < 44; i++) for (let z = 0; z < 30; z++) if (z % 6 === 0 || (i + (fl(z / 6) & 1) * 5) % 10 === 0) { const [X, Y] = to(W - 62 + i, 24, z); s.px(X, Y, P.plaster[1]!); }

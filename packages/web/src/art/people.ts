@@ -36,7 +36,9 @@ export function sleeper(o: Outfit): Sprite {
 }
 /** How far down the picture of a person their head ends. */
 export const CHIN = 47;
-export type Pose = { kind: 'still' | 'blink' } | { kind: 'walk'; frame: number } | { kind: 'work'; frame: number; tool: Tool } | { kind: 'eat'; up: boolean };
+export type Pose = { kind: 'still' | 'blink'; sit?: true } | { kind: 'walk'; frame: number } | { kind: 'work'; frame: number; tool: Tool } | { kind: 'eat'; up: boolean; sit?: true };
+/** How much lower someone is while they sit, in dots of their picture. */
+export const SEAT = 6;
 
 type Style = 'long' | 'short' | 'bob' | 'braid' | 'bun';
 export type Outfit = {
@@ -95,11 +97,11 @@ function cloth(t: Sprite, cx: number, y0: number, y1: number, half: (k: number) 
 export function person(o: Outfit, view: View, pose: Pose): Sprite {
   if (pose.kind === 'eat') view = 'down';
   if (view === 'front' || view === 'back') return quarter(o, view, pose);
-  const s = new Sprite(W, H), cx = AT.x, side = view === 'side', up = view === 'up', walking = pose.kind === 'walk', eating = pose.kind === 'eat', working = pose.kind === 'work' || eating;
+  const s = new Sprite(W, H), cx = AT.x, side = view === 'side', up = view === 'up', walking = pose.kind === 'walk', eating = pose.kind === 'eat', working = pose.kind === 'work' || eating, sit = 'sit' in pose && !!pose.sit;
   const ph = walking ? (pose.frame / 6) * Math.PI * 2 : 0, sw = walking ? Math.sin(ph) : 0;
   // 0 is the top of the swing and 1 the bottom.
   const hit = pose.kind === 'eat' ? (pose.up ? 0.3 : 0.72) : working ? [0, 0.35, 1, 0.8][(pose as { frame: number }).frame % 4]! : 0;
-  const B = UP + (walking && Math.abs(Math.cos(ph)) > 0.6 ? -1 : 0) + (working && hit > 0.7 ? 1 : 0), foot = 47 + UP, { skin } = o, S = o.shirt;
+  const B = UP + (walking && Math.abs(Math.cos(ph)) > 0.6 ? -1 : 0) + (working && hit > 0.7 ? 1 : 0) + (sit ? SEAT : 0), foot = 47 + UP, { skin } = o, S = o.shirt;
 
   const strand = (x: number, y: number, extra = 0): RGB => {
     const dx = x + 0.5 - (cx - (side ? 2 : 1)), dy = y + 0.5 - (5 + B), d = Math.hypot(dx, dy * 0.9), L = Math.atan2(dx, Math.max(0.2, dy + 3)) * 3.1 + 40, u = L - fl(L);
@@ -120,6 +122,7 @@ export function person(o: Outfit, view: View, pose: Pose): Sprite {
   const leg = (n: number, far = false): void => part(s, t => {
     const rise = !walking ? 0 : side ? Math.max(0, Math.cos(ph) * n) * 2.4 : Math.max(0, sw * n) * 2.4, hx = side ? cx - 0.3 : cx + n * 3.1;
     const fx = side ? hx + (walking ? sw * n * 4.6 : working ? n * 2.4 : 0) : hx + n * 0.3, fy = foot - rise, w = side ? 3.1 : 2.6, toe = side ? fx + 0.9 : fx;
+    if (sit) t.ball(hx + n * 0.4, 38.5 + B, 3, 2.6, o.pants, 0.8);
     limb(t, hx, 37 + B, fx - (side && rise > 1 ? 1 : 0), fy - 1, 2.6, 1.9, o.pants, far ? 0.42 : 0.66);
     for (let y = -2; y < 3; y++) for (let x = -4; x < 5; x++) if (y < 0 ? Math.abs(x + 0.5 + (side ? 0.7 : 0)) < 2.2 : Math.abs(x + 0.5) < w)
       t.px(Math.round(toe) + x, Math.round(fy + 1) + y, y === 2 ? o.boot[0] : y === -2 ? o.boot[4] : at(o.boot, (far ? 0.42 : 0.62) - x * 0.05 - y * 0.03));
@@ -138,7 +141,7 @@ export function person(o: Outfit, view: View, pose: Pose): Sprite {
   if (side) { arm(-1, true); leg(-1, true); leg(1); } else { leg(-1); leg(1); }
   if (up) { arm(-1); arm(1); }
   part(s, t => {
-    cloth(t, cx, 25 + B, (o.dress ? 42 : 39) + B, k => (side ? (o.dress ? 4.2 + k * 3.2 : 4.3 + k * 0.7) : k < 0.5 ? 6.3 - k * 1.6 : 5.5 + (k - 0.5) * (o.dress ? 7 : 2.4)), S, o.dress ? P.plaster : undefined, true);
+    cloth(t, cx, 25 + B, (o.dress ? (sit ? 39 : 42) : 39) + B, k => (side ? (o.dress ? 4.2 + k * 3.2 : 4.3 + k * 0.7) : k < 0.5 ? 6.3 - k * 1.6 : 5.5 + (k - 0.5) * (o.dress ? 7 : 2.4)), S, o.dress ? P.plaster : undefined, true);
     if (o.overall) {
       const c = o.overall;
       for (let y = 29; y < 40; y++) for (let x = cx - 5; x < cx + 5; x++) if (t.on(x, y + B)) t.px(x, y + B, at(c, cl(0.74 - (x - cx) * 0.03 - (y - 29) * 0.018)));
@@ -146,7 +149,7 @@ export function person(o: Outfit, view: View, pose: Pose): Sprite {
       if (!up) { const x = cx - (side ? 0 : 2); t.rect(x, 32 + B, 4, 3, c[1]); t.rect(x, 32 + B, 4, 1, c[4]); if (!side) { t.px(cx - 4, 29 + B, P.gold[4]); t.px(cx + 3, 29 + B, P.gold[4]); } }
     }
     if (o.apron && !up) {
-      for (let y = 30; y < (o.dress ? 41 : 39); y++) { const h = side ? 3 : 4 + (y - 30) * 0.12; for (let x = -h; x < h; x++) t.px(cx + x + (side ? 2 : 0), y + B, at(P.plaster, cl(0.95 - (x + h) * 0.03 - (y - 30) * 0.02))); }
+      for (let y = 30; y < (o.dress && !sit ? 41 : 39); y++) { const h = side ? 3 : 4 + (y - 30) * 0.12; for (let x = -h; x < h; x++) t.px(cx + x + (side ? 2 : 0), y + B, at(P.plaster, cl(0.95 - (x + h) * 0.03 - (y - 30) * 0.02))); }
       t.rect(cx - (side ? 1 : 4), 27 + B, side ? 4 : 8, 3, P.plaster[4]); if (!side) t.rect(cx + 1, 35 + B, 2, 2, P.plaster[2]);
     }
     if (!o.overall) { t.rect(cx - (side ? 5 : 6), 33 + B, side ? 10 : 12, 2, o.apron ? P.plaster[2] : P.wood[1]); if (!up && !o.apron) t.rect(cx + (side ? 2 : -1), 33 + B, 2, 2, P.gold[4]); }
@@ -195,11 +198,11 @@ export function person(o: Outfit, view: View, pose: Pose): Sprite {
 
 /** The same person half turned, toward the viewer or away. */
 function quarter(o: Outfit, view: View, pose: Pose): Sprite {
-  const s = new Sprite(W, H), cx = AT.x, up = view === 'back', walking = pose.kind === 'walk', working = pose.kind === 'work';
+  const s = new Sprite(W, H), cx = AT.x, up = view === 'back', walking = pose.kind === 'walk', working = pose.kind === 'work', sit = 'sit' in pose && !!pose.sit;
   const ph = walking ? (pose.frame / 6) * Math.PI * 2 : 0, sw = walking ? Math.sin(ph) : 0;
   // 0 is the top of the swing and 1 the bottom.
   const hit = working ? [0, 0.35, 1, 0.8][pose.frame % 4] : 0;
-  const B = UP + (walking && Math.abs(Math.cos(ph)) > 0.6 ? -1 : 0) + (working && hit > 0.7 ? 1 : 0), foot = 47 + UP, { skin } = o, S = o.shirt;
+  const B = UP + (walking && Math.abs(Math.cos(ph)) > 0.6 ? -1 : 0) + (working && hit > 0.7 ? 1 : 0) + (sit ? SEAT : 0), foot = 47 + UP, { skin } = o, S = o.shirt;
 
   const strand = (x: number, y: number, extra = 0): RGB => {
     const dx = x + 0.5 - cx, dy = y + 0.5 - (5 + B), d = Math.hypot(dx, dy * 0.9), L = Math.atan2(dx, Math.max(0.2, dy + 3)) * 3.1 + 40, u = L - fl(L);
@@ -219,8 +222,10 @@ function quarter(o: Outfit, view: View, pose: Pose): Sprite {
   };
   // Legs stride along the slant of the ground.
   const leg = (n: number, far = false): void => part(s, t => {
-    const rise = walking ? Math.max(0, Math.cos(ph) * n) * 2.6 : 0, hx = cx + n * 2.8, go = walking ? sw * n * 3.8 : working ? n * 1.2 : 0, fx = hx + go, fy = foot - rise + (up ? -1 : 1) * go * 0.4 + (far ? -0.6 : 0);
-    limb(t, hx, 37 + B, fx, fy - 1, 2.6, 2, o.pants, far ? 0.5 : 0.68);
+    const rise = walking ? Math.max(0, Math.cos(ph) * n) * 2.6 : 0, hx = cx + n * 2.8, go = walking ? sw * n * 3.8 : working ? n * 1.2 : sit ? 6 : 0, fx = hx + go, fy = foot - rise + (up ? -1 : 1) * go * 0.4 + (far ? -0.6 : 0);
+    // Seated, the thigh lies forward and the shin hangs from the knee.
+    if (sit) { limb(t, hx, 37 + B, fx, 39 + B, 2.8, 2.6, o.pants, far ? 0.56 : 0.76); limb(t, fx, 39 + B, fx, fy - 1, 2.4, 2, o.pants, far ? 0.46 : 0.62); }
+    else limb(t, hx, 37 + B, fx, fy - 1, 2.6, 2, o.pants, far ? 0.5 : 0.68);
     for (let y = -2; y < 3; y++) for (let x = -4; x < 5; x++) if (y < 0 ? Math.abs(x + 0.5) < 2.3 : Math.abs(x + 0.5 - (up ? 0 : 0.4)) < 2.9)
       t.px(Math.round(fx) + x, Math.round(fy + 1) + y, y === 2 ? o.boot[0] : y === -2 ? o.boot[4] : at(o.boot, (far ? 0.46 : 0.64) - x * 0.05 - y * 0.03));
   });
@@ -237,7 +242,7 @@ function quarter(o: Outfit, view: View, pose: Pose): Sprite {
   if (!working) arm(1, true);
   leg(up ? -1 : 1, true); leg(up ? 1 : -1);
   part(s, t => {
-    cloth(t, cx, 25 + B, (o.dress ? 42 : 39) + B, k => (k < 0.5 ? 6 - k * 1.4 : 5.3 + (k - 0.5) * (o.dress ? 7 : 2.2)), S, o.dress ? P.plaster : undefined, true);
+    cloth(t, cx, 25 + B, (o.dress ? (sit ? 39 : 42) : 39) + B, k => (k < 0.5 ? 6 - k * 1.4 : 5.3 + (k - 0.5) * (o.dress ? 7 : 2.2)), S, o.dress ? P.plaster : undefined, true);
     if (o.overall) {
       const c = o.overall;
       for (let y = 29; y < 40; y++) for (let x = cx - 5; x < cx + 6; x++) if (t.on(x, y + B)) t.px(x, y + B, at(c, cl(0.74 - (x - cx) * 0.03 - (y - 29) * 0.018)));
@@ -245,7 +250,7 @@ function quarter(o: Outfit, view: View, pose: Pose): Sprite {
       if (!up) { t.rect(cx - 1, 32 + B, 4, 3, c[1]); t.rect(cx - 1, 32 + B, 4, 1, c[4]); t.px(cx - 3, 29 + B, P.gold[4]); t.px(cx + 3, 29 + B, P.gold[4]); }
     }
     if (o.apron && !up) {
-      for (let y = 30; y < (o.dress ? 41 : 39); y++) { const h = 3.6 + (y - 30) * 0.12; for (let x = -h; x < h; x++) t.px(cx + 1 + x, y + B, at(P.plaster, cl(0.95 - (x + h) * 0.03 - (y - 30) * 0.02))); }
+      for (let y = 30; y < (o.dress && !sit ? 41 : 39); y++) { const h = 3.6 + (y - 30) * 0.12; for (let x = -h; x < h; x++) t.px(cx + 1 + x, y + B, at(P.plaster, cl(0.95 - (x + h) * 0.03 - (y - 30) * 0.02))); }
       t.rect(cx - 2, 27 + B, 7, 3, P.plaster[4]); t.rect(cx + 2, 35 + B, 2, 2, P.plaster[2]);
     }
     if (!o.overall) { t.rect(cx - 6, 33 + B, 12, 2, o.apron ? P.plaster[2] : P.wood[1]); if (!up && !o.apron) t.rect(cx + 1, 33 + B, 2, 2, P.gold[4]); }

@@ -44,3 +44,10 @@ test('a home fills up as it is furnished', () => {
   const at = (n: number) => room('house', 4, 3, 1, 'fisher', false, false, n).sprite.d.join(); expect(new Set([0, 1, 2, 3].map(at)).size).toBe(4); expect(at(0)).toBe(room('house', 4, 3, 1, 'fisher').sprite.d.join());
 });
 test('the healing house has a bed to lie in', () => { expect(room('healer', 4, 3, 1).bed).toBeDefined(); });
+test('homes and the inn have somewhere to sit, and homes a place for the cat, clear of whoever works there', () => {
+  for (const [kind, w, h] of [['house', 4, 3], ['inn', 5, 3]] as const) for (const comfort of [0, 3]) {
+    const r = room(kind, w, h, 1, undefined, false, false, comfort), [x, y] = r.sit!.at; expect(r.sprite.on(x, y)).toBe(true);
+    for (const b of kind === 'inn' ? [...r.seats!, r.spots[0]!] : [r.mat!]) expect(Math.hypot(x - b[0], y - b[1])).toBeGreaterThan(24);
+  }
+  expect(room('mill', 4, 3, 1).sit).toBeUndefined();
+});

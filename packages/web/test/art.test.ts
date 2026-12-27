@@ -83,3 +83,12 @@ test('whoever eats lifts their hands to the mouth, facing the viewer', () => {
 test('only what goes in the mouth is shown there', () => {
   expect(['eating bread', 'eating a hot meal', 'taking medicine', 'taking back wood', 'talking to Oren', 'making bread'].map(eaten)).toEqual(['bread', 'meal', 'medicine', null, null, null]);
 });
+test('whoever sits is lower than whoever stands, with their feet on the same floor', () => {
+  const rows = (s: Sprite): [number, number] => { let top = s.h, end = 0; for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) if (s.d[(y * s.w + x) * 4 + 3]) { top = Math.min(top, y); end = y; } return [top, end]; };
+  for (const job of ['farmer', 'cook', 'healer', 'miner']) {
+    const o = outfit({ id: 'c1', name: 'Mira', job, look, pos: { x: 0, y: 0 }, facing: 'down', status: 'awake', driver: 'routine', thought: '', doing: 'resting' } as never);
+    for (const [view, up, down] of [['front', { kind: 'still' }, { kind: 'still', sit: true }], ['down', { kind: 'eat', up: false }, { kind: 'eat', up: false, sit: true }]] as const) {
+      const a = rows(person(o, view, up)), b = rows(person(o, view, down)); expect(b[0] - a[0]).toBeGreaterThanOrEqual(6); expect(Math.abs(b[1] - a[1])).toBeLessThanOrEqual(6);
+    }
+  }
+});
