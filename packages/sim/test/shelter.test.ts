@@ -63,6 +63,12 @@ test('what is said by habit is marked as small talk', () => {
   const said = (who: typeof a, to: typeof a) => { for (const c of [a!, b!]) { c.plan = []; c.current = null; } who!.plan = [{ type: 'talk', targetId: to!.id, text: 'Hello' }]; for (let i = 0; i < 40; i++) { const e = applyTick(s, []).find(e => e.type === 'talked' && e.actorId === who!.id); if (e) return e.data; } return null; };
   expect(said(a, b)).toEqual({ text: 'Hello', smalltalk: 1 }); expect(said(b, a)).toEqual({ text: 'Hello' });
 });
+test('whoever is asked how things are answers, and truly', () => {
+  const answers = (change: (s: WorldState) => void) => { const { said } = words(change), out: string[] = []; let asked = 0; said.forEach((x, i) => { if (!x.text.startsWith('How are things')) return; asked++; const back = said.slice(i + 1, i + 6).find(y => y.by === x.to && y.to === x.by); if (back) out.push(back.text); }); expect(asked).toBeGreaterThan(2); expect(out.length / asked).toBeGreaterThan(0.7); return out.join(' '); };
+  expect(answers(() => {})).toMatch(/Well enough, thank you\./);
+  const poor = answers(s => { for (const c of Object.values(s.characters)) c.coins = 3; }); expect(poor).toMatch(/hardly a coin/); expect(poor).not.toMatch(/Well enough/);
+  expect(answers(s => { for (const c of Object.values(s.characters)) c.hurtUntil = s.tick + 9e5; })).toMatch(/wound/);
+});
 test('what they say is true', () => {
   const snow = words(s => { s.weather.kind = 'snow'; }).said.map(x => x.text).join(' '), dry = words(s => { s.weather.kind = 'drought'; }).said.map(x => x.text).join(' ');
   expect(snow).toMatch(/snow/); expect(snow).not.toMatch(/some rain|fine day/); expect(dry).toMatch(/some rain/); expect(dry).not.toMatch(/snow/);

@@ -2,6 +2,7 @@ import { TICKS_PER_DAY, isNight, own, type Action, type ActionError, type Action
 import { hunt } from './beasts';
 import { befriend, helpFactor } from './creatures';
 import { inSickbed, poorly, sickbedFor } from './sickbed';
+import { answer } from './shelter';
 import { FURNISH_PLANKS, PIECES, plainHome, sleepShare } from './furnish';
 import { CURES, HANDIER, HANDY, trained, UNTRAINED, learn, mendsWith } from './trades';
 import { clampNeed, emit, limitNote, note, relate, runEffects } from './effects';
@@ -181,6 +182,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     finish: (c, ch, a) => {
       const other = c.state.characters[a.targetId]!;
       relate(other.relationships, ch.id, 1); relate(ch.relationships, other.id, 1);
+      answer(c.state, ch, other, a.text);
       // Said by habit: seen and heard, but no news to anyone.
       c.args = { text: a.text, ...(ch.driver === 'routine' ? { smalltalk: 1 } : {}) };
     },

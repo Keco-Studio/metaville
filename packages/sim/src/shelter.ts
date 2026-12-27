@@ -37,10 +37,18 @@ const OF_WEATHER: Record<WorldState['weather']['kind'], string> = {
 const OF_SEASON: Record<WorldState['season'], string> = {
   spring: 'Everything is in bloom again.', summer: 'These summer evenings are the best.', autumn: 'Have you seen the colours in the woods?', winter: 'A warm fire is the best thing in winter.',
 };
+const ASKING = 'How are things with you';
+/** Whoever is asked that at the inn, and lives by habit, turns round and says how it is. */
+export function answer(s: WorldState, by: Character, asked: Character, text: string): void {
+  if (by.driver !== 'routine' || asked.driver !== 'routine' || !text.startsWith(ASKING) || asked.current?.action.type !== 'wait' || shelterOf(s, asked)?.kind !== 'inn') return;
+  const how = asked.hurtUntil !== undefined ? 'Not so well. I have a wound that will not close.' : asked.illUntil !== undefined ? 'I have been better. It is this cold.' : asked.needs.fed < 40 ? 'I could do with a meal, to be honest.'
+    : asked.coins < 10 ? 'I have hardly a coin left, to be honest.' : asked.needs.energy < 40 ? 'Tired, but well.' : asked.coins >= 150 ? 'Very well. I cannot complain about business.' : 'Well enough, thank you.';
+  asked.current = null; asked.plan.unshift({ type: 'talk', targetId: by.id, text: how });
+}
 /** A few words between two people who live by habit. Only what is so. */
 function smallTalk(s: WorldState, ch: Character, other: Character): string {
   const felt = [ch.hurtUntil !== undefined && 'That wound of mine still hurts.', ch.illUntil !== undefined && 'I cannot shake off this cold.', ch.needs.energy < 40 && 'I am tired tonight.', ch.coins < 10 && 'I am short of coins again.'].filter(x => x !== false);
-  return pick(s.rng, [`Good ${isEvening(s) ? 'evening' : 'day'}, ${other.name}.`, OF_WEATHER[s.weather.kind], OF_SEASON[s.season], `How are things with you, ${other.name}?`, ...felt]);
+  return pick(s.rng, [`Good ${isEvening(s) ? 'evening' : 'day'}, ${other.name}.`, OF_WEATHER[s.weather.kind], OF_SEASON[s.season], `${ASKING}, ${other.name}?`, ...felt]);
 }
 
 /** The building someone is resting, thinking or having a bite in: until the rain or snow is over, or of an evening at the inn. */
