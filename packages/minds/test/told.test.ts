@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { createItem, createWorld } from '@metaville/sim';
+import { createItem, createWorld, wearTool } from '@metaville/sim';
 import { lawsText } from '../src/laws';
 import { observe, placeName } from '../src/observe';
 import { retell } from '../src/memory';
@@ -77,4 +77,16 @@ test('who has a companion is shown no more wild creatures to befriend', () => {
 test('a payment is remembered as a payment by both', () => {
   const { s, by } = town(), a = by('miller'), b = by('farmer'), e = { tick: s.tick, type: 'traded', actorId: a.id, targetId: b.id, data: { got: 'nothing', gave: '5 coins' } };
   expect(retell(s, e, a.id)).toBe(`You gave ${b.name} 5 coins.`); expect(retell(s, e, b.id)).toBe(`${a.name} gave you 5 coins.`);
+});
+test('whose trade needs a tool hears that they have none, and in good time that it will break', () => {
+  const { s, by, see } = town(), me = by('miner'), maker = by('carpenter'), mine = { kind: 'character' as const, id: me.id }; s.offers = {};
+  const offer = (unitPrice: number) => ({ o1: { id: 'o1', by: maker.id, side: 'sell', item: 'tool', qty: 1, unitPrice, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 9000 } }) as never;
+  expect(see('miner')).not.toMatch(/You have no tool|will break/);
+  for (let i = 0; i < 32; i++) wearTool(s, mine, 'tool', 40);
+  expect(see('miner')).toContain('Your tool will break after 8 more uses. Get another in time.');
+  for (let i = 0; i < 8; i++) wearTool(s, mine, 'tool', 40);
+  expect(see('miner')).toContain(`You have no tool, and without one you cannot gather stone or ore. Nobody sells one: ask ${maker.name} for one.`);
+  s.offers = offer(15); me.coins = 20; expect(see('miner')).toContain(`cannot gather stone or ore. ${maker.name} sells one for 15: {"type":"take_offer","offerId":"o1","qty":1}`);
+  me.coins = 9; expect(see('miner')).toContain(`cannot gather stone or ore. ${maker.name} sells one for 15, more than you have.`);
+  expect(see('baker')).not.toContain('You have no tool');
 });

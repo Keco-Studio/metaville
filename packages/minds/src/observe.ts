@@ -181,8 +181,24 @@ function furnished(home: Building): string {
   return has.length === 0 ? '' : ` You have added ${has.length > 1 ? `${has.slice(0, -1).join(', ')} and ` : ''}${has.at(-1)}.`;
 }
 const GATHERERS = new Set(['farmer', 'fisher', 'woodcutter', 'miner', 'forager']);
+/** Whose work cannot be done at all without a tool, by the skill it takes. */
+const TOOL_TRADES: Record<string, string> = { miner: 'mining', woodcutter: 'woodcutting' };
+const LAST_USES = 10;
+/** A miner whose tool had worn out went on planning to dig for five hours, and picked herbs. */
+function ownTool(s: WorldState, me: Character): string | false {
+  const nodes = Object.values(s.rules.nodes).filter(n => n.tool && n.skill === own(TOOL_TRADES, me.job)), tool = nodes[0]?.tool;
+  if (!tool) return false;
+  const mine = me.items.filter(k => k.item === tool), limit = own(s.rules.items, tool)?.wearLimit;
+  if (mine.length > 0) {
+    const left = limit ? mine.reduce((n, k) => n + k.qty * (limit - k.wear), 0) : Infinity;
+    return left <= LAST_USES && `Your ${tool} will break after ${left} more use${left === 1 ? '' : 's'}. Get another in time.`;
+  }
+  const o = Object.values(s.offers).filter(x => x.side === 'sell' && x.item === tool && x.by !== me.id).sort((a, b) => a.unitPrice - b.unitPrice)[0], maker = makerOf(s, tool);
+  return `You have no ${tool}, and without one you cannot gather ${[...new Set(nodes.map(n => n.item))].join(' or ')}. ${o ? `${nameOf(s, o.by)} sells one for ${o.unitPrice}${o.unitPrice > me.coins ? ', more than you have.' : `: {"type":"take_offer","offerId":"${o.id}","qty":1}`}` : `Nobody sells one${maker && maker.id !== me.id ? `: ask ${maker.name} for one` : ''}.`}`;
+}
 /** A tool for sale, for those who live by gathering and can well afford it. */
 function handyTool(s: WorldState, me: Character): string | false {
+  if (own(TOOL_TRADES, me.job)) return ownTool(s, me);
   if (!GATHERERS.has(me.job) || countItem(s, holderOf(me), HANDY) > 0 || !s.rules.actions.take_offer.enabled) return false;
   const o = Object.values(s.offers).filter(x => x.side === 'sell' && x.item === HANDY && x.by !== me.id && x.unitPrice * 2 <= me.coins).sort((a, b) => a.unitPrice - b.unitPrice)[0];
   return !!o && `With a tool you would gather much faster: ${nameOf(s, o.by)} sells one for ${o.unitPrice}: {"type":"take_offer","offerId":"${o.id}","qty":1}`;
