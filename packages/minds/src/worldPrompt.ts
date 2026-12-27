@@ -49,7 +49,7 @@ A law or new content is first tried on a copy of the town for six days, then ann
 
 ## The rules
 Each change is {"in":section,"key":name,"to":the whole new entry}. "to":null removes an entry. Names use a-z, 0-9 and _. At most 10 changes. The sections, and what an entry holds:
-- values: a number, or true or false. Laws may add their own.
+- values: a number, or true or false. Laws may add their own, but only together with a trigger or action that reads it: a new number alone does nothing, and there is none for prices, which people set themselves.
 - items: name, tags, feeds (at most 60), heals (at most 60), wearLimit (uses before it breaks, or null)
 - nodes, things to gather from: item, max (at most 24), regrowPerDay (at most 12), ticks, skill, tool (an item, or null)
 - recipes: in, out, qty (at most 5), building (or null), ticks (at least 50), skill

@@ -77,3 +77,10 @@ test('a random answer never throws, and whatever passes is something the world t
     if (input) expect(InputSchema.safeParse(input).success).toBe(true);
   }), { numRuns: 500 });
 });
+test('a law that only sets a number no rule reads is sent back', () => {
+  const cap = { in: 'values', key: 'prices.bread_max', to: 3.5 };
+  expect(why(law(cap))).toMatch(/no rule reads prices\.bread_max, so it would change nothing/);
+  const tide = { in: 'triggers', key: 'dear_bread', to: { id: 'dear_bread', on: 'day_start', when: { cmp: '<', a: { val: 'prices.bread_max' }, b: 9 }, effects: [{ do: 'set_value', key: 'nature.growth', to: 1 }] } };
+  expect(why(law(cap, tide))).toMatch(/^ok/);
+  expect(why(law({ in: 'values', key: 'nature.growth', to: 1.2 }))).toMatch(/^ok/);
+});

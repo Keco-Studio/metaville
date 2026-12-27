@@ -1,4 +1,5 @@
 import { RULE_SECTIONS, own, parseRules, type Effect, type Expr, type ParsedRules, type RuleChange, type RuleSet } from '@metaville/shared';
+import { defaultRules } from './defaultRules';
 
 const NAME = /^[a-z][a-z0-9_.]{0,59}$/;
 export const entryOf = (c: RuleChange): string => `${c.in}.${c.key}`;
@@ -58,6 +59,13 @@ function reads(x: unknown, into: Set<string>): void {
   if (typeof e.val === 'string') into.add(e.val);
   if (typeof e.flag === 'string') into.add(e.flag);
   for (const v of Object.values(x)) reads(v, into);
+}
+
+/** Values these changes set that the game itself does not know and no rule reads: setting them does nothing at all. */
+export function unread(after: RuleSet, changes: RuleChange[]): string[] {
+  const used = new Set(Object.keys(defaultRules().values));
+  reads([after.actions, after.triggers], used);
+  return changes.filter(c => c.in === 'values' && c.to !== null && !used.has(c.key)).map(c => c.key);
 }
 
 /** Whether something that happens can move wealth or ownership, directly or by setting a value that does. */

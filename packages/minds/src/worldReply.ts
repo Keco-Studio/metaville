@@ -1,5 +1,5 @@
 import { InputSchema, RuleChangeSchema, own, type Law, type RuleChange, type RuleSet, type WorldState } from '@metaville/shared';
-import { isMajor, lawRefusal, lawful, same, within, type NatureInput } from '@metaville/sim';
+import { isMajor, lawRefusal, lawful, same, unread, within, type NatureInput } from '@metaville/sim';
 import { oneLine } from './observe';
 import { isObject, readObject } from './reply';
 
@@ -81,6 +81,8 @@ export function readProposal(s: WorldState, text: string): { ok: true; proposal:
     const next = lawful(s, law.changes);
     if (!next.ok) return refuse(next.reason);
     why(beyondLimits(s.rules, next.rules, law.changes));
+    const idle = unread(next.rules, law.changes)[0];
+    if (idle) refuse(`no rule reads ${idle}, so it would change nothing. Change a value that exists, or add a trigger that reads it`);
     if (json.do === 'law') return { do: 'law', ...law };
     if (!law.changes.some(c => c.in === 'nodes' || c.in === 'species')) return { do: 'content', ...law };
     // What grows or lives has to be put somewhere, or nobody will ever see it.
