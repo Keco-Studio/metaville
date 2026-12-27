@@ -24,3 +24,8 @@ test('where there is no such place they build closer, rather than not at all', (
   const { s, id, hut } = open(); strip(s, hut, 6);
   const at = placeFor(s, s.characters[id]!, 'house'); expect(at).toBeDefined(); expect(isWalkable(s, at!)).toBe(true); expect(nearest(s, 'house', at!)).toBe(2);
 });
+test('on ground meant for homes nobody builds right against a field, while there is room elsewhere on it', () => {
+  const { s, id, hut } = open(), field = { x: hut.x + 10, y: hut.y }; s.nodes.n1 = { id: 'n1', kind: 'field', pos: field, amount: 5, ownerId: id }; s.characters[id]!.troubles = { rough_night: 9 };
+  s.plan = { areas: { homes: { x: field.x + 3, y: hut.y - 4, w: 14, h: 14, by: id, why: 'x', against: [] } } }; const at = placeFor(s, s.characters[id]!, 'house')!;
+  expect(at.x).toBeGreaterThanOrEqual(field.x + 3); expect(at.x - (field.x + 3) >= 2 || at.y >= field.y + 4 || at.y + 3 <= field.y - 2, JSON.stringify(at)).toBe(true);
+});
