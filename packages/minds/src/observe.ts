@@ -52,6 +52,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
       (mine.length > 0 || fields.length > 0) && `You own ${[...mine.map(b => `${kindName(b.kind)} ${b.id}${b.condition < 60 ? ` (condition ${Math.round(b.condition)}, repair it)` : ''}`), ...fields.map(n => `${n.kind} ${n.id} (${n.amount} left)`)].slice(0, 12).join(', ')}.`,
       job && `You are hired by ${nameOf(s, job.to)} for ${job.coins} coins, paid when the work is done: {"type":"work_for","employerId":"${job.to}","wage":${job.coins}}`,
       unsold(s, me),
+      heaped(s, me),
       ...worth(s, me),
       ...lacking(s, me),
       properFood(s, me),
@@ -153,12 +154,24 @@ const stockOf = (s: WorldState, me: Character, item: string): number =>
   countItem(s, holderOf(me), item) + Object.values(s.offers).reduce((n, o) => n + (o.by === me.id && o.side === 'sell' && o.item === item ? o.qty : 0), 0);
 /** Enough of it that nobody would make more. One cook had thirty meals unsold, knew it, and cooked on. */
 export const plenty = (s: WorldState, me: Character, item: string): number => { const n = stockOf(s, me, item); return n >= PILE ? n : 0; };
+/** A dozen gathered things are a morning's work; this many are more than anybody is buying. */
+const HEAP = 40;
 const PILE = 12, HUNGRY_ENOUGH = 70, WELL_OFF = 30;
 /** What they make and nobody buys. */
 function unsold(s: WorldState, me: Character): string | false {
   const made = new Set(Object.values(s.rules.recipes).map(r => r.out));
   const piles = [...made].map(item => ({ item, n: stockOf(s, me, item) })).filter(x => x.n >= PILE);
   return piles.length > 0 && `You have ${piles.map(x => `${x.n} ${x.item}`).join(' and ')} unsold. Buy nothing to make more of it: ask less, offer it to somebody by name, or earn in another way.`;
+}
+/** The same for what they gather. A woodcutter felled 388 logs, sold 45, and asked 14 each to the end. */
+function heaped(s: WorldState, me: Character): string | false {
+  const used = new Set((own(TRADES, me.job) ?? []).flatMap(name => Object.keys(own(s.rules.recipes, name)?.in ?? {})));
+  const heaps = [...new Set(Object.values(s.rules.nodes).map(n => n.item))].filter(i => !used.has(i)).map(item => ({ item, n: stockOf(s, me, item) })).filter(x => x.n >= HEAP);
+  const text = heaps.map(({ item, n }) => {
+    const asks = Object.values(s.offers).filter(o => o.by === me.id && o.side === 'sell' && o.item === item).map(o => o.unitPrice);
+    return `You have ${n} ${item} unsold${asks.length > 0 ? `, and ask ${Math.min(...asks)} each` : ''}.`;
+  }).join(' ');
+  return heaps.length > 0 && `${text} Gather no more of it for now: ask less, so that more is bought, or earn in another way.`;
 }
 /** The best food for sale, for those who can well afford it and have nothing as good with them. */
 function properFood(s: WorldState, me: Character): string | false {
