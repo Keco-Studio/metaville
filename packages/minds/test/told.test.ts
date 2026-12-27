@@ -103,3 +103,9 @@ test('being asked for something with nothing in return is said plainly to both',
   s.proposals.p9 = { id: 'p9', kind: 'trade', from: f.id, to: m.id, give: { ...nil }, want: { ...nil, coins: 24 }, items: [], coins: 0, expiresTick: s.tick + 3000 };
   expect(observe(s, m.id, none)).toContain(`Mira (${f.id}) asks you for 24 coins and gives nothing for it. Accept:`); expect(observe(s, f.id, none)).toContain(`You asked Tobin (${m.id}) for 24 coins and offered nothing for it.`);
 });
+test('whoever holds enough for a dozen of what they make is told to buy no more of it', () => {
+  const s = createWorld(1, 11), by = (job: string) => Object.values(s.characters).find(c => c.job === job)!, told = (job: string) => observe(s, by(job).id, none), hold = (job: string, item: string, n: number) => createItem(s, { kind: 'character', id: by(job).id }, item, n);
+  hold('miller', 'grain', 20); expect(told('miller')).not.toContain('Buy and gather no more'); hold('miller', 'grain', 69);
+  expect(told('miller')).toContain('You carry 89 grain, enough for 44 flour. Buy and gather no more of it until that is used.');
+  hold('cook', 'berries', 45); expect(told('cook')).toContain('You carry 45 berries, enough for 45 meal.'); hold('fisher', 'grain', 89); expect(told('fisher')).not.toContain('enough for');
+});

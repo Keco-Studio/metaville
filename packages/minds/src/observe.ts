@@ -53,6 +53,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
       job && `You are hired by ${nameOf(s, job.to)} for ${job.coins} coins, paid when the work is done: {"type":"work_for","employerId":"${job.to}","wage":${job.coins}}`,
       unsold(s, me),
       heaped(s, me),
+      stocked(s, me),
       ...worth(s, me),
       ...lacking(s, me),
       properFood(s, me),
@@ -163,6 +164,15 @@ function unsold(s: WorldState, me: Character): string | false {
   const made = new Set(Object.values(s.rules.recipes).map(r => r.out));
   const piles = [...made].map(item => ({ item, n: stockOf(s, me, item) })).filter(x => x.n >= PILE);
   return piles.length > 0 && `You have ${piles.map(x => `${x.n} ${x.item}`).join(' and ')} unsold. Buy nothing to make more of it: ask less, offer it to somebody by name, or earn in another way.`;
+}
+/** What they have plenty of for their own trade. A miller spent his last coin on grain with enough for 44 flour in hand, in a town that bought 17. */
+function stocked(s: WorldState, me: Character): string | false {
+  const most = new Map<string, string>();
+  for (const name of own(TRADES, me.job) ?? []) {
+    const r = own(s.rules.recipes, name);
+    for (const [i, n] of Object.entries(r?.in ?? {})) { const held = countItem(s, holderOf(me), i), makes = Math.floor(held / n) * r!.qty; if (makes >= PILE) most.set(i, `You carry ${held} ${i}, enough for ${makes} ${r!.out}. Buy and gather no more of it until that is used.`); }
+  }
+  return most.size > 0 && [...most.values()].join(' ');
 }
 /** The same for what they gather. A woodcutter felled 388 logs, sold 45, and asked 14 each to the end. */
 function heaped(s: WorldState, me: Character): string | false {
