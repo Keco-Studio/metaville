@@ -1,3 +1,4 @@
+import { RESERVE } from './town';
 import { TICKS_PER_DAY, own, type Action, type Building, type Character, type Id, type Pos, type RoadWork, type WorldEvent, type WorldState } from '@metaville/shared';
 import { note } from './effects';
 import { RULE_WORK } from './expr';
@@ -19,7 +20,7 @@ export const PAVE_TICKS = 300;
 /** How many steps a laid stone bears before it has worked loose: about a month where most people walk, which is what a small town can pay to mend. */
 export const BEARS = 15_000;
 /** The most the town gives for a stone, what it reckons one is worth where none is for sale, and what it keeps back. */
-const DEAREST = 8, USUAL = 5, KEEP = 60, REST = 3 * TICKS_PER_DAY;
+const DEAREST = 8, USUAL = 5, REST = 3 * TICKS_PER_DAY;
 
 const USEFUL = new Set<Action['type']>(['gather', 'craft', 'trade', 'take_offer', 'post_offer', 'work_for', 'give', 'build']);
 const mayPlan = (s: WorldState): boolean => Object.values(s.rules.offices ?? {}).some(o => o.powers.includes('plan'));
@@ -53,7 +54,7 @@ const found = new WeakMap<WorldState, { tick: number; all: Road[] }>();
 /** The roads that are called for, the most useful first: from the market towards some other place, as far as the town can pay, or on from what has been laid. A hut is no place to pave a way to: it will be gone. */
 export function roadsWanted(s: WorldState): Road[] {
   const hit = found.get(s); if (hit?.tick === s.tick) return hit.all;
-  const all: (Road & { good: number })[] = [], recent = (s.journeys ?? []).filter(j => j.tick > s.tick - COUNTED && own(s.characters, j.by)), market = Object.values(s.buildings).find(b => b.kind === 'market' && usable(s, b)), purse = Math.floor((s.treasury - KEEP) / tilePay(s));
+  const all: (Road & { good: number })[] = [], recent = (s.journeys ?? []).filter(j => j.tick > s.tick - COUNTED && own(s.characters, j.by)), market = Object.values(s.buildings).find(b => b.kind === 'market' && usable(s, b)), purse = Math.floor((s.treasury - RESERVE) / tilePay(s));
   if (market && purse >= LEAST && recent.length >= TIMES) {
     const land = clearOfFields(s), door = (b: Building): Pos | undefined => { const r = footprint(s.rules, b), mid = r.x + (r.w >> 1); return [...Array(r.w).keys()].map(i => ({ x: r.x + i, y: r.y + r.h })).sort((p, q) => Math.abs(p.x - mid) - Math.abs(q.x - mid)).find(p => isWalkable(land, p)); };
     const start = door(market);
@@ -94,7 +95,7 @@ function stoneWorth(s: WorldState): number {
 }
 /** What the town pays for one tile: the stone, and the time it takes at the wage for town work. */
 export const tilePay = (s: WorldState): number => stoneWorth(s) + Math.max(1, Math.ceil((fee(s) * PAVE_TICKS) / 500));
-export const canPay = (s: WorldState): boolean => s.treasury >= tilePay(s) + KEEP;
+export const canPay = (s: WorldState): boolean => s.treasury >= tilePay(s) + RESERVE;
 /** Whether a stone can go here now. What has since been built or dug there is passed over. */
 const free = (s: WorldState, p: Pos): boolean => isWalkable(s, p) && s.terrain[p.y * s.width + p.x] !== 'soil' && !isLaid(s, p);
 /** Where the next stone goes: what has come loose is mended before anything new is laid. */

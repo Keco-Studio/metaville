@@ -21,7 +21,7 @@ export function lawsText(r: RuleSet): string {
   if (beasts.length > 0) out.push(`Beasts wound whoever lingers beside them: ${beasts.map(([k, b]) => `${k} (${b.habitat.replace('_', ' ')})`).join(', ')}. A wound lasts two days and slows work by half; medicine heals it at once. Hunting one gives 3 ${[...new Set(beasts.map(([, b]) => b.drops))].join(' or ')}.`);
   if (r.items[HANDY]) out.push(`A tool makes all gathering faster${r.items[HANDY]!.wearLimit ? `, and wears out after ${r.items[HANDY]!.wearLimit} uses` : ''}.`);
   out.push(`Offers stay on the market for ${v['offer.days']} day(s). The town pays ${Math.floor(Number(v['work.public_wage']))} coins for repair work while it has money.`);
-  if (Number(v['town.spend_percent']) > 0) out.push(`At nine each morning the town spends ${v['town.spend_percent']}% of its spare coins on fair offers at the market, poorest sellers first: medicine for the ill and wounded who cannot pay, food for the poor, planks and stone for repairs.`);
+  if (Number(v['town.spend_percent']) > 0) out.push(`At nine each morning the town spends ${v['town.spend_percent']}% of its spare coins on fair offers at the market, poorest sellers first: food for the poor, planks and stone for repairs. But first, medicine for the sick who cannot pay.`);
   for (const [name, a] of Object.entries(r.actions)) if (a.enabled && a.coins !== 0) out.push(`"${name}" costs ${amount(a.coins)}.`);
   for (const [k, x] of Object.entries(v)) if (!TOLD.has(k)) out.push(`${k} is ${x}.`);
   for (const t of r.triggers) if (t.id !== 'sale_tax') out.push(`Law "${t.id}": when ${t.on}, ${JSON.stringify(t.effects).slice(0, 200)}`);

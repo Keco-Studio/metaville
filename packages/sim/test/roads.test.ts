@@ -28,9 +28,9 @@ test('only whoever plans the town has a road laid, and only for a reason', () =>
   expect(actionError(s, ids[0]!, { type: 'build', roadTo: 'b0' })).toBe('bad_target'); const none = town(1); expect(actionError(none.s, ids[0]!, { type: 'build', roadTo: none.mill })).toBe('no_reason');
 });
 test('a road is no longer than the town can pay for, and none is begun by a poor town', () => {
-  const { s, ids } = town(), all = nextRoad(s, s.characters[ids[0]!]!)!.tiles.length, pay = tilePay(s); s.ledger.coins += 60 + pay * 12 - s.treasury; s.treasury = 60 + pay * 12; run(s, 1);
+  const { s, ids } = town(), all = nextRoad(s, s.characters[ids[0]!]!)!.tiles.length, pay = tilePay(s); s.ledger.coins += 100 + pay * 12 - s.treasury; s.treasury = 100 + pay * 12; run(s, 1);
   expect(all).toBeGreaterThan(12); expect(nextRoad(s, s.characters[ids[0]!]!)?.tiles).toHaveLength(12);
-  s.ledger.coins -= s.treasury - 60; s.treasury = 60; run(s, 1); expect(nextRoad(s, s.characters[ids[0]!]!)).toBeNull();
+  s.ledger.coins -= s.treasury - 100; s.treasury = 100; run(s, 1); expect(nextRoad(s, s.characters[ids[0]!]!)).toBeNull();
 });
 test('each stone is brought by somebody, used up, and paid for by the town once it lies there', () => {
   const { s, ids } = begun(), ch = s.characters[ids[1]!]!, stones = s.ledger.items.stone ?? 0; createItem(s, { kind: 'character', id: ch.id }, 'stone', 2);

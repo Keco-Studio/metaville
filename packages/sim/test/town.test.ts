@@ -24,11 +24,20 @@ test('it buys medicine for the wounded who cannot pay, and leaves the rest to bu
   expect(go().filter(e => e.data.item === 'medicine').map(e => e.targetId)).toEqual([poor.id]); expect(countItem(s, me(rich.id), 'medicine')).toBe(0); expect(audit(s)).toEqual([]);
 });
 test('it keeps a reserve, spends a share a day, and buys nothing dear or from the rich', () => {
-  const low = morning(50); low.by('healer').coins = 20; low.by('fisher').coins = 3; low.by('fisher').illUntil = low.s.tick + 9000; low.sells('healer', 'medicine', 1, 7); expect(low.go()).toEqual([]);
+  const low = morning(20); low.by('healer').coins = 20; low.by('fisher').coins = 3; low.by('fisher').illUntil = low.s.tick + 9000; low.sells('healer', 'medicine', 1, 7); expect(low.go()).toEqual([]);
   const dear = morning(); dear.by('healer').coins = 20; dear.by('fisher').coins = 3; dear.by('fisher').illUntil = dear.s.tick + 9000; dear.sells('healer', 'medicine', 1, 80); expect(dear.go()).toEqual([]);
-  const rich = morning(); rich.by('fisher').coins = 3; rich.by('fisher').illUntil = rich.s.tick + 9000; rich.by('healer').coins = 500; rich.sells('healer', 'medicine', 1, 7); expect(rich.go()).toEqual([]);
+  const rich = morning(); rich.by('fisher').coins = 3; rich.by('fisher').items = []; rich.by('cook').coins = 500; rich.sells('cook', 'meal', 1, 7); expect(rich.go().filter(e => e.actorId === rich.by('cook').id)).toEqual([]);
   const off = morning(); off.s.rules.values['town.spend_percent'] = 0; off.by('healer').coins = 20; off.by('fisher').coins = 3; off.by('fisher').illUntil = off.s.tick + 9000; off.sells('healer', 'medicine', 1, 7); expect(off.go()).toEqual([]);
   const old = createWorld(1, 10); delete old.rules.values['town.spend_percent']; expect(deserialize(serialize(old)).rules.values['town.spend_percent']).toBe(30);
+});
+test('for the sick it buys from whoever has medicine, since there may be only one healer, and for everybody who has less than it costs', () => {
+  const one = (coins: number, price: number, purse = 350): string[] => { const { s, by, sells, go } = morning(), sick = by('fisher'); sick.hurtUntil = s.tick + 9000; sick.coins = coins; by('healer').coins = 500; sells('healer', 'medicine', 3, price); s.sales.push({ tick: s.tick, item: 'medicine', qty: 1, unitPrice: price }); s.treasury -= 350 - purse; s.ledger.coins -= 350 - purse; return go().filter(e => e.data.item === 'medicine').map(e => e.targetId === sick.id ? 'the sick' : '?'); };
+  expect(one(3, 14)).toEqual(['the sick']); expect(one(16, 18)).toEqual(['the sick']); expect(one(18, 18)).toEqual([]); expect(one(60, 18)).toEqual([]);
+  // What the town keeps back is there for them, but not for bread or planks.
+  expect(one(3, 14, 60)).toEqual(['the sick']); expect(one(3, 14, 30)).toEqual([]);
+  // Where there is a choice, still from the poorer of them.
+  const { s, by, sells, go } = morning(), sick = by('fisher'); sick.hurtUntil = s.tick + 9000; sick.coins = 3; by('healer').coins = 500; by('forager').coins = 5; sells('healer', 'medicine', 3, 9); sells('forager', 'medicine', 1, 10);
+  expect(go().find(e => e.data.item === 'medicine')?.actorId).toBe(by('forager').id);
 });
 test('by habit, a cook counts all ingredients together and buys only at a gain', () => {
   const { s, by, sells } = morning(), cook = by('cook'); cook.needs = { fed: 100, energy: 100, health: 100 }; cook.coins = 100; cook.asking.meal = 12;
