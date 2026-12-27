@@ -39,3 +39,6 @@ test('a swap is remembered with what changed hands, by both', () => {
   expect(retell(s, e, b.id)).toBe(`You and ${a.name} made a swap: you gave nothing and got 8 coins.`); expect(retell(s, e, a.id)).toBe(`You and ${b.name} made a swap: you gave 8 coins and got nothing.`);
   expect(retell(s, { ...e, data: {} }, a.id)).toBe(`You and ${b.name} made a swap.`);
 });
+test('in the evening people know how much of it is left', () => {
+  const { s, see } = town(); s.tick = 18 * 3000; expect(see('miner')).toContain('18:00, evening: people stay up until dark at 21:00.'); s.tick = 12 * 3000; expect(see('miner')).not.toContain('evening');
+});

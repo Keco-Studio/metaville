@@ -86,3 +86,11 @@ test('what people say and think has names in it instead of ids', () => {
   const r = readReply(s, 'c1', JSON.stringify({ thought: 'Off to b25', actions: [{ type: 'talk', targetId: 'c2', text: 'Meet me at b1' }] }));
   expect(r).toMatchObject({ ok: true, thought: 'Off to the bakery', actions: [{ targetId: 'c2', text: 'Meet me at the market' }] });
 });
+test('nobody goes to bed in the early evening unless they are tired or ill', () => {
+  const s = world(), c = s.characters.c1!, eat = { type: 'eat', item: 'bread' }, both = { thought: 'x', actions: [eat, { type: 'sleep' }] }, bed = { thought: 'x', actions: [{ type: 'sleep' }] };
+  s.tick = 18 * 3000; c.needs.energy = 60; delete c.illUntil;
+  expect(read(both, s)).toEqual({ ok: true, thought: 'x', actions: [eat] }); expect(read(bed, s)).toMatchObject({ ok: false, why: expect.stringContaining('not tired') });
+  c.needs.energy = 29; expect(read(both, s)).toMatchObject({ actions: [eat, { type: 'sleep' }] });
+  c.needs.energy = 60; c.illUntil = s.tick + 9000; expect(read(bed, s)).toMatchObject({ ok: true }); delete c.illUntil;
+  for (const h of [20, 23, 4]) { s.tick = h * 3000; expect(read(both, s)).toMatchObject({ actions: [eat, { type: 'sleep' }] }); }
+});
