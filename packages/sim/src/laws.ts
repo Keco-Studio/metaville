@@ -25,6 +25,8 @@ export function lawful(s: WorldState, changes: RuleChange[]): { ok: true; rules:
 /** Puts other rules in force. What stands keeps the size it was built with: nobody has worked on it, and it would grow over what is round it. */
 export function takeRules(s: WorldState, rules: RuleSet): void {
   for (const b of Object.values(s.buildings)) { const was = sizeOf(s.rules.buildings, b), now = sizeOf(rules.buildings, { kind: b.kind }); if (was.w === now.w && was.h === now.h) delete b.size; else b.size = was; }
+  // Whoever is still on the way to mark one out was going to the edge of the old size. They look again from where they are.
+  for (const c of Object.values(s.characters)) { const a = c.current?.phase === 'walking' ? c.current.action : undefined; if (a?.type !== 'build' || !('kind' in a)) continue; const was = sizeOf(s.rules.buildings, a), now = sizeOf(rules.buildings, a); if (was.w !== now.w || was.h !== now.h) c.current!.path = []; }
   s.rules = rules; s.ruleVersion++;
   releaseDisabled(s);
 }

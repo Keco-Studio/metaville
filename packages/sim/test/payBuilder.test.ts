@@ -14,7 +14,7 @@ function waiting(coins: number, carried: [string, number][]): { s: WorldState; m
 const sells = (s: WorldState, c: Character): string[] => { const out: string[] = []; for (const a of routinePlan(s, c.id)) if (a.type === 'post_offer' && a.side === 'sell') out.push(`${a.qty} ${a.item}`); return out; };
 test('whoever cannot pay the builder who waits for them offers the odd things they carry', () => {
   const { s, mira } = waiting(0, [['ore', 4]]); expect(sells(s, mira)).toEqual(['4 ore']);
-  s.offers['o1'] = { id: 'o1', by: mira.id, side: 'sell', item: 'ore', qty: 4, unitPrice: 5, items: [{ item: 'ore', qty: 4, bornDay: 1, wear: 0 }], coins: 0, postedTick: s.tick, expiresTick: s.tick + 9 }; expect(sells(s, mira)).toEqual([]);
+  s.offers['o1'] = { id: 'o1', by: mira.id, side: 'sell', item: 'ore', qty: 4, unitPrice: 5, items: [{ item: 'ore', qty: 4, bornDay: 1, wear: 0 }], coins: 0, postedTick: s.tick, expiresTick: s.tick + 9 }; s.nextId++; expect(sells(s, mira)).toEqual([]);
 });
 test('they keep their tool and what they need to eat, and whoever can pay sells nothing for it', () => {
   const poor = waiting(0, [['tool', 1], ['fish', 2]]); expect(sells(poor.s, poor.mira)).toEqual([]);
