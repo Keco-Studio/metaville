@@ -235,8 +235,13 @@ test('a walk to a building ends beside it, not in a failure', () => {
   const s = createWorld(1, 10), c = Object.values(s.characters)[0]!;
   for (const b of Object.values(s.buildings)) expect(actionError(s, c.id, { type: 'move', to: b.pos })).toBeNull();
   const mill = Object.values(s.buildings).find(b => b.kind === 'mill')!;
-  c.driver = 'ai'; const ev = applyTick(s, [plan(c.id, { type: 'move', to: { ...mill.pos } })]);
+  c.driver = 'ai'; c.pos = { x: mill.pos.x, y: mill.pos.y - 1 }; const ev = applyTick(s, [plan(c.id, { type: 'move', to: { ...mill.pos } })]);
   for (let i = 0; i < 3000 && (c.current || c.plan.length); i++) ev.push(...applyTick(s, []));
   expect(ev.filter(e => e.type === 'action_failed' && e.actorId === c.id)).toEqual([]);
-  expect(distance(c.pos, footprint(s.rules, mill))).toBe(1);
+  const f = footprint(s.rules, mill); expect(distance(c.pos, f)).toBe(1);
+  expect(c.pos.y).toBe(f.y + f.h); // At the front, where the door is. Behind it they seem to stand on the roof.
+  c.pos = { x: f.x, y: f.y - 3 }; for (let x = f.x; x < f.x + f.w; x++) s.nodes[`tree${x}`] = { ...Object.values(s.nodes).find(n => n.kind === 'tree')!, id: `tree${x}`, pos: { x, y: f.y + f.h } }; s.nextId++;
+  const blocked = applyTick(s, [plan(c.id, { type: 'move', to: { ...mill.pos } })]);
+  for (let i = 0; i < 3000 && (c.current || c.plan.length); i++) blocked.push(...applyTick(s, []));
+  expect(blocked.filter(e => e.type === 'action_failed' && e.actorId === c.id)).toEqual([]); expect(distance(c.pos, f)).toBe(1);
 });

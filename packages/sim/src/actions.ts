@@ -25,6 +25,11 @@ const learn = (ch: Character, skill: string): void => {
   ch.skills[skill] = clampNeed(Math.round(((own(ch.skills, skill) ?? 0) + 0.1) * 10) / 10);
 };
 const buildingAt = (s: WorldState, p: Pos): Rect | undefined => Object.values(s.buildings).map(b => footprint(s.rules, b)).find(r => distance(p, r) === 0);
+/** The row before the door, or any side of it if that row is taken up. */
+function inFront(s: WorldState, r: Rect): { rect: Rect; range: number } {
+  const row = { x: r.x, y: r.y + r.h, w: r.w, h: 1 };
+  return Array.from({ length: r.w }, (_, i) => ({ x: r.x + i, y: row.y })).some(p => isWalkable(s, p)) ? { rect: row, range: 0 } : { rect: r, range: 1 };
+}
 function siteFree(s: WorldState, r: Rect): boolean {
   for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++)
     if (!isWalkable(s, { x, y }) || s.terrain[y * s.width + x] === 'path') return false;
@@ -34,8 +39,8 @@ function siteFree(s: WorldState, r: Rect): boolean {
 
 const KINDS: { [T in ActionName]: ActionKind<T> } = {
   move: {
-    // Nobody can stand in a wall: a walk to a building ends beside it.
-    reach: (s, _ch, a) => { const b = buildingAt(s, a.to); return b ? { rect: b, range: 1 } : { rect: tile(a.to), range: 0 }; },
+    // Nobody can stand in a wall: a walk to a building ends in front of it.
+    reach: (s, _ch, a) => { const b = buildingAt(s, a.to); return b ? inFront(s, b) : { rect: tile(a.to), range: 0 }; },
     check: (s, _ch, a) => (isWalkable(s, a.to) || buildingAt(s, a.to) ? null : 'unreachable'),
     finish: () => {},
   },

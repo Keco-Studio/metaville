@@ -128,6 +128,12 @@ export const trade: ActionKind<'trade'> = {
   finish: (c, ch, a) => {
     const s = c.state;
     if (!('accept' in a)) {
+      // Nothing is asked for, so there is nothing to answer. Debts stood unpaid while the coins waited to be accepted.
+      if (a.want.item === null && a.want.coins === 0) {
+        const to = s.characters[a.targetId]!;
+        hand(s, holderOf(ch), holderOf(to), a.give); relate(to.relationships, ch.id, 2);
+        return note(c, 'traded', { got: goodsText(a.want), gave: goodsText(a.give) });
+      }
       // Said again, a proposal waits longer; they may be accepting it right now. On other terms it takes the place of the one before.
       const before = Object.values(s.proposals).filter(p => p.kind === 'trade' && p.from === ch.id && p.to === a.targetId), same = before.find(p => alike(p.give, a.give) && alike(p.want, a.want));
       if (same) { same.expiresTick = s.tick + PROPOSAL_TICKS; return note(c, 'trade_proposed', { proposal: same.id }); }

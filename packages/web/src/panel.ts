@@ -27,7 +27,7 @@ export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): s
     case 'item_sold': return `${a} sold ${some(d.qty, d.item)} to ${b} for ${coins(d.total)}`;
     case 'offer_posted': return `${a} is ${d.side === 'sell' ? 'selling' : 'asking for'} ${some(d.qty, d.item)} at ${coins(d.unitPrice)} each`;
     case 'talked': return `${a} to ${b}: "${d.text}"`;
-    case 'traded': return `${a} and ${b} made a swap`;
+    case 'traded': return d.got === 'nothing' ? `${a} gave ${b} ${d.gave}` : `${a} and ${b} made a swap`;
     case 'gave': return `${a} gave ${b} ${some(d.qty, d.item)}`;
     case 'hired': return `${a} hired ${b} for ${coins(d.wage)}`;
     case 'worked': return `${a} finished work for ${b} and earned ${coins(d.wage)}`;

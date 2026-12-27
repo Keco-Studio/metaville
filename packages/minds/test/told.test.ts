@@ -74,3 +74,7 @@ test('who has a companion is shown no more wild creatures to befriend', () => {
   expect(see('forager')).toContain(`Wild ${a.species} ${a.id}`);
   b.ownerId = me.id; expect(see('forager')).not.toContain('Wild ');
 });
+test('a payment is remembered as a payment by both', () => {
+  const { s, by } = town(), a = by('miller'), b = by('farmer'), e = { tick: s.tick, type: 'traded', actorId: a.id, targetId: b.id, data: { got: 'nothing', gave: '5 coins' } };
+  expect(retell(s, e, a.id)).toBe(`You gave ${b.name} 5 coins.`); expect(retell(s, e, b.id)).toBe(`${a.name} gave you 5 coins.`);
+});

@@ -108,3 +108,10 @@ test('nobody plans to work in a workshop that is not theirs to use', () => {
   expect(read({ thought: 'x', actions: [bake] }, s)).toMatchObject({ ok: false, why: expect.stringContaining(`Only ${name} may use`) });
   expect(read({ thought: 'x', actions: [{ ...bake, targetId: 'b3' }] }, s)).toMatchObject({ ok: true });
 });
+test('nobody plans to hand over coins they do not have, or to say they did', () => {
+  const s = world(), pay = { type: 'trade', targetId: 'c2', give: { item: null, qty: 0, coins: 5 }, want: { item: null, qty: 0, coins: 0 } }, say = { type: 'talk', targetId: 'c2', text: 'Five coins, as promised.' };
+  s.characters.c1!.coins = 3;
+  expect(read({ thought: 'x', actions: [say, pay] }, s)).toMatchObject({ ok: false, why: expect.stringContaining(`You have 3 coins and cannot give ${s.characters.c2!.name} 5`) });
+  s.characters.c1!.coins = 5; expect(read({ thought: 'x', actions: [say, pay] }, s)).toMatchObject({ ok: true, actions: [say, pay] });
+  expect(read({ thought: 'x', actions: [pay, pay] }, s)).toMatchObject({ ok: false });
+});

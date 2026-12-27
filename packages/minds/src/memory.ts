@@ -15,7 +15,8 @@ export function retell(s: WorldState, e: WorldEvent, id: Id): string | null {
     case 'talked': if (d.hidden) return `You talked with ${them}.`; return mine ? `You said to ${them}: ${text}` : `${them} said to you: ${text}`;
     case 'town_bought': return mine ? `The town bought ${thing} from you for ${d.total} coins.` : `The town bought ${thing} and gave it to you.`;
     case 'gave': return mine ? `You gave ${thing} to ${them}.` : `${them} gave you ${thing}.`;
-    case 'traded': return `You and ${them} made a swap${d.got ? `: you gave ${mine ? d.gave : d.got} and got ${mine ? d.got : d.gave}` : ''}.`;
+    case 'traded': if (d.got === 'nothing') return mine ? `You gave ${them} ${d.gave}.` : `${them} gave you ${d.gave}.`;
+      return `You and ${them} made a swap${d.got ? `: you gave ${mine ? d.gave : d.got} and got ${mine ? d.got : d.gave}` : ''}.`;
     case 'trade_proposed': return mine ? 'You proposed a trade.' : `${them} proposed a trade to you.`;
     case 'work_proposed': return mine ? `You asked ${them} for work at ${d.wage} coins.` : `${them} asked you for work at ${d.wage} coins.`;
     case 'hired': return mine ? `You hired ${them} for ${d.wage} coins.` : `${them} hired you for ${d.wage} coins.`;

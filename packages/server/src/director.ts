@@ -84,7 +84,7 @@ export class Director {
       case 'talked': this.add(s, a, 30, () => `${name(a)} is talking to ${name(b)}`); return this.add(s, b, 30, () => `${name(b)} is talking to ${name(a)}`);
       case 'hired': return both(25, `${name(a)} hired ${name(b)} for ${coins(d.wage)}`);
       case 'item_sold': return both(15 + Math.min(20, Math.floor(Number(d.total) / 5)), `${name(a)} sold ${d.qty} ${thing('items', d.item)} to ${name(b)} for ${coins(d.total)}`);
-      case 'traded': return both(15, `${name(a)} and ${name(b)} made a swap`);
+      case 'traded': return both(15, d.got === 'nothing' ? `${name(a)} gave ${name(b)} ${d.gave}` : `${name(a)} and ${name(b)} made a swap`);
       case 'gave': return both(15, `${name(a)} gave ${name(b)} ${d.qty} ${thing('items', d.item)}`);
       case 'building_built': return this.add(s, a, 15, () => `${name(a)} has built a ${thing('buildings', d.kind)}`);
       case 'furnished': return this.add(s, a, 15, () => `${name(a)} has put ${d.thing} in their home`);

@@ -63,6 +63,10 @@ function readPlan(s: WorldState, id: Id, json: Loose): Reply {
   if (sensible.length === 0) return { ok: false, why: `You have ${plenty(s, me, out(awake[0]!))} ${out(awake[0]!)} unsold. Do something else than make more of it.` };
   const shut = (a: Action): Building | undefined => { const b = a.type === 'craft' ? own(s.buildings, a.targetId) : undefined; return b && barred(s, me, b) ? b : undefined; }, possible = sensible.filter(a => !shut(a));
   if (possible.length === 0) { const b = shut(sensible[0]!)!; return { ok: false, why: `Only ${own(s.characters, b.ownerId)?.name ?? 'its owner'} may use ${placeName(s, b.id, id)}. Buy what is made there, or do something else.` }; }
+  // Coins that come in on the way are not foreseen. Tobin said "five coins, as promised" with three in the purse.
+  let left = me.coins;
+  for (const a of possible) if (a.type === 'trade' && 'give' in a && a.give.coins > 0 && (left -= a.give.coins) < 0)
+    return { ok: false, why: `You have ${me.coins} coins and cannot give ${s.characters[a.targetId]!.name} ${me.coins - left}. Offer what you have, or say that you cannot pay yet.` };
   return { ok: true, thought: plainWords(s, id, line(json.thought, 200)), actions: possible };
 }
 /** A plan lasts about an hour, so one made at eight may end in bed. Whole evenings were slept away before. */

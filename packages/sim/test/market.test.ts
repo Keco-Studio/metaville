@@ -237,8 +237,14 @@ test('repeating a proposal while it is being accepted does not take it away', ()
   applyTick(s, [plan('c2', { type: 'trade', accept: id })]); run(s, 20);
   expect(countItem(s, C('c2'), 'bread')).toBe(2); expect(s.proposals).toEqual({}); expect(audit(s)).toEqual([]);
 });
-test('a debt can be paid for nothing in return, and the event tells what changed hands', () => {
-  const s = marketWorld(); applyTick(s, [plan('c1', { type: 'trade', targetId: 'c2', give: { item: null, qty: 0, coins: 8 }, want: { item: null, qty: 0, coins: 0 } })]); run(s, 20);
-  applyTick(s, [plan('c2', { type: 'trade', accept: Object.keys(s.proposals)[0]! })]); const e = run(s, 20).find(x => x.type === 'traded');
-  expect(e).toMatchObject({ actorId: 'c2', targetId: 'c1', data: { got: '8 coins', gave: 'nothing' } }); expect(s.characters.c2!.coins).toBe(108); expect(audit(s)).toEqual([]);
+test('coins asked for are paid only when the other agrees, and the event tells what changed hands', () => {
+  const s = marketWorld(); applyTick(s, [plan('c2', { type: 'trade', targetId: 'c1', give: { item: null, qty: 0, coins: 0 }, want: { item: null, qty: 0, coins: 8 } })]); run(s, 20);
+  expect(s.characters.c2!.coins).toBe(100); applyTick(s, [plan('c1', { type: 'trade', accept: Object.keys(s.proposals)[0]! })]); const e = run(s, 20).find(x => x.type === 'traded');
+  expect(e).toMatchObject({ actorId: 'c1', targetId: 'c2', data: { got: 'nothing', gave: '8 coins' } }); expect(s.characters.c2!.coins).toBe(108); expect(audit(s)).toEqual([]);
+});
+test('a payment that asks for nothing is handed over at once', () => {
+  const s = marketWorld(), [a, b] = [s.characters.c1!, s.characters.c2!], had = [a.coins, b.coins];
+  const ev = [...applyTick(s, [plan('c1', { type: 'trade', targetId: 'c2', give: { item: null, qty: 0, coins: 8 }, want: { item: null, qty: 0, coins: 0 } })]), ...run(s, 60)];
+  expect([a.coins, b.coins]).toEqual([had[0]! - 8, had[1]! + 8]); expect(s.proposals).toEqual({}); expect(audit(s)).toEqual([]);
+  expect(ev).toContainEqual(expect.objectContaining({ type: 'traded', actorId: 'c1', targetId: 'c2', data: { got: 'nothing', gave: '8 coins' } }));
 });
