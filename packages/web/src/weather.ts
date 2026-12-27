@@ -33,6 +33,10 @@ export function fallSheet(f: Fall): Uint8ClampedArray {
 /** A drop landing. */
 export function splash(): Sprite { const s = new Sprite(9, 5); for (const [x, y] of [[2, 3], [3, 4], [4, 4], [5, 4], [6, 3], [1, 1], [7, 1], [4, 1]] as const) s.px(x, y, P.water[5]!); return s; }
 
+const BURNS = 1500;
+/** Whether trees are still on fire so many ticks after a wildfire struck. */
+export const burning = (age: number, weather: Weather['kind']): boolean => age < BURNS && !['rain', 'storm', 'snow'].includes(weather);
+
 export type Mark = { x: number; y: number; v: number };
 type Place = { width: number; height: number; terrain: Terrain[]; buildings: Building[]; nodes: ResourceNode[]; sizes: Record<string, { w: number; h: number }> };
 const MOST = 70;

@@ -1,11 +1,14 @@
 import { own, type Look, type Season } from '@metaville/shared';
 import { FALL, RISE, plan } from './angle';
 import { P, Sprite, at, blend, cells, cl, fbm, fl, foliage, hash, noise, ramp, rgb, tones, type Ramp } from './pixels';
-import { seasoned, snowed } from './season';
+import { GREENS, seasoned, snowed } from './season';
 import { blossom } from './nature';
 
 /** Room around the edge of a picture for eaves and plants. */
 export const EDGE = 24;
+/** The season of the picture that is being painted. In winter nothing is in bloom. */
+let bare = false, leaves = GREENS.summer.leaf;
+const bloom: typeof blossom = (...a) => { if (!bare) blossom(...a); };
 const FLOWERS = [['#fbb0c0', '#fff1c0'], ['#fffaf0', '#f7bd3e'], ['#f2787a', '#ffe08a']];
 
 type Style = {
@@ -77,7 +80,9 @@ function styled({ shape: s, colour, accent }: Look): Style {
 }
 /** Any kind at any size: kinds invented later get a plain cottage. `trade` is the work of whoever lives there. */
 export function building(kind: string, w: number, h: number, seed: number, look?: Look, season: Season = 'summer', trade?: string): Painted {
-  const made = raise(kind, w, h, seed, look, season === 'winter', trade);
+  bare = season === 'winter'; leaves = GREENS[season].leaf;
+  const made = raise(kind, w, h, seed, look, bare, trade);
+  bare = false; leaves = GREENS.summer.leaf;
   // What climbs the walls and stands in tubs turns with the season too.
   seasoned(made.sprite, season, seed);
   return made;
@@ -121,8 +126,8 @@ function window_(s: Sprite, x: number, y: number, w: number, h: number, shut: Ra
   s.light(x, y, w, h, '#ffd27a');
   if (!box) return;
   s.rect(x - 5, y + h + 3, w + 10, 6, P.wood[3]); s.rect(x - 5, y + h + 3, w + 10, 1, P.wood[5]); s.rect(x - 5, y + h + 8, w + 10, 1, P.wood[1]);
-  foliage(s, Array.from({ length: 5 }, (_, i) => [x - 3 + (i * (w + 6)) / 4, y + h + 2, 3.4]), P.leaf, seed, 3.5);
-  for (let i = 0; i < 6; i++) blossom(s, x - 4 + fl((i * (w + 8)) / 5), y + h - 1 + fl(hash(i, x, seed) * 4), FLOWERS[(seed + (i & 1)) % 3]);
+  foliage(s, Array.from({ length: 5 }, (_, i) => [x - 3 + (i * (w + 6)) / 4, y + h + 2, 3.4]), leaves, seed, 3.5);
+  for (let i = 0; i < 6; i++) bloom(s, x - 4 + fl((i * (w + 8)) / 5), y + h - 1 + fl(hash(i, x, seed) * 4), FLOWERS[(seed + (i & 1)) % 3]);
 }
 
 export function beam(s: Sprite, x: number, y: number, w: number, h: number): void {
@@ -207,7 +212,7 @@ export function barrel(s: Sprite, x: number, base: number, plants: boolean, seed
   for (let y = 0; y < 17; y++) { const hw = 7 + Math.sin((y / 16) * 3.14) * 1.4; for (let i = -hw; i < hw; i++) s.px(x + i, base - 17 + y, y === 3 || y === 13 ? P.iron[i < -2 ? 4 : 2] : fl(i + 20) % 4 === 0 ? P.wood[1] : at(P.wood, cl(0.66 - (i / hw) * 0.34))); }
   if (!plants) { s.ball(x, base - 17, 7, 2.4, P.wood, 0.8); return; }
   foliage(s, [[x - 5, base - 19, 4], [x + 5, base - 19, 4], [x, base - 21, 5]], P.leaf, seed, 4);
-  for (let i = 0; i < 4; i++) { const X = x - 6 + i * 4, tall = 7 + fl(hash(i, 1, seed) * 6), r = seed & 1 ? P.violet : P.pink; for (let j = 0; j < tall; j++) for (let k = -1; k < (j > tall - 3 ? 0 : 2); k++) s.px(X + k, base - 21 - j, at(r, cl(0.68 - k * 0.15 + (hash(k, j, i) - 0.5) * 0.35))); }
+  if (!bare) for (let i = 0; i < 4; i++) { const X = x - 6 + i * 4, tall = 7 + fl(hash(i, 1, seed) * 6), r = seed & 1 ? P.violet : P.pink; for (let j = 0; j < tall; j++) for (let k = -1; k < (j > tall - 3 ? 0 : 2); k++) s.px(X + k, base - 21 - j, at(r, cl(0.68 - k * 0.15 + (hash(k, j, i) - 0.5) * 0.35))); }
 }
 function logs(s: Sprite, x: number, base: number, w: number): void {
   for (let row = 0; row < 3; row++) for (let i = 0; i < fl(w / 8) - (row & 1); i++) { const X = x + 4 + i * 8 + (row & 1) * 4, Y = base - 4 - row * 7; s.ball(X, Y, 4, 3.8, P.wood, 0.4); s.ball(X, Y, 3, 2.8, P.wood, 0.92); s.px(X, Y, P.wood[2]); }
@@ -336,13 +341,13 @@ function cottage(o: Style, kind: string, h: number, across: number, D: number, s
     const balls: number[][] = [], high = eaves - 14;
     for (let i = 0; i < 12; i++) { const [X, Y] = to(W - 3, D + 1, (i * high) / 12); balls.push([X + (R(i + 20) - 0.5) * 10, Y, 4.6 + R(i + 40) * 2.4]); }
     for (let i = 1; i < 9; i++) { const [X, Y] = to(W - i * 5, D + 5, high - 1); balls.push([X, Y + Math.sin(i * 1.7) * 2, 4.8 - i * 0.3]); }
-    foliage(s, balls, o.vines, seed, 4);
-    if (o.vines === P.leaf) for (let i = 0; i < 9; i++) { const b = balls[fl(R(i + 60) * balls.length)]; blossom(s, fl(b[0]), fl(b[1]), FLOWERS[(seed + 1) % 3]); }
+    foliage(s, balls, bare ? P.leaf2 : o.vines, seed, 4);
+    if (o.vines === P.leaf) for (let i = 0; i < 9; i++) { const b = balls[fl(R(i + 60) * balls.length)]; bloom(s, fl(b[0]), fl(b[1]), FLOWERS[(seed + 1) % 3]); }
   }
   if (o.porch) porch(s, o, to, D, door, seed);
   const tub = (x: number, plants: boolean, n: number): void => { const [X, Y] = to(x, D + 4, 0); barrel(s, X, Y + 4, plants, n); };
   if (W >= 84 && !o.porch) { if (W > 120) tub(door + 34, R(8) < 0.7, seed + 1); tub(door - 30, true, seed); }
-  if (D >= 40) { const [X, Y] = to(-3, D * (D >= 64 ? 0.24 : 0.6), 0); foliage(s, [[X - 7, Y - 8, 5], [X + 7, Y + 1, 5], [X, Y - 5, 6]], P.leaf, seed, 4); for (let i = 0; i < 5; i++) blossom(s, fl(X - 9 + i * 4.5), fl(Y - 10 + i * 2.4 - (i & 1) * 3), FLOWERS[seed % 3]); }
+  if (D >= 40) { const [X, Y] = to(-3, D * (D >= 64 ? 0.24 : 0.6), 0); foliage(s, [[X - 7, Y - 8, 5], [X + 7, Y + 1, 5], [X, Y - 5, 6]], P.leaf, seed, 4); for (let i = 0; i < 5; i++) bloom(s, fl(X - 9 + i * 4.5), fl(Y - 10 + i * 2.4 - (i & 1) * 3), FLOWERS[seed % 3]); }
   const out: Painted = { sprite: s.outline(0.4), base: to(W / 2, D / 2, 0), shadow: cast(s, to, W, D, eaves, ridge), smoke: to(hx + 7, hy + 5, cz + 8), door: step };
   if (mill) out.sails = to(W * 0.2, D + brow + 4, eaves + 12);
   return out;
@@ -376,7 +381,7 @@ function beside(s: Sprite, o: Style, to: To, D: number, feature: number, seed: n
     cover(cloth, 61, 0.55);
     slab(s, to, -10, y0 + 2, 0, 9, long - 4, 7, P.wood);
     const balls: number[][] = []; for (let i = 0; i < 7; i++) { const [X, Y] = to(-6, y0 + 4 + (i * (long - 8)) / 6, 10); balls.push([X, Y, 4.2]); }
-    foliage(s, balls, P.leaf, seed, 4); balls.forEach(([x, y], i) => blossom(s, fl(x) + (i & 1), fl(y) - 3, FLOWERS[(seed + (i & 1)) % 3]));
+    foliage(s, balls, P.leaf, seed, 4); balls.forEach(([x, y], i) => bloom(s, fl(x) + (i & 1), fl(y) - 3, FLOWERS[(seed + (i & 1)) % 3]));
   } else if (feature === 3) {
     for (const y of [y0, y0 + long - 3]) for (let z = 0; z < 48; z++) { const [X, Y] = to(-9, y, z); for (let i = 0; i < 3; i++) s.px(X + i, Y, P.wood[4 - i]!); }
     for (const z of [46, 30]) for (let i = 0; i < long; i++) { const [X, Y] = to(-9, y0 + i, z); s.px(X, Y, P.wood[5]!); s.px(X, Y + 1, P.wood[2]!); }
@@ -399,10 +404,10 @@ function beside(s: Sprite, o: Style, to: To, D: number, feature: number, seed: n
     for (let i = 0; i <= 4; i++) for (let z = 14; z < 62; z++) { const [X, Y] = to(-1, y0 + 2 + (i * (long - 6)) / 4, z); s.px(X, Y, P.wood[5]); s.px(X + 1, Y, P.wood[2]); }
     for (let z = 20; z < 62; z += 9) for (let i = 0; i < long - 4; i++) { const [X, Y] = to(-1, y0 + 2 + i, z); s.px(X, Y, P.wood[4]); }
     const balls: number[][] = []; for (let i = 0; i < 15; i++) { const [X, Y] = to(-2, y0 + 3 + hash(i, 1, seed) * (long - 8), 16 + (i / 15) * 44); balls.push([X, Y, 3.2 + hash(i, 2, seed) * 2.2]); }
-    foliage(s, balls, P.leaf, seed, 4); balls.forEach(([x, y], i) => { if (i % 3) s.ball(x, y - 1, 2, 2, seed & 1 ? P.pink : P.red, 0.78); });
+    foliage(s, balls, P.leaf, seed, 4); balls.forEach(([x, y], i) => { if (!bare && i % 3) s.ball(x, y - 1, 2, 2, seed & 1 ? P.pink : P.red, 0.78); });
     for (const y of [y0 + 5, y0 + long - 7]) slab(s, to, -11, y, 0, 8, 3, 8, P.wood);
     slab(s, to, -13, y0 + 1, 8, 11, long - 4, 2, P.wood);
-    const [X, Y] = to(-7, y0 + long - 10, 10); s.ball(X, Y - 3, 3.5, 3.5, P.red, 0.6); foliage(s, [[X, Y - 8, 3.6]], P.leaf, seed, 3); blossom(s, fl(X), fl(Y) - 10, FLOWERS[seed % 3]);
+    const [X, Y] = to(-7, y0 + long - 10, 10); s.ball(X, Y - 3, 3.5, 3.5, P.red, 0.6); foliage(s, [[X, Y - 8, 3.6]], P.leaf, seed, 3); bloom(s, fl(X), fl(Y) - 10, FLOWERS[seed % 3]);
   }
 }
 

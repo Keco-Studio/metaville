@@ -5,7 +5,7 @@ import { Land } from '../src/art/ground';
 import { tree } from '../src/art/nature';
 import type { Sprite } from '../src/art/pixels';
 import { seasoned } from '../src/art/season';
-import { hazeOf, marksOf, paintMark, fallOf, climateText } from '../src/weather';
+import { burning, hazeOf, marksOf, paintMark, fallOf, climateText } from '../src/weather';
 
 type Pixels = { d: Uint8ClampedArray };
 const lum = ({ d }: Pixels, from = 0, to = d.length): number => { let n = 0, sum = 0; for (let k = from; k < to; k += 4) if (d[k + 3]) { n++; sum += d[k]! + d[k + 1]! + d[k + 2]!; } return sum / n / 3; };
@@ -28,4 +28,18 @@ test('rain and snow fall, and with reduced motion nothing does', () => {
 test('a struck disaster leaves something to see', () => {
   const w = { width: 40, height: 40, terrain: Array.from({ length: 1600 }, (_, i) => (i % 40 < 5 ? 'water' as const : 'grass' as const)), sizes: { house: { w: 4, h: 3 } }, buildings: [{ id: 'b1', kind: 'house', pos: { x: 10, y: 10 }, ownerId: null, condition: 60 }], nodes: [{ id: 'n1', kind: 'field', pos: { x: 20, y: 20 }, amount: 3, ownerId: null }, { id: 'n2', kind: 'tree', pos: { x: 30, y: 30 }, amount: 0, ownerId: null }] };
   for (const kind of DISASTERS) { const marks = marksOf(kind, w); expect(marks.length, kind).toBeGreaterThan(0); expect(marksOf(kind, w)).toEqual(marks); for (const m of marks) { expect(w.terrain[Math.floor(m.y) * 40 + Math.floor(m.x)], kind).toBe('grass'); expect(paintMark(kind, m.v).d.some((x, i) => i % 4 === 3 && x > 0)).toBe(true); } }
+});
+test('in winter nothing blooms on the walls or in the tubs', () => {
+  const rosy = ({ d }: Pixels): number => { let n = 0; for (let k = 0; k < d.length; k += 4) if (d[k + 3] && d[k]! > 200 && d[k + 2]! > 120 && d[k + 2]! >= d[k + 1]! && d[k + 1]! < 175 && d[k]! - d[k + 1]! > 60) n++; return n; };
+  const all = [['healer', undefined], ['inn', undefined], ['bakery', undefined], ['house', 'healer'], ['house', 'farmer'], ['house', 'forager']] as const;
+  let summer = 0; for (const [kind, trade] of all) for (const seed of [1, 2, 3]) { summer += rosy(building(kind, 4, 3, seed, undefined, 'summer', trade).sprite); expect(rosy(building(kind, 4, 3, seed, undefined, 'winter', trade).sprite), `${kind} ${trade} ${seed}`).toBe(0); }
+  expect(summer).toBeGreaterThan(500);
+});
+test('trees burn for half an hour after a wildfire, unless it is wet', () => {
+  expect(burning(0, 'clear')).toBe(true); expect(burning(1400, 'drought')).toBe(true); expect(burning(1600, 'clear')).toBe(false); expect(burning(10, 'rain')).toBe(false); expect(burning(10, 'storm')).toBe(false); expect(burning(10, 'snow')).toBe(false);
+});
+test('in winter the window boxes are white on the shaded walls too', () => {
+  const green = ({ d }: Pixels): number => { let n = 0; for (let k = 0; k < d.length; k += 4) if (d[k + 3] && d[k + 1]! > d[k]! + 25 && d[k + 1]! > d[k + 2]! + 25) n++; return n; };
+  // The inn has neither green doors nor green paint.
+  for (const seed of [1, 2, 3]) { expect(green(building('inn', 5, 3, seed).sprite)).toBeGreaterThan(300); expect(green(building('inn', 5, 3, seed, undefined, 'winter').sprite)).toBeLessThan(40); }
 });

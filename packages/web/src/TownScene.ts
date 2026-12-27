@@ -12,7 +12,7 @@ import { hash, seedOf } from './art/pixels';
 import { decorate } from './decor';
 import { hoursOf, lightAt } from './light';
 import { Pictures, extraOf, lights } from './textures';
-import { cloudOf, fallOf, hazeOf, marksOf } from './weather';
+import { cloudOf, fallOf, hazeOf, marksOf, burning } from './weather';
 
 type World = Extract<ServerMessage, { t: 'world' }>;
 type Things = Extract<ServerMessage, { t: 'things' }>;
@@ -125,7 +125,7 @@ export class TownScene extends Phaser.Scene {
     this.world = w; this.scars = w.scars; this.tick = w.tick; this.jobs = []; this.fall = []; this.drops = [];
     this.children.removeAll(true);
     this.movers.clear(); this.things.clear(); this.chunks.clear(); this.shades.clear();
-    this.opened.clear(); this.noteRooms(); this.passing = []; this.notePassing();
+    this.opened.clear(); this.noteRooms(); this.passing = []; this.notePassing(); this.fires = [];
     this.lamps = []; this.turning = []; this.smoke = []; this.motes = []; this.pets = [];
     const key = `${w.width} ${w.terrain.join()}`, W = w.width * TW, H = w.height * TH;
     if (key !== this.landKey) {
@@ -216,7 +216,10 @@ export class TownScene extends Phaser.Scene {
     this.last = t;
     this.placeBlocks(t);
     this.scars = this.scars.filter(d => this.tick - d.tick < TICKS_PER_DAY);
-    for (const { kind } of this.scars) for (const m of marksOf(kind, { ...w, ...t })) {
+    for (const f of this.fires) for (const i of [f.flame, f.glow, f.smoke]) i.destroy();
+    this.fires = [];
+    for (const { kind, tick } of this.scars) for (const m of marksOf(kind, { ...w, ...t })) {
+      if (kind === 'wildfire' && burning(this.tick - tick, this.weather)) this.kindle(m, tick);
       const id = `mark-${kind}-${m.x}-${m.y}`; seen.add(id);
       this.stand(id, m.x, m.y, () => this.pics.mark(kind, m.v), { flat: kind !== 'blight', shade: false })?.image.setAlpha(kind === 'blight' ? 1 : 0.8);
     }
@@ -444,7 +447,7 @@ export class TownScene extends Phaser.Scene {
     }
     for (const o of this.opened.values()) o.image.setAlpha(seen && o.image.depth > seen.depth && this.hides(o.image, seen) ? 0.42 : 1);
     this.drawFall(now, v, zoom, still);
-    this.drawPassing(now);
+    this.drawPassing(now); this.drawFires(now, still);
     if (still) return;
     this.waters.forEach((w, n) => w.setTilePosition(Math.floor(now / (n ? 260 : -420)), Math.floor(now / (n ? 700 : 900))));
     for (const s of this.turning) s.setTexture(this.pics.sails(now));
@@ -485,6 +488,20 @@ export class TownScene extends Phaser.Scene {
       return k <= 1;
     });
     if (this.passing.length !== before) this.notePassing();
+  }
+  /** Trees on fire. They go out by themselves, or in the rain. */
+  private fires: { flame: Image; glow: Image; smoke: Image; since: number; x: number; y: number; seed: number }[] = [];
+  private kindle(m: { x: number; y: number }, since: number): void {
+    const [x, y] = spot(m.x, m.y), depth = this.depthAt(m.x, m.y), seed = Math.floor(hash(m.x, m.y, 7) * 4000), up = (pic: string, d: number): Image => this.add.image(x, y, pic).setDepth(d);
+    this.fires.push({ flame: up(this.pics.flames(0), depth + 0.01).setOrigin(0.5, 1).setScale(3), glow: up(this.pics.glow(), DEPTH.glow).setBlendMode(Phaser.BlendModes.ADD), smoke: up(this.pics.puff(), depth + 0.02).setTint(0x6a5a68), since, x, y, seed });
+  }
+  private drawFires(now: number, still: boolean): void {
+    for (const f of this.fires) {
+      const on = burning(this.tick - f.since, this.weather), t = still ? 0 : now + f.seed, k = (t / 2600) % 1;
+      f.flame.setVisible(on).setTexture(this.pics.flames(Math.floor(t / 130) % 4)); f.glow.setVisible(on).setPosition(f.x, f.y - 20).setAlpha(0.45 + Math.sin(t / 170) * 0.08);
+      f.smoke.setVisible(on && !still).setPosition(Math.round(f.x + Math.sin(k * 6) * 5 + k * 18), Math.round(f.y - 40 - k * 70)).setScale(0.8 + k * 2).setAlpha((1 - k) * 0.55);
+    }
+    document.body.dataset.fires = String(this.fires.filter(f => f.flame.visible).length);
   }
   private noteRooms(): void { document.body.dataset.rooms = [...this.opened.keys()].map(k => k.replace('building-', '')).join(' '); }
 
