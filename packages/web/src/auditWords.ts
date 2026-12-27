@@ -4,7 +4,7 @@ export type AuditSeen = { tried: number; skipped: number; findings: { id: string
 
 const WHY: Record<ActionError, string> = {
   not_enabled: 'the law forbids it', not_allowed: 'it was not allowed', unreachable: 'there was no way there', bad_target: 'there was nothing to do it to', no_item: 'something was missing',
-  no_coins: 'there were not enough coins', no_tool: 'there was no tool', empty: 'nothing was left', asleep: 'somebody was asleep', invalid: 'it made no sense', blocks_way: 'it would block the way', no_reason: 'nothing called for it', busy: 'somebody was at work there',
+  no_coins: 'there were not enough coins', no_tool: 'there was no tool', empty: 'nothing was left', asleep: 'somebody was asleep', invalid: 'it made no sense', blocks_way: 'it would block the way', no_reason: 'nothing called for it', busy: 'somebody was at work there', planned: 'that ground is set aside for something else',
 };
 /** The record keeps the short names; the owner reads words. */
 const missing = (m: string): string => { const at = m.indexOf(': '); return at < 0 ? m.replaceAll('_', ' ') : `${m.slice(0, at).replaceAll('_', ' ')}, because ${m.slice(at + 2).replace(/\((\w+)\)$/, (all, k: string) => (k in WHY ? `(${WHY[k as ActionError]})` : all))}`; };

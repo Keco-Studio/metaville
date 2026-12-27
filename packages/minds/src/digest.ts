@@ -1,5 +1,5 @@
-import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, own, type Law, type RuleChange, type WorldState } from '@metaville/shared';
-import { lacks, townSite, type Measures } from '@metaville/sim';
+import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, own, type Law, type RuleChange, type WorldState } from '@metaville/shared';
+import { areasOf, opposed, lacks, townSite, type Measures } from '@metaville/sim';
 import { kindName, oneLine, quoted } from './observe';
 
 export type PastLaw = {
@@ -118,6 +118,7 @@ export function rhythm(s: WorldState, reviews: { tick: number; text: string }[],
 function deciding(s: WorldState): string[] {
   const held = Object.entries(s.offices ?? {}).map(([k, o]) => `${quoted(own(s.rules.offices, k)?.name ?? k, 40)}: ${o.holders.map(id => quoted(own(s.characters, id)?.name ?? 'someone', 30)).join(', ') || 'nobody yet'}, until ${span(Math.max(0, o.until - s.tick))} from now; ${Object.keys(o.votes).length} have said whom they want.`), site = townSite(s);
   return [...(held.length > 0 ? held : ['Nobody decides for the town. What everyone would use is only built when one person wants it for themselves.']),
+    ...areasOf(s).map(([use, a]) => `Ground for ${AREA_NAMES[use]}: ${a.w} by ${a.h} tiles, set aside because ${a.why}; ${opposed(s, a).length} speak against it.`),
     ...(site ? [`Being built for everyone: a ${kindName(site.kind)}, ${site.site!.step} of 5 steps done.`] : []), ...lacks(s).map(x => `- ${x}`)];
 }
 

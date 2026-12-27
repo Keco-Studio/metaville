@@ -1,3 +1,4 @@
+import type { AreaUse } from '@metaville/shared';
 import { FALL, RISE, plan } from './angle';
 import { EDGE, masonry, place, shape, slab, type Painted, type To } from './buildings';
 import { P, Sprite, at, cl, fl, hash, noise, type Ramp } from './pixels';
@@ -122,4 +123,14 @@ export function pegged(i: number, j: number): Sprite {
   s.rect(4, y - 9, 48, 1, P.plaster[3]!);
   if (i === -2) peg(4); if (i === 2) peg(49);
   return s;
+}
+
+const CLOTH: Record<AreaUse, Ramp> = { square: P.gold, homes: P.red, works: P.stone, farms: P.hay };
+/** What marks the edge of ground that is set aside: a tall post with a coloured cloth at the corners, a low peg between. */
+export function post(use: AreaUse, tall: boolean): Sprite {
+  const s = new Sprite(26, tall ? 50 : 16), foot = s.h - 2, high = tall ? 44 : 11;
+  for (let j = 0; j < 4; j++) for (let z = 0; z < high; z++) s.px(4 + j, foot - z, at(P.wood, cl(0.88 - j * 0.17 + (hash(fl(z / 6), j, 7) - 0.5) * 0.14)));
+  if (tall) for (let x = 0; x < 17; x++) { const drop = fl(Math.sin(x / 4) * 1.6), deep = 12 - (x > 12 ? (x - 12) * 1.4 : 0); for (let y = 0; y < deep; y++) s.px(8 + x, foot - high + 3 + y + drop, at(CLOTH[use], cl(0.84 - y * 0.03 - (Math.sin(x / 4) + 1) * 0.1))); }
+  else s.rect(4, foot - high, 4, 3, CLOTH[use][3] ?? CLOTH[use][2]!);
+  return s.outline(0.4);
 }

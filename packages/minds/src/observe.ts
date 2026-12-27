@@ -1,5 +1,5 @@
-import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Building, type Character, type Id, type Law, type Offer, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { beastBy, SITE_STEPS, has, choosing, fee, forAll, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
+import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Building, type Character, type Id, type Law, type Offer, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
+import { beastBy, SITE_STEPS, has, LARGEST, SMALLEST, STAKES, areasOf, choosing, fee, forAll, nextArea, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
 
 export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[]; /** Coins and goods handed over for nothing back, within a day. */ paid?: string[] };
@@ -77,6 +77,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
     section('How people are', [inNeed(s, id)]),
     section('Places in town', Object.values(s.buildings).filter(b => b.kind !== 'house' && b.kind !== 'hut' && !b.site).slice(0, PLACES).map(b => `${placeName(s, b.id, id)} (${b.id}), at x ${b.pos.x}, y ${b.pos.y}, ${far(b.pos)} tiles${barred(s, me, b) ? `, for ${nameOf(s, b.ownerId!)} only` : ''}`)),
     offices(s, me),
+    planning(s, me),
     building(s, me),
     market(s, me),
     section('Within reach', [
@@ -107,8 +108,18 @@ function offices(s: WorldState, me: Character): string {
     const now = o.holders.length === 0 ? 'Nobody holds it.' : `${mine && o.holders.length === 1 ? 'You' : names} ${mine && o.holders.length === 1 ? 'hold' : o.holders.length > 1 ? 'hold' : 'holds'} it.`, plan = mine ? townPlan(s, me) : null, site = townSite(s);
     const vote = r.chosenBy === 'vote' && s.rules.actions.petition.enabled && `${choosing(s, o) ? `The votes are counted ${inTime(o.until - s.tick)}.` : 'More than half of the town together can put somebody else there at any time.'} So far: ${votes.map(([id, n]) => `${n} for ${nameOf(s, id)}`).join(', ') || 'no votes'}. ${my ? `You are for ${nameOf(s, my)}.` : `Say whom you want, for a true reason of your own, never yourself: {"type":"petition","officeId":"${k}","choiceId":"c4","text":"why"}`}`;
     return [`${title}${r.about ? `, "${quoted(r.about, 160)}"` : ''}: ${now}${vote ? ` ${vote}` : ''}`,
-      mine && `You are the ${title}: you may have one thing at a time built that belongs to everyone, and the town pays the builder.${site ? ` The ${kindName(site.kind)} is being built now.` : plan ? ` People lack a ${kindName(plan.kind)}: ${plan.why}. Mark out the ground, there or elsewhere: ${JSON.stringify(plan)}` : ' Nothing is lacking badly enough now.'}`];
+      mine && r.powers.includes('build') && `You are the ${title}: you may have one thing at a time built that belongs to everyone, and the town pays the builder.${site ? ` The ${kindName(site.kind)} is being built now.` : plan ? ` People lack a ${kindName(plan.kind)}: ${plan.why}. Mark out the ground, there or elsewhere: ${JSON.stringify(plan)}` : ' Nothing is lacking badly enough now.'}`];
   }));
+}
+/** What ground is meant for, and what this one can say or do about it. */
+function planning(s: WorldState, me: Character): string {
+  const may = officeWith(s, me.id, 'plan') !== undefined, all = areasOf(s); if (!may && all.length === 0) return '';
+  const next = may ? nextArea(s, me) : null, petition = s.rules.actions.petition.enabled, wood = me.items.reduce((n, k) => n + (k.item === 'wood' ? k.qty : 0), 0);
+  return section('Ground set aside', [
+    ...all.map(([use, a]) => `For ${AREA_NAMES[use]}: x ${a.x} to ${a.x + a.w - 1}, y ${a.y} to ${a.y + a.h - 1}, set aside because ${a.why}. ${use === 'farms' ? 'Nothing may be built there' : `Nothing else may be built there`}.${a.against.length > 0 ? ` ${opposed(s, a).length} speak against it${a.against.includes(me.id) ? ', you among them' : ''}.` : ''}`),
+    all.length > 0 && petition && 'Outside of it anybody builds where they like. If more than half of the town speaks against one, it is taken away. Only if you have a true reason: {"type":"petition","area":"' + all[0]![0] + '","stance":"against","text":"why"}',
+    may && `You may set ground aside for one use each: square, homes, works or farms, ${SMALLEST} to ${LARGEST} tiles a side. It takes ${STAKES} wood for the posts${wood < STAKES ? `, and you have ${wood}` : ''}.${next ? ` Called for now: ${AREA_NAMES[next.use]}, because ${next.why}. There or elsewhere: ${JSON.stringify({ type: 'build', area: next.use, at: { x: next.x, y: next.y }, w: next.w, h: next.h, why: next.why })}` : ' Nothing more is called for now.'}`,
+  ]);
 }
 /** What somebody has a reason to build, and how far along what they have to do with is. */
 function building(s: WorldState, me: Character): string {

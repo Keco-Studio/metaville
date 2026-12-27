@@ -85,6 +85,14 @@ export type Sale = { tick: number; item: string; qty: number; unitPrice: number 
 /** Who holds an office, until when, and whom people want in it. */
 export type OfficeState = { holders: Id[]; until: number; votes: Record<Id, Id> };
 
+/** What ground can be set aside for. */
+export const AREA_USES = ['square', 'homes', 'works', 'farms'] as const;
+export type AreaUse = (typeof AREA_USES)[number];
+export const AREA_NAMES: Record<AreaUse, string> = { square: 'the town square', homes: 'homes', works: 'workshops', farms: 'fields' };
+/** Ground set aside for one use, why, by whom, and who speaks against it. */
+export type Area = { x: number; y: number; w: number; h: number; by: Id; why: string; against: Id[] };
+export type TownPlan = { areas: Partial<Record<AreaUse, Area>>; /** What the town would not have, and until when it is not marked out again. */ rest?: Partial<Record<AreaUse, number>> };
+
 export type WorldState = {
   schema: 1;
   tick: number;
@@ -105,6 +113,8 @@ export type WorldState = {
   laws: Record<Id, Law>;
   /** By the key of the rule. Left out while there are none. */
   offices?: Record<string, OfficeState>;
+  /** Left out while no ground is set aside. */
+  plan?: TownPlan;
   /** The last 500. */
   sales: Sale[];
   treasury: number;

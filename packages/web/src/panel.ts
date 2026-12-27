@@ -1,3 +1,4 @@
+import { AREA_NAMES, type AreaUse } from '@metaville/shared';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, type CharacterView, type Detail, type Id, type ServerMessage, type WorldEvent } from '@metaville/shared';
 import type { Line } from './dialogue';
 
@@ -39,6 +40,9 @@ export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): s
     case 'office_closed': return `There is no ${d.office} any more`;
     case 'nobody_chosen': return `Nobody was put forward as ${d.office}. The town is asked again`;
     case 'elected': return `${a} is now the ${d.office}, ${d.votes ? `with ${d.votes} ${d.votes === 1 ? 'vote' : 'votes'}` : 'drawn by lot'}`;
+    case 'area_marked': return `${a} set ground aside for ${AREA_NAMES[d.use as AreaUse]}, because ${d.why}`;
+    case 'area_lifted': return `The ground for ${AREA_NAMES[d.use as AreaUse]} is free again: ${d.by === 'many' ? 'more than half of the town was against it' : 'whoever plans the town thought better of it'}`;
+    case 'plan_ended': return 'No ground is set aside any more';
     case 'site_marked': return `${a} marked out ground for a ${pretty(d.kind)}${d.office ? ` for everyone, as ${d.office}` : ''}${d.why ? `, because ${d.why}` : ''}`;
     case 'builder_invited': return `${a} asked ${b} to come and build the ${pretty(d.kind)}`;
     case 'learned_building': return `${a} learned how to build from ${b}`;
@@ -129,7 +133,7 @@ export function showComing(m: Extract<ServerMessage, { t: 'laws' }>, tick: numbe
 let decided = '';
 /** Who decides for the town, once the laws let somebody. */
 export function showDeciding(m: Extract<ServerMessage, { t: 'laws' }>, tick: number, name: (id: Id | undefined) => string): void {
-  const items = (m.offices ?? []).map(o => [`${o.name}: ${o.holders.map(name).join(', ') || 'nobody yet'}`, `${o.holders.length > 0 ? 'Chosen again' : 'The votes are counted'} ${until(o.until - tick)}`, ...(o.votes.length > 0 ? [o.votes.map(([id, n]) => `${n} for ${name(id)}`).join(', ')] : [])]), text = JSON.stringify(items);
+  const items = (m.offices ?? []).map(o => [`${o.name}: ${o.holders.map(name).join(', ') || 'nobody yet'}`, `${o.holders.length > 0 ? 'Chosen again' : 'The votes are counted'} ${until(o.until - tick)}`, ...(o.votes.length > 0 ? [o.votes.map(([id, n]) => `${n} for ${name(id)}`).join(', ')] : [])]).concat((m.areas ?? []).map(a => [`Ground for ${AREA_NAMES[a.use]}`, `When it was marked out: ${a.why}${a.against > 0 ? `. ${a.against} ${a.against === 1 ? 'speaks' : 'speak'} against it` : ''}`])), text = JSON.stringify(items);
   if (text === decided) return;
   decided = text;
   let box = document.getElementById('deciding');

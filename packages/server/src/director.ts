@@ -1,4 +1,4 @@
-import { TICKS_PER_HOUR, TICKS_PER_SECOND, dayOf, hourOf, isNight, own, type Character, type Id, type Law, type Scene, type WorldEvent, type WorldState } from '@metaville/shared';
+import { AREA_NAMES, type AreaUse, TICKS_PER_HOUR, TICKS_PER_SECOND, dayOf, hourOf, isNight, own, type Character, type Id, type Law, type Scene, type WorldEvent, type WorldState } from '@metaville/shared';
 import { doing } from './view';
 
 const seconds = (n: number): number => n * TICKS_PER_SECOND;
@@ -76,6 +76,7 @@ export class Director {
       case 'arrived': return this.add(s, a, 40, () => `${name(a)} has just come to town`);
       case 'recovered': if (a) this.collapsed.delete(a); return this.add(s, a, 15, () => `${name(a)} is back on their feet`);
       case 'petitioned': return this.add(s, a, 40, () => (d.office ? `${name(a)} wants ${d.title}` : `${name(a)} speaks ${d.stance} "${d.title}"`), true);
+      case 'area_marked': return this.add(s, a, 40, () => `${name(a)} set ground aside for ${AREA_NAMES[d.use as AreaUse]}: ${d.why}`);
       case 'elected': return this.add(s, a, 45, () => `${name(a)} is now the ${d.office}`);
       case 'law_announced': {
         const l = own(s.laws, String(d.law));

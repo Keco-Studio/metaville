@@ -1,4 +1,4 @@
-import { own, type Building, type Character, type WorldState } from '@metaville/shared';
+import { own, type AreaUse, type Building, type Character, type WorldState } from '@metaville/shared';
 import { townSite } from './offices';
 import { usable } from './kinds';
 
@@ -77,3 +77,13 @@ export function siteOf(s: WorldState, ch: Character): Building | undefined {
   // What is being built for everyone is everyone's work, after their own.
   return mine ?? townSite(s);
 }
+
+/** Why ground should be set aside for this, as things really are. Null if nothing calls for it. */
+export function whyPlan(s: WorldState, use: AreaUse): string | null {
+  if (use === 'farms') { const n = new Set(Object.values(s.nodes).flatMap(x => (x.kind === 'field' && x.ownerId ? [x.ownerId] : []))).size; return n >= 2 ? `${n} people have fields, and anybody may build right beside them` : null; }
+  if (use === 'homes') { const n = Object.values(s.characters).filter(c => !c.lodged && (own(s.buildings, c.homeId)?.ownerId !== c.id || s.buildings[c.homeId!]!.kind === 'hut')).length; return n >= STUCK ? `${n} people live in huts or have no home of their own` : null; }
+  if (use === 'square') { const stuck = people(s, 'unsold'); return begun(s, 'market') ? 'everyone comes to the market, and anything may be built against it' : stuck >= STUCK ? noMarket(stuck) : null; }
+  for (const [kind, trouble, times, why] of Object.values(TRADES)) if (WORKS.includes(kind) && !begun(s, kind)) { const n = together(s, trouble); if (n >= times) return why(n); }
+  return null;
+}
+const WORKS = ['workshop', 'mill', 'bakery'];

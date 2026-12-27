@@ -1,7 +1,7 @@
 import type { IncomingMessage, Server } from 'node:http';
 import { isIP, isIPv6 } from 'node:net';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { tally } from '@metaville/sim';
+import { areasOf, opposed, tally } from '@metaville/sim';
 import { speedOf } from './night';
 import { ClientMessageSchema, TICKS_PER_DAY, TICKS_PER_SECOND, own, type Disaster, type Id, type Look, type ServerMessage, type WorldEvent, type WorldState } from '@metaville/shared';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
@@ -171,7 +171,8 @@ const newsworthy = (e: WorldEvent): boolean => e.type !== 'action_failed' && e.t
 
 const looksOf = (kinds: Record<string, { look?: Look | undefined }>): Record<string, Look> => Object.fromEntries(Object.entries(kinds).flatMap(([k, x]) => (x.look ? [[k, x.look]] : [])));
 const lawsOf = (s: WorldState): string => JSON.stringify({ t: 'laws', laws: Object.values(s.laws), weather: s.weather, season: s.season, disasters: Object.values(s.disasters),
-  offices: Object.entries(s.offices ?? {}).flatMap(([k, o]) => { const r = own(s.rules.offices, k); return r ? [{ name: r.name, holders: o.holders, until: o.until, votes: tally(s, o).slice(0, 4) }] : []; }) } satisfies ServerMessage);
+  offices: Object.entries(s.offices ?? {}).flatMap(([k, o]) => { const r = own(s.rules.offices, k); return r ? [{ name: r.name, holders: o.holders, until: o.until, votes: tally(s, o).slice(0, 4) }] : []; }),
+  areas: areasOf(s).map(([use, a]) => ({ use, x: a.x, y: a.y, w: a.w, h: a.h, why: a.why, against: opposed(s, a).length })) } satisfies ServerMessage);
 
 function wholeWorld(s: WorldState, store: Store): ServerMessage {
   const sizes = Object.fromEntries(Object.entries(s.rules.buildings).map(([k, b]) => [k, { name: b.name, w: b.w, h: b.h, ...(b.look ? { look: b.look } : {}) }]));

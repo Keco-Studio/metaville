@@ -1,7 +1,7 @@
 import type { MemoryStore } from '@metaville/minds';
 import { pastime } from './pastime';
 import { countItem, distance, footprint, holderOf, inSickbed, jobSite, shelterOf, sickbed, tile, WORK_TICKS } from '@metaville/sim';
-import { own, type Action, type Character, type CharacterView, type Detail, type WorldState } from '@metaville/shared';
+import { AREA_NAMES, own, type Action, type Character, type CharacterView, type Detail, type WorldState } from '@metaville/shared';
 
 export function characterView(s: WorldState, c: Character): CharacterView {
   const home = inSickbed(s, c) ? sickbed(s) : c.status === 'asleep' && !c.lodged ? own(s.buildings, c.homeId) : undefined, a = c.status === 'awake' && c.current?.phase === 'doing' ? c.current.action : undefined;
@@ -64,7 +64,7 @@ function describe(s: WorldState, a: Action, by?: string): [aim: string, now: str
       return [`gather ${x}`, `gathering ${x}`];
     }
     case 'craft': { const x = item(own(s.rules.recipes, a.recipe)?.out); return [`make ${x}`, `making ${x}`]; }
-    case 'build': return 'repairId' in a ? ['repair a building', 'repairing a building'] : 'furnishId' in a ? ['furnish their home', 'furnishing their home'] : ['build', 'building'];
+    case 'build': return 'repairId' in a ? ['repair a building', 'repairing a building'] : 'furnishId' in a ? ['furnish their home', 'furnishing their home'] : 'area' in a ? [`mark out ground for ${AREA_NAMES[a.area]}`, `marking out ground for ${AREA_NAMES[a.area]}`] : ['build', 'building'];
     case 'eat': { const x = item(a.item), cure = !own(s.rules.items, a.item)?.feeds; if (a.item === 'meal') return [`eat a ${x}`, `eating a ${x}`]; return cure ? [`take ${x}`, `taking ${x}`] : [`eat ${x}`, `eating ${x}`]; }
     case 'sleep': return ['sleep', 'sleeping'];
     case 'give': return [`give ${who(a.targetId)} ${item(a.item)}`, `giving ${who(a.targetId)} ${item(a.item)}`];
@@ -79,7 +79,7 @@ function describe(s: WorldState, a: Action, by?: string): [aim: string, now: str
     case 'work_for': return a.employerId === 'treasury' ? ['work for the town', 'working for the town'] : [`work for ${who(a.employerId)}`, `working for ${who(a.employerId)}`];
     case 'befriend': return ['befriend a creature', 'befriending a creature'];
     case 'hunt': { const x = `hunt a ${(own(s.rules.species, own(s.creatures, a.targetId)?.species)?.name ?? 'beast').toLowerCase()}`; return [x, x.replace('hunt', 'hunting')]; }
-    case 'petition': { const whom = 'choiceId' in a ? `${who(a.choiceId)} as ${own(s.rules.offices, a.officeId)?.name ?? 'leader'}` : ''; return whom ? [`speak for ${whom}`, `speaking for ${whom}`] : ['petition', 'petitioning']; }
+    case 'petition': { const whom = 'choiceId' in a ? `${who(a.choiceId)} as ${own(s.rules.offices, a.officeId)?.name ?? 'leader'}` : ''; return whom ? [`speak for ${whom}`, `speaking for ${whom}`] : 'area' in a ? [`speak ${a.stance} the ground for ${AREA_NAMES[a.area]}`, `speaking ${a.stance} the ground for ${AREA_NAMES[a.area]}`] : ['petition', 'petitioning']; }
     case 'wait': return ['rest', 'resting'];
   }
 }

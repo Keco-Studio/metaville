@@ -1,4 +1,5 @@
-import { TICKS_PER_DAY, own, type Id, type Input, type Law, type RuleChange, type RuleSet, type WorldEvent, type WorldState } from '@metaville/shared';
+import { AREA_NAMES, TICKS_PER_DAY, own, type Id, type Input, type Law, type RuleChange, type RuleSet, type WorldEvent, type WorldState } from '@metaville/shared';
+import { settle } from './plan';
 import { applyChanges, entryOf, isMajor, same, within } from './changes';
 import { checkRulesAgainstWorld, note } from './effects';
 import { newId } from './inventory';
@@ -99,10 +100,17 @@ export function applyLaw(s: WorldState, events: WorldEvent[], input: LawInput): 
 export const petition: ActionKind<'petition'> = {
   check: (s, ch, a) => {
     if ('lawId' in a) return own(s.laws, a.lawId) ? null : 'bad_target';
+    if ('area' in a) { const x = s.plan?.areas[a.area]; return !x ? 'bad_target' : x.against.includes(ch.id) === (a.stance === 'against') ? 'invalid' : null; }
     const r = own(s.rules.offices, a.officeId), whom = own(s.characters, a.choiceId);
     return !r || r.chosenBy !== 'vote' || !own(s.offices, a.officeId) || !whom || whom.lodged ? 'bad_target' : whom === ch ? 'invalid' : null;
   },
   finish: (c, ch, a) => {
+    if ('area' in a) {
+      const x = c.state.plan!.areas[a.area]!;
+      x.against = [...x.against.filter(id => id !== ch.id), ...(a.stance === 'against' ? [ch.id] : [])];
+      note(c, 'petitioned', { area: a.area, title: `the ground for ${AREA_NAMES[a.area]}`, stance: a.stance, text: a.text });
+      return settle(c.state, a.area, (type, data) => note(c, type, data), ch.id);
+    }
     if (!('lawId' in a)) {
       c.state.offices![a.officeId]!.votes[ch.id] = a.choiceId;
       return note({ ...c, targetId: a.choiceId }, 'petitioned', { office: a.officeId, title: `${c.state.characters[a.choiceId]!.name} as ${c.state.rules.offices![a.officeId]!.name}`, stance: 'for', text: a.text });

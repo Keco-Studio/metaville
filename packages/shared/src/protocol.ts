@@ -2,7 +2,7 @@ import { ActionSchema, type Action } from './actions';
 import { z } from 'zod';
 import type { Disaster, Law, Season, Weather } from './laws';
 import type { Look } from './rules';
-import type { Building, Character, Creature, Id, Pile, ResourceNode, Terrain, WorldEvent } from './world';
+import type { AreaUse, Building, Character, Creature, Id, Pile, ResourceNode, Terrain, WorldEvent } from './world';
 
 /** What everyone can see of a character. */
 export type CharacterView = Pick<Character, 'id' | 'name' | 'look' | 'pos' | 'facing' | 'status' | 'driver' | 'job' | 'thought'> & { doing: string; /** The building they are asleep or at work in. */ indoors?: Id; /** What they are making, and whether that has just begun, is under way or is nearly done. */ making?: { item: Id; part: 0 | 1 | 2; /** How many they have of it, at most 20. */ stock: number }; ill?: true; /** Wounded, and bandaged for it. */ hurt?: true };
@@ -36,6 +36,7 @@ export type Dashboard = {
   t: 'options'; options: Option[]; items: string[]; bag: Record<string, number>; coins: number;
   needs: Character['needs']; doing: string; remaining: number; idleIn: number;
 };
+export type AreaView = { use: AreaUse; x: number; y: number; w: number; h: number; why: string; against: number };
 export type ServerMessage =
   | ControlStatus | Dashboard | { t: 'feedback'; message: string }
   /** Everything, on connecting. */
@@ -61,7 +62,7 @@ export type ServerMessage =
   | { t: 'things'; nodes: ResourceNode[]; buildings: Building[]; piles: Pile[] }
   | { t: 'events'; events: WorldEvent[] }
   /** On connecting, and when any of it changes. */
-  | { t: 'laws'; laws: Law[]; weather: Weather; season: Season; disasters: Disaster[]; /** Who decides for the town, and how many want whom. */ offices?: { name: string; holders: Id[]; until: number; votes: [Id, number][] }[] }
+  | { t: 'laws'; laws: Law[]; weather: Weather; season: Season; disasters: Disaster[]; /** Who decides for the town, and how many want whom. */ offices?: { name: string; holders: Id[]; until: number; votes: [Id, number][] }[]; /** Ground set aside, and how many speak against it. */ areas?: AreaView[] }
   /** On connecting, and when it changes. */
   | { t: 'scene'; scene: Scene }
   /** Every second while the world stands still, and once when it goes on. */

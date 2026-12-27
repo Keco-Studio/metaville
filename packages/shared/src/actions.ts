@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { LAW_INPUTS, NATURE_INPUTS } from './laws';
 import { RuleSetSchema } from './rules';
+import { AREA_USES } from './world';
 
 const id = z.string().min(1).max(40);
 const qty = z.number().int().min(1).max(1_000_000);
@@ -8,13 +9,15 @@ const pos = z.strictObject({ x: z.number().int(), y: z.number().int() });
 const bundle = z.strictObject({
   item: z.string().max(40).nullable(), qty: z.number().int().min(0).max(1_000_000), coins: z.number().int().min(0).max(1_000_000),
 });
-const text = z.string().min(1).max(200);
+const text = z.string().min(1).max(200), use = z.enum(AREA_USES), side = z.number().int().min(1).max(100);
 
 export const ActionSchema = z.union([
   z.strictObject({ type: z.literal('move'), to: pos }),
   z.strictObject({ type: z.literal('gather'), targetId: id }),
   z.strictObject({ type: z.literal('craft'), recipe: z.string().max(40), targetId: id.nullable() }),
   z.strictObject({ type: z.literal('build'), kind: z.string().max(40), at: pos, why: z.string().min(1).max(120).optional(), town: z.literal(true).optional() }),
+  /** Ground set aside for one use, by whoever may plan the town. */
+  z.strictObject({ type: z.literal('build'), area: use, at: pos, w: side, h: side, why: z.string().min(1).max(120) }),
   z.strictObject({ type: z.literal('build'), siteId: id, inviteId: id.optional() }),
   z.strictObject({ type: z.literal('build'), repairId: id }),
   z.strictObject({ type: z.literal('build'), furnishId: id }),
@@ -32,12 +35,14 @@ export const ActionSchema = z.union([
   z.strictObject({ type: z.literal('petition'), lawId: id, stance: z.enum(['for', 'against']), text }),
   /** Whom they want in an office, and why. */
   z.strictObject({ type: z.literal('petition'), officeId: id, choiceId: id, text }),
+  /** What they think of ground that was set aside. */
+  z.strictObject({ type: z.literal('petition'), area: use, stance: z.enum(['for', 'against']), text }),
   z.strictObject({ type: z.literal('wait'), ticks: z.number().int().min(1).max(3000) }),
 ]);
 export type Action = z.infer<typeof ActionSchema>;
 
 export type ActionError =
-  | 'not_enabled' | 'not_allowed' | 'unreachable' | 'bad_target' | 'no_item' | 'no_coins' | 'no_tool' | 'empty' | 'asleep' | 'invalid' | 'blocks_way' | 'no_reason' | 'busy';
+  | 'not_enabled' | 'not_allowed' | 'unreachable' | 'bad_target' | 'no_item' | 'no_coins' | 'no_tool' | 'empty' | 'asleep' | 'invalid' | 'blocks_way' | 'no_reason' | 'busy' | 'planned';
 
 export const MAX_PLAN = 5;
 

@@ -13,6 +13,7 @@ import { SITE_STEPS, forAll, isBuilder, isShared, pullDown, siteRefusal, workOn 
 import { causeFor, feel, has, isNewLand } from './needs';
 import { buildingReach, frontReach, holderOf, inFront, isWhole, personReach, usable, type ActionKind } from './kinds';
 import { petition } from './laws';
+import { STAKES, markRefusal, meantFor, setAside } from './plan';
 import { STEP_TICKS, leastTicks } from './principles';
 import { walkFactor } from './nature';
 import { agreement, closeProposal, postOffer, takeOffer, trade, workFor } from './market';
@@ -115,7 +116,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     },
   },
   build: {
-    reach: (s, _ch, a) => ('siteId' in a ? (a.inviteId ? personReach(s, a.inviteId, 2) : frontReach(s, a.siteId)) : 'repairId' in a ? frontReach(s, a.repairId) : 'furnishId' in a ? buildingReach(s, a.furnishId) : { rect: footprint(s.rules, { kind: a.kind, pos: a.at }), range: 1 }),
+    reach: (s, _ch, a) => ('siteId' in a ? (a.inviteId ? personReach(s, a.inviteId, 2) : frontReach(s, a.siteId)) : 'repairId' in a ? frontReach(s, a.repairId) : 'furnishId' in a ? buildingReach(s, a.furnishId) : 'area' in a ? { rect: { ...a.at, w: a.w, h: a.h }, range: 1 } : { rect: footprint(s.rules, { kind: a.kind, pos: a.at }), range: 1 }),
     check: (s, ch, a) => {
       if ('siteId' in a) { const b = own(s.buildings, a.siteId); if (!b?.site) return 'bad_target';
         if (!a.inviteId) return siteRefusal(s, b, ch);
@@ -132,13 +133,14 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         if (!plainHome(s, ch)) return 'invalid';
         return countItem(s, holderOf(ch), 'plank') >= FURNISH_PLANKS ? null : 'no_item';
       }
+      if ('area' in a) return markRefusal(s, ch, { ...a.at, w: a.w, h: a.h, use: a.area });
       const r = own(s.rules.buildings, a.kind);
       if (!r || (isNewLand(s) && !a.why)) return 'invalid';
       if (a.town) { if (a.kind === 'house' || a.kind === 'hut') return 'invalid'; if (!officeWith(s, ch.id, 'build')) return 'not_allowed'; if (townSite(s)) return 'invalid'; }
       const site = footprint(s.rules, { kind: a.kind, pos: a.at });
       // The builder may be standing on the site; they step off it before starting.
       const others = { ...s, characters: Object.fromEntries(Object.entries(s.characters).filter(([id]) => id !== ch.id)) };
-      return !siteFree(others, site) ? 'bad_target' : cutsOff(others, site) ? 'blocks_way' : isNewLand(s) && causeFor(s, ch, a.kind) === null ? 'no_reason' : null;
+      return !siteFree(others, site) ? 'bad_target' : meantFor(s, a.kind, site) ? 'planned' : cutsOff(others, site) ? 'blocks_way' : isNewLand(s) && causeFor(s, ch, a.kind) === null ? 'no_reason' : null;
     },
     baseTicks: (_s, _ch, a) => ('repairId' in a ? 300 : 'furnishId' in a ? 600 : 'siteId' in a ? (a.inviteId ? 20 : STEP_TICKS) : 200),
     finish: (c, ch, a) => {
@@ -173,6 +175,12 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         const b = s.buildings[a.furnishId]!, had = b.comfort ?? 0;
         b.comfort = had + 1;
         note(c, 'furnished', { comfort: b.comfort, thing: PIECES[had]! });
+        return 'reported';
+      }
+      if ('area' in a) {
+        destroyItem(s, holderOf(ch), 'wood', STAKES);
+        const why = setAside(s, ch, { ...a.at, w: a.w, h: a.h, use: a.area });
+        note(c, 'area_marked', { use: a.area, why, office: s.rules.offices![officeWith(s, ch.id, 'plan')!]!.name });
         return 'reported';
       }
       // What really happened is written down, rather than what they say about it.

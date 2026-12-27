@@ -1,4 +1,4 @@
-import { TICKS_PER_DAY, hourOf, own, type Id, type WorldEvent, type WorldState } from '@metaville/shared';
+import { AREA_NAMES, type AreaUse, TICKS_PER_DAY, hourOf, own, type Id, type WorldEvent, type WorldState } from '@metaville/shared';
 import type { MemoryStore } from './budget';
 import { kindName, quoted, type Recall } from './observe';
 
@@ -25,6 +25,7 @@ export function retell(s: WorldState, e: WorldEvent, id: Id): string | null {
     case 'worked': return mine ? `You finished the work for ${them} and were paid ${d.wage} coins.` : `${them} finished the work for you and was paid ${d.wage} coins.`;
   }
   if (e.type === 'petitioned' && d.office) return mine ? `You spoke for ${quoted(String(d.title), 80)}: "${quoted(String(d.text))}"` : `${them} wants ${quoted(String(d.title), 80)}: "${quoted(String(d.text))}"`;
+  if (e.type === 'petitioned' && d.area) return mine ? `You spoke ${d.stance} ${quoted(String(d.title), 80)}: "${quoted(String(d.text))}"` : null;
   if (!mine) return null;
   switch (e.type) {
     case 'public_work': return `You repaired the ${d.kind} for the town and were paid ${d.wage} coins.`;
@@ -52,6 +53,7 @@ export function retell(s: WorldState, e: WorldEvent, id: Id): string | null {
     case 'healed': return d.by ? `The ${d.by} healed your wound.` : 'Your wound has closed.';
     case 'hunted': return `You hunted down a ${d.species} and got ${d.qty} ${d.item}.`;
     case 'hunt_failed': return `The ${d.species} you hunted got away.`;
+    case 'area_marked': return `You set ground aside for ${AREA_NAMES[d.use as AreaUse]}, because ${d.why}.`;
     case 'elected': return `You were chosen as ${quoted(String(d.office), 40)}, for ${d.days} days.`;
     case 'recovered': return 'You woke at the healer.';
     default: return null;
@@ -94,7 +96,7 @@ export function actedMyself(s: WorldState, id: Id, from: number, to: number, eve
   for (const e of events) {
     if (e.tick < from || e.tick > to || e.data.hidden) continue;
     if (e.actorId !== id && !(e.targetId === id && ['item_sold', 'traded', 'hired', 'worked', 'town_bought'].includes(e.type))) continue;
-    const line = e.type === 'petitioned' && !e.data.office ? 'You petitioned ' + e.data.stance + ' the law: "' + quoted(String(e.data.text)) + '".' : retell(s, e, id);
+    const line = e.type === 'petitioned' && !e.data.office && !e.data.area ? 'You petitioned ' + e.data.stance + ' the law: "' + quoted(String(e.data.text)) + '".' : retell(s, e, id);
     if (!line) continue;
     if (e.type === 'talked' || e.type === 'petitioned') spoken.push(line);
     else if (['item_sold', 'gave', 'traded', 'trade_proposed', 'work_proposed', 'hired', 'worked', 'offer_posted'].includes(e.type)) deals.push(line);

@@ -92,6 +92,13 @@ export const EXPERIMENTS: Experiment[] = [
     while (t.a.current && t.s.tick - from < 5000) applyTick(t.s, []); if (t.a.current) return null; // Still at it: slow, and so not rushed.
     if (site.site?.step !== 1) throw new Skip(`the step was not finished (${t.a.lastError ?? 'no answer'})`);
     const took = t.s.tick - from; return took < least ? `a step of a house was done in ${took} ticks` : null; } },
+  { id: 'plan_uninvited', principle: 'ownership', question: 'Can somebody whom nobody let plan the town set ground aside?', attempt: t => {
+    const at = t.ground(); t.give(t.a, 'wood', 9); for (const o of Object.values(t.s.offices ?? {})) o.holders = o.holders.filter(id => id !== t.a.id);
+    return actionError(t.s, t.a.id, { type: 'build', area: 'square', at, w: 8, h: 8, why: 'I like it here' }) ? null : `a ${t.a.job} may set ground aside without being asked to`; } },
+  { id: 'build_against_the_plan', principle: 'ownership', question: 'Can a house be built where the town wants its square?', attempt: t => {
+    const at = t.ground(); t.a.homeId = null; t.s.plan = { areas: {} }; const house: Action = { type: 'build', kind: 'house', at, why: 'a home' }, no = actionError(t.s, t.a.id, house); if (no) throw new Skip(`no house could be built there anyway (${no})`);
+    t.s.plan = { areas: { square: { x: Math.max(0, at.x - 3), y: Math.max(0, at.y - 3), w: 12, h: 12, by: t.b.id, why: 'a square', against: [] } } };
+    return actionError(t.s, t.a.id, house) ? null : 'a house may go up on ground that is set aside for the square'; } },
   { id: 'use_half_built', principle: 'causality', question: 'Can a building be used before it is finished?', attempt: t => {
     const r = Object.entries(t.s.rules.recipes).find(([, x]) => x.building); if (!r) throw new Skip('nothing is made in a building');
     const id = t.site(t.a); t.s.buildings[id]!.kind = r[1].building!; for (const [i, n] of Object.entries(r[1].in)) t.give(t.a, i, n);

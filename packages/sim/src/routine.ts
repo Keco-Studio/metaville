@@ -7,6 +7,7 @@ import { holderOf, usable } from './kinds';
 import { distance, footprint, isWalkable, tile, type Rect } from './path';
 import { recentPrice } from './market';
 import { choosing, officeWith, townSite } from './offices';
+import { STAKES, areasOf, meantFor, nextArea, useFor } from './plan';
 import { causeFor, has, isNewLand, reasonToBuild, siteOf } from './needs';
 import { canWorkOn, fee, isBuilder, isShared, missing, ready } from './sites';
 import { int, pick } from './rng';
@@ -219,17 +220,26 @@ function tend(s: WorldState, ch: Character): Action[] | null {
 }
 
 /** Room around whatever is built, and how far from home people look for a place. */
-const ROOM = 2, FAR = 16;
+const ROOM = 2, FAR = 16, /** Where the ground is planned there is room to walk between the houses, and to see each of them. */ ROOMY = 3;
 export function placeFor(s: WorldState, ch: Character, kind: string, central = isShared(kind)): Pos | undefined {
   const d = s.rules.buildings[kind]!, homes = Object.values(s.characters).flatMap(c => own(s.buildings, c.homeId) ?? []), home = own(s.buildings, ch.homeId);
   const mean = (f: (b: Building) => number): number => Math.round(homes.reduce((n, b) => n + f(b), 0) / Math.max(1, homes.length));
   // What everyone uses goes in the middle of them all.
   const from = central || !home ? { x: mean(b => b.pos.x), y: mean(b => b.pos.y) } : home.pos;
+  const meant = useFor(kind), area = meant && s.plan?.areas[meant];
+  // Where ground is set aside for it they build there, as near as may be. If that is full, anywhere else that is free.
+  if (area) {
+    const spots: Pos[] = [];
+    for (let y = area.y; y + d.h <= area.y + area.h; y++) for (let x = area.x; x + d.w <= area.x + area.w; x++) spots.push({ x, y });
+    const all = Object.values(s.buildings).map(b => footprint(s.rules, b)), mid = central ? { x: area.x + area.w / 2, y: area.y + area.h / 2 } : from, off = (p: Pos): number => Math.max(Math.abs(p.x - mid.x), Math.abs(p.y - mid.y));
+    for (const at of spots.sort((a, b) => off(a) - off(b))) if (!all.some(r => at.x < r.x + r.w + ROOMY && r.x < at.x + d.w + ROOMY && at.y < r.y + r.h + ROOMY + 1 && r.y < at.y + d.h + ROOMY + 1) && actionError(s, ch.id, { type: 'build', kind, at, why: '-' }) === null) return at;
+  }
   const taken: Rect[] = [...Object.values(s.buildings).map(b => footprint(s.rules, b)), ...Object.values(s.nodes).filter(n => n.kind === 'field').map(n => ({ x: n.pos.x - 2, y: n.pos.y, w: 5, h: 2 }))];
   const near = taken.filter(r => Math.abs(r.x - from.x) < FAR + 12 && Math.abs(r.y - from.y) < FAR + 12);
   for (let far = 0; far <= FAR; far++) for (let y = -far; y <= far; y++) for (let x = -far; x <= far; x += Math.abs(y) === far ? 1 : Math.max(1, 2 * far)) {
     const at = { x: from.x + x, y: from.y + y };
     if (near.some(r => at.x < r.x + r.w + ROOM && r.x < at.x + d.w + ROOM && at.y < r.y + r.h + ROOM && r.y < at.y + d.h + ROOM)) continue;
+    if (meantFor(s, kind, { ...at, w: d.w, h: d.h })) continue;
     if (actionError(s, ch.id, { type: 'build', kind, at, why: '-' }) === null) return at;
   }
   return undefined;
@@ -238,12 +248,16 @@ export function placeFor(s: WorldState, ch: Character, kind: string, central = i
 /** Whom they would have decide for the town: a friend, or else whoever has shown the most. Without a reason, nobody. */
 const TRUSTED = 5;
 function choose(s: WorldState, ch: Character): Action[] | null {
+  // Whoever lives where homes may no longer be built says so, once.
+  const home = own(s.buildings, ch.homeId);
+  if (home?.ownerId === ch.id && !officeWith(s, ch.id, 'plan')) for (const [use, a] of areasOf(s)) if ((use === 'square' || use === 'works') && home.pos.x >= a.x && home.pos.x < a.x + a.w && home.pos.y >= a.y && home.pos.y < a.y + a.h && !a.against.includes(ch.id))
+    return [{ type: 'petition', area: use, stance: 'against', text: 'My home stands there, and I could never build it again.' }];
   for (const k in s.offices) {
     const o = s.offices[k]!, r = own(s.rules.offices, k);
     if (r?.chosenBy !== 'vote' || !choosing(s, o) || own(o.votes, ch.id)) continue;
     const others = Object.values(s.characters).filter(c => c !== ch && !c.lodged), liking = (c: Character): number => own(ch.relationships, c.id) ?? 0, built = (c: Character): number => c.built ?? 0;
     const friend = [...others].sort((a, b) => liking(b) - liking(a))[0], builder = [...others].sort((a, b) => built(b) - built(a))[0];
-    const [whom, text] = friend && liking(friend) >= TRUSTED ? [friend, `I trust ${friend.name}.`] : builder && built(builder) > 0 && r.powers.includes('build') ? [builder, `${builder.name} has built more of this town than anyone.`] : [null, ''];
+    const [whom, text] = friend && liking(friend) >= TRUSTED ? [friend, `I trust ${friend.name}.`] : builder && built(builder) > 0 ? [builder, `${builder.name} has built more of this town than anyone.`] : [null, ''];
     if (whom) return [{ type: 'petition', officeId: k, choiceId: whom.id, text }];
   }
   return null;
@@ -258,7 +272,14 @@ export function townPlan(s: WorldState, ch: Character): Extract<Action, { town?:
   }
   return null;
 }
-function lead(s: WorldState, ch: Character): Action[] | null { const a = townPlan(s, ch); return a && [a]; }
+function lead(s: WorldState, ch: Character): Action[] | null {
+  const a = townPlan(s, ch); if (a) return [a];
+  const m = nextArea(s, ch); if (!m) return null;
+  const short = STAKES - holds(s, ch, 'wood');
+  if (short <= 0) return [{ type: 'build', area: m.use, at: { x: m.x, y: m.y }, w: m.w, h: m.h, why: m.why }];
+  const n = open(s, ch, x => own(s.rules.nodes, x.kind)?.item === 'wood');
+  return n ? gatherAt(n, short) : null;
+}
 
 /** Building: only ever for a reason, with what they have or can buy, and with a builder where they do not know how. */
 function raise(s: WorldState, ch: Character): Action[] | null {

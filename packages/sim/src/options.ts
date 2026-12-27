@@ -1,14 +1,15 @@
-import { own, type Action, type ActionError, type Bundle, type Id, type Option, type Pos, type WorldState } from '@metaville/shared';
+import { AREA_NAMES, own, type Action, type ActionError, type Bundle, type Id, type Option, type Pos, type WorldState } from '@metaville/shared';
 import { FURNISH_PLANKS, PIECES, plainHome } from './furnish';
 import { actionError } from './actions';
 import { distance, footprint, isWalkable, tile } from './path';
 import { causeFor, isNewLand } from './needs';
+import { STAKES, areasOf, nextArea, opposed } from './plan';
 import { SITE_STEPS, fee, forAll, isBuilder, missing } from './sites';
 import { hired, recentPrice } from './market';
 import { FIRST_PRICE, townPlan } from './routine';
 
 const reasons: Record<ActionError, string> = {
-  busy: 'The builder is at work on it. Ask again when this step is done.', no_reason: 'Nothing calls for that building now.',  blocks_way: 'That would close the only way through.', not_enabled: 'The law forbids this action.', not_allowed: 'You do not have permission.',
+  planned: 'That ground is set aside for something else.', busy: 'The builder is at work on it. Ask again when this step is done.', no_reason: 'Nothing calls for that building now.',  blocks_way: 'That would close the only way through.', not_enabled: 'The law forbids this action.', not_allowed: 'You do not have permission.',
   unreachable: 'There is no path there.', bad_target: 'That is no longer available.',
   no_item: 'You do not have enough of the required goods.', no_coins: 'You do not have enough coins.',
   no_tool: 'You need a tool.', empty: 'Nothing is left here.', asleep: 'They are asleep.', invalid: 'Check the items and amounts.',
@@ -57,6 +58,9 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
   }
   const plan = townPlan(s, c);
   if (plan) add('here', `Mark out ${s.rules.buildings[plan.kind]!.name.toLowerCase()} for everyone · ${plan.why}`, plan);
+  const next = nextArea(s, c);
+  if (next) add('here', `Set ground aside for ${AREA_NAMES[next.use]} · ${next.why} · ${STAKES} wood`, { type: 'build', area: next.use, at: { x: next.x, y: next.y }, w: next.w, h: next.h, why: next.why });
+  for (const [use, a] of areasOf(s)) { const no = a.against.includes(id); add('people', `${no ? 'No longer speak' : 'Speak'} against the ground for ${AREA_NAMES[use]} · ${opposed(s, a).length} against it`, { type: 'petition', area: use, stance: no ? 'for' : 'against', text: 'Why' }, 'text'); }
   for (const [officeId, o] of Object.entries(s.offices ?? {})) if (s.rules.offices?.[officeId]?.chosenBy === 'vote') for (const p of nearby(s.characters)) if (p !== c)
     add('people', `Put ${p.name} forward as ${s.rules.offices[officeId]!.name}${o.votes[id] === p.id ? ' · your choice now' : ''}`, { type: 'petition', officeId, choiceId: p.id, text: 'Why' }, 'text');
   for (const b of buildings) if (!b.site && b.condition < 100) add('here', 'Repair ' + s.rules.buildings[b.kind]!.name, { type: 'build', repairId: b.id });

@@ -26,7 +26,7 @@ export function lawsText(r: RuleSet): string {
   for (const [k, x] of Object.entries(v)) if (!TOLD.has(k)) out.push(`${k} is ${x}.`);
   for (const t of r.triggers) if (t.id !== 'sale_tax') out.push(`Law "${t.id}": when ${t.on}, ${JSON.stringify(t.effects).slice(0, 200)}`);
 
-  for (const o of Object.values(r.offices ?? {})) out.push(`${quoted(o.name, 40)}: ${o.seats === 1 ? 'one person' : `${o.seats} people`}, chosen by ${o.chosenBy} for ${o.days} days, may have things built that belong to everyone.`);
+  for (const o of Object.values(r.offices ?? {})) out.push(`${quoted(o.name, 40)}: ${o.seats === 1 ? 'one person' : `${o.seats} people`}, chosen by ${o.chosenBy} for ${o.days} days, may ${o.powers.map(p => (p === 'build' ? 'have things built that belong to everyone' : 'set ground aside for one use')).join(' and ')}.`);
 
   const does = (of: 'feeds' | 'heals'): string => Object.entries(r.items).filter(([, i]) => i[of] > 0).map(([k, i]) => `${k} ${i[of]}`).join(', ');
   const from = (tool: string | null): string => Object.entries(r.nodes).filter(([, n]) => n.tool === tool).map(([k, n]) => `${k} (${n.item})`).join(', ');
