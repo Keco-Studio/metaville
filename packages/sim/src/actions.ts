@@ -3,7 +3,7 @@ import { hunt } from './beasts';
 import { befriend, helpFactor } from './creatures';
 import { inSickbed, poorly, sickbedFor } from './sickbed';
 import { FURNISH_PLANKS, PIECES, plainHome, sleepShare } from './furnish';
-import { CURES, HANDIER, HANDY, trained, UNTRAINED, learn } from './trades';
+import { CURES, HANDIER, HANDY, trained, UNTRAINED, learn, mendsWith } from './trades';
 import { clampNeed, emit, limitNote, note, relate, runEffects } from './effects';
 import { RULE_WORK, WorkLimit, evalCond, evalExpr, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, wearTool } from './inventory';
@@ -109,7 +109,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         const b = own(s.buildings, a.repairId);
         if (!b) return 'bad_target';
         if (b.condition >= 100) return 'invalid';
-        return countItem(s, holderOf(ch), 'plank') > 0 ? null : 'no_item';
+        return mendsWith(s, b).some(i => countItem(s, holderOf(ch), i) > 0) ? null : 'no_item';
       }
       if ('furnishId' in a) {
         if (a.furnishId !== ch.homeId || own(s.buildings, a.furnishId)?.ownerId !== ch.id) return 'bad_target';
@@ -128,8 +128,8 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     finish: (c, ch, a) => {
       const s = c.state;
       if ('repairId' in a) {
-        destroyItem(s, holderOf(ch), 'plank', 1);
-        const b = s.buildings[a.repairId]!;
+        const b = s.buildings[a.repairId]!, have = (i: string): number => countItem(s, holderOf(ch), i);
+        destroyItem(s, holderOf(ch), mendsWith(s, b).sort((x, y) => have(y) - have(x))[0]!, 1);
         b.condition = Math.min(100, b.condition + REPAIR);
         note(c, 'repaired', { kind: b.kind });
         return 'reported';

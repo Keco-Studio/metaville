@@ -6,7 +6,7 @@ import type { Message } from './prices';
 import type { Plan } from './reply';
 
 const LESSONS: [Action, string][] = [
-  [{ type: 'gather', targetId: 'n12' }, 'take one unit from a field, tree or rock, or pick up what lies on the ground (g7)'],
+  [{ type: 'gather', targetId: 'n12' }, 'take one unit from a field, tree or rock, or pick up from the ground (g7)'],
   [{ type: 'craft', recipe: 'bread', targetId: 'b5' }, 'make something from what you carry, at the right building; targetId null if none is needed'],
   [{ type: 'eat', item: 'bread' }, 'eat or use medicine you carry'],
   [{ type: 'sleep' }, 'go home and sleep until rested: from 21:00, or when your energy is under 30'],
@@ -15,15 +15,15 @@ const LESSONS: [Action, string][] = [
   [{ type: 'trade', targetId: 'c4', give: { item: 'fish', qty: 2, coins: 0 }, want: { item: null, qty: 0, coins: 9 } }, 'propose a swap; they have five minutes to accept'],
   [{ type: 'trade', accept: 'p77' }, 'accept a request that waits for your answer'],
   [{ type: 'talk', targetId: 'c4', text: 'Grain is 5 today, not 3.' }, 'speak to someone in your own voice, at most 200 letters'],
-  [{ type: 'give', targetId: 'c4', item: 'bread', qty: 1 }, 'make a gift'],
+  [{ type: 'give', targetId: 'c4', item: 'bread', qty: 1 }, 'give a gift'],
   [{ type: 'work_for', employerId: 'c4', wage: 6 }, 'ask the owner of a field or workshop to hire you, or "treasury" for town work'],
   [{ type: 'build', kind: 'house', at: { x: 40, y: 60 } }, 'build on free ground'],
-  [{ type: 'build', repairId: 'b5' }, 'repair a building, for 1 plank'],
+  [{ type: 'build', repairId: 'b5' }, 'repair a building with 1 plank or stone'],
   [{ type: 'build', furnishId: 'b7' }, 'furnish your home, for 8 planks: faster sleep, fewer colds'],
-  [{ type: 'befriend', targetId: 'a3' }, 'offer a wild creature the food it likes'],
+  [{ type: 'befriend', targetId: 'a3' }, 'offer a wild creature food it likes'],
   [{ type: 'hunt', targetId: 'a9' }, 'hunt a beast, with a tool; it may wound you'],
   [{ type: 'petition', lawId: 'l2', stance: 'against', text: 'It would ruin the bakers.' }, 'speak for or against a coming law'],
-  [{ type: 'move', to: { x: 40, y: 50 } }, 'go somewhere; other actions walk there by themselves'],
+  [{ type: 'move', to: { x: 40, y: 50 } }, 'go somewhere; other actions walk by themselves'],
   [{ type: 'wait', ticks: 200 }, 'rest a while; 5 ticks are a second, at most 3000'],
 ];
 

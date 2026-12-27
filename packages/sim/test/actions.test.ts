@@ -84,12 +84,12 @@ test('building uses materials and blocks the ground', () => {
   expect(Object.values(s.buildings)).toHaveLength(1);
   expect(countItem(s, C('c1'), 'stone')).toBe(8);
 });
-test('repairing costs a plank', () => {
-  const s = testWorld(); give(s, 'c1', 'plank', 1);
+test('repairing costs a stone', () => {
+  const s = testWorld(); give(s, 'c1', 'stone', 1);
   s.buildings.b1 = { id: 'b1', kind: 'well', pos: { x: 5, y: 5 }, ownerId: 'c1', condition: 30 };
   applyTick(s, [plan('c1', { type: 'build', repairId: 'b1' })]); run(s, 400);
   expect(s.buildings.b1.condition).toBeGreaterThan(50);
-  expect(countItem(s, C('c1'), 'plank')).toBe(0);
+  expect(countItem(s, C('c1'), 'stone')).toBe(0);
 });
 test('a new plan interrupts a walk but not a craft', () => {
   const s = testWorld(); s.characters.c1!.job = 'baker'; give(s, 'c1', 'flour', 1);
@@ -229,7 +229,7 @@ test('with walking free, as today, a week of routine is unchanged', () => {
   const s = createWorld(1, 10); for (let i = 0; i < 7 * TICKS_PER_DAY; i++) applyTick(s, []);
   const { weather, season, disasters, lastDisaster, ...rest } = s; void [weather, season, disasters, lastDisaster];
   for (const c of Object.values(s.characters) as Partial<Character>[]) { delete c.lodged; delete c.joined; }
-  expect(hashState(rest as typeof s)).toBe('193ce0e8f20e8d');
+  expect(hashState(rest as typeof s)).toBe('6d22f172c747e');
 });
 test('a walk to a building ends beside it, not in a failure', () => {
   const s = createWorld(1, 10), c = Object.values(s.characters)[0]!;

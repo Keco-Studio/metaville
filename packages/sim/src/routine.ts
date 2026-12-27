@@ -8,7 +8,7 @@ import { distance, footprint, isWalkable, tile } from './path';
 import { int, pick } from './rng';
 import { beside } from './upkeep';
 import { FURNISH_PLANKS, PLENTY, plainHome } from './furnish';
-import { CURES, HANDY } from './trades';
+import { CURES, HANDY, mendsWith } from './trades';
 
 // Plain habits, used when no AI is driving. It looks after a character and does its job,
 // reading the rules as they are now rather than assuming the ones the world began with.
@@ -185,11 +185,14 @@ function restock(s: WorldState, ch: Character): Action[] | null {
   return null;
 }
 
+/** An owner mends what has come down to this. */
+const SHABBY = 75;
 function repair(s: WorldState, ch: Character): Action[] | null {
-  const b = Object.values(s.buildings).find(x => x.ownerId === ch.id && x.condition < 50);
+  const b = Object.values(s.buildings).find(x => x.ownerId === ch.id && x.condition < SHABBY);
   if (!b) return null;
-  if (holds(s, ch, 'plank') > 0) return [{ type: 'build', repairId: b.id }];
-  const o = cheapest(s, ch, 'plank');
+  const fit = mendsWith(s, b);
+  if (fit.some(i => holds(s, ch, i) > 0)) return [{ type: 'build', repairId: b.id }];
+  const o = fit.flatMap(i => cheapest(s, ch, i) ?? []).sort((x, y) => x.unitPrice - y.unitPrice)[0];
   return o ? buy(ch, o, 2) : null;
 }
 

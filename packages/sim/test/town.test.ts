@@ -40,3 +40,7 @@ test('by habit, the hungry do not pay a silly price while there are berries to p
   expect(routinePlan(s, c.id)[0]).toMatchObject({ type: 'gather' }); s.offers.tfishfisher!.unitPrice = 4; expect(routinePlan(s, c.id)[0]).toMatchObject({ type: 'take_offer' });
   s.offers.tfishfisher!.unitPrice = 10; for (const n of Object.values(s.nodes)) n.amount = 0; expect(routinePlan(s, c.id)[0]).toMatchObject({ type: 'take_offer' });
 });
+test('for the well the town buys stone, however cheap the planks', () => {
+  const { s, by, sells, go } = morning(), well = Object.values(s.buildings).find(b => b.kind === 'well')!; well.condition = 70; by('carpenter').coins = 5; by('miner').coins = 40; s.ledger.coins -= 155; sells('carpenter', 'plank', 9, 1); sells('miner', 'stone', 9, 3);
+  expect(go()).toMatchObject([{ actorId: by('miner').id, data: { item: 'stone', qty: 3, total: 9, use: 'repair' } }]); expect(well.condition).toBeGreaterThan(90);
+});

@@ -1,4 +1,4 @@
-import { own, type Character, type WorldState } from '@metaville/shared';
+import { own, type Building, type Character, type WorldState } from '@metaville/shared';
 import { clampNeed } from './effects';
 
 const TRADES: Record<string, string> = { miller: 'milling', baker: 'baking', cook: 'cooking', carpenter: 'carpentry', healer: 'healing' };
@@ -8,6 +8,8 @@ const PRACTISED = 5;
 export const UNTRAINED = 3;
 
 /** A little practice, for each piece of work done. */
+/** What a building can be mended with: whatever it is built of. A well of stone used to be mended with planks. */
+export const mendsWith = (s: WorldState, b: Building): string[] => { const made = Object.keys(own(s.rules.buildings, b.kind)?.cost ?? {}); return made.length > 0 ? made : ['plank']; };
 export const learn = (ch: Character, skill: string): void => {
   ch.skills[skill] = clampNeed(Math.round(((own(ch.skills, skill) ?? 0) + 0.1) * 10) / 10);
 };
