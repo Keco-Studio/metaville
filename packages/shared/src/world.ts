@@ -104,7 +104,7 @@ export type Journey = { by: Id; from: Pos; to: Pos; tick: number };
 /** A road being laid: the tiles still to come, out of how many, to which building, why, at whose word, and who speaks against it. */
 export type RoadWork = { to: Id; tiles: Pos[]; of: number; by: Id; why: string; against: Id[] };
 /** The tiles people have paved, by number. Older paths are not among them. */
-export type Roads = { laid: number[]; going?: RoadWork; /** Until when the town will hear of no other. */ rest?: number };
+export type Roads = { laid: number[]; going?: RoadWork; /** How many steps have gone over each since it was laid. */ steps?: Record<string, number>; /** Those worn through, to be laid again. */ worn?: number[]; /** Until when the town will hear of no other. */ rest?: number };
 
 export type WorldState = {
   schema: 1;

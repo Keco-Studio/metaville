@@ -70,3 +70,18 @@ test('the morning checks name whoever is shut in, and where', () => {
   const s = createWorld(4, 11, 'settled'), c = Object.values(s.characters)[2]!, b = Object.values(s.buildings).find(x => x.kind === 'house')!; c.pos = { x: b.pos.x + 1, y: b.pos.y + 1 };
   expect(probe(s).findings).toEqual([expect.objectContaining({ id: 'shut_in', evidence: `${c.name} is shut in at ${c.pos.x}, ${c.pos.y}` })]);
 });
+/** Somebody stands on open ground 6 wide and 4 high, walled in but for the given gaps, and marks out a house of that size there. */
+function stepsOff(from: [number, number], gaps: [number, number][] | 'open'): { path: number; pos: [number, number]; site: boolean; s: WorldState } {
+  const s = createWorld(4, 11, 'settled'), ch = Object.values(s.characters)[0]!, at = { x: 10, y: 6 }, r = { ...at, w: 6, h: 4 }; s.rules = { ...s.rules, buildings: { ...s.rules.buildings, house: { ...s.rules.buildings.house!, w: 6, h: 4 } } };
+  for (const c of Object.values(s.characters)) { c.driver = 'human'; c.plan = []; c.current = null; } for (const n of Object.values(s.nodes)) if (distance(n.pos, { x: 5, y: 2, w: 16, h: 13 }) === 0) delete s.nodes[n.id]; s.nextId++;
+  for (let y = 2; y < 15; y++) for (let x = 5; x < 21; x++) s.terrain[y * s.width + x] = gaps === 'open' || distance({ x, y }, r) !== 1 || gaps.some(([i, j]) => at.x + i === x && at.y + j === y) ? 'grass' : 'water';
+  ch.pos = { x: at.x + from[0], y: at.y + from[1] }; applyTick(s, [{ kind: 'plan', characterId: ch.id, actions: [{ type: 'build', kind: 'house', at }] }]); const path = ch.current?.path.length ?? 0;
+  for (let i = 0; i < 600; i++) applyTick(s, []); return { path, pos: [ch.pos.x - at.x, ch.pos.y - at.y], site: Object.values(s.buildings).some(b => b.site), s };
+}
+test('whoever stands on the ground takes the nearest way off it, on whichever side that is', () => {
+  for (const [from, to, n] of [[[5, 1], [6, 1], 1], [[0, 2], [-1, 2], 1], [[2, 0], [2, -1], 1], [[3, 3], [3, 4], 1], [[4, 1], [4, -1], 2]] as [[number, number], [number, number], number][]) expect(stepsOff(from, 'open'), `from ${from}`).toMatchObject({ path: n, pos: to, site: true });
+});
+test('a single gap to the side is way enough, and with none nothing is marked out', () => {
+  expect(stepsOff([3, 1], [[6, 1]])).toMatchObject({ path: 3, pos: [6, 1], site: true }); expect(stepsOff([3, 1], [[-1, 2]])).toMatchObject({ path: 5, pos: [-1, 2], site: true });
+  const none = stepsOff([3, 1], []); expect(none).toMatchObject({ pos: [3, 1], site: false }); expect(audit(none.s)).toEqual([]);
+});

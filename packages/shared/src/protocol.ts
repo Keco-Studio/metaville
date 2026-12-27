@@ -37,8 +37,8 @@ export type Dashboard = {
   needs: Character['needs']; doing: string; remaining: number; idleIn: number;
 };
 export type AreaView = { use: AreaUse; x: number; y: number; w: number; h: number; why: string; against: number };
-/** Tiles by number: those that are paved, and those where stones are still to be laid. */
-export type RoadView = { laid: number[]; coming: number[] };
+/** Tiles by number: those that are paved, and those where stones are still to be laid, or lie loose. */
+export type RoadView = { laid: number[]; coming: number[]; worn?: number[] };
 export type ServerMessage =
   | ControlStatus | Dashboard | { t: 'feedback'; message: string }
   /** Everything, on connecting. */

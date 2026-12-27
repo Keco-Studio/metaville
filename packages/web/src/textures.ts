@@ -96,7 +96,7 @@ export class Pictures {
     const key = `site-${kind}-${w}x${h}-${step}`;
     return this.make(key, () => { const { sprite, shadow, ...rest } = site(kind, w, h, step, w * 7 + step); extras.set(key, rest); this.textures.addCanvas(`shadow-${key}`, canvas(shadow.w, shadow.h, shadow.d)); return sprite; });
   }
-  paving(v: number, open: readonly boolean[]): string { return this.make(`paving-${v}-${open.map(Number).join('')}`, () => paving(v, open)); }
+  paving(v: number, open: readonly boolean[], worn = false): string { return this.make(`paving-${v}-${open.map(Number).join('')}-${worn}`, () => paving(v, open, worn)); }
   roadbed(v: number, open: readonly boolean[], peg: boolean): string { return this.make(`roadbed-${v}-${open.map(Number).join('')}-${peg}`, () => roadbed(v, open, peg)); }
   post(use: AreaUse, tall: boolean): string { return this.make(`post-${use}-${tall}`, () => post(use, tall)); }
   pegged(i: number, j: number): string { return this.make(`pegged-${i}-${j}`, () => pegged(i, j)); }

@@ -4,7 +4,7 @@ import { RULE_WORK } from './expr';
 import { countItem, destroyItem, moveCoins } from './inventory';
 import { holderOf, usable } from './kinds';
 import { officeWith } from './offices';
-import { distance, footprint, isWalkable, pathTo, tile } from './path';
+import { distance, footprint, isWalkable, pathTo, paved, tile } from './path';
 import { fee } from './sites';
 
 // A road is called for by the ways people really go to work and to trade, chosen by whoever may plan the town, and laid
@@ -16,6 +16,8 @@ const COUNTED = 3 * TICKS_PER_DAY, KEPT = 600, SHORT = 6;
 const PEOPLE = 4, TIMES = 15, WORTH = 6, LONG = 45, LEAST = 5;
 /** A tile takes this long to lay. */
 export const PAVE_TICKS = 300;
+/** How many steps a laid stone bears before it has worked loose: about a month where most people walk, which is what a small town can pay to mend. */
+export const BEARS = 15_000;
 /** The most the town gives for a stone, what it reckons one is worth where none is for sale, and what it keeps back. */
 const DEAREST = 8, USUAL = 5, KEEP = 60, REST = 3 * TICKS_PER_DAY;
 
@@ -95,17 +97,29 @@ export const tilePay = (s: WorldState): number => stoneWorth(s) + Math.max(1, Ma
 export const canPay = (s: WorldState): boolean => s.treasury >= tilePay(s) + KEEP;
 /** Whether a stone can go here now. What has since been built or dug there is passed over. */
 const free = (s: WorldState, p: Pos): boolean => isWalkable(s, p) && s.terrain[p.y * s.width + p.x] !== 'soil' && !isLaid(s, p);
-export const nextTile = (s: WorldState): Pos | undefined => s.roads?.going?.tiles.find(p => free(s, p));
+/** Where the next stone goes: what has come loose is mended before anything new is laid. */
+export const nextTile = (s: WorldState): Pos | undefined => (s.roads?.worn ?? []).map(i => ({ x: i % s.width, y: Math.floor(i / s.width) })).find(p => free(s, p)) ?? s.roads?.going?.tiles.find(p => free(s, p));
+/** How many stones are wanted for the roads now. */
+export const stonesWanted = (s: WorldState): number => (s.roads?.worn?.length ?? 0) + (s.roads?.going?.tiles.length ?? 0);
+/** Somebody has stepped on a stone. */
+export function tread(s: WorldState, to: Pos): void {
+  const i = to.y * s.width + to.x, r = s.roads; if (!r || !paved(s)?.[i]) return;
+  const n = (own(r.steps, String(i)) ?? 0) + 1; if (n < BEARS) { (r.steps ??= {})[i] = n; return; }
+  // A new list, so that whoever keeps a map of the old one looks again.
+  delete r.steps![i]; r.laid = r.laid.filter(x => x !== i); (r.worn ??= []).push(i);
+}
 export const paveRefusal = (s: WorldState, ch: Character): 'bad_target' | 'no_item' | 'no_coins' | null =>
   !nextTile(s) ? 'bad_target' : countItem(s, holderOf(ch), 'stone') < 1 ? 'no_item' : canPay(s) ? null : 'no_coins';
 /** Lays the next tile and is paid for it. True once the road is finished. */
 export function pave(s: WorldState, ch: Character): boolean {
-  const g = s.roads!.going!, p = nextTile(s)!, pay = tilePay(s);
+  const r = s.roads!, g = r.going, p = nextTile(s)!, pay = tilePay(s);
   destroyItem(s, holderOf(ch), 'stone', 1); moveCoins(s, { kind: 'treasury' }, holderOf(ch), pay);
-  const i = p.y * s.width + p.x; s.roads!.laid.push(i);
+  const i = p.y * s.width + p.x; r.laid.push(i);
+  if (r.worn?.includes(i)) { r.worn = r.worn.filter(x => x !== i); if (r.worn.length === 0) delete r.worn; return false; }
+  if (!g) return false;
   g.tiles = g.tiles.filter(q => q !== p && free(s, q));
   if (g.tiles.length > 0) return false;
-  delete s.roads!.going; return true;
+  delete r.going; return true;
 }
 
 export const againstRoad = (s: WorldState, g: RoadWork): Id[] => g.against.filter(id => own(s.characters, id)?.lodged === false);
@@ -115,7 +129,7 @@ export function settleRoad(s: WorldState, tell: (type: string, data: WorldEvent[
   const many = againstRoad(s, g).length * 2 > Object.values(s.characters).filter(c => !c.lodged).length, back = by !== undefined && g.against.includes(by) && officeWith(s, by, 'plan') !== undefined;
   if (!many && !back) return;
   delete s.roads!.going; if (many) s.roads!.rest = s.tick + REST;
-  tell('road_stopped', { by: many ? 'many' : 'planner' }); if (s.roads!.laid.length === 0 && !s.roads!.rest) delete s.roads;
+  tell('road_stopped', { by: many ? 'many' : 'planner' }); if (s.roads!.laid.length === 0 && !s.roads!.worn && !s.roads!.rest) delete s.roads;
 }
 /** Once an hour: a road is worked on for as long as the laws let somebody plan, and there is anything left to lay. */
 export function runRoads(s: WorldState, events: WorldEvent[]): void {
@@ -123,9 +137,9 @@ export function runRoads(s: WorldState, events: WorldEvent[]): void {
   if (!s.roads) return;
   if ((s.roads.rest ?? Infinity) <= s.tick) delete s.roads.rest;
   const tell = (type: string, data: WorldEvent['data']): void => note({ state: s, events, args: {}, work: { left: RULE_WORK }, depth: 0 }, type, data);
-  if (s.roads.going && (!mayPlan(s) || !nextTile(s))) { delete s.roads.going; tell('road_stopped', { by: 'nobody' }); }
+  if (s.roads.going && (!mayPlan(s) || !s.roads.going.tiles.some(p => free(s, p)))) { delete s.roads.going; tell('road_stopped', { by: 'nobody' }); }
   settleRoad(s, tell);
-  if (!s.roads.going && !s.roads.rest && s.roads.laid.length === 0) delete s.roads;
+  if (!s.roads.going && !s.roads.rest && !s.roads.worn && s.roads.laid.length === 0) delete s.roads;
 }
 /** Ground where a road is about to be laid. */
-export const roadComing = (s: WorldState, r: { x: number; y: number; w: number; h: number }): boolean => s.roads?.going?.tiles.some(p => distance(p, r) === 0) ?? false;
+export const roadComing = (s: WorldState, r: { x: number; y: number; w: number; h: number }): boolean => [...(s.roads?.going?.tiles ?? []), ...(s.roads?.worn ?? []).map(i => ({ x: i % s.width, y: Math.floor(i / s.width) }))].some(p => distance(p, r) === 0);

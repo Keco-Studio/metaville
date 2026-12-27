@@ -1,7 +1,7 @@
 import type { Input, WorldState } from '@metaville/shared';
 import { afterEach, expect, test, vi } from 'vitest';
 import * as actions from '../src/actions';
-import { EXPERIMENTS, actionError, applyTick, audit, createItem, createWorld, deserialize, footprint, hashState, isWalkable, nextRoad, pathTo, probe, roadsWanted, serialize, tile, tilePay } from '../src/index';
+import { BEARS, EXPERIMENTS, actionError, applyTick, audit, createItem, createWorld, deserialize, footprint, hashState, isWalkable, nextRoad, pathTo, probe, roadsWanted, serialize, tile, tilePay } from '../src/index';
 afterEach(() => vi.restoreAllMocks());
 
 const OFFICE = { planner: { name: 'Planner', chosenBy: 'vote' as const, seats: 1, days: 30, powers: ['plan' as const] } };
@@ -75,3 +75,9 @@ test('a free town that lets somebody plan lays a road by itself, and pays for no
   const s = createWorld(7, 11, 'wild'), told: string[] = []; for (let i = 0; i < 72_000 * 2.8; i++) told.push(...applyTick(s, i === 3000 ? [{ kind: 'set_rules', rules: { ...s.rules, offices: OFFICE } }] : []).filter(e => e.type.startsWith('road_')).map(e => e.type));
   expect(told.slice(0, 2)).toEqual(['road_begun', 'road_finished']); expect(s.roads!.laid.length).toBeGreaterThanOrEqual(5); expect(audit(s)).toEqual([]); expect(probe(s).findings).toEqual([]);
 }, 30_000);
+test('a stone works loose after many steps, and is laid again by somebody who is paid for it', () => {
+  const { s, ids } = town(), c = s.characters[ids[1]!]!, y = c.pos.y, x = c.pos.x, tile0 = y * s.width + x + 1; s.roads = { laid: [tile0], steps: { [tile0]: BEARS - 2 } }; expect(isWalkable(s, { x: x + 1, y })).toBe(true);
+  const step = (to: number): void => { run(s, 12, doing(c.id, { type: 'move', to: { x: to, y } })); }; step(x + 1); expect(s.roads!.laid).toEqual([tile0]); step(x); step(x + 1); expect(s.roads!.laid).toEqual([]); expect(s.roads!.worn).toEqual([tile0]);
+  step(x); expect(actionError(s, c.id, { type: 'build', kind: 'well', at: { x: x + 1, y } })).not.toBeNull(); createItem(s, { kind: 'character', id: c.id }, 'stone', 1); const coins = c.coins; run(s, 1200, doing(c.id, { type: 'build', pave: true }));
+  expect(s.roads).toEqual({ laid: [tile0], steps: {} }); expect(c.coins).toBeGreaterThan(coins); expect(audit(s)).toEqual([]);
+});

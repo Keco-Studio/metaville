@@ -7,7 +7,7 @@ import { holderOf, usable } from './kinds';
 import { distance, footprint, isWalkable, tile, type Rect } from './path';
 import { recentPrice } from './market';
 import { choosing, officeWith, townSite } from './offices';
-import { canPay, nextRoad, nextTile, paveRefusal, tilePay } from './roads';
+import { canPay, nextRoad, nextTile, paveRefusal, stonesWanted, tilePay } from './roads';
 import { STAKES, homeOn, meantFor, nextArea, useFor } from './plan';
 import { causeFor, has, isNewLand, reasonToBuild, siteOf } from './needs';
 import { canWorkOn, fee, isBuilder, isShared, missing, ready } from './sites';
@@ -397,7 +397,7 @@ const LOAD = 4;
 /** The road the town pays for: with stones of their own, or bought for less than the town gives for them laid. */
 function layRoad(s: WorldState, ch: Character): Action[] | null {
   if (!nextTile(s) || !canPay(s)) return null;
-  if (paveRefusal(s, ch) === null) return Array.from({ length: Math.min(LOAD, holds(s, ch, 'stone'), s.roads!.going!.tiles.length) }, () => ({ type: 'build' as const, pave: true as const }));
+  if (paveRefusal(s, ch) === null) return Array.from({ length: Math.min(LOAD, holds(s, ch, 'stone'), stonesWanted(s)) }, () => ({ type: 'build' as const, pave: true as const }));
   const o = cheapest(s, ch, 'stone'); return o && o.unitPrice < tilePay(s) ? buy(ch, o, LOAD) : null;
 }
 function helpTown(s: WorldState, ch: Character): Action[] | null {

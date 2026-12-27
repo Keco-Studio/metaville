@@ -274,12 +274,12 @@ export class TownScene extends Phaser.Scene {
       if (street && long > 8) { const p = this.add.image(x + door[0], y + door[1], this.pics.slabs(long)).setOrigin(0.5, 0).setDepth(DEPTH.shadow - 0.5).setData('stays', true); o.parts.push(p); }
     }
     if (t.road) {
-      const all = new Set([...t.road.laid, ...t.road.coming]), width = w.width;
-      const lay = (i: number, laid: boolean, n: number): void => {
+      const all = new Set([...t.road.laid, ...t.road.coming, ...(t.road.worn ?? [])]), width = w.width;
+      const lay = (i: number, laid: boolean | 'worn', n: number): void => {
         const x = i % width, y = Math.floor(i / width), open = [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([dx, dy]) => !all.has((y + dy!) * width + x + dx!)), id = `road-${i}`, v = (x * 7 + y * 3) % 4;
-        seen.add(id); this.stand(id, x + 0.5, y + 0.5, () => (laid ? this.pics.paving(v, open) : this.pics.roadbed(v, open, n % 2 === 0)), { flat: true, note: `${laid}` })?.image.setDepth(DEPTH.shadow - 0.55);
+        seen.add(id); this.stand(id, x + 0.5, y + 0.5, () => (laid ? this.pics.paving(v, open, laid === 'worn') : this.pics.roadbed(v, open, n % 2 === 0)), { flat: true, note: `${laid}` })?.image.setDepth(DEPTH.shadow - 0.55);
       };
-      t.road.laid.forEach((i, n) => lay(i, true, n)); t.road.coming.forEach((i, n) => lay(i, false, n));
+      t.road.laid.forEach((i, n) => lay(i, true, n)); t.road.coming.forEach((i, n) => lay(i, false, n)); t.road.worn?.forEach((i, n) => lay(i, 'worn', n));
     }
     for (const a of this.areas) {
       const right = a.x + a.w, low = a.y + a.h, edge: [number, number, boolean][] = [];
@@ -717,7 +717,7 @@ export class TownScene extends Phaser.Scene {
     if (making ?? v.making) { const tool = own(CRAFTS, (making ?? v.making)!.item) ?? 'hands'; return { kind: 'work', tool, frame: Math.floor(t / (tool === 'hammer' ? 190 : 320)) % 4 }; }
     const [verb, what] = v.doing.split(' ');
     if (verb === 'hunting') return { kind: 'work', tool: 'spear', frame: Math.floor(t / 230) % 4 };
-    if (['gathering', 'making', 'repairing', 'building', 'working'].includes(verb)) {
+    if (['gathering', 'making', 'repairing', 'building', 'working', 'laying'].includes(verb)) {
       const tool = verb === 'gathering' || verb === 'making' ? TOOLS[what] ?? 'hands' : 'hammer';
       return { kind: 'work', tool, frame: Math.floor(t / (tool === 'rod' ? 900 : 210)) % 4 };
     }

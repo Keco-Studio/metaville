@@ -17,8 +17,8 @@ import { STAKES, markRefusal, meantFor, setAside } from './plan';
 import { STEP_TICKS, leastTicks } from './principles';
 import { walkFactor } from './nature';
 import { agreement, closeProposal, postOffer, takeOffer, trade, workFor } from './market';
-import { cutsOff, distance, footprint, isRoad, isWalkable, pathTo, paved, tile, type Rect } from './path';
-import { PAVE_TICKS, beginRoad, counts, nextTile, pave, paveRefusal, remember, roadComing, roadRefusal } from './roads';
+import { cutsOff, distance, footprint, isRoad, isWalkable, pathTo, paved, tile, wayOff, type Rect } from './path';
+import { PAVE_TICKS, beginRoad, counts, nextTile, pave, paveRefusal, remember, roadComing, roadRefusal, tread } from './roads';
 
 // Every action goes: check it, walk into reach, do it for a while, check again, finish.
 // Nothing changes hands until the finish, so an interrupted action costs nothing.
@@ -181,7 +181,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         return 'reported';
       }
       if ('roadTo' in a) { const r = beginRoad(s, ch, a.roadTo); note(c, 'road_begun', { to: s.buildings[a.roadTo]!.kind, tiles: r.tiles.length, why: r.why }); return 'reported'; }
-      if ('pave' in a) { const { to, of } = s.roads!.going!; if (pave(s, ch)) note(c, 'road_finished', { to: own(s.buildings, to)?.kind ?? 'house', tiles: of }); return 'reported'; }
+      if ('pave' in a) { const g = s.roads!.going; if (pave(s, ch) && g) note(c, 'road_finished', { to: own(s.buildings, g.to)?.kind ?? 'house', tiles: g.of }); return 'reported'; }
       if ('area' in a) {
         destroyItem(s, holderOf(ch), 'wood', STAKES);
         const why = setAside(s, ch, { ...a.at, w: a.w, h: a.h, use: a.area });
@@ -376,6 +376,7 @@ export function advance(s: WorldState, events: WorldEvent[], ch: Character): voi
     ch.avoid[WALKING] = s.tick + AVOID_TICKS;
     return fail(s, events, ch, no, cur.action);
   }
+  tread(s, next);
   cur.path.shift();
   if (cur.path.length === 0) approach(s, events, ch);
   else cur.ticksLeft = stepTicks(s, cur.path[0]!);
@@ -415,22 +416,12 @@ function approach(s: WorldState, events: WorldEvent[], ch: Character): void {
   const d = reach ? distance(ch.pos, reach.rect) : 0;
   if (!reach || inPlace(ch, a, reach)) return begin(s, events, ch, a);
   if (cur.repaths++ >= MAX_REPATHS) return a.type === 'sleep' ? begin(s, events, ch, a) : fail(s, events, ch, 'unreachable', a);
-  const path = needsRoom(a) && d === 0 ? stepOff(s, ch.pos, reach.rect) : pathTo(s, ch.pos, reach.rect, reach.range);
+  const path = needsRoom(a) && d === 0 ? wayOff(s, ch.pos, reach.rect) : pathTo(s, ch.pos, reach.rect, reach.range);
   // Whoever cannot get to a bed lies down where they are.
   if (!path && a.type === 'sleep') return begin(s, events, ch, a);
   if (!path) return fail(s, events, ch, 'unreachable', a);
   if (!cur.from && counts(s, a)) cur.from = { ...ch.pos };
   cur.path = path; cur.phase = 'walking'; cur.ticksLeft = path[0] ? stepTicks(s, path[0]) : 1;
-}
-
-/** The way out of a building site the builder is standing on. */
-function stepOff(s: WorldState, from: Pos, r: Rect): Pos[] | null {
-  for (let x = r.x - 1; x <= r.x + r.w; x++) for (const y of [r.y - 1, r.y + r.h]) {
-    if (distance({ x, y }, r) !== 1 || !isWalkable(s, { x, y })) continue;
-    const p = pathTo(s, from, tile({ x, y }), 0);
-    if (p) return p;
-  }
-  return null;
 }
 
 /** Turns to whatever the action is about. */

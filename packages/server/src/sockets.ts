@@ -166,7 +166,7 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
 
 const STILL = JSON.stringify({ t: 'paused', paused: true } satisfies ServerMessage);
 /** What is laid of the roads, and what is still to come. */
-const roadOf = (s: WorldState): { road?: RoadView } => (s.roads ? { road: { laid: s.roads.laid, coming: (s.roads.going?.tiles ?? []).map(p => p.y * s.width + p.x) } } : {});
+const roadOf = (s: WorldState): { road?: RoadView } => (s.roads ? { road: { laid: s.roads.laid, coming: (s.roads.going?.tiles ?? []).map(p => p.y * s.width + p.x), ...(s.roads.worn ? { worn: s.roads.worn } : {}) } } : {});
 const landOf = (s: WorldState): string => `${s.ruleVersion} ${s.terrain.join()}`;
 /** Thoughts travel with the character instead. */
 const newsworthy = (e: WorldEvent): boolean => e.type !== 'action_failed' && e.type !== 'thought' && e.type !== 'arrival_refused';
