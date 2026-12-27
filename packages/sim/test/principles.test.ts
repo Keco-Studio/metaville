@@ -1,7 +1,7 @@
 import { defaultRules, applyTick, createWorld, lawRefusal, lawful, actionError } from '../src/index';
 import type { RuleChange, WorldState } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { person, plan, run, testWorld } from './helpers';
+import { person, give, plan, run, testWorld } from './helpers';
 
 const s = createWorld(1, 11), r = s.rules, no = (...changes: RuleChange[]): string | null => lawRefusal(s, changes);
 const recipe = (more: object): RuleChange => ({ in: 'recipes', key: 'new_one', to: { in: { grain: 2 }, out: 'bread', qty: 1, building: null, ticks: 200, skill: 'baking', ...more } });
@@ -23,6 +23,15 @@ test('no law can make work take no time, teach a trade overnight, or ask for wha
   expect(no(trigger({ do: 'change_skill', who: 'actor', skill: 'building', by: 50 }))).toContain('learned');
   expect(no({ in: 'items', key: 'silk', to: { name: 'Silk', tags: [], feeds: 0, heals: 0, wearLimit: null } }, recipe({ in: { silk: 1 } }))).toContain('silk');
   expect(no({ in: 'nodes', key: 'tree', to: { ...r.nodes.tree, item: 'berries' } }, recipe({ in: { wood: 1 }, out: 'plank' }), { in: 'buildings', key: 'well', to: { ...r.buildings.well, cost: { wood: 4 } } })).toContain('nowhere left');
+});
+test('a law gives out only what was really used up, whoever has it', () => {
+  const swap = [{ do: 'destroy_item' as const, from: 'actor' as const, item: 'stone', qty: 1 }, { do: 'create_item' as const, to: 'actor' as const, item: 'plank', qty: 1 }]; expect(no(trigger(...swap))).toBeNull(); expect(no(trigger(...[...swap].reverse()))).toContain('from nothing');
+  const t = testWorld(), held = (i: string) => t.characters.c1!.items.filter(k => k.item === i).reduce((n, k) => n + k.qty, 0); t.rules.actions.wait.effects = swap; give(t, 'c1', 'stone', 2);
+  for (let i = 0; i < 5; i++) { applyTick(t, [plan('c1', { type: 'wait', ticks: 1 })]); run(t, 5); } expect([held('stone'), held('plank')]).toEqual([0, 2]);
+});
+test('a law cannot teach building at all, nor any trade to those who do not work at it', () => {
+  const teach = (n: 'wait' | 'gather', skill: string): RuleChange => ({ in: 'actions', key: n, to: { ...r.actions[n], effects: [...r.actions[n].effects, { do: 'change_skill', who: 'actor', skill, by: 1 }] } });
+  expect(no(teach('wait', 'building'))).toContain('beside a builder'); expect(no(teach('gather', 'building'))).toContain('beside a builder'); expect(no(teach('wait', 'baking'))).toContain('by doing'); expect(no(teach('gather', 'farming'))).toBeNull();
 });
 test('ordinary laws still pass, and rules from before are not held against a new law', () => {
   expect(no(recipe({}))).toBeNull(); expect(no({ in: 'values', key: 'work.public_wage', to: 6 })).toBeNull(); expect(no({ in: 'buildings', key: 'house', to: { ...r.buildings.house, cost: { wood: 20 } } })).toBeNull();

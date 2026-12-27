@@ -6,7 +6,7 @@ import { showHud } from './hud';
 import { ActionMenu } from './menu';
 import { aloud, Dialogue, type Line } from './dialogue';
 import { connect } from './net';
-import { $, addNews, dropNews, markPerson, showCaption, showClock, showComing, showDetail, showLine, showPeople } from './panel';
+import { $, addNews, dropNews, markPerson, showCaption, showClock, showComing, showDeciding, showDetail, showLine, showPeople } from './panel';
 import { tabs } from './tabs';
 import { passings } from './exchange';
 import { TownScene } from './TownScene';
@@ -185,7 +185,7 @@ function receive(m: ServerMessage): void {
     }
     case 'scene': onStage = m.scene; if (!pinned && watching !== m.scene.id) watch(m.scene.id); else caption(); return;
     case 'paused': $('lost').textContent = 'Paused'; $('lost').hidden = !m.paused; return;
-    case 'laws': coming = m; scene.setWeather(m.weather.kind); scene.setSeason(m.season); $('climate').textContent = climateText(m.weather.kind, m.season); return showComing(m, Number(page.tick), name);
+    case 'laws': coming = m; scene.setWeather(m.weather.kind); scene.setSeason(m.season); $('climate').textContent = climateText(m.weather.kind, m.season); showDeciding(m, Number(page.tick), name); return showComing(m, Number(page.tick), name);
     case 'detail': if (m.character.id === pinned) { detail = m; drawDetail(); }
   }
 }
@@ -218,7 +218,7 @@ $('report').onclick = async e => {
 };
 $('caption').onclick = () => dialogue.tap(performance.now());
 
-function setTick(t: number): void { page.tick = String(t); showClock(t); if (coming) showComing(coming, t, name); scene.setTime(t); }
+function setTick(t: number): void { page.tick = String(t); showClock(t); if (coming) { showDeciding(coming, t, name); showComing(coming, t, name); } scene.setTime(t); }
 function drawDetail(): void { showDetail(detail, detail ? people.get(detail.character.id)?.doing ?? '' : '', name, () => pin(null)); }
 
 function watch(id: Id | null): void {

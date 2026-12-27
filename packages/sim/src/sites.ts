@@ -24,7 +24,8 @@ export function ready(s: WorldState, b: Building): boolean {
   const cost = costOf(s, b), all = cost.reduce((t, [, n]) => t + n, 0), there = cost.reduce((t, [i, n]) => t + Math.min(n, own(b.site!.has, i) ?? 0), 0);
   return there >= Math.ceil((all * (b.site!.step + 1)) / SITE_STEPS);
 }
-const fee = (s: WorldState): number => num(s.rules, 'work.public_wage');
+/** In whole coins, as for all town work. */
+const fee = (s: WorldState): number => Math.floor(num(s.rules, 'work.public_wage'));
 /** Who pays an invited builder: whoever is building, or the town for what everyone will use. */
 const paysFor = (s: WorldState, b: Building, by: Character): Character | 'town' | null =>
   b.site!.builder !== by.id || b.ownerId === by.id ? null : forAll(b) ? 'town' : own(s.characters, b.ownerId) ?? null;
@@ -32,13 +33,15 @@ const paysFor = (s: WorldState, b: Building, by: Character): Character | 'town' 
 export const forAll = (b: Building): boolean => isShared(b.kind) || b.forTown === true;
 export const isShared = (kind: string): boolean => kind === 'market' || kind === 'well';
 
+const purseOf = (s: WorldState, payer: Character | 'town'): number => (payer === 'town' ? s.treasury : payer.coins);
+
 /** Why they can do nothing there now, or null if they can. */
 export function siteRefusal(s: WorldState, b: Building, by: Character): 'no_item' | 'not_allowed' | 'no_coins' | null {
   if (missing(s, b).some(([i]) => countItem(s, holderOf(by), i) > 0)) return null;
   if (!ready(s, b)) return 'no_item';
   if (!mayRaise(by)) return 'not_allowed';
   const payer = paysFor(s, b, by);
-  return payer && payer !== 'town' && payer.coins < fee(s) ? 'no_coins' : null;
+  return payer && purseOf(s, payer) < fee(s) ? 'no_coins' : null;
 }
 export const canWorkOn = (s: WorldState, b: Building, by: Character): boolean => siteRefusal(s, b, by) === null;
 
@@ -52,8 +55,8 @@ export function workOn(s: WorldState, b: Building, by: Character): { brought: nu
   }
   if (brought > 0 && !b.site!.hands?.includes(by.id)) (b.site!.hands ??= []).push(by.id);
   const payer = paysFor(s, b, by), wage = fee(s), learned: Id[] = [];
-  if (!ready(s, b) || !mayRaise(by) || (payer && payer !== 'town' && payer.coins < wage)) return { brought, stepped: false, learned };
-  if (payer === 'town') { if (s.treasury >= wage) moveCoins(s, { kind: 'treasury' }, holderOf(by), wage); } else if (payer) moveCoins(s, holderOf(payer), holderOf(by), wage);
+  if (!ready(s, b) || !mayRaise(by) || (payer && purseOf(s, payer) < wage)) return { brought, stepped: false, learned };
+  if (payer) moveCoins(s, payer === 'town' ? { kind: 'treasury' } : holderOf(payer), holderOf(by), wage);
   b.site!.step++; by.built = (by.built ?? 0) + 1;
   // Whoever is building it or brought something for it, and stays to lend a hand, learns by that. Passing by teaches nothing.
   for (const p of Object.values(s.characters)) {

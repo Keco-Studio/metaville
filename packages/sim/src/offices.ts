@@ -17,10 +17,11 @@ export function officeWith(s: WorldState, id: Id, power: OfficePower): Id | unde
 /** What is being built for everyone at an office's word. */
 export const townSite = (s: WorldState): Building | undefined => { for (const id in s.buildings) { const b = s.buildings[id]!; if (b.forTown && b.site) return b; } return undefined; };
 
-/** How many want each person, the most wanted first. */
+/** How many want each person, the most wanted first. Whoever rests at the inn for good neither votes nor is chosen. */
 export function tally(s: WorldState, o: OfficeState): [Id, number][] {
   const n = new Map<Id, number>();
-  for (const [by, whom] of Object.entries(o.votes)) if (own(s.characters, by) && own(s.characters, whom)) n.set(whom, (n.get(whom) ?? 0) + 1);
+  const here = (id: Id): boolean => own(s.characters, id)?.lodged === false;
+  for (const [by, whom] of Object.entries(o.votes)) if (here(by) && here(whom)) n.set(whom, (n.get(whom) ?? 0) + 1);
   return [...n].sort((a, b) => b[1] - a[1]);
 }
 

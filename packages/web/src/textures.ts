@@ -97,7 +97,7 @@ export class Pictures {
   pegged(i: number, j: number): string { return this.make(`pegged-${i}-${j}`, () => pegged(i, j)); }
   /** The same building opened up, and where everything in it is. */
   room(kind: string, w: number, h: number, seed: number, look?: Look, trade?: string, night = false, comfort = 0): { name: string; room: Omit<Room, 'sprite'> } {
-    const home = kind === 'house', name = `room-${kind}-${w}x${h}-${home ? `${trade ?? ''}${seed % 20}` : 0}${tag(look)}${night ? '-night' : ''}${comfort ? `-${comfort}` : ''}`;
+    const home = kind === 'house' || kind === 'hut', name = `room-${kind}-${w}x${h}-${home ? `${trade ?? ''}${seed % 20}` : 0}${tag(look)}${night ? '-night' : ''}${comfort ? `-${comfort}` : ''}`;
     this.make(name, () => { const { sprite, ...rest } = room(kind, w, h, home ? seed % 20 : seed, trade, !!look, night, comfort); this.rooms.set(name, rest); return sprite; });
     return { name, room: this.rooms.get(name)! };
   }

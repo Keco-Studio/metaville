@@ -124,6 +124,18 @@ export function showComing(m: Extract<ServerMessage, { t: 'laws' }>, tick: numbe
   $('coming').querySelector('ul')!.replaceChildren(...items.map(([title, ...lines]) => { const li = el('li'); li.append(el('p', title, 'title'), ...lines.map(l => el('p', l))); return li; }));
 }
 
+let decided = '';
+/** Who decides for the town, once the laws let somebody. */
+export function showDeciding(m: Extract<ServerMessage, { t: 'laws' }>, tick: number, name: (id: Id | undefined) => string): void {
+  const items = (m.offices ?? []).map(o => [`${o.name}: ${o.holders.map(name).join(', ') || 'nobody yet'}`, `${o.holders.length > 0 ? 'Chosen again' : 'The votes are counted'} ${until(o.until - tick)}`, ...(o.votes.length > 0 ? [o.votes.map(([id, n]) => `${n} for ${name(id)}`).join(', ')] : [])]), text = JSON.stringify(items);
+  if (text === decided) return;
+  decided = text;
+  let box = document.getElementById('deciding');
+  if (!box) { box = el('section', undefined, 'box'); box.id = 'deciding'; box.setAttribute('aria-label', 'Who decides'); box.append(el('h2', 'Who decides'), el('ul')); $('coming').before(box); }
+  box.hidden = items.length === 0;
+  box.querySelector('ul')!.replaceChildren(...items.map(([title, ...lines]) => { const li = el('li'); li.append(el('p', title, 'title'), ...lines.map(l => el('p', l))); return li; }));
+}
+
 export function showPeople(people: CharacterView[], pick: (id: Id) => void): void {
   $('people').replaceChildren(...people.map(p => {
     const li = el('li'), b = el('button', p.name) as HTMLButtonElement;

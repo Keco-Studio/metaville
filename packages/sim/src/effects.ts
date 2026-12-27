@@ -25,83 +25,88 @@ function posOf(s: WorldState, id: Id | undefined): Pos | undefined {
 
 /** May throw WorkLimit; what ran before that stays done. */
 export function runEffects(c: RuleContext, effects: Effect[]): void {
-  for (const f of effects) { spend(c); runEffect(c, f); }
+  // What a law makes, it makes out of what it used up: no more is given than was really taken from somebody.
+  const swaps = effects.some(f => f.do === 'destroy_item');
+  let spare = 0;
+  for (const f of effects) { spend(c); if (f.do === 'destroy_item') spare += runEffect(c, f); else if (f.do === 'create_item' && swaps) spare -= runEffect(c, f, spare); else runEffect(c, f); }
 }
 
-function runEffect(c: RuleContext, f: Effect): void {
+/** Says how many things it made or used up. */
+function runEffect(c: RuleContext, f: Effect, most = Infinity): number {
   const s = c.state;
   switch (f.do) {
     case 'transfer_item': {
       const from = whoHolder(c, f.from), to = whoHolder(c, f.to), item = itemOf(c, f.item), qty = qtyOf(c, f.qty);
       if (from && to && item) moveItem(s, from, to, item, Math.min(qty, countItem(s, from, item)));
-      return;
+      return 0;
     }
     case 'transfer_coins': {
       const from = purseOf(c, f.from), to = purseOf(c, f.to), n = qtyOf(c, f.amount);
       if (from && to) moveCoins(s, from, to, Math.min(n, coinsOf(s, from)));
-      return;
+      return 0;
     }
     case 'create_item': {
-      const to = whoHolder(c, f.to), item = itemOf(c, f.item), qty = qtyOf(c, f.qty);
-      if (to && item) createItem(s, to, item, qty);
-      return;
+      const to = whoHolder(c, f.to), item = itemOf(c, f.item), qty = Math.min(most, qtyOf(c, f.qty));
+      if (!to || !item || !(qty > 0)) return 0;
+      createItem(s, to, item, qty);
+      return qty;
     }
     case 'destroy_item': {
       const from = whoHolder(c, f.from), item = itemOf(c, f.item), qty = qtyOf(c, f.qty);
-      if (from && item) destroyItem(s, from, item, Math.min(qty, countItem(s, from, item)));
-      return;
+      const n = from && item ? Math.min(qty, countItem(s, from, item)) : 0;
+      return from && item && n > 0 && destroyItem(s, from, item, n) ? n : 0;
     }
     case 'mint_coins': {
       const to = purseOf(c, f.to), n = qtyOf(c, f.amount);
       if (to && n > 0) { mintCoins(s, to, n); ruleNote(c, 'coins_minted', { amount: n }); }
-      return;
+      return 0;
     }
     case 'burn_coins': {
       const from = purseOf(c, f.from), n = qtyOf(c, f.amount);
       const have = from ? Math.min(n, coinsOf(s, from)) : 0;
       if (from && burnCoins(s, from, have)) ruleNote(c, 'coins_burned', { amount: have });
-      return;
+      return 0;
     }
     case 'change_need': {
       const p = whoCharacter(c, f.who), by = evalExpr(c, f.by);
       if (p) p.needs[f.need] = clampNeed(p.needs[f.need] + by);
-      return;
+      return 0;
     }
     case 'change_skill': {
       const p = whoCharacter(c, f.who), by = evalExpr(c, f.by);
       if (p) p.skills[f.skill] = clampNeed((own(p.skills, f.skill) ?? 0) + by);
-      return;
+      return 0;
     }
     case 'change_relationship': {
       const a = whoCharacter(c, f.a), b = whoCharacter(c, f.b), by = evalExpr(c, f.by);
       if (a && b && a !== b) relate(a.relationships, b.id, by);
-      return;
+      return 0;
     }
     case 'change_owner': {
       const t = ownable(s, c.targetId);
-      if (!t) return;
-      if (f.to === 'nobody' || f.to === 'treasury') { t.ownerId = null; return; }
+      if (!t) return 0;
+      if (f.to === 'nobody' || f.to === 'treasury') { t.ownerId = null; return 0; }
       const p = whoCharacter(c, f.to);
       if (p) t.ownerId = p.id;
-      return;
+      return 0;
     }
     case 'change_node': {
       const n = own(s.nodes, c.targetId), by = qtyOf(c, f.by);
       if (n) n.amount = Math.min(own(s.rules.nodes, n.kind)?.max ?? n.amount, Math.max(0, n.amount + by));
-      return;
+      return 0;
     }
     case 'set_terrain': {
       const p = posOf(s, c.targetId);
       if (p) s.terrain[p.y * s.width + p.x] = f.to;
-      return;
+      return 0;
     }
     case 'set_value': {
       const n = evalExpr(c, f.to), range = own(ENGINE_VALUES, f.key);
       if (typeof own(s.rules.values, f.key) === 'boolean') s.rules.values[f.key] = n !== 0;
       else s.rules.values[f.key] = Array.isArray(range) ? Math.min(range[1], Math.max(range[0], n)) : Math.min(MAX_VALUE, Math.max(-MAX_VALUE, n));
-      return;
+      return 0;
     }
-    case 'announce': ruleNote(c, 'announcement', { text: f.text }); return;
+    case 'announce': ruleNote(c, 'announcement', { text: f.text }); return 0;
   }
 }
 

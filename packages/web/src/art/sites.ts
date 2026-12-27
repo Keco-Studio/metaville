@@ -84,17 +84,26 @@ function walls(s: Sprite, to: To, W: number, D: number, eaves: number, ridge: nu
 }
 
 /** Sticks leaned together under a thick coat of straw: just room to lie down. */
-export function hut(w: number, h: number, seed: number, snow: boolean): Painted {
+export function hut(w: number, h: number, seed: number, snow: boolean, open = false): Painted & { bed: [number, number]; floor: [number, number][] } {
   const { front, side } = plan(w, h), W = fl(front * 0.6), D = fl(side * 0.78), high = 62, over = 6;
   const cx = D + EDGE, cy = Math.ceil(W * RISE + D * FALL + high + 22), s = new Sprite(W + D + EDGE * 2, cy + 26), to = place(cx, cy, D);
   earth(s, to, W, D, seed);
   const straw = (x: number, y: number, dim: number): number[] => { const v = Math.abs(y - D / 2) + hash(fl(x / 2), 1, seed) * 4 + noise(x / 9, 2, seed) * 4, k = v % 11, c = at(P.hay, cl(0.72 - dim + (hash(fl(x), fl(v / 4), seed) - 0.5) * 0.34 - (k > 8.6 ? 0.26 : 0))); return snow && noise(x / 8, y / 6, seed) > 0.32 ? at(P.plaster, cl(0.95 - dim * 0.6)) : c; };
   const up = (y: number): number => high * (1 - Math.abs(y - D / 2) / (D / 2 + 3));
+  const bx = fl(W * 0.42), bw = 30, bd = Math.max(20, fl(D * 0.7)), by = fl((D - bd) / 2);
+  if (open) {
+    // Seen with the near side lifted off: the far end closed with straw, trodden earth, and a bed of straw with a blanket.
+    for (let y = 0; y < D; y += 0.5) for (let x = 0; x < W; x += 0.5) { const [X, Y] = to(x, y, 0); s.px(fl(X), fl(Y), at(P.soil, cl(0.56 + (noise(x / 6, y / 6, seed + 2) - 0.5) * 0.3))); }
+    for (let y = 0; y <= D; y += 0.5) for (let z = 0; z < up(y); z++) { const [X, Y] = to(W, y, z); s.px(fl(X), fl(Y), straw(z, y, 0.36)); }
+  }
   for (let y = -3; y < D / 2; y += 0.4) for (let x = -over; x < W + over; x += 0.7) { const [X, Y] = to(x, y, up(y)); s.px(fl(X), fl(Y), straw(x, y, 0.3)); }
   // The open end: dark inside, with a bed of straw to be seen, and the sticks that carry it all.
-  for (let y = 0; y <= D; y += 0.5) for (let z = 0; z < up(y) - 2; z++) { const [X, Y] = to(0, y, z); s.px(fl(X), fl(Y), z < 7 && y > D * 0.2 && y < D * 0.8 ? at(P.hay, cl(0.42 + (hash(fl(y), z, seed) - 0.5) * 0.4)) : at(P.wood, 0.05)); }
+  if (!open) for (let y = 0; y <= D; y += 0.5) for (let z = 0; z < up(y) - 2; z++) { const [X, Y] = to(0, y, z); s.px(fl(X), fl(Y), z < 7 && y > D * 0.2 && y < D * 0.8 ? at(P.hay, cl(0.42 + (hash(fl(y), z, seed) - 0.5) * 0.4)) : at(P.wood, 0.05)); }
   const slope = (hide: (x: number) => boolean): void => { for (let y = D / 2; y < D + 3; y += 0.4) for (let x = -over; x < W + over; x += 0.7) { if (hide(x) && y > D * 0.62) continue; const [X, Y] = to(x, y, up(y)); s.px(fl(X), fl(Y), straw(x, y, 0.02)); s.px(fl(X), fl(Y) + 1, straw(x, y, 0.08)); } };
-  slope(() => false);
+  if (open) {
+    for (let y = 0; y < bd; y += 0.5) for (let x = -3; x < bw + 3; x += 0.5) for (const z of [0, 2, 4]) { if (noise(x / 3, y / 3, seed + z) < 0.24 && (x < 2 || y < 2 || x > bw - 2 || y > bd - 2)) continue; const [X, Y] = to(bx + x, by + y, z); s.px(fl(X), fl(Y), at(P.hay, cl(0.5 + z * 0.06 + (hash(fl(x), fl(y / 3), seed) - 0.5) * 0.4))); }
+    slab(s, to, bx, by + fl(bd * 0.34), 4, bw, fl(bd * 0.6), 5, P.wood); slab(s, to, bx + 4, by + 2, 4, 22, 9, 5, P.hay);
+  } else slope(() => false);
   for (const y of [-2, D + 2]) pole(s, to, [-over, D / 2, high + 7], [-over, y, 0], 4);
   pole(s, to, [-over - 5, D / 2, high + 2], [W + over + 4, D / 2, high + 2], 4);
   for (const x of [W * 0.3, W * 0.66]) { pole(s, to, [x, D / 2, high + 4], [x, D + 2, 3], 2, P.wood, 0.1); }
@@ -103,7 +112,8 @@ export function hut(w: number, h: number, seed: number, snow: boolean): Painted 
   s.ball(X, Y, 6, 3, P.wood, 0.12); for (let i = -1; i < 2; i++) for (let j = 0; j < 9 - Math.abs(i) * 3; j++) s.rect(fl(X) + i * 3 - (j > 5 ? 0 : 1), fl(Y) - j, j > 5 ? 1 : 3, 1, j < 3 ? P.gold[4]! : P.red[3]!);
   s.light(fl(X) - 6, fl(Y) - 8, 12, 10, '#ffb050');
   for (let i = 0; i < 3; i++) { const [U, V] = to(W * 0.78 + i * 5, D + 14, 0); s.ball(U, V - 3, 4, 3.4, P.wood, 0.5); s.ball(U, V - 3, 2.6, 2.2, P.wood, 0.95); }
-  return { sprite: s.outline(0.4), base: to(W / 2, D / 2, 0), shadow: new Sprite(s.w, s.h), door: to(0, D / 2, 0), smoke: [X, Y - 10] };
+  return { sprite: s.outline(0.4), base: to(W / 2, D / 2, 0), shadow: new Sprite(s.w, s.h), door: to(0, D / 2, 0), smoke: [X, Y - 10],
+    bed: to(bx + bw / 2, by + bd * 0.4, 9).map(Math.round) as [number, number], floor: [to(W * 0.24, D * 0.6, 0), to(W * 0.2, D * 0.86, 0)].map(p => p.map(Math.round) as [number, number]) };
 }
 
 /** Pegs and a string around a plot nobody has dug yet: `i` counts across and `j` down. */

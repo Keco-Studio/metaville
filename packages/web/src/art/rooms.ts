@@ -1,6 +1,7 @@
 import { own } from '@metaville/shared';
 import { EDGE, barrel, beam, insideOf, masonry, place, slab, type To } from './buildings';
 import { FALL, RISE } from './angle';
+import { hut } from './sites';
 import { P, Sprite, at, cl, fl, foliage, hash, noise, type Ramp } from './pixels';
 
 /**
@@ -81,6 +82,7 @@ function mouth(s: Sprite, to: To, x: number, y: number, z: number, w: number, h:
 
 /** The inside of a building. Kinds invented later get a room with a plain work table. */
 export function room(kind: string, w: number, h: number, seed: number, trade?: string, invented = false, night = false, comfort = 0): Room {
+  if (kind === 'hut') { const { sprite, base, bed, floor } = hut(w, h, seed, false, true); return { sprite, base, bed, spots: floor, work: floor[0]!, stock: [] }; }
   const { W, D } = insideOf(kind, w, h, seed, trade, invented), home = kind === 'house', look = own(WALLS, kind) ?? (home ? HOME[seed % HOME.length]! : { paint: P.plaster, low: P.wood, floor: P.wood });
   const cx = D + EDGE, cy = Math.ceil(W * RISE + D * FALL + HIGH + 12), s = new Sprite(W + D + EDGE * 2, cy + 16), to = place(cx, cy, D);
   const spotAt = (x: number, y: number): [number, number] => to(cl(x, 10, W - 8), cl(y, 8, D - 6), 0).map(Math.round) as [number, number];

@@ -3,9 +3,9 @@ import { FURNISH_PLANKS, PIECES, plainHome } from './furnish';
 import { actionError } from './actions';
 import { distance, footprint, isWalkable, tile } from './path';
 import { causeFor, isNewLand } from './needs';
-import { SITE_STEPS, isBuilder, isShared, missing } from './sites';
+import { SITE_STEPS, forAll, isBuilder, missing } from './sites';
 import { hired, recentPrice } from './market';
-import { FIRST_PRICE } from './routine';
+import { FIRST_PRICE, townPlan } from './routine';
 
 const reasons: Record<ActionError, string> = {
   no_reason: 'Nothing calls for that building now.',  blocks_way: 'That would close the only way through.', not_enabled: 'The law forbids this action.', not_allowed: 'You do not have permission.',
@@ -48,11 +48,15 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
     for (const b of r.building ? buildings.filter(b => b.kind === r.building) : [null])
       add('here', 'Make ' + r.qty + ' ' + itemName(r.out) + takes(r.in), { type: 'craft', recipe, targetId: b?.id ?? null });
   }
-  for (const b of buildings) if (b.site && (b.ownerId === id || isShared(b.kind) || b.site.builder === id)) {
-    const name = s.rules.buildings[b.kind]!.name.toLowerCase(), lacks = missing(s, b), mine = b.ownerId === id || isShared(b.kind);
+  for (const b of buildings) if (b.site && (b.ownerId === id || forAll(b) || b.site.builder === id)) {
+    const name = s.rules.buildings[b.kind]!.name.toLowerCase(), lacks = missing(s, b), mine = b.ownerId === id || forAll(b);
     add('here', `Build on at the ${name} · step ${b.site.step + 1} of ${SITE_STEPS}${lacks.length ? ` · still needs ${lacks.map(([i, n]) => some(n, i)).join(' and ')}` : ''}`, { type: 'build', siteId: b.id });
     if (mine && !isBuilder(c)) for (const p of nearby(s.characters)) if (p !== c && isBuilder(p)) add('people', `Ask ${p.name} to build the ${name} · ${coins(Number(s.rules.values['work.public_wage']))} a step`, { type: 'build', siteId: b.id, inviteId: p.id });
   }
+  const plan = townPlan(s, c);
+  if (plan) add('here', `Mark out ${s.rules.buildings[plan.kind]!.name.toLowerCase()} for everyone · ${plan.why}`, plan);
+  for (const [officeId, o] of Object.entries(s.offices ?? {})) if (s.rules.offices?.[officeId]?.chosenBy === 'vote' && !o.votes[id]) for (const p of nearby(s.characters)) if (p !== c)
+    add('people', `Put ${p.name} forward as ${s.rules.offices[officeId]!.name}`, { type: 'petition', officeId, choiceId: p.id, text: 'Why' }, 'text');
   for (const b of buildings) if (!b.site && b.condition < 100) add('here', 'Repair ' + s.rules.buildings[b.kind]!.name, { type: 'build', repairId: b.id });
   const home = plainHome(s, s.characters[id]!);
   if (home && buildings.includes(home)) add('here', `Furnish your home with ${PIECES[home.comfort ?? 0]!} · ${FURNISH_PLANKS} planks`, { type: 'build', furnishId: home.id });

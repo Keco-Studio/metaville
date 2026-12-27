@@ -61,7 +61,7 @@ export type ServerMessage =
   | { t: 'things'; nodes: ResourceNode[]; buildings: Building[]; piles: Pile[] }
   | { t: 'events'; events: WorldEvent[] }
   /** On connecting, and when any of it changes. */
-  | { t: 'laws'; laws: Law[]; weather: Weather; season: Season; disasters: Disaster[] }
+  | { t: 'laws'; laws: Law[]; weather: Weather; season: Season; disasters: Disaster[]; /** Who decides for the town, and how many want whom. */ offices?: { name: string; holders: Id[]; until: number; votes: [Id, number][] }[] }
   /** On connecting, and when it changes. */
   | { t: 'scene'; scene: Scene }
   /** Every second while the world stands still, and once when it goes on. */

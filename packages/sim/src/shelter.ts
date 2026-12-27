@@ -8,7 +8,7 @@ export const isWet = (s: WorldState): boolean => ['rain', 'storm', 'snow'].inclu
 /** Where someone may sit out the weather: their own home, and any inn. */
 const roofs = (s: WorldState, ch: Character): Building[] => {
   const home = own(s.buildings, ch.homeId);
-  return [...(home ? [home] : []), ...Object.values(s.buildings).filter(b => b.kind === 'inn' && b !== home && usable(s, b))];
+  return [...(home && !home.site ? [home] : []), ...Object.values(s.buildings).filter(b => b.kind === 'inn' && b !== home && usable(s, b))];
 };
 
 /** After work and before dark, when people sit together at the inn. */

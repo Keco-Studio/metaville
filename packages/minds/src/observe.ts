@@ -121,7 +121,7 @@ function building(s: WorldState, me: Character): string {
     const { step, builder } = b.site!, lacks = missing(s, b), no = siteRefusal(s, b, me), guest = own(s.characters, builder ?? null), its = b.ownerId === me.id ? `Your ${kindName(b.kind)}` : forAll(b) || !b.ownerId ? `The ${kindName(b.kind)}` : `${nameOf(s, b.ownerId)}'s ${kindName(b.kind)}`;
     const next = !no ? `Go on with it: ${write({ siteId: b.id })}`
       : no === 'no_item' ? (builder === me.id ? 'Wait until it is there.' : 'Bring some of that.')
-      : no === 'no_coins' ? `${nameOf(s, b.ownerId!)} cannot pay you now.`
+      : no === 'no_coins' ? `${forAll(b) ? 'The town' : nameOf(s, b.ownerId!)} cannot pay you now.`
       : guest && b.ownerId === me.id && me.coins < wage ? `${nameOf(s, guest.id)} is to build it. You cannot pay them: each step costs ${wage} coins and you have ${me.coins}. Earn some first.`
       : guest ? `${nameOf(s, guest.id)} is to build it. Stay beside it while they work, and you learn to build.` : askBuilder(s, me, b, write);
     lines.push(`${its} (${b.id}): ${step} of ${SITE_STEPS} steps done.${lacks.length > 0 ? ` It still needs ${list(lacks)}.` : ' Everything for it is there.'}${builder === me.id && b.ownerId !== me.id ? ` ${forAll(b) ? 'The town' : nameOf(s, b.ownerId!)} asked you to build it, for ${wage} coins a step.` : ''} ${next}`);

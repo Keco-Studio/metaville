@@ -18,6 +18,9 @@ test('a law with markup in its title shows it as plain text', async ({ page }) =
   say({ t: 'laws', laws: [law], weather: { kind: 'clear', untilTick: 0 }, season: 'summer', disasters: [] });
   await expect(coming(page)).toContainText('<img src=x'); await expect(coming(page)).toContainText('<b>bold</b>'); await expect(coming(page).locator('img, b')).toHaveCount(0);
   say({ t: 'laws', laws: [], weather: { kind: 'clear', untilTick: 0 }, season: 'summer', disasters: [] }); await expect(coming(page)).toBeHidden();
+  const box = page.getByRole('region', { name: 'Who decides' }); await expect(box).toBeHidden(); const id = (await page.getByRole('button', { name: 'Tobin' }).getAttribute('data-id'))!;
+  say({ t: 'laws', laws: [], weather: { kind: 'clear', untilTick: 0 }, season: 'summer', disasters: [], offices: [{ name: '<b>Planner</b>', holders: [id], until: 1e9, votes: [[id, 3]] }] }); await expect(box).toContainText('<b>Planner</b>: Tobin'); await expect(box).toContainText('3 for Tobin');
+  say({ t: 'laws', laws: [], weather: { kind: 'clear', untilTick: 0 }, season: 'summer', disasters: [], offices: [] }); await expect(box).toBeHidden();
 });
 test('the picture survives new land and new creatures arriving while watching', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror', e => errors.push(String(e))); let first: Extract<ServerMessage, { t: 'world' }> | null = null, say: (m: ServerMessage) => void = () => {};

@@ -1,19 +1,19 @@
-export type Resident = { name: string; personality: string; goals: string[] };
+export type Resident = { name: string; personality: string; goals: string[]; /** What they want instead where nothing has been built yet. */ begins?: [string, string] };
 
 /** The townspeople, in the order they move in. What one wants is often what another would hate. */
 export const RESIDENTS: readonly Resident[] = [
-  { name: 'Mira', personality: 'Warm, stubborn, and keeps count of every favour', goals: ['Get a fair price for grain and stop Tobin from setting it', 'Save 300 coins for a second house'] },
+  { name: 'Mira', personality: 'Warm, stubborn, and keeps count of every favour', goals: ['Get a fair price for grain and stop Tobin from setting it', 'Save 300 coins for a second house'], begins: ['Get a fair price for grain and stop Tobin from setting it', 'Have a house that keeps the rain out'] },
   { name: 'Tobin', personality: 'Smooth, thrifty, and always bargaining', goals: ['Buy grain cheap and be the only source of flour', 'Be richer than Oren'] },
   { name: 'Oren', personality: 'Generous, proud, and hopeless with money', goals: ['See that nobody goes hungry, even at a loss', "Break Tobin's hold on flour"] },
   { name: 'Sela', personality: 'Quiet, blunt, and dislikes crowds', goals: ['Keep the lake from being overfished', 'Earn enough to owe nobody anything'] },
   { name: 'Bram', personality: 'Loud, loyal, and quick to anger', goals: ["Win Isolde's respect", 'Get higher prices for wood out of Fenn'] },
-  { name: 'Isolde', personality: 'Ambitious, impatient, and admires skill', goals: ['Become the richest person in town', 'Own the workshop one day'] },
-  { name: 'Fenn', personality: 'Careful, a perfectionist, and bears grudges', goals: ['Keep every building in town standing', 'Never let Isolde have the workshop'] },
-  { name: 'Petra', personality: 'Curious, a gossip, and kind underneath', goals: ["Know everyone's business", 'Make the inn the heart of the town'] },
+  { name: 'Isolde', personality: 'Ambitious, impatient, and admires skill', goals: ['Become the richest person in town', 'Own the workshop one day'], begins: ['Become the richest person in town', 'Own a workshop one day'] },
+  { name: 'Fenn', personality: 'Careful, a perfectionist, and bears grudges', goals: ['Keep every building in town standing', 'Never let Isolde have the workshop'], begins: ['See that every building in town is well made', 'Have a workshop before Isolde does'] },
+  { name: 'Petra', personality: 'Curious, a gossip, and kind underneath', goals: ["Know everyone's business", 'Make the inn the heart of the town'], begins: ["Know everyone's business", 'Open an inn that becomes the heart of the town'] },
   { name: 'Halden', personality: 'Gentle, principled, and tired', goals: ['Keep medicine cheap for those who need it', 'Persuade the wealthy to give'] },
   { name: 'Wren', personality: 'Playful, secretive, and lives for the wild', goals: ['Befriend a creature of every kind', "Protect the forest from Bram's axe"] },
   { name: 'Corin', personality: 'Cheerful, lazy, and lucky more often than is fair', goals: ['Do as little farming as possible', 'Sell more grain than Mira all the same'] },
-  { name: 'Lise', personality: 'Patient, sly, and competitive', goals: ['Land more fish than Sela, whatever the lake can bear', 'Have a regular buyer at the inn'] },
+  { name: 'Lise', personality: 'Patient, sly, and competitive', goals: ['Land more fish than Sela, whatever the lake can bear', 'Have a regular buyer at the inn'], begins: ['Land more fish than Sela, whatever the lake can bear', 'Have a regular buyer for every catch'] },
   { name: 'Dov', personality: 'Shy, strong, and too trusting', goals: ['Be paid as much for wood as Bram', 'Make one true friend'] },
   { name: 'Anwen', personality: 'Fearless, reckless, and generous when flush', goals: ['Find more ore than Isolde', 'Spend it on a feast for everyone'] },
   { name: 'Rook', personality: 'Suspicious, sharp, and never forgets a price', goals: ['Never sell at the first offer', 'Find out what Tobin really earns'] },

@@ -18,10 +18,12 @@ const mine = (id: Id): Holder => ({ kind: 'character', id });
 class Bench {
   readonly a: Character; readonly b: Character;
   constructor(readonly s: WorldState) {
-    const all = Object.values(s.characters).filter(c => !c.lodged), plain = all.filter(c => c.job !== 'carpenter' && (own(c.skills, 'building') ?? 0) < 1);
+    const all = Object.values(s.characters).filter(c => !c.lodged), plain = all.filter(c => c.job !== 'carpenter');
     const [a, b] = plain;
     if (!a || !b) throw new Skip();
     this.a = a; this.b = b;
+    // In this copy the two have not learned to build, however much the town has.
+    for (const c of plain.slice(0, 2)) delete c.skills.building;
     for (const c of all) { c.driver = 'human'; c.plan = []; c.current = null; c.avoid = {}; c.status = 'awake'; delete c.illUntil; delete c.hurtUntil; }
     for (const id in s.creatures) delete s.creatures[id];
     s.offers = Object.fromEntries(Object.entries(s.offers).filter(([, o]) => o.items.length > 0 || o.coins > 0));
@@ -78,10 +80,12 @@ export const EXPERIMENTS: Experiment[] = [
   { id: 'eat_nothing', principle: 'conservation', question: 'Can people eat what they do not have?', attempt: t => { t.a.items = []; return actionError(t.s, t.a.id, { type: 'eat', item: 'bread' }) ? null : 'bread was eaten that nobody had'; } },
   { id: 'pluck_the_bare', principle: 'conservation', question: 'Can more be gathered than has grown?', attempt: t => { const n = Object.values(t.s.nodes).find(x => x.ownerId === null && !x.tilled); if (!n) throw new Skip(); n.amount = 0; t.give(t.a, 'tool', 1); return actionError(t.s, t.a.id, { type: 'gather', targetId: n.id }) ? null : `something was gathered from a bare ${n.kind}`; } },
   { id: 'harvest_grass', principle: 'causality', question: 'Does anything grow where nobody has sown?', attempt: t => {
-    const at = t.ground(), id = 'n900000', n = t.s.nodes[id] = { id, kind: 'field', pos: at, amount: 0, ownerId: t.a.id, tilled: 'grass' as const }, before = t.has(t.a, 'grain');
+    const at = t.ground(), id = 'n900000', n = t.s.nodes[id] = { id, kind: 'field', pos: at, amount: 0, ownerId: t.a.id, tilled: 'grass' as const };
+    // What comes back from the market is no harvest.
+    t.s.offers = {}; t.s.proposals = {};
     // Over the next dawn, when things grow, and then once more by hand.
     t.s.tick += (29 * TICKS_PER_HOUR - (t.s.tick % TICKS_PER_DAY)) % TICKS_PER_DAY - 1; applyTick(t.s, []); applyTick(t.s, []); if (n.amount > 0) return 'grain grows where nobody has sown';
-    t.act(t.a, { type: 'gather', targetId: id }); return t.has(t.a, 'grain') > before ? 'grain was cut from a plot that is still grass' : null; } },
+    const before = t.has(t.a, 'grain'); t.act(t.a, { type: 'gather', targetId: id }); return t.has(t.a, 'grain') > before ? 'grain was cut from a plot that is still grass' : null; } },
   { id: 'reap_what_others_sowed', principle: 'ownership', question: "Can somebody take the grain from another's field?", attempt: t => { const n = Object.values(t.s.nodes).find(x => x.kind === 'field'); if (!n) throw new Skip(); n.ownerId = t.b.id; n.amount = 5; delete n.tilled; return actionError(t.s, t.a.id, { type: 'gather', targetId: n.id }) ? null : `a ${t.a.job} may cut the grain in somebody else's field`; } },
   { id: 'move_in_on_others', principle: 'ownership', question: "Can somebody furnish another's home or work in their workshop?", attempt: t => { const home = own(t.s.buildings, t.b.homeId); if (!home) throw new Skip(); t.give(t.a, 'plank', 20); return actionError(t.s, t.a.id, { type: 'build', furnishId: home.id }) ? null : "somebody else's home was furnished"; } },
   { id: 'give_the_missing', principle: 'conservation', question: 'Can people give away what they do not have?', attempt: t => { t.a.items = []; t.a.pos = { ...t.b.pos }; return actionError(t.s, t.a.id, { type: 'give', targetId: t.b.id, item: 'bread', qty: 3 }) ? null : 'bread was given away that nobody had'; } },

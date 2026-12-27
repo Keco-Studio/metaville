@@ -7,7 +7,7 @@ import type { Sprite } from '../src/art/pixels';
 const painted = (s: Sprite): number => { let n = 0; for (let k = 3; k < s.d.length; k += 4) if (s.d[k]) n++; return n; };
 
 test('every building has a room at any size, as wide as the building itself, and people stand on its floor', () => {
-  for (const kind of ['house', 'mill', 'bakery', 'workshop', 'inn', 'healer', 'moon temple', 'constructor']) for (const [w, h] of [[1, 1], [2, 5], [4, 3], [5, 3], [12, 8]] as const) for (const seed of [1, 4, 9]) {
+  for (const kind of ['house', 'hut', 'mill', 'bakery', 'workshop', 'inn', 'healer', 'moon temple', 'constructor']) for (const [w, h] of [[1, 1], [2, 5], [4, 3], [5, 3], [12, 8]] as const) for (const seed of [1, 4, 9]) {
     const r = room(kind, w, h, seed, 'fisher'), b = building(kind, w, h, seed, undefined, 'summer', 'fisher');
     expect(r.sprite.w, `${kind} ${w}x${h}`).toBe(b.sprite.w); expect(r.base[0]).toBe(b.base[0]);
     for (const [x, y] of [...r.spots, r.work]) expect(r.sprite.on(x, y - 1), `${kind} ${w}x${h} at ${x},${y}`).toBe(true);
@@ -17,6 +17,9 @@ test('each workplace has its own room, and a home has a bed', () => {
   const all = ['mill', 'bakery', 'workshop', 'inn', 'healer'].map(k => room(k, 4, 3, 1)); expect(new Set(all.map(r => painted(r.sprite) + r.sprite.d.reduce((a, b) => (a * 31 + b) % 1e9, 7))).size).toBe(5);
   for (const k of ['bakery', 'inn', 'healer', 'workshop'].entries()) expect(room(k[1], 4, 3, 1).fire).toBeDefined();
   expect(room('mill', 4, 3, 1).stone).toBeDefined(); expect(room('house', 4, 3, 1).bed).toBeDefined(); expect(room('inn', 5, 3, 1).bed).toBeUndefined();
+});
+test('a hut has a bed of straw, seen when the near side is lifted off', () => {
+  const r = room('hut', 4, 3, 1), shut = building('hut', 4, 3, 1); expect(r.bed).toBeDefined(); expect(r.sprite.on(...r.bed!)).toBe(true); expect(r.sprite.h).toBe(shut.sprite.h); expect(r.sprite.d).not.toEqual(shut.sprite.d); expect(r.fire).toBeUndefined();
 });
 test('what is being made changes from start to end, even things invented later', () => {
   for (const item of ['meal', 'bread', 'flour', 'plank', 'tool', 'medicine', 'moon cake']) { const [a, , c] = ([0, 1, 2] as Part[]).map(p => wares(item, p)); expect(painted(a!), item).toBeGreaterThan(40); expect(c!.d).not.toEqual(a!.d); }

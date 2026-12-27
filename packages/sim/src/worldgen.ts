@@ -3,6 +3,7 @@ import { release } from './beasts';
 import { defaultRules } from './defaultRules';
 import { createItem, newId } from './inventory';
 import { distance, findPath, footprint, isWalkable } from './path';
+import { isNewLand } from './needs';
 import { RESIDENTS } from './residents';
 import { int, next, pick } from './rng';
 import { beside } from './upkeep';
@@ -180,7 +181,7 @@ function build(s: WorldState, kind: string, [x, y]: Spot): Id {
 function settle(s: WorldState, job: string, i: number, homeId: Id): Character {
   const id = newId(s, 'c');
   const p: Character = {
-    id, name: RESIDENTS[i]!.name, look: { hair: pick(s.rng, HAIR), shirt: SHIRT[i % SHIRT.length]! }, personality: RESIDENTS[i]!.personality, goals: [...RESIDENTS[i]!.goals], thought: '', job, homeId,
+    id, name: RESIDENTS[i]!.name, look: { hair: pick(s.rng, HAIR), shirt: SHIRT[i % SHIRT.length]! }, personality: RESIDENTS[i]!.personality, goals: [...(isNewLand(s) && RESIDENTS[i]!.begins || RESIDENTS[i]!.goals)], thought: '', job, homeId,
     pos: { x: 47, y: 42 }, facing: 'down', needs: { fed: int(s.rng, 65, 95), energy: 100, health: 100 }, items: [],
     coins: START_COINS, asking: {}, skills: {}, relationships: {}, status: 'awake', driver: 'routine', plan: [], current: null, lastError: null, avoid: {}, lodged: false, joined: false,
   };

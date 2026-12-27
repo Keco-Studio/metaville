@@ -1,6 +1,6 @@
 import { TICKS_PER_DAY as DAY, type RuleChange, type WorldEvent, type WorldState } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { applyChanges, applyTick, audit, cloneState, createItem, createWorld, hashState, lawful, routinePlan, undoOf } from '../src/index';
+import { applyChanges, applyTick, audit, cloneState, createItem, createWorld, hashState, lawful, optionsFor, routinePlan, undoOf } from '../src/index';
 import { C, plan } from './helpers';
 
 const office = (more: object = {}): RuleChange => ({ in: 'offices', key: 'planner', to: { name: 'Planner', chosenBy: 'vote', seats: 1, days: 7, powers: ['build'], about: 'Decides what is built for everyone.', ...more } });
@@ -63,5 +63,23 @@ test('they judge a builder by what they built, not by the lessons they watched',
   const said = () => routinePlan(t.s, a.id).find(x => x.type === 'petition'); expect(said()).toBeUndefined();
   t.s.buildings.b900 = { id: 'b900', kind: 'house', pos: { x: 48, y: 47 }, ownerId: fenn.id, condition: 100, site: { step: 0, has: { ...t.s.rules.buildings.house!.cost } } };
   applyTick(t.s, [plan(fenn.id, { type: 'build', siteId: 'b900' })]); t.go(900); expect(fenn.built).toBe(1); expect(said()).toMatchObject({ choiceId: fenn.id, text: expect.stringContaining('built') });
+});
+test('a player can put somebody forward too, and have something built if they hold the office', () => {
+  const t = town(), [a, b] = [t.all[0]!, t.all[1]!]; b.pos = { ...a.pos }; const has = (label: RegExp) => optionsFor(t.s, a.id).find(o => label.test(o.label)); expect(has(new RegExp(`Put ${b.name} forward as Planner`))).toMatchObject({ needs: 'text', action: { officeId: 'planner', choiceId: b.id } });
+  expect(has(/for everyone/)).toBeUndefined(); t.now().holders = [a.id]; for (const c of t.all) c.troubles = { cold_meal: 5 }; expect(has(/for everyone/)).toMatchObject({ action: { kind: 'inn', town: true } });
+});
+test('nobody on new land wishes for more of what is not there yet', () => {
+  const wishes = (start: 'wild' | 'settled') => Object.values(createWorld(1, 25, start).characters).flatMap(c => c.goals).join('; '); expect(wishes('wild')).not.toMatch(/second house|the workshop|the inn\b/); expect(wishes('settled')).toContain('second house');
+});
+test('whoever is asleep at the inn for good neither votes nor wins', () => {
+  const t = town({ days: 5 }), [a, b, c] = [t.all[3]!, t.all[6]!, t.all[1]!]; for (const p of [a, c]) p.joined = true;
+  t.vote(0, 3); t.vote(2, 3); t.vote(4, 6); a.lodged = true; t.go(DAY); expect(t.now().holders).toEqual([b.id]);
+  // Nine are awake: four of them are not enough, whatever a sleeper said before, and five are.
+  for (const i of [0, 1, 2, 4, 5]) t.vote(i, 8); c.lodged = true; t.go(3000); expect(t.now().holders).toEqual([b.id]); t.vote(9, 8); t.go(3000); expect(t.now().holders).toEqual([t.all[8]!.id]);
+});
+test('when the town cannot pay, its builder does not work for nothing', () => {
+  const t = town(), builder = t.all.find(c => c.job === 'carpenter')!; t.s.buildings.b900 = { id: 'b900', kind: 'inn', pos: { x: 48, y: 47 }, ownerId: null, condition: 100, forTown: true, site: { step: 0, has: { ...t.s.rules.buildings.inn!.cost }, builder: builder.id } };
+  const purse = t.s.treasury; t.s.treasury = 3; applyTick(t.s, [plan(builder.id, { type: 'build', siteId: 'b900' })]); t.go(900); expect(t.s.buildings.b900.site!.step).toBe(0); expect(builder.lastError).toBe('no_coins');
+  t.s.treasury = purse; const had = builder.coins; applyTick(t.s, [plan(builder.id, { type: 'build', siteId: 'b900' })]); t.go(900); expect(t.s.buildings.b900.site!.step).toBe(1); expect(builder.coins).toBe(had + 4);
 });
 test('when the law goes, so does the office', () => { const t = town(); t.vote(0, 3); t.go(DAY); delete t.s.rules.offices; t.go(3000); expect(t.s.offices).toBeUndefined(); expect(t.of('office_closed')).toHaveLength(1); expect(cloneState(t.s)).toEqual(t.s); });

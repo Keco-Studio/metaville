@@ -37,6 +37,7 @@ export function lacks(s: WorldState): string[] {
     ...Object.values(TRADES).flatMap(([kind, trouble, , why]) => { const n = together(s, trouble); return n > 0 && !begun(s, kind) ? [why(n)] : []; })];
 }
 
+const HOMELESS = 'they have no home of their own';
 export type Reason = { kind: string; why: string };
 /** What someone has a reason to begin now, and the reason. */
 export function reasonToBuild(s: WorldState, ch: Character): Reason | null {
@@ -45,6 +46,7 @@ export function reasonToBuild(s: WorldState, ch: Character): Reason | null {
   if (had(ch, 'unsold') > 0 && stuck >= STUCK && !begun(s, 'market')) return { kind: 'market', why: noMarket(stuck) };
   const nights = had(ch, 'rough_night'), wet = had(ch, 'wet_night');
   if (nights + wet >= patience(ch) && own(s.buildings, ch.homeId)?.kind === 'hut') return { kind: 'house', why: badNights(nights, wet) };
+  if (own(s.buildings, ch.homeId)?.ownerId !== ch.id) return { kind: 'house', why: HOMELESS };
   const t = own(TRADES, ch.job);
   if (!t || begun(s, t[0])) return null;
   const n = together(s, t[1]);
@@ -58,7 +60,7 @@ export function causeFor(s: WorldState, ch: Character, kind: string): string | n
   const home = own(s.buildings, ch.homeId);
   if (kind === 'house' || kind === 'hut') {
     if (Object.values(s.buildings).some(b => b.site && b.ownerId === ch.id && b.kind === kind)) return null;
-    if (!home) return 'they have no home of their own';
+    if (home?.ownerId !== ch.id) return HOMELESS;
     const nights = had(ch, 'rough_night'), wet = had(ch, 'wet_night');
     return kind === 'house' && home.kind === 'hut' && nights + wet >= NIGHTS ? badNights(nights, wet) : null;
   }

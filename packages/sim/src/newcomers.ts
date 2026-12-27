@@ -21,7 +21,7 @@ const isJoinedId = (id: string): boolean => /^j[1-9]\d*$/.test(id) && Number.isS
 /** The coins a newcomer would be given now, at most `limit`. */
 export const starterCoins = (s: WorldState, limit: number): number => Math.max(0, Math.min(MOST_COINS, Math.floor(s.treasury / 10), limit));
 
-const lodging = (s: WorldState): Building | undefined => ['inn', 'healer'].map(k => Object.values(s.buildings).find(b => b.kind === k)).find(b => b);
+const lodging = (s: WorldState): Building | undefined => ['inn', 'healer'].map(k => Object.values(s.buildings).find(b => b.kind === k && !b.site)).find(b => b);
 /** Beside the inn, or as near to being looked after as the town allows. */
 function door(s: WorldState): Pos {
   const at = lodging(s), by = at && beside(s, footprint(s.rules, at));
