@@ -11,6 +11,9 @@ const SEASONS: Record<Season, number> = { spring: 1.25, summer: 1, autumn: 1, wi
 export const growthFactor = (s: WorldState): number => REGROWTH[s.weather.kind] * SEASONS[s.season];
 export const walkFactor = (s: WorldState): number => WALKING[s.weather.kind];
 
+/** One clear hour in so many turns to a shower, which lasts a few hours. */
+const SHOWER = 50;
+const SHOWER_HOURS = [2, 5] as const;
 const WARNING = TICKS_PER_DAY;
 const DISASTER_GAP = 6 * TICKS_PER_DAY;
 const FLOOD_REACH = 6;
@@ -50,6 +53,11 @@ export function runNature(s: WorldState, events: WorldEvent[]): void {
   if (s.weather.kind !== 'clear' && s.tick >= s.weather.untilTick) {
     s.weather = { kind: 'clear', untilTick: 0 };
     events.push({ tick: s.tick, type: 'weather_changed', data: { weather: 'clear', hours: 0 } });
+  } else if (s.weather.kind === 'clear' && s.tick % TICKS_PER_HOUR === 0 && s.tick >= s.weather.untilTick && int(s.rng, 1, SHOWER) === 1) {
+    // Skies that were promised clear stay clear until then.
+    const weather = s.season === 'winter' ? 'snow' : 'rain', hours = int(s.rng, ...SHOWER_HOURS);
+    s.weather = { kind: weather, untilTick: s.tick + hours * TICKS_PER_HOUR };
+    events.push({ tick: s.tick, type: 'weather_changed', data: { weather, hours } });
   }
   for (const d of Object.values(s.disasters)) if (s.tick >= d.strikesTick) {
     delete s.disasters[d.id];
