@@ -21,3 +21,7 @@ test('by habit an owner does not wait until the house is half a ruin', () => {
   const s = worn('house', 'c1'); s.characters.c1!.job = 'fisher'; give(s, 'c1', 'stone', 1);
   s.buildings.b2!.condition = 80; expect(routinePlan(s, 'c1')[0]).not.toMatchObject({ type: 'build' }); s.buildings.b2!.condition = 74; expect(routinePlan(s, 'c1')[0]).toEqual({ type: 'build', repairId: 'b2' });
 });
+test('whoever mends a building stands before it, where the work can be seen', () => {
+  const s = worn('house'); s.characters.c1!.pos = { x: 2, y: 3 }; give(s, 'c1', 'plank', 1); expect(mend(s)).toBeGreaterThan(50);
+  const b = s.buildings.b2!, p = s.characters.c1!.pos; expect(p.y).toBe(b.pos.y + s.rules.buildings.house!.h); expect(p.x).toBeGreaterThanOrEqual(b.pos.x); expect(p.x).toBeLessThan(b.pos.x + s.rules.buildings.house!.w); expect(s.characters.c1!.facing).toBe('up');
+});

@@ -1,10 +1,10 @@
 import { own, type Action, type ActionError, type ActionName, type Character, type WorldState } from '@metaville/shared';
 import { num, type RuleContext } from './expr';
 import type { Holder } from './inventory';
-import { footprint, tile, type Rect } from './path';
+import { footprint, isWalkable, tile, type Rect } from './path';
 
 type Of<T extends ActionName> = Extract<Action, { type: T }>;
-export type Reach = { rect: Rect; range: number };
+export type Reach = { rect: Rect; range: number; /** What they look at, if not that. */ face?: Rect };
 
 /** How one kind of action works. actions.ts runs them; the rules decide who may and at what price. */
 export type ActionKind<T extends ActionName = ActionName> = {
@@ -27,6 +27,13 @@ export const buildingReach = (s: WorldState, id: string | null): Reach | null =>
   const b = own(s.buildings, id);
   return b ? { rect: footprint(s.rules, b), range: 1 } : null;
 };
+/** The row before the door, or any side of it if that row is taken up. */
+export function inFront(s: WorldState, r: Rect): Reach {
+  const row = { x: r.x, y: r.y + r.h, w: r.w, h: 1 };
+  return Array.from({ length: r.w }, (_, i) => ({ x: r.x + i, y: row.y })).some(p => isWalkable(s, p)) ? { rect: row, range: 0, face: r } : { rect: r, range: 1 };
+}
+/** For work on the outside of a building: before it, where it can be seen, and not behind the roof. */
+export const frontReach = (s: WorldState, id: string | null): Reach | null => { const b = own(s.buildings, id); return b ? inFront(s, footprint(s.rules, b)) : null; };
 export const personReach = (s: WorldState, id: string, range: number): Reach | null => {
   const t = own(s.characters, id);
   return t ? { rect: tile(t.pos), range } : null;

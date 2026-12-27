@@ -2,7 +2,7 @@ import { TICKS_PER_DAY, dayOf, own, type Building, type Bundle, type Character, 
 import { emit, note, relate } from './effects';
 import { RULE_WORK, WorkLimit, evalExpr, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, type Holder, type Purse } from './inventory';
-import { buildingReach, holderOf, isWhole, personReach, usable, type ActionKind, type Reach } from './kinds';
+import { buildingReach, frontReach, holderOf, isWhole, personReach, usable, type ActionKind, type Reach } from './kinds';
 import { distance, footprint, tile, type Rect } from './path';
 
 // Goods and coins promised in an offer or proposal are moved into it at once, so nobody can
@@ -35,8 +35,8 @@ function recordSale(c: RuleContext, sellerId: Id, buyerId: Id, item: string, qty
   emit({ ...c, actorId: sellerId, targetId: buyerId }, 'item_sold', { item, qty, unitPrice, total });
 }
 
-/** The part of an offer that has to sell for its price to stand. */
-const SOLD_WELL = 0.25;
+/** The part of an offer that has to sell for its price to stand, and to rise. */
+const SOLD_WELL = 0.25, SOUGHT = 0.35;
 function askMore(s: WorldState, o: Offer, by: number): void {
   const seller = own(s.characters, o.by);
   if (!seller) return;
@@ -244,7 +244,7 @@ function worstPublicBuilding(s: WorldState): Building | undefined {
 
 export const workFor: ActionKind<'work_for'> = {
   reach: (s, ch, a) => {
-    if (a.employerId === 'treasury') return buildingReach(s, worstPublicBuilding(s)?.id ?? null);
+    if (a.employerId === 'treasury') return frontReach(s, worstPublicBuilding(s)?.id ?? null);
     if (!agreement(s, ch.id, a.employerId)) return personReach(s, a.employerId, 3);
     const w = workplace(s, a.employerId, ch.pos);
     return !w ? null : 'node' in w ? { rect: tile(w.node.pos), range: 1 } : buildingReach(s, w.building.id);
@@ -323,8 +323,8 @@ export function expireOffers(s: WorldState, events: WorldEvent[]): void {
 function endOffers(s: WorldState, events: WorldEvent[]): void {
   for (const o of Object.values(s.offers)) if (o.expiresTick <= s.tick) {
     closeOffer(s, o);
-    // Too dear only if hardly any of it went. Everyone used to ask less each day whatever they had sold, down to one coin.
-    if (o.side === 'sell' && (o.sold ?? 0) < ((o.sold ?? 0) + o.qty) * SOLD_WELL) askMore(s, o, -1);
+    // Too dear only if hardly any of it went. Whoever sells by the pile never sells out, and could once only ask less: down to one coin.
+    if (o.side === 'sell') { const part = (o.sold ?? 0) / ((o.sold ?? 0) + o.qty); if (part < SOLD_WELL) askMore(s, o, -1); else if (part >= SOUGHT) askMore(s, o, 1); }
     events.push({ tick: s.tick, type: 'offer_expired', actorId: o.by, data: { item: o.item, qty: o.qty } });
   }
 }

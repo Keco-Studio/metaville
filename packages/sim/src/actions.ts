@@ -7,7 +7,7 @@ import { CURES, HANDIER, HANDY, trained, UNTRAINED, learn, mendsWith } from './t
 import { clampNeed, emit, limitNote, note, relate, runEffects } from './effects';
 import { RULE_WORK, WorkLimit, evalCond, evalExpr, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, wearTool } from './inventory';
-import { buildingReach, holderOf, isWhole, personReach, usable, type ActionKind } from './kinds';
+import { buildingReach, frontReach, holderOf, inFront, isWhole, personReach, usable, type ActionKind } from './kinds';
 import { petition } from './laws';
 import { walkFactor } from './nature';
 import { agreement, closeProposal, postOffer, takeOffer, trade, workFor } from './market';
@@ -26,11 +26,6 @@ const REPAIR = 25;
 function buildingAt(s: WorldState, p: Pos): Rect | undefined {
   for (const id in s.buildings) { const r = footprint(s.rules, s.buildings[id]!); if (distance(p, r) === 0) return r; }
   return undefined;
-}
-/** The row before the door, or any side of it if that row is taken up. */
-function inFront(s: WorldState, r: Rect): { rect: Rect; range: number } {
-  const row = { x: r.x, y: r.y + r.h, w: r.w, h: 1 };
-  return Array.from({ length: r.w }, (_, i) => ({ x: r.x + i, y: row.y })).some(p => isWalkable(s, p)) ? { rect: row, range: 0 } : { rect: r, range: 1 };
 }
 function siteFree(s: WorldState, r: Rect): boolean {
   for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++)
@@ -103,7 +98,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     },
   },
   build: {
-    reach: (s, _ch, a) => ('repairId' in a ? buildingReach(s, a.repairId) : 'furnishId' in a ? buildingReach(s, a.furnishId) : { rect: footprint(s.rules, { kind: a.kind, pos: a.at }), range: 1 }),
+    reach: (s, _ch, a) => ('repairId' in a ? frontReach(s, a.repairId) : 'furnishId' in a ? buildingReach(s, a.furnishId) : { rect: footprint(s.rules, { kind: a.kind, pos: a.at }), range: 1 }),
     check: (s, ch, a) => {
       if ('repairId' in a) {
         const b = own(s.buildings, a.repairId);
@@ -391,7 +386,7 @@ function begin(s: WorldState, events: WorldEvent[], ch: Character, a: Action): v
   if (a.type === 'sleep') ch.status = 'asleep';
   const ticksLeft = Math.min(TICKS_PER_DAY, sleepScale(s, ch, a) * illScale(ch, a) * Math.max(1, Math.ceil(number(c, s.rules.actions[a.type].ticks))));
   ch.current = { ...ch.current!, action: a, path: [], phase: 'doing', ticksLeft };
-  const beast = a.type === 'hunt' ? own(s.creatures, a.targetId) : undefined, to = beast ? tile(beast.pos) : kindOf(a).reach?.(s, ch, a)?.rect;
+  const beast = a.type === 'hunt' ? own(s.creatures, a.targetId) : undefined, at = beast ? undefined : kindOf(a).reach?.(s, ch, a), to = beast ? tile(beast.pos) : at?.face ?? at?.rect;
   if (to && a.type !== 'sleep') lookAt(ch, to);
   const job = jobOf(s, ch, a);
   if (job) {
