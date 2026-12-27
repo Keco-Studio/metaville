@@ -37,6 +37,12 @@ test('whoever waits at home or at the inn while it rains is shown inside', () =>
   s.weather.kind = 'snow'; expect(at(home).doing).toBe('waiting for the snow to stop');
 });
 
+test('whoever rests at the inn of an evening is shown inside, though it is dry', () => {
+  const s = createWorld(1, 10), c = Object.values(s.characters)[0]!, inn = Object.values(s.buildings).find(b => b.kind === 'inn')!, r = footprint(s.rules, inn); c.pos = { x: r.x, y: r.y + r.h };
+  c.current = { action: { type: 'wait', ticks: 50 }, path: [], phase: 'doing', ticksLeft: 5, repaths: 0 };
+  s.tick = 12 * 3000; expect(characterView(s, c)).not.toHaveProperty('indoors'); s.tick = 18 * 3000; expect(characterView(s, c)).toMatchObject({ indoors: inn.id, doing: 'spending the evening at the inn' });
+});
+
 test('whoever eats at the inn is shown inside it', () => {
   const s = createWorld(1, 10), c = Object.values(s.characters)[0]!, inn = Object.values(s.buildings).find(b => b.kind === 'inn')!, r = footprint(s.rules, inn);
   c.current = { action: { type: 'eat', item: 'meal' }, path: [], phase: 'doing', ticksLeft: 5, repaths: 0 };

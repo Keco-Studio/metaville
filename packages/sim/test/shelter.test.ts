@@ -18,3 +18,17 @@ test('whoever has nothing to do goes in out of the wet, home or to the inn', () 
   }
 });
 test('in dry weather they are out and about', () => { expect(idle('clear').inside).toBe(0); });
+/** The same idle town from five in the afternoon on, in dry weather: how many wait at the inn, looked at every so often. */
+const evening = (hour: number): number[] => {
+  const s = createWorld(3, 11); s.weather.untilTick = 9e6; while (s.tick < 72000 + hour * 3000) applyTick(s, []);
+  for (const b of Object.values(s.buildings)) b.condition = 100;
+  const seen: number[] = []; for (let i = 0; i < 6000; i++) {
+    if (i % 300 === 0) for (const c of Object.values(s.characters)) { c.status = 'awake'; c.job = 'none'; c.items = []; c.coins = 0; c.needs = { fed: 90, energy: 95, health: 95 }; }
+    applyTick(s, []); if (i > 1500 && i % 200 === 0) seen.push(Object.values(s.characters).filter(c => shelterOf(s, c)?.kind === 'inn').length);
+  }
+  return seen;
+};
+test('in the evening some of the idle gather at the inn, never more than it has places for', () => {
+  const seen = evening(17); expect(Math.max(...seen)).toBeGreaterThanOrEqual(3); expect(Math.max(...seen)).toBeLessThanOrEqual(4); expect(seen.reduce((a, b) => a + b, 0) / seen.length).toBeGreaterThan(1.5);
+});
+test('at noon nobody sits at the inn', () => { expect(Math.max(...evening(12))).toBe(0); });

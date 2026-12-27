@@ -38,7 +38,7 @@ export function doing(s: WorldState, c: Character): string {
   if (c.status === 'collapsed') return 'collapsed';
   if (c.status === 'asleep') return inSickbed(s, c) ? 'sleeping in the healer\'s bed' : 'sleeping';
   if (!c.current) return 'thinking';
-  if (c.current.action.type === 'wait' && shelterOf(s, c)) return `waiting for the ${s.weather.kind} to stop`;
+  if (c.current.action.type === 'wait' && shelterOf(s, c)) return s.weather.kind === 'clear' || s.weather.kind === 'drought' ? 'spending the evening at the inn' : `waiting for the ${s.weather.kind} to stop`;
   const what = describe(s, c.current.action, c.id), a = c.current.action;
   // They stand still for it, unless someone else is steering them.
   const speaker = c.current.phase === 'walking' && c.driver !== 'human' ? Object.values(s.characters).find(o => o.current?.phase === 'doing' && o.current.action.type === 'talk' && o.current.action.targetId === c.id && distance(c.pos, tile(o.pos)) <= 10) : undefined;

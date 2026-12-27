@@ -229,7 +229,7 @@ test('with walking free, as today, a week of routine is unchanged', () => {
   const s = createWorld(1, 10); for (let i = 0; i < 7 * TICKS_PER_DAY; i++) applyTick(s, []);
   const { weather, season, disasters, lastDisaster, ...rest } = s; void [weather, season, disasters, lastDisaster];
   for (const c of Object.values(s.characters) as Partial<Character>[]) { delete c.lodged; delete c.joined; }
-  expect(hashState(rest as typeof s)).toBe('17794579116ce9');
+  expect(hashState(rest as typeof s)).toBe('a3c752c9f7527');
 });
 test('a walk to a building ends beside it, not in a failure', () => {
   const s = createWorld(1, 10), c = Object.values(s.characters)[0]!;

@@ -50,4 +50,6 @@ test('homes and the inn have somewhere to sit, and homes a place for the cat, cl
     for (const b of kind === 'inn' ? [...r.seats!, r.spots[0]!] : [r.mat!]) expect(Math.hypot(x - b[0], y - b[1])).toBeGreaterThan(24);
   }
   expect(room('mill', 4, 3, 1).sit).toBeUndefined();
+  // Side by side, whoever stands does not hide the one on the bench.
+  const inn = room('inn', 5, 3, 1); for (const [x] of inn.seats!) expect(Math.abs(x - inn.sit!.at[0])).toBeGreaterThan(48);
 });

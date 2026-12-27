@@ -136,7 +136,7 @@ export function room(kind: string, w: number, h: number, seed: number, trade?: s
       table(s, to, 12, 10, 30, 18, 18); for (const n of [8, 22]) { const [X, Y] = to(12 + n, 19, 19); s.rect(X - 2, Y - 6, 5, 6, P.wood[4]!); s.rect(X - 2, Y - 7, 5, 2, P.plaster[4]!); s.px(X + 3, Y - 4, P.wood[2]!); }
       slab(s, to, 14, 33, 0, 26, 6, 9, P.wood);
       out.sit = { at: spotAt(27, 38), flip: false };
-      out.seats = [spotAt(16, 88), spotAt(W - 22, D * 0.72), spotAt(W * 0.52, D * 0.92)];
+      out.seats = [spotAt(W * 0.4, D * 0.86), spotAt(W - 22, D * 0.72), spotAt(W * 0.62, D * 0.94)];
     } else if (kind === 'bakery') {
       shelf(s, to, W * 0.28, 48, 44, () => {}); keep(W * 0.28 + 5, 4, 49, 8.5); slab(s, to, W - 62, 0, 0, 44, 24, 30, P.red);
       for (let i = 0; i < 44; i++) for (let z = 0; z < 30; z++) if (z % 6 === 0 || (i + (fl(z / 6) & 1) * 5) % 10 === 0) { const [X, Y] = to(W - 62 + i, 24, z); s.px(X, Y, P.plaster[1]!); }

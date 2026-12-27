@@ -12,3 +12,10 @@ export function spread(people: Iterable<{ id: Id; x: number; y: number }>): Map<
   }
   return out;
 }
+
+/** Places in a room, by number: whoever had one keeps it, whoever comes in takes the first that is free. */
+export function keepPlaces(had: ReadonlyMap<Id, number>, here: Id[]): Map<Id, number> {
+  const out = new Map(here.flatMap(id => (had.has(id) ? [[id, had.get(id)!] as const] : []))), taken = new Set(out.values());
+  for (const id of here) if (!out.has(id)) { let n = 0; while (taken.has(n)) n++; taken.add(n); out.set(id, n); }
+  return out;
+}

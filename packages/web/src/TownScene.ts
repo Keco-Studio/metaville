@@ -3,7 +3,7 @@ import Phaser from 'phaser';
 import { leap, roost } from './pets';
 import { TH, TW, inFront, spot } from './art/angle';
 import { CHUNK, Land, groundJobs } from './art/ground';
-import { spread } from './crowd';
+import { keepPlaces, spread } from './crowd';
 import { eaten, CHIN, FOOT, SEAT, toward, turned, type Pose, type Tool } from './art/people';
 import { stocked, type Room } from './art/rooms';
 import { hash, seedOf } from './art/pixels';
@@ -27,7 +27,7 @@ type Mover = { /** A blow given or taken: since when, how far off the other is, 
   /** Where they were drawn last, and where they step from when they go in or out. */
   drawn?: [number, number]; from2?: { x: number; y: number; at: number }; in?: boolean };
 /** A building with its roof off. `of` is the picture it stands in for. */
-type Open = { of: Standing; image: Image; x: number; y: number; room: Omit<Room, 'sprite'>; until: number; ware?: Image; fire?: Image; glow?: Image; stone?: Image; steam: Image[]; stock: Image[] };
+type Open = { of: Standing; image: Image; x: number; y: number; room: Omit<Room, 'sprite'>; until: number; ware?: Image; fire?: Image; glow?: Image; stone?: Image; steam: Image[]; stock: Image[]; /** Who keeps which place. */ places: Map<Id, number> };
 /** The ground a building covers, and how near the viewer it counts as being. */
 type Block = { x: number; y: number; w: number; h: number; depth: number };
 /** Something that stands still. `draw` gives its picture for the wind of the moment. */
@@ -485,13 +485,16 @@ export class TownScene extends Phaser.Scene {
       const lit = made ? evening * 0.8 : evening * 0.22, tint = part(16, lit) | part(8, lit) | part(0, lit), busy = !!made && !still;
       o.image.setTint(tint).setTexture(o.of.within!(evening > 0.5).name);
       // Makers stand at their work, guests keep to the table.
-      const sitter = o.room.sit && who.find(m => !m.inside!.making && m.view!.status === 'awake');
-      let guests = 0, makers = 0;
+      // Whoever has no work here takes the seat, or a place to stand, and keeps it.
+      const idle = who.filter(m => !m.inside!.making && m.view!.status === 'awake'), sit = o.room.sit;
+      o.places = keepPlaces(o.places, idle.map(m => m.view!.id));
+      let makers = 0;
       who.forEach(m => {
+        const place = o.places.get(m.view!.id);
         // Whoever has no work to look at faces into the room.
-        m.sprite.setData('sit', m === sitter ? o.room.sit!.flip : null);
-        if (m === sitter) { const at = o.room.sit!.at; m.sprite.setData('spot', [o.x + at[0], o.y + at[1], o.image.depth + 0.02 + at[1] / 1e5]).setData('light', tint); return; }
-        const guest = !m.inside!.making && !!o.room.seats, places = guest ? o.room.seats! : o.room.spots, n = guest ? guests++ : makers++, at = m.view!.status === 'asleep' && o.room.bed ? o.room.bed : places[n % places.length]!; m.sprite.setData('left', !m.inside!.making && at[0] > o.room.base[0]).setData('spot', [o.x + at[0] + Math.floor(n / places.length) * 9, o.y + at[1], o.image.depth + 0.02 + at[1] / 1e5]).setData('light', tint); });
+        m.sprite.setData('sit', sit && place === 0 ? sit.flip : null);
+        if (sit && place === 0) { const at = sit.at; m.sprite.setData('spot', [o.x + at[0], o.y + at[1], o.image.depth + 0.02 + at[1] / 1e5]).setData('light', tint); return; }
+        const places = place !== undefined && o.room.seats ? o.room.seats : o.room.spots, n = place !== undefined ? place - (sit ? 1 : 0) : makers++, at = m.view!.status === 'asleep' && o.room.bed ? o.room.bed : places[n % places.length]!; m.sprite.setData('left', !m.inside!.making && at[0] > o.room.base[0]).setData('spot', [o.x + at[0] + Math.floor(n / places.length) * 9, o.y + at[1], o.image.depth + 0.02 + at[1] / 1e5]).setData('light', tint); });
       o.ware?.setVisible(!!made).setTint(tint); if (made) o.ware?.setTexture(this.pics.wares(made.item, made.part)).setOrigin(0.5, 23 / 26);
       if (made) o.stock.forEach((g, n) => g.setVisible(n < stocked(made.stock)).setTexture(this.pics.good(made.item)).setTint(tint));
       o.stone?.setTint(tint).setTexture(this.pics.millstone(busy ? Math.floor(now / 90) % 8 : 0));
@@ -503,7 +506,7 @@ export class TownScene extends Phaser.Scene {
   private openRoom(id: string, of: Standing, now: number): void {
     const { name, room } = of.within!(this.light.lamps > 0.5), i = of.image, { base } = extraOf(of.draw(0)), x = i.x - i.width / 2 + base[0] - room.base[0], y = i.y - i.height + base[1] - room.base[1], d = i.depth;
     const put = (p: readonly [number, number], pic: string, up: number): Image => this.add.image(x + p[0], y + p[1], pic).setDepth(d + up);
-    const o: Open = { of, x, y, room, until: now + LINGER, image: this.add.image(x, y, name).setOrigin(0).setDepth(d), steam: [], stock: room.stock.map(p => put(p, this.pics.good(''), 0.003).setOrigin(0.5, 16 / 18).setVisible(false)), ware: put(room.work, this.pics.wares('', 0), 0.01) };
+    const o: Open = { of, x, y, room, until: now + LINGER, places: new Map(), image: this.add.image(x, y, name).setOrigin(0).setDepth(d), steam: [], stock: room.stock.map(p => put(p, this.pics.good(''), 0.003).setOrigin(0.5, 16 / 18).setVisible(false)), ware: put(room.work, this.pics.wares('', 0), 0.01) };
     if (room.stone) o.stone = put(room.stone, this.pics.millstone(0), 0.005).setOrigin(0.5, 13 / 28);
     if (room.fire) { o.fire = put(room.fire, this.pics.flames(0), 0.006).setOrigin(0.5, 1); o.glow = put(room.fire, this.pics.glow(), 0).setDepth(DEPTH.glow).setBlendMode(Phaser.BlendModes.ADD).setScale(0.7); }
     if (room.steam) for (let n = 0; n < 4; n++) o.steam.push(put(room.steam, this.pics.puff(), 0.008));

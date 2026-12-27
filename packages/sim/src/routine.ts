@@ -6,7 +6,7 @@ import { countItem } from './inventory';
 import { holderOf, usable } from './kinds';
 import { distance, footprint, isWalkable, tile } from './path';
 import { int, pick } from './rng';
-import { shelter } from './shelter';
+import { atInn, evening, shelter } from './shelter';
 import { beside } from './upkeep';
 import { FURNISH_PLANKS, PLENTY, plainHome } from './furnish';
 import { CURES, HANDY, mendsWith } from './trades';
@@ -48,7 +48,7 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!;
   shelves = null;
-  for (const habit of [heal, feed, rest, equip, sell, restock, repair, furnish, work, helpTown, stay, shelter, visit, stroll]) {
+  for (const habit of [heal, feed, rest, equip, sell, restock, repair, furnish, work, helpTown, stay, shelter, evening, visit, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
   }
@@ -265,7 +265,7 @@ function visit(s: WorldState, ch: Character): Action[] | null {
   if (int(s.rng, 0, 2) > 0) return null;
   const near = Object.values(s.characters).filter(c => c.id !== ch.id && c.status === 'awake' && !c.lodged && distance(ch.pos, tile(c.pos)) <= NEIGHBOURLY);
   if (near.length === 0) return null;
-  const { x, y } = pick(s.rng, near).pos, beside = [{ x: x - 1, y }, { x: x + 1, y }, { x, y: y + 1 }].filter(p => isWalkable(s, p) && !Object.values(s.characters).some(c => c.pos.x === p.x && c.pos.y === p.y));
+  const { x, y } = pick(s.rng, near).pos, beside = [{ x: x - 1, y }, { x: x + 1, y }, { x, y: y + 1 }].filter(p => isWalkable(s, p) && !atInn(s, p) && !Object.values(s.characters).some(c => c.pos.x === p.x && c.pos.y === p.y));
   return beside.length > 0 ? [{ type: 'move', to: pick(s.rng, beside) }, pause(s)] : null;
 }
 function stroll(s: WorldState): Action[] {
@@ -273,6 +273,6 @@ function stroll(s: WorldState): Action[] {
   const buildings: Building[] = Object.values(s.buildings);
   if (buildings.length === 0) return [wait];
   const r = footprint(s.rules, pick(s.rng, buildings)), free: Pos[] = [];
-  for (let y = r.y - 2; y < r.y + r.h + 2; y++) for (let x = r.x - 2; x < r.x + r.w + 2; x++) if (isWalkable(s, { x, y })) free.push({ x, y });
+  for (let y = r.y - 2; y < r.y + r.h + 2; y++) for (let x = r.x - 2; x < r.x + r.w + 2; x++) if (isWalkable(s, { x, y }) && !atInn(s, { x, y })) free.push({ x, y });
   return free.length > 0 ? [{ type: 'move', to: pick(s.rng, free) }, wait] : [wait];
 }
