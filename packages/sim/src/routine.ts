@@ -10,7 +10,7 @@ import { choosing, officeWith, townSite } from './offices';
 import { canPay, nextRoad, nextTile, paveRefusal, stonesWanted, tilePay } from './roads';
 import { STAKES, homeOn, meantFor, nextArea, useFor } from './plan';
 import { causeFor, has, isNewLand, reasonToBuild, siteOf } from './needs';
-import { canWorkOn, fee, isBuilder, isShared, missing, ready } from './sites';
+import { canWorkOn, fee, forAll, isBuilder, isShared, missing, ready } from './sites';
 import { int, pick } from './rng';
 import { atInn, evening, shelter } from './shelter';
 import { beside } from './upkeep';
@@ -53,7 +53,7 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!;
-  for (const habit of [heal, feed, rest, equip, sell, tend, choose, lead, raise, restock, repair, furnish, work, prepare, layRoad, helpTown, oddJob, stay, shelter, evening, visit, shore, stroll]) {
+  for (const habit of [heal, feed, rest, equip, sell, tend, choose, lead, raise, cashIn, restock, repair, furnish, work, prepare, layRoad, helpTown, oddJob, stay, shelter, evening, visit, shore, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
   }
@@ -300,6 +300,17 @@ function raise(s: WorldState, ch: Character): Action[] | null {
     return !at ? null : distance(ch.pos, r) <= 2 ? [{ type: 'wait', ticks: 200 }] : [{ type: 'move', to: at }, { type: 'wait', ticks: 200 }];
   }
   for (const [item, n] of lacks) { const o = cheapest(s, ch, item); if (o && o.unitPrice <= PLANK_WORTH && ch.coins > COMFORTABLE / 2) return buy(ch, o, n); }
+  return null;
+}
+/** Their builder waits to be paid and they cannot: what they carry from outside their own trade and do not need goes on sale, if it is only one. */
+function cashIn(s: WorldState, ch: Character): Action[] | null {
+  const b = isNewLand(s) && has(s, 'market') ? siteOf(s, ch) : undefined, asked = b?.site?.builder;
+  if (!b || b.ownerId !== ch.id || forAll(b) || !asked || asked === ch.id || ch.coins >= fee(s) || missing(s, b).length > 0) return null;
+  for (const item of new Set(ch.items.map(k => k.item))) {
+    if (products(s, ch).includes(item)) continue;
+    const spare = holds(s, ch, item) - (item === HANDY ? 1 : keep(s, ch, item));
+    if (spare > 0 && listed(s, ch, item) === 0) return [{ type: 'post_offer', side: 'sell', item, qty: spare, unitPrice: Math.max(1, Math.round(recentPrice(s, item) ?? askingPrice(ch, item))) }];
+  }
   return null;
 }
 /** Whatever the building still lacks and nobody sells: fetched, or made by hand. */
