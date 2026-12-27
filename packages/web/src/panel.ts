@@ -33,7 +33,11 @@ export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): s
     case 'worked': return `${a} finished work for ${b} and earned ${coins(d.wage)}`;
     case 'town_bought': return `The town bought ${some(d.qty, d.item)} from ${a} for ${coins(d.total)}${d.use === 'repair' ? ', for repairs' : ` and gave ${Number(d.qty) === 1 ? 'it' : 'them'} to ${b}`}`;
     case 'public_work': return `${a} fixed up the town ${pretty(d.kind)} for ${coins(d.wage)}`;
-    case 'site_marked': return `${a} marked out ground for a ${pretty(d.kind)}${d.why ? `, because ${d.why}` : ''}`;
+    case 'office_open': return d.by === 'vote' ? `The town is to choose a ${d.office}` : `A ${d.office} is to be drawn by lot`;
+    case 'office_closed': return `There is no ${d.office} any more`;
+    case 'nobody_chosen': return `Nobody was put forward as ${d.office}. The town is asked again`;
+    case 'elected': return `${a} is now the ${d.office}, ${d.votes ? `with ${d.votes} ${d.votes === 1 ? 'vote' : 'votes'}` : 'drawn by lot'}`;
+    case 'site_marked': return `${a} marked out ground for a ${pretty(d.kind)}${d.office ? ` for everyone, as ${d.office}` : ''}${d.why ? `, because ${d.why}` : ''}`;
     case 'builder_invited': return `${a} asked ${b} to come and build the ${pretty(d.kind)}`;
     case 'learned_building': return `${a} learned how to build from ${b}`;
     case 'building_built': return `${a} built a ${pretty(d.kind)}`;
@@ -58,7 +62,7 @@ export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): s
     case 'coins_minted': return `${coins(d.amount)} came into the world`;
     case 'coins_burned': return `${coins(d.amount)} left the world`;
     case 'law_announced': return `A new law is coming in ${d.days} ${d.days === 1 ? 'day' : 'days'}: ${d.title}`;
-    case 'petitioned': return `${a} speaks ${d.stance} "${d.title}": "${d.text}"`;
+    case 'petitioned': return d.office ? `${a} wants ${d.title}: "${d.text}"` : `${a} speaks ${d.stance} "${d.title}": "${d.text}"`;
     case 'law_amended': return `The law "${d.title}" is softened. ${d.reason}`;
     case 'law_delayed': return `The law "${d.title}" is put off by a minute`;
     case 'law_withdrawn': return `The law "${d.title}" is dropped. ${d.reason}`;

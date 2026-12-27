@@ -75,7 +75,8 @@ export class Director {
       case 'character_collapsed': if (a) this.collapsed.set(a, s.tick); return this.add(s, a, 50);
       case 'arrived': return this.add(s, a, 40, () => `${name(a)} has just come to town`);
       case 'recovered': if (a) this.collapsed.delete(a); return this.add(s, a, 15, () => `${name(a)} is back on their feet`);
-      case 'petitioned': return this.add(s, a, 40, () => `${name(a)} speaks ${d.stance} "${d.title}"`, true);
+      case 'petitioned': return this.add(s, a, 40, () => (d.office ? `${name(a)} wants ${d.title}` : `${name(a)} speaks ${d.stance} "${d.title}"`), true);
+      case 'elected': return this.add(s, a, 45, () => `${name(a)} is now the ${d.office}`);
       case 'law_announced': {
         const l = own(s.laws, String(d.law));
         if (l) for (const c of touchedBy(s, l)) this.add(s, c.id, 40, () => (own(s.laws, l.id) ? `${c.name} is ${doing(s, c)}. Coming ${inTime(l.effectTick - s.tick)}: "${l.title}"` : ''), true);

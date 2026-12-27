@@ -8,7 +8,8 @@ import { CURES, HANDIER, HANDY, trained, UNTRAINED, learn, mendsWith } from './t
 import { clampNeed, emit, limitNote, note, relate, runEffects } from './effects';
 import { RULE_WORK, WorkLimit, evalCond, evalExpr, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, wearTool } from './inventory';
-import { SITE_STEPS, isBuilder, isShared, pullDown, siteRefusal, workOn } from './sites';
+import { officeWith, townSite } from './offices';
+import { SITE_STEPS, forAll, isBuilder, isShared, pullDown, siteRefusal, workOn } from './sites';
 import { causeFor, feel, has, isNewLand } from './needs';
 import { buildingReach, frontReach, holderOf, inFront, isWhole, personReach, usable, type ActionKind } from './kinds';
 import { petition } from './laws';
@@ -116,7 +117,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       if ('siteId' in a) { const b = own(s.buildings, a.siteId); if (!b?.site) return 'bad_target';
         if (!a.inviteId) return siteRefusal(s, b, ch);
         const guest = own(s.characters, a.inviteId);
-        return !guest || guest === ch || !isBuilder(guest) ? 'bad_target' : guest.status === 'asleep' ? 'asleep' : b.ownerId === ch.id || isShared(b.kind) ? null : 'not_allowed'; }
+        return !guest || guest === ch || !isBuilder(guest) ? 'bad_target' : guest.status === 'asleep' ? 'asleep' : b.ownerId === ch.id || forAll(b) ? null : 'not_allowed'; }
       if ('repairId' in a) {
         const b = own(s.buildings, a.repairId);
         if (!b || b.site) return 'bad_target';
@@ -130,6 +131,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       }
       const r = own(s.rules.buildings, a.kind);
       if (!r || (isNewLand(s) && !a.why)) return 'invalid';
+      if (a.town) { if (a.kind === 'house' || a.kind === 'hut') return 'invalid'; if (!officeWith(s, ch.id, 'build')) return 'not_allowed'; if (townSite(s)) return 'invalid'; }
       const site = footprint(s.rules, { kind: a.kind, pos: a.at });
       // The builder may be standing on the site; they step off it before starting.
       const others = { ...s, characters: Object.fromEntries(Object.entries(s.characters).filter(([id]) => id !== ch.id)) };
@@ -150,6 +152,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         if (b.kind === 'house' && owner && (!before || before.kind === 'hut')) { owner.homeId = b.id; if (before) pullDown(s, before); }
         // What everyone uses belongs to nobody, unless a town of the old kind has it otherwise.
         if (isNewLand(s) && isShared(b.kind)) b.ownerId = null;
+        delete b.forTown;
         c.targetId = b.id; c.args = { kind: b.kind };
         return;
       }
@@ -169,8 +172,8 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       }
       // What really happened is written down, rather than what they say about it.
       const id = newId(s, 'b'), why = (isNewLand(s) && causeFor(s, ch, a.kind)) || a.why;
-      s.buildings[id] = { id, kind: a.kind, pos: { ...a.at }, ownerId: ch.id, condition: 100, site: { step: 0, has: {} }, ...(why ? { why } : {}) };
-      note({ ...c, targetId: id }, 'site_marked', { kind: a.kind, ...(why ? { why } : {}) });
+      s.buildings[id] = { id, kind: a.kind, pos: { ...a.at }, ownerId: a.town ? null : ch.id, condition: 100, site: { step: 0, has: {} }, ...(why ? { why } : {}), ...(a.town ? { forTown: true as const } : {}) };
+      note({ ...c, targetId: id }, 'site_marked', { kind: a.kind, ...(a.town ? { office: s.rules.offices![officeWith(s, ch.id, 'build')!]!.name } : {}), ...(why ? { why } : {}) });
       return 'reported';
     },
   },

@@ -14,7 +14,7 @@ export const ActionSchema = z.union([
   z.strictObject({ type: z.literal('move'), to: pos }),
   z.strictObject({ type: z.literal('gather'), targetId: id }),
   z.strictObject({ type: z.literal('craft'), recipe: z.string().max(40), targetId: id.nullable() }),
-  z.strictObject({ type: z.literal('build'), kind: z.string().max(40), at: pos, why: z.string().min(1).max(120).optional() }),
+  z.strictObject({ type: z.literal('build'), kind: z.string().max(40), at: pos, why: z.string().min(1).max(120).optional(), town: z.literal(true).optional() }),
   z.strictObject({ type: z.literal('build'), siteId: id, inviteId: id.optional() }),
   z.strictObject({ type: z.literal('build'), repairId: id }),
   z.strictObject({ type: z.literal('build'), furnishId: id }),
@@ -30,6 +30,8 @@ export const ActionSchema = z.union([
   z.strictObject({ type: z.literal('befriend'), targetId: id }),
   z.strictObject({ type: z.literal('hunt'), targetId: id }),
   z.strictObject({ type: z.literal('petition'), lawId: id, stance: z.enum(['for', 'against']), text }),
+  /** Whom they want in an office, and why. */
+  z.strictObject({ type: z.literal('petition'), officeId: id, choiceId: id, text }),
   z.strictObject({ type: z.literal('wait'), ticks: z.number().int().min(1).max(3000) }),
 ]);
 export type Action = z.infer<typeof ActionSchema>;

@@ -97,8 +97,16 @@ export function applyLaw(s: WorldState, events: WorldEvent[], input: LawInput): 
 }
 
 export const petition: ActionKind<'petition'> = {
-  check: (s, _ch, a) => (own(s.laws, a.lawId) ? null : 'bad_target'),
+  check: (s, ch, a) => {
+    if ('lawId' in a) return own(s.laws, a.lawId) ? null : 'bad_target';
+    const r = own(s.rules.offices, a.officeId), whom = own(s.characters, a.choiceId);
+    return !r || r.chosenBy !== 'vote' || !own(s.offices, a.officeId) || !whom || whom.lodged ? 'bad_target' : whom === ch ? 'invalid' : null;
+  },
   finish: (c, ch, a) => {
+    if (!('lawId' in a)) {
+      c.state.offices![a.officeId]!.votes[ch.id] = a.choiceId;
+      return note({ ...c, targetId: a.choiceId }, 'petitioned', { office: a.officeId, title: `${c.state.characters[a.choiceId]!.name} as ${c.state.rules.offices![a.officeId]!.name}`, stance: 'for', text: a.text });
+    }
     const l: Law = c.state.laws[a.lawId]!, by: Id = ch.id;
     l.petitions = [...l.petitions.filter(p => p.by !== by), { by, stance: a.stance, text: a.text, tick: c.state.tick }];
     note(c, 'petitioned', { law: l.id, title: l.title, stance: a.stance, text: a.text });

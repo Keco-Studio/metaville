@@ -90,7 +90,7 @@ const bundle = (x: unknown): unknown => (isObject(x) ? { item: x.item ?? null, q
 function readAction(s: WorldState, id: Id, raw: Loose & { type: ActionName }): Action | { missing: string } | string {
   if (!s.rules.actions[raw.type].enabled) return 'not allowed by the laws';
   // Two actions come in more than one form, told apart by one field.
-  const form = (['accept', 'siteId', 'repairId', 'furnishId'] as const).find(k => Object.hasOwn(raw, k)), forms = ActionSchema.options.filter(o => o.shape.type.value === raw.type);
+  const form = (['accept', 'officeId', 'siteId', 'repairId', 'furnishId'] as const).find(k => Object.hasOwn(raw, k)), forms = ActionSchema.options.filter(o => o.shape.type.value === raw.type);
   const schema = forms.find(o => form && form in o.shape) ?? forms[0]!;
   const x: Loose = {};
   for (const k of Object.keys(schema.shape)) if (Object.hasOwn(raw, k)) x[k] = raw[k];
@@ -124,7 +124,7 @@ function unknownName(s: WorldState, a: Action): string | undefined {
     case 'talk': return lacks(a.targetId, s.characters);
     case 'work_for': return a.employerId === 'treasury' ? undefined : lacks(a.employerId, s.characters);
     case 'befriend': case 'hunt': return lacks(a.targetId, s.creatures);
-    case 'petition': return lacks(a.lawId, s.laws);
+    case 'petition': return 'lawId' in a ? lacks(a.lawId, s.laws) : lacks(a.officeId, s.offices ?? {}) ?? lacks(a.choiceId, s.characters);
     default: return undefined;
   }
 }

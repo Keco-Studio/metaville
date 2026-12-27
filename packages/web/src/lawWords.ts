@@ -8,7 +8,7 @@ const VALUES: Record<string, string> = {
   'health.cold_percent': 'Chance of a cold, in percent', 'move.ticks_per_tile': 'Time for each step', 'nature.growth': 'How fast things grow (1: as usual)',
   'offer.days': 'Days an offer stays at the market', 'work.public_wage': 'Wage for work for the town', 'town.spend_percent': 'Share of its money the town may spend, in percent',
 };
-const KINDS: Record<string, string> = { items: 'item', nodes: 'thing to gather from', recipes: 'recipe', buildings: 'building', species: 'creature' };
+const KINDS: Record<string, string> = { items: 'item', nodes: 'thing to gather from', recipes: 'recipe', buildings: 'building', species: 'creature', offices: 'office' };
 const EVENTS: Record<string, string> = {
   day_start: 'every morning', hour_start: 'every hour', character_day: 'every person, once a day', item_gathered: 'everything gathered', item_crafted: 'everything made', item_eaten: 'everything eaten',
   item_sold: 'every item sold', talked: 'every talk', building_built: 'every new building', character_collapsed: 'everyone who collapses',

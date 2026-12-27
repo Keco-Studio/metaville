@@ -21,8 +21,9 @@ export function applyChanges(r: RuleSet, changes: RuleChange[]): ParsedRules {
     if (c.to === undefined) { errors.push(`${name}: "to" is missing`); continue; }
     if (c.to === null && entryNow(r, c) === undefined) { errors.push(`${name}: there is no "${c.key}" to remove`); continue; }
     if (c.in !== 'triggers') {
-      const table = out[c.in] as Record<string, unknown>;
+      const table = (out[c.in] ??= {} as never) as Record<string, unknown>;
       if (c.to === null) delete table[c.key]; else table[c.key] = c.to;
+      if (c.in === 'offices' && Object.keys(table).length === 0) delete out.offices;
       continue;
     }
     const i = out.triggers.findIndex(t => t.id === c.key);

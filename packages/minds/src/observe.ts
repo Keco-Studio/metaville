@@ -1,5 +1,5 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Building, type Character, type Id, type Law, type Offer, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { beastBy, SITE_STEPS, has, isBuilder, isShared, missing, placeFor, reasonToBuild, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
+import { beastBy, SITE_STEPS, has, choosing, forAll, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
 
 export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[]; /** Coins and goods handed over for nothing back, within a day. */ paid?: string[] };
@@ -76,6 +76,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
     section('Others in town', [people.filter(c => !seen.has(c.id)).slice(0, 24).map(c => `${nameOf(s, c.id)} (${c.id}${c.status === 'asleep' ? ', asleep' : ''})`).join(', ')]),
     section('How people are', [inNeed(s, id)]),
     section('Places in town', Object.values(s.buildings).filter(b => b.kind !== 'house' && b.kind !== 'hut' && !b.site).slice(0, PLACES).map(b => `${placeName(s, b.id, id)} (${b.id}), at x ${b.pos.x}, y ${b.pos.y}, ${far(b.pos)} tiles${barred(s, me, b) ? `, for ${nameOf(s, b.ownerId!)} only` : ''}`)),
+    offices(s, me),
     building(s, me),
     market(s, me),
     section('Within reach', [
@@ -98,21 +99,32 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
 /** Isolde was wounded seven times in a day: always told of the nearest ore, and never that a beast lay beside it. */
 const safeFirst = (s: WorldState, nodes: ResourceNode[]): ResourceNode[] => [...nodes.filter(n => !beastBy(s, n.pos)), ...nodes.filter(n => beastBy(s, n.pos))];
 const beside = (s: WorldState, p: Pos): string => { const a = beastBy(s, p); return a ? `, but a ${kindName(a.species)} is beside it` : ''; };
+/** Who decides for everyone, if the laws let anybody, and what this one can do about it. */
+function offices(s: WorldState, me: Character): string {
+  return section('Who decides for the town', Object.entries(s.offices ?? {}).flatMap(([k, o]) => {
+    const r = own(s.rules.offices, k); if (!r) return [];
+    const mine = o.holders.includes(me.id), names = o.holders.map(id => nameOf(s, id)).join(' and '), title = quoted(r.name, 40), votes = tally(s, o).slice(0, 4), my = own(o.votes, me.id);
+    const now = o.holders.length === 0 ? 'Nobody holds it.' : `${mine && o.holders.length === 1 ? 'You' : names} ${mine && o.holders.length === 1 ? 'hold' : o.holders.length > 1 ? 'hold' : 'holds'} it.`, plan = mine ? townPlan(s, me) : null, site = townSite(s);
+    const vote = r.chosenBy === 'vote' && s.rules.actions.petition.enabled && `${choosing(s, o) ? `The votes are counted ${inTime(o.until - s.tick)}.` : 'More than half of the town together can put somebody else there at any time.'} So far: ${votes.map(([id, n]) => `${n} for ${nameOf(s, id)}`).join(', ') || 'no votes'}. ${my ? `You are for ${nameOf(s, my)}.` : `Say whom you want, for a true reason of your own, never yourself: {"type":"petition","officeId":"${k}","choiceId":"c4","text":"why"}`}`;
+    return [`${title}${r.about ? `, "${quoted(r.about, 160)}"` : ''}: ${now}${vote ? ` ${vote}` : ''}`,
+      mine && `You are the ${title}: you may have one thing at a time built that belongs to everyone, and the town pays the builder.${site ? ` The ${kindName(site.kind)} is being built now.` : plan ? ` People lack a ${kindName(plan.kind)}: ${plan.why}. Mark out the ground, there or elsewhere: ${JSON.stringify(plan)}` : ' Nothing is lacking badly enough now.'}`];
+  }));
+}
 /** What somebody has a reason to build, and how far along what they have to do with is. */
 function building(s: WorldState, me: Character): string {
   if (!s.rules.actions.build.enabled) return '';
   const lines: string[] = [], wage = Number(s.rules.values['work.public_wage']), write = (a: object): string => JSON.stringify({ type: 'build', ...a });
   const reason = siteOf(s, me) ? null : reasonToBuild(s, me), at = reason && placeFor(s, me, reason.kind);
   if (reason && at) lines.push(`You have a reason to build a ${kindName(reason.kind)}: ${reason.why}. It takes ${list(Object.entries(s.rules.buildings[reason.kind]!.cost))}, which can come later. Mark out the ground: ${write({ kind: reason.kind, at, why: reason.why })}`);
-  const sites = Object.values(s.buildings).filter(b => b.site && (b.ownerId === me.id || isShared(b.kind) || b.site.builder === me.id)).slice(0, SITES);
+  const sites = Object.values(s.buildings).filter(b => b.site && (b.ownerId === me.id || forAll(b) || b.site.builder === me.id)).slice(0, SITES);
   for (const b of sites) {
-    const { step, builder } = b.site!, lacks = missing(s, b), no = siteRefusal(s, b, me), guest = own(s.characters, builder ?? null), its = b.ownerId === me.id ? `Your ${kindName(b.kind)}` : isShared(b.kind) || !b.ownerId ? `The ${kindName(b.kind)}` : `${nameOf(s, b.ownerId)}'s ${kindName(b.kind)}`;
+    const { step, builder } = b.site!, lacks = missing(s, b), no = siteRefusal(s, b, me), guest = own(s.characters, builder ?? null), its = b.ownerId === me.id ? `Your ${kindName(b.kind)}` : forAll(b) || !b.ownerId ? `The ${kindName(b.kind)}` : `${nameOf(s, b.ownerId)}'s ${kindName(b.kind)}`;
     const next = !no ? `Go on with it: ${write({ siteId: b.id })}`
       : no === 'no_item' ? (builder === me.id ? 'Wait until it is there.' : 'Bring some of that.')
       : no === 'no_coins' ? `${nameOf(s, b.ownerId!)} cannot pay you now.`
       : guest && b.ownerId === me.id && me.coins < wage ? `${nameOf(s, guest.id)} is to build it. You cannot pay them: each step costs ${wage} coins and you have ${me.coins}. Earn some first.`
       : guest ? `${nameOf(s, guest.id)} is to build it. Stay beside it while they work, and you learn to build.` : askBuilder(s, me, b, write);
-    lines.push(`${its} (${b.id}): ${step} of ${SITE_STEPS} steps done.${lacks.length > 0 ? ` It still needs ${list(lacks)}.` : ' Everything for it is there.'}${builder === me.id && b.ownerId !== me.id ? ` ${isShared(b.kind) ? 'The town' : nameOf(s, b.ownerId!)} asked you to build it, for ${wage} coins a step.` : ''} ${next}`);
+    lines.push(`${its} (${b.id}): ${step} of ${SITE_STEPS} steps done.${lacks.length > 0 ? ` It still needs ${list(lacks)}.` : ' Everything for it is there.'}${builder === me.id && b.ownerId !== me.id ? ` ${forAll(b) ? 'The town' : nameOf(s, b.ownerId!)} asked you to build it, for ${wage} coins a step.` : ''} ${next}`);
   }
   return section('Building', lines);
 }
@@ -120,7 +132,7 @@ const list = (all: [string, number][]): string => all.map(([i, n]) => `${n} ${i}
 /** For who has all the materials and does not know how. */
 function askBuilder(s: WorldState, me: Character, b: Building, write: (a: object) => string): string {
   const who = Object.values(s.characters).filter(c => c.id !== me.id && isBuilder(c) && c.status === 'awake').sort((x, y) => distance(tile(x.pos), tile(me.pos)) - distance(tile(y.pos), tile(me.pos))).slice(0, EACH);
-  return `You have not learned to build. ${who.length === 0 ? 'Nobody who can is awake.' : `${who.map(c => `${nameOf(s, c.id)} (${c.id})`).join(' and ')} can. Ask, for ${s.rules.values['work.public_wage']} coins a step${isShared(b.kind) ? ', which the town pays' : ''}: ${write({ siteId: b.id, inviteId: who[0]!.id })}`}`;
+  return `You have not learned to build. ${who.length === 0 ? 'Nobody who can is awake.' : `${who.map(c => `${nameOf(s, c.id)} (${c.id})`).join(' and ')} can. Ask, for ${s.rules.values['work.public_wage']} coins a step${forAll(b) ? ', which the town pays' : ''}: ${write({ siteId: b.id, inviteId: who[0]!.id })}`}`;
 }
 
 /** What something goes for now: the cheapest on the market, or else what it sold for lately. */

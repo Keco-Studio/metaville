@@ -137,6 +137,8 @@ export class Minds {
       case 'trade_proposed': tell(e.targetId, `${name(e.actorId)} proposed a trade.`); break;
       case 'work_proposed': tell(e.targetId, `${name(e.actorId)} asked you for work.`); break;
       case 'builder_invited': tell(e.targetId, `${name(e.actorId)} asked you to come and build.`); break;
+      case 'elected': tell(e.actorId, `You were chosen as ${quoted(String(e.data.office), 40)}.`); break;
+      case 'office_open': if (e.data.by === 'vote') for (const id in s.characters) tell(id, `The town is to choose a ${quoted(String(e.data.office), 40)}.`); break;
       case 'learned_building': tell(e.actorId, 'You have learned to build.'); break;
       case 'recovered': tell(e.actorId, 'You have just recovered from a collapse.'); break;
       case 'character_collapsed': {

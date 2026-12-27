@@ -1,4 +1,5 @@
 import { own, type Building, type Character, type WorldState } from '@metaville/shared';
+import { townSite } from './offices';
 import { usable } from './kinds';
 
 // Nobody builds out of nowhere. What went badly for people is counted as it happens, and only that is a reason to build.
@@ -27,6 +28,14 @@ const TRADES: Record<string, [kind: string, trouble: string, times: number, why:
 
 const badNights = (nights: number, wet: number): string => `${nights} bad nights in a hut${wet ? `, ${wet} of them with the rain coming in` : ''}`;
 const noMarket = (stuck: number): string => `${stuck} people have goods and nowhere to sell them`;
+
+/** What people do without, as it really happened, whether or not it is enough yet for somebody to act. */
+export function lacks(s: WorldState): string[] {
+  if (!isNewLand(s)) return [];
+  const stuck = people(s, 'unsold'), nights = together(s, 'rough_night');
+  return [...(stuck > 0 && !begun(s, 'market') ? [noMarket(stuck)] : []), ...(nights > 0 ? [badNights(nights, together(s, 'wet_night'))] : []),
+    ...Object.values(TRADES).flatMap(([kind, trouble, , why]) => { const n = together(s, trouble); return n > 0 && !begun(s, kind) ? [why(n)] : []; })];
+}
 
 export type Reason = { kind: string; why: string };
 /** What someone has a reason to begin now, and the reason. */
@@ -63,5 +72,6 @@ export function causeFor(s: WorldState, ch: Character, kind: string): string | n
 export function siteOf(s: WorldState, ch: Character): Building | undefined {
   let mine: Building | undefined;
   for (const id in s.buildings) { const b = s.buildings[id]!; if (!b.site) continue; if (b.kind === 'market' && had(ch, 'unsold') > 0) return b; if (b.ownerId === ch.id) mine ??= b; }
-  return mine;
+  // What is being built for everyone is everyone's work, after their own.
+  return mine ?? townSite(s);
 }

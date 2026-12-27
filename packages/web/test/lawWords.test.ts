@@ -8,6 +8,7 @@ test('a change of a number says what it is about, what it is today and what it w
   expect(lawWords({ in: 'values', key: 'property.enforced', to: false, was: true })).toBe('Property is protected: yes → no');
   expect(lawWords({ in: 'values', key: 'luck.bonus', to: 2, was: null })).toBe('New value, luck.bonus: 2'); expect(lawWords({ in: 'values', key: 'luck.bonus', to: null, was: 2 })).toBe('Removes the value luck.bonus');
 });
+test('a new office is told in words', () => expect(lawWords({ in: 'offices', key: 'planner', to: { name: 'Planner', chosenBy: 'vote', seats: 1, days: 7, powers: ['build'], about: 'Plans the town.' }, was: null })).toBe('New office, Planner: Plans the town.'));
 test('every value the town starts with has words of its own', () => { for (const [key, was] of Object.entries(r.values)) expect(lawWords({ in: 'values', key, to: was, was })).not.toContain(key); });
 test('a changed thing says only what is different about it', () => {
   const bread = r.items.bread!, house = r.buildings.house!, meal = r.recipes.meal!;

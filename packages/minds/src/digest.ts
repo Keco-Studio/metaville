@@ -1,6 +1,6 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, own, type Law, type RuleChange, type WorldState } from '@metaville/shared';
-import type { Measures } from '@metaville/sim';
-import { oneLine, quoted } from './observe';
+import { lacks, townSite, type Measures } from '@metaville/sim';
+import { kindName, oneLine, quoted } from './observe';
 
 export type PastLaw = {
   law: Law; outcome: 'enacted' | 'withdrawn' | 'refused' | 'failed' | 'repealed'; tick: number;
@@ -16,7 +16,7 @@ export type Digest = {
 };
 
 /** Letters for each part. Together with the titles they stay under 40,000. */
-const ROOM = { rules: 14_000, numbers: 3000, people: 8000, land: 2000, pending: 5000, past: 3500, events: 2500, reviews: 1000 };
+const ROOM = { deciding: 1200, rules: 14_000, numbers: 3000, people: 7000, land: 2000, pending: 5000, past: 3500, events: 2500, reviews: 1000 };
 
 /** As many lines as there is room for, from the top, and how many were left out. */
 function part(title: string, lines: string[], room: number, none = 'None.'): string {
@@ -115,6 +115,12 @@ export function rhythm(s: WorldState, reviews: { tick: number; text: string }[],
   ].join(' ');
 }
 
+function deciding(s: WorldState): string[] {
+  const held = Object.entries(s.offices ?? {}).map(([k, o]) => `${quoted(own(s.rules.offices, k)?.name ?? k, 40)}: ${o.holders.map(id => quoted(own(s.characters, id)?.name ?? 'someone', 30)).join(', ') || 'nobody yet'}, until ${span(Math.max(0, o.until - s.tick))} from now; ${Object.keys(o.votes).length} have said whom they want.`), site = townSite(s);
+  return [...(held.length > 0 ? held : ['Nobody decides for the town. What everyone would use is only built when one person wants it for themselves.']),
+    ...(site ? [`Being built for everyone: a ${kindName(site.kind)}, ${site.site!.step} of 5 steps done.`] : []), ...lacks(s).map(x => `- ${x}`)];
+}
+
 /** Everything the world mind is told of the town, in at most 40,000 letters. What changes least comes first, so DeepSeek can reuse it. */
 export function digestText(s: WorldState, d: Digest): string {
   const people = Object.values(s.characters).map(c => `${quoted(c.name, 30)} (${c.id}), ${quoted(c.job, 30)}: food ${Math.round(c.needs.fed)}, health ${Math.round(c.needs.health)}, ${c.coins} coins${c.status === 'collapsed' ? ', collapsed' : ''}`);
@@ -126,6 +132,7 @@ export function digestText(s: WorldState, d: Digest): string {
     part('Now', [`Day ${dayOf(s.tick)}, ${hourOf(s.tick)}:00. It is ${s.season}, and the weather is ${s.weather.kind}.`, ...coming], 500),
     part('The town in numbers', numbers(d), ROOM.numbers),
     part('Land', land(s), ROOM.land),
+    part('Who decides, and what people do without', deciding(s), ROOM.deciding),
     part('People', people, ROOM.people),
     part('Coming laws', pendingLines(s, d.pending), ROOM.pending),
     part('What happened since your last review', latest(d.events.map(e => `- ${oneLine(e, 300)}`)), ROOM.events, 'Nothing worth telling.'),

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Id } from './world';
 
-export const RULE_SECTIONS = ['values', 'items', 'nodes', 'recipes', 'buildings', 'species', 'actions', 'triggers'] as const;
+export const RULE_SECTIONS = ['values', 'items', 'nodes', 'recipes', 'buildings', 'species', 'actions', 'triggers', 'offices'] as const;
 export type RuleSection = (typeof RULE_SECTIONS)[number];
 /** Replaces one whole entry of the rules. `to: null` removes it. */
 export const RuleChangeSchema = z.strictObject({

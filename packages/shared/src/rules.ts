@@ -94,6 +94,12 @@ const actions = z.strictObject(
 const recordOf = <T extends z.ZodType>(k: z.ZodString, v: T) =>
   z.record(k, v).refine(r => Object.keys(r).length <= 200, 'at most 200 entries');
 
+/** What someone who holds an office may do. build: have something built that belongs to everyone. */
+export const OFFICE_POWERS = ['build'] as const;
+export type OfficePower = (typeof OFFICE_POWERS)[number];
+/** Somebody decides for the town: how many, how they are chosen, for how many days, and what they may do. */
+const OfficeSchema = z.strictObject({ name: label, chosenBy: z.enum(['vote', 'lot']), seats: positive.max(5), days: positive.max(30), powers: z.array(z.enum(OFFICE_POWERS)).min(1).max(OFFICE_POWERS.length), about: z.string().min(1).max(160).optional() });
+
 export const RuleSetSchema = z.strictObject({
   values: recordOf(key, z.union([num, z.boolean()])),
   items: recordOf(id, z.strictObject({
@@ -114,6 +120,8 @@ export const RuleSetSchema = z.strictObject({
   triggers: z.array(z.strictObject({
     id, on: z.enum(TRIGGER_EVENTS), when: CondSchema, effects: z.array(EffectSchema).max(500),
   })).max(100),
+  /** There are none until a law makes one. */
+  offices: z.record(id, OfficeSchema).refine(r => Object.keys(r).length <= 5, 'at most 5 offices').optional(),
 });
 export type RuleSet = z.infer<typeof RuleSetSchema>;
 

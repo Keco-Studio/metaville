@@ -32,6 +32,8 @@ export type Character = {
   /** The day each price was last raised after selling out. */
   raised?: Record<string, number>;
   skills: Record<string, number>;
+  /** Steps of building they did with their own hands. */
+  built?: number;
   relationships: Record<Id, number>;
   status: 'awake' | 'asleep' | 'collapsed';
   driver: Driver;
@@ -61,7 +63,8 @@ export type ActiveAction = { action: Action; path: Pos[]; phase: 'walking' | 'do
 /** ownerId null means public. */
 export type Building = { id: Id; kind: string; pos: Pos; ownerId: Id | null; condition: number; /** Pieces of furniture beyond the plainest, in a home. */ comfort?: number;
   /** Still being built: how many steps are done, and what has been brought. Gone once it is finished. */ site?: { step: number; has: Record<string, number>; /** The builder who was asked to raise it. */ builder?: Id; /** Who has brought something for it. */ hands?: Id[] };
-  /** What made somebody begin it. */ why?: string };
+  /** What made somebody begin it. */ why?: string;
+  /** Built for everyone, at the word of whoever decides for the town. */ forTown?: true };
 export type ResourceNode = { id: Id; kind: string; pos: Pos; amount: number; ownerId: Id | null; /** A plot that is still grass, or dug and not sown. Nothing grows there yet. */ tilled?: 'grass' | 'dug' };
 export type Creature = { id: Id; species: string; pos: Pos; ownerId: Id | null; /** A beast that has just struck keeps its distance until this tick. */ calmUntil?: number };
 /** `day` is when it was dropped. */
@@ -78,6 +81,9 @@ export type Proposal = {
   items: Stack[]; coins: number; expiresTick: number;
 };
 export type Sale = { tick: number; item: string; qty: number; unitPrice: number };
+
+/** Who holds an office, until when, and whom people want in it. */
+export type OfficeState = { holders: Id[]; until: number; votes: Record<Id, Id> };
 
 export type WorldState = {
   schema: 1;
@@ -97,6 +103,8 @@ export type WorldState = {
   proposals: Record<Id, Proposal>;
   /** Announced and not yet in force. */
   laws: Record<Id, Law>;
+  /** By the key of the rule. Left out while there are none. */
+  offices?: Record<string, OfficeState>;
   /** The last 500. */
   sales: Sale[];
   treasury: number;

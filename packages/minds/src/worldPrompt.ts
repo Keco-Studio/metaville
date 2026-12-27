@@ -64,6 +64,7 @@ Each change is {"in":section,"key":name,"to":the whole new entry}. "to":null rem
 - species: name, habitat (${TERRAINS.filter(t => t !== 'wall' && t !== 'water').join(', ')}), eats, drops, helps (a skill), and for a beast fierce (health it takes, at most 60)
 - actions: only these exist: ${ACTION_NAMES.join(', ')}. Each has enabled, ticks, requires, coins, effects.
 - triggers: {"id":same as key,"on":event,"when":condition,"effects":[...]}. Events: ${TRIGGER_EVENTS.join(', ')}.
+- offices: who decides for the town, if anybody should: name, chosenBy (vote or lot), seats (at most 5), days (at most 30), powers (only ["build"]: to have things built for everyone, one at a time, the builder paid by the town), about. Whether there is one, what it is called and how it is chosen is up to you. People vote and give reasons; more than half can replace whoever holds a single seat.
 New items, nodes, buildings and species should say what they are in "about" (at most 160 letters). New nodes, buildings and species also have a "look": {"shape":..,"colour":"#rrggbb","accent":"#rrggbb"}. Shapes of nodes: ${LOOKS.nodes.join(', ')}; of buildings: ${LOOKS.buildings.join(', ')}; of species: ${LOOKS.species.join(', ')}.
 In all at most 60 items, 40 recipes, 20 species and 20 kinds of building. 5 ticks are a second, 3000 an hour of the town, 72000 a day.
 

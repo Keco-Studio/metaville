@@ -21,7 +21,12 @@ export function townNews(s: WorldState, events: WorldEvent[]): string[] {
       case 'arrived': out.push(`${quoted(String(d.name), 30)} came to live in town.`); break;
       case 'left': out.push(`${quoted(String(d.name), 30)} left town.`); break;
       case 'character_collapsed': out.push(`${who(e.actorId)} collapsed.`); break;
-      case 'site_marked': out.push(`${who(e.actorId)} began a ${d.kind}${d.why ? `, because ${quoted(String(d.why), 120)}` : ''}.`); break;
+      case 'office_open': out.push(`People are asked who shall be ${quoted(String(d.office), 40)}.`); break;
+      case 'office_closed': out.push(`There is no ${quoted(String(d.office), 40)} any more.`); break;
+      case 'nobody_chosen': out.push(`Nobody was put forward as ${quoted(String(d.office), 40)}.`); break;
+      case 'elected': out.push(`${who(e.actorId)} was chosen as ${quoted(String(d.office), 40)}${d.votes ? ` with ${d.votes} ${d.votes === 1 ? 'vote' : 'votes'}` : ' by lot'}.`); break;
+      case 'petitioned': if (d.office && !d.hidden) out.push(`${who(e.actorId)} wants ${quoted(String(d.title), 80)}: "${quoted(String(d.text), 120)}"`); break;
+      case 'site_marked': out.push(`${who(e.actorId)} began a ${d.kind}${d.office ? ` for everyone, as ${quoted(String(d.office), 40)}` : ''}${d.why ? `, because ${quoted(String(d.why), 120)}` : ''}.`); break;
       case 'learned_building': out.push(`${who(e.actorId)} learned to build from ${who(e.targetId)}.`); break;
       case 'building_built': out.push(`${who(e.actorId)} built a ${d.kind}.`); break;
       case 'befriended': out.push(`${who(e.actorId)} made friends with a ${d.species}.`); break;

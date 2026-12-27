@@ -27,7 +27,9 @@ export function ready(s: WorldState, b: Building): boolean {
 const fee = (s: WorldState): number => num(s.rules, 'work.public_wage');
 /** Who pays an invited builder: whoever is building, or the town for what everyone will use. */
 const paysFor = (s: WorldState, b: Building, by: Character): Character | 'town' | null =>
-  b.site!.builder !== by.id || b.ownerId === by.id ? null : isShared(b.kind) ? 'town' : own(s.characters, b.ownerId) ?? null;
+  b.site!.builder !== by.id || b.ownerId === by.id ? null : forAll(b) ? 'town' : own(s.characters, b.ownerId) ?? null;
+/** Built for everyone, whoever began it. */
+export const forAll = (b: Building): boolean => isShared(b.kind) || b.forTown === true;
 export const isShared = (kind: string): boolean => kind === 'market' || kind === 'well';
 
 /** Why they can do nothing there now, or null if they can. */
@@ -52,7 +54,7 @@ export function workOn(s: WorldState, b: Building, by: Character): { brought: nu
   const payer = paysFor(s, b, by), wage = fee(s), learned: Id[] = [];
   if (!ready(s, b) || !mayRaise(by) || (payer && payer !== 'town' && payer.coins < wage)) return { brought, stepped: false, learned };
   if (payer === 'town') { if (s.treasury >= wage) moveCoins(s, { kind: 'treasury' }, holderOf(by), wage); } else if (payer) moveCoins(s, holderOf(payer), holderOf(by), wage);
-  b.site!.step++;
+  b.site!.step++; by.built = (by.built ?? 0) + 1;
   // Whoever is building it or brought something for it, and stays to lend a hand, learns by that. Passing by teaches nothing.
   for (const p of Object.values(s.characters)) {
     if (p === by || (p.id !== b.ownerId && !b.site!.hands?.includes(p.id)) || (isBuilder(p) || p.status !== 'awake' || distance(p.pos, footprint(s.rules, b)) > BESIDE)) continue;
