@@ -1,5 +1,5 @@
 import { AREA_NAMES, type AreaView } from '@metaville/shared';
-import { TICKS_PER_DAY, own, type CharacterView, type Creature, type Disaster, type Id, type Look, type Pile, type Pos, type Season, type ServerMessage, type Weather } from '@metaville/shared';
+import { TICKS_PER_DAY, own, sizeOf, type CharacterView, type Creature, type Disaster, type Id, type Look, type Pile, type Pos, type Season, type ServerMessage, type Weather } from '@metaville/shared';
 import Phaser from 'phaser';
 import { densityFor, fitTown } from './frame';
 import { leap, roost } from './pets';
@@ -257,7 +257,7 @@ export class TownScene extends Phaser.Scene {
         { flat: n.kind === 'fishing_spot', moves: ['tree', 'herb_patch', 'fishing_spot'].includes(n.kind) && !(n.kind === 'tree' && part === 0), tall: n.kind === 'tree', note: String(part), foot: n.kind === 'rock' || n.kind === 'ore_vein' ? 7 : 3 });
     }
     for (const b of t.buildings) {
-      const d = own(w.sizes, b.kind) ?? { w: 1, h: 1, look: undefined }, id = `building-${b.id}`, broken = b.condition <= 0, block = this.blocks.find(k => k.x === b.pos.x && k.y === b.pos.y)!;
+      const d = { ...sizeOf(w.sizes, b), look: own(w.sizes, b.kind)?.look }, id = `building-${b.id}`, broken = b.condition <= 0, block = this.blocks.find(k => k.x === b.pos.x && k.y === b.pos.y)!;
       seen.add(id);
       const trade = b.kind === 'house' ? w.characters.find(c => c.id === b.ownerId)?.job : undefined;
       const step = b.site?.step, draw = (): string => step !== undefined ? this.pics.site(b.kind, d.w, d.h, step) : this.pics.building(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade), { base, smoke, sails, door } = (draw(), extraOf(draw()));
@@ -303,7 +303,7 @@ export class TownScene extends Phaser.Scene {
     i.setData('own', own).setTint(part(16) | part(8) | part(0));
   }
   private placeBlocks(t: Pick<Things, 'buildings'>): void {
-    this.blocks = t.buildings.map(b => { const d = this.world!.sizes[b.kind] ?? { w: 1, h: 1 }; return { ...b.pos, w: d.w, h: d.h, depth: DEPTH.standing + (b.pos.y + d.h / 2) * TH }; });
+    this.blocks = t.buildings.map(b => { const d = sizeOf(this.world!.sizes, b); return { ...b.pos, w: d.w, h: d.h, depth: DEPTH.standing + (b.pos.y + d.h / 2) * TH }; });
   }
   /** What is nearer the viewer is drawn later. Beside a building that depends on which side of it you are, not only on how far down. */
   private depthAt(x: number, y: number): number {
@@ -364,7 +364,7 @@ export class TownScene extends Phaser.Scene {
 
   private addPets(w: World): void {
     w.buildings.filter(b => b.kind === 'house').slice(0, 7).forEach((b, i) => {
-      const d = w.sizes.house ?? { w: 4, h: 3 }, home = { x: b.pos.x + d.w / 2, y: b.pos.y + d.h + 1 };
+      const d = sizeOf(w.sizes, b), home = { x: b.pos.x + d.w / 2, y: b.pos.y + d.h + 1 };
       for (let n = 0; n < (i % 3 === 0 ? 3 : i % 3 === 1 ? 1 : 0); n++) this.pets.push({ sprite: this.add.image(0, 0, this.pics.chicken(0)).setOrigin(0.5, 1), at: { x: home.x + n * 0.6 - 0.6, y: home.y }, home, to: home, wait: n * 900 });
       if (i % 3 === 2) { const at = { x: home.x + 1.6, y: home.y - 0.5 }, [x, y] = spot(at.x, at.y); this.pets.push({ sprite: this.add.image(x, y, this.pics.cat(0)).setOrigin(0.5, 1).setDepth(this.depthAt(at.x, at.y)), at, home, to: home, wait: Infinity, house: b.id }); }
     });
@@ -436,7 +436,7 @@ export class TownScene extends Phaser.Scene {
     const o = this.game.canvas.getBoundingClientRect(), d = this.density;
     return [...document.querySelectorAll('#top > .box, #doors > .box')].map(e => e.getBoundingClientRect()).filter(r => r.width > 0).map(r => ({ x: (r.x - o.x) * d, y: (r.y - o.y) * d, w: r.width * d, h: r.height * d }));
   }
-  private houses(w: World): { x: number; y: number; w: number; h: number }[] { return w.buildings.map(b => { const d = w.sizes[b.kind] ?? { w: 1, h: 1 }; return { x: b.pos.x * TW, y: b.pos.y * TH, w: d.w * TW, h: d.h * TH }; }); }
+  private houses(w: World): { x: number; y: number; w: number; h: number }[] { return w.buildings.map(b => { const d = sizeOf(w.sizes, b); return { x: b.pos.x * TW, y: b.pos.y * TH, w: d.w * TW, h: d.h * TH }; }); }
 
   private whole = false;
   /** Whole-number zoom keeps the pixels square. */

@@ -3,8 +3,8 @@ import { advance, fail, interrupt } from './actions';
 import { runBeasts } from './beasts';
 import { runCreatures } from './creatures';
 import { checkRulesAgainstWorld } from './effects';
-import { applyLaw } from './laws';
-import { expireOffers, releaseDisabled } from './market';
+import { applyLaw, takeRules } from './laws';
+import { expireOffers } from './market';
 import { applyNature, runNature } from './nature';
 import { arrive, edit, leave, lodge } from './newcomers';
 import { isWalkable } from './path';
@@ -103,8 +103,6 @@ function setRules(s: WorldState, events: WorldEvent[], json: unknown): void {
     events.push({ tick: s.tick, type: 'rules_rejected', data: { errors: errors.join('\n') } });
     return;
   }
-  s.rules = parsed.rules;
-  s.ruleVersion++;
-  releaseDisabled(s);
+  takeRules(s, parsed.rules);
   events.push({ tick: s.tick, type: 'rules_changed', data: { version: s.ruleVersion } });
 }

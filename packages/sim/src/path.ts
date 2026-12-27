@@ -1,12 +1,11 @@
-import { own, type Building, type Pos, type RuleSet, type Terrain, type WorldState } from '@metaville/shared';
+import { own, sizeOf, type Building, type Pos, type RuleSet, type Terrain, type WorldState } from '@metaville/shared';
 
 /** A block of tiles: a building's footprint, or a single tile. */
 export type Rect = { x: number; y: number; w: number; h: number };
 
 export const tile = (p: Pos): Rect => ({ x: p.x, y: p.y, w: 1, h: 1 });
-export function footprint(r: RuleSet, b: Pick<Building, 'kind' | 'pos'>): Rect {
-  const d = own(r.buildings, b.kind);
-  return { x: b.pos.x, y: b.pos.y, w: d?.w ?? 1, h: d?.h ?? 1 };
+export function footprint(r: RuleSet, b: Pick<Building, 'kind' | 'pos' | 'size'>): Rect {
+  return { x: b.pos.x, y: b.pos.y, ...sizeOf(r.buildings, b) };
 }
 /** Steps between a tile and the nearest tile of a block; 0 inside it. */
 export const distance = (p: Pos, r: Rect): number =>

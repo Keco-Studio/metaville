@@ -1,4 +1,4 @@
-import { AREA_NAMES, TICKS_PER_DAY, own, type Id, type Input, type Law, type RuleChange, type RuleSet, type WorldEvent, type WorldState } from '@metaville/shared';
+import { AREA_NAMES, TICKS_PER_DAY, own, sizeOf, type Id, type Input, type Law, type RuleChange, type RuleSet, type WorldEvent, type WorldState } from '@metaville/shared';
 import { settle } from './plan';
 import { applyChanges, entryOf, isMajor, same, within } from './changes';
 import { checkRulesAgainstWorld, note } from './effects';
@@ -19,6 +19,13 @@ export function lawful(s: WorldState, changes: RuleChange[]): { ok: true; rules:
   const parsed = applyChanges(s.rules, changes), errors: string[] = parsed.ok ? checkRulesAgainstWorld(s, parsed.rules) : parsed.errors;
   if (parsed.ok && errors.length === 0) errors.push(...unnatural(s, s.rules, parsed.rules));
   return parsed.ok && errors.length === 0 ? { ok: true, rules: parsed.rules } : { ok: false, reason: errors.slice(0, 5).join('; ').slice(0, 300) };
+}
+
+/** Puts other rules in force. What stands keeps the size it was built with: nobody has worked on it, and it would grow over what is round it. */
+export function takeRules(s: WorldState, rules: RuleSet): void {
+  for (const b of Object.values(s.buildings)) { const was = sizeOf(s.rules.buildings, b), now = sizeOf(rules.buildings, { kind: b.kind }); if (was.w === now.w && was.h === now.h) delete b.size; else b.size = was; }
+  s.rules = rules; s.ruleVersion++;
+  releaseDisabled(s);
 }
 
 /** Why a law may not be announced now, or null. */
@@ -56,8 +63,7 @@ export function applyLaw(s: WorldState, events: WorldEvent[], input: LawInput): 
   if (input.kind === 'repeal_law') {
     const about = { law: input.lawId, title: input.title }, next = lawful(s, input.changes);
     if (!next.ok) return tell('law_refused', { ...about, reason: next.reason });
-    s.rules = next.rules; s.ruleVersion++;
-    releaseDisabled(s);
+    takeRules(s, next.rules);
     tell('law_repealed', about);
     return tell('rules_changed', { version: s.ruleVersion });
   }
@@ -87,8 +93,7 @@ export function applyLaw(s: WorldState, events: WorldEvent[], input: LawInput): 
       if (!l.major && isMajor(s.rules, next.rules)) return withdraw('it has become a major law since it was announced');
       delete s.laws[l.id];
       const old = s.rules;
-      s.rules = next.rules; s.ruleVersion++;
-      releaseDisabled(s);
+      takeRules(s, next.rules);
       tell('law_enacted', about);
       tell('rules_changed', { version: s.ruleVersion });
       if (l.place) bringIn(s, old, l.changes, l.place.count, tell);

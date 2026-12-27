@@ -60,7 +60,7 @@ Each change is {"in":section,"key":name,"to":the whole new entry}. "to":null rem
 - items: name, tags, feeds (at most 60), heals (at most 60), wearLimit (uses before it breaks, or null)
 - nodes, things to gather from: item, max (at most 24), regrowPerDay (at most 12), ticks, skill, tool (an item, or null)
 - recipes: in, out, qty (at most 5), building (or null), ticks (at least 50), skill
-- buildings: name, w (at most 6), h (at most 4), cost, decayPerDay
+- buildings: name, w (at most 6), h (at most 4), cost, decayPerDay. What already stands keeps its size
 - species: name, habitat (${TERRAINS.filter(t => t !== 'wall' && t !== 'water').join(', ')}), eats, drops, helps (a skill), and for a beast fierce (health it takes, at most 60)
 - actions: only these exist: ${ACTION_NAMES.join(', ')}. Each has enabled, ticks, requires, coins, effects.
 - triggers: {"id":same as key,"on":event,"when":condition,"effects":[...]}. Events: ${TRIGGER_EVENTS.join(', ')}.
