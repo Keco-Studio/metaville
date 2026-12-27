@@ -1,5 +1,5 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Building, type Character, type Id, type Law, type Offer, type Pos, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { actionError, countItem, distance, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable } from '@metaville/sim';
+import { actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable } from '@metaville/sim';
 import type { Memory } from './budget';
 
 export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[] };
@@ -56,7 +56,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
       properFood(s, me),
       handyTool(s, me),
       nicerHome(s, me),
-      me.lastError && `Your last action failed: ${me.lastError}.`,
+      me.lastError && `Your last action failed: ${explain(me.lastError)}`,
     ]),
     section('Waiting for your answer', Object.values(s.proposals).filter(p => p.to === id && !(p.kind === 'work' && p.coins > 0)).slice(0, REQUESTS).map(p => {
       const goodsShort = p.want.item ? Math.max(0, p.want.qty - have(p.want.item)) : 0, coinsShort = Math.max(0, p.want.coins - me.coins);
@@ -69,7 +69,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
     section('People near you', here.map(c => [`${nameOf(s, c.id)} (${c.id}), ${quoted(c.job, 30)}, ${far(c.pos)} tiles away`, c.status !== 'awake' && c.status, c.illUntil !== undefined && 'has a cold', feeling(own(me.relationships, c.id) ?? 0)].filter(Boolean).join(', '))),
     section('Others in town', [people.filter(c => !seen.has(c.id)).slice(0, 24).map(c => `${nameOf(s, c.id)} (${c.id}${c.status === 'asleep' ? ', asleep' : ''})`).join(', ')]),
     section('How people are', [inNeed(s, id)]),
-    section('Places in town', Object.values(s.buildings).filter(b => b.kind !== 'house').slice(0, PLACES).map(b => `${placeName(s, b.id, id)} (${b.id}), at x ${b.pos.x}, y ${b.pos.y}, ${far(b.pos)} tiles away`)),
+    section('Places in town', Object.values(s.buildings).filter(b => b.kind !== 'house').slice(0, PLACES).map(b => `${placeName(s, b.id, id)} (${b.id}), at x ${b.pos.x}, y ${b.pos.y}, ${far(b.pos)} tiles${barred(s, me, b) ? `, for ${nameOf(s, b.ownerId!)} only` : ''}`)),
     market(s, me),
     section('Within reach', [
       ...Object.keys(s.rules.nodes).flatMap(kind => near(s.nodes).filter(n => n.kind === kind && n.amount > 0 && !actionError(s, id, { type: 'gather', targetId: n.id })).slice(0, EACH)
@@ -104,6 +104,12 @@ function worth(s: WorldState, me: Character): string[] {
     return [`To make ${r.qty} ${r.out} takes ${Object.entries(r.in).map(([i, n]) => `${n} ${i}`).join(' and ')}, worth about ${whole(cost)} coins. It sells for about ${whole(price * r.qty)}: ${gain > 0 ? `you earn ${gain} on each.` : gain === 0 ? 'you earn nothing.' : `you lose ${-gain} on each. Ask more for it, pay less, or gather what it takes yourself.`}`];
   });
 }
+/** Whether somebody else's workshop is closed to them. One baker set out for the miller's mill twenty times in a morning. */
+export function barred(s: WorldState, me: Character, b: Building): boolean {
+  if (mayUse(s, me.id, b.id)) return false;
+  const recipe = Object.keys(s.rules.recipes).find(r => s.rules.recipes[r]!.building === b.kind);
+  return recipe !== undefined && actionError(s, me.id, { type: 'craft', recipe, targetId: b.id }) === 'not_allowed';
+}
 /** What their own trade lacks right now, and what they could make it from. Bakers planned to bake for hours without any flour. */
 function lacking(s: WorldState, me: Character): string[] {
   const have = (i: string): number => countItem(s, holderOf(me), i);
@@ -112,7 +118,9 @@ function lacking(s: WorldState, me: Character): string[] {
     const short = Object.entries(own(s.rules.recipes, name)?.in ?? {}).filter(([i, n]) => have(i) < n);
     if (short.length === 0) return [];
     const first = short.flatMap(([i]) => Object.entries(s.rules.recipes).filter(([, r]) => r.out === i && Object.entries(r.in).every(([x, n]) => have(x) >= n)).flatMap(([k, r]) => {
-      const at = r.building && Object.values(s.buildings).filter(b => b.kind === r.building && usable(s, b)).sort((a, b) => distance(me.pos, tile(a.pos)) - distance(me.pos, tile(b.pos)))[0];
+      const all = Object.values(s.buildings).filter(b => b.kind === r.building && usable(s, b)), shut = all.filter(b => barred(s, me, b));
+      if (all.length > 0 && shut.length === all.length) return [` Only ${nameOf(s, all[0]!.ownerId!)} may make ${i} at ${placeName(s, all[0]!.id, me.id)}: buy it, or swap your ${Object.keys(r.in).join(' and ')} for it.`];
+      const at = r.building && all.filter(b => !shut.includes(b)).sort((a, b) => distance(me.pos, tile(a.pos)) - distance(me.pos, tile(b.pos)))[0];
       return r.building && !at ? [] : [` Make ${i} first, from the ${Object.keys(r.in).join(' and ')} you carry: ${JSON.stringify({ type: 'craft', recipe: k, targetId: at ? at.id : null })}`];
     }).slice(0, 1));
     const wild = short.map(([i]) => i).filter(i => Object.values(s.rules.nodes).some(n => n.item === i && !n.tool && n.skill === 'foraging'));

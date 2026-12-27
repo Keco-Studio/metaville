@@ -1,6 +1,6 @@
-import { ACTION_NAMES, ActionSchema, MAX_PLAN, hourOf, own, type Action, type ActionName, type Character, type Id, type WorldState } from '@metaville/shared';
+import { ACTION_NAMES, ActionSchema, MAX_PLAN, hourOf, own, type Action, type ActionName, type Building, type Character, type Id, type WorldState } from '@metaville/shared';
 import { distance, mayUse, tile, usable } from '@metaville/sim';
-import { oneLine, placeName, plenty } from './observe';
+import { barred, oneLine, placeName, plenty } from './observe';
 import { MOST_PLANS } from './prompt';
 
 export type Plan = { thought: string; actions: Action[] };
@@ -61,7 +61,9 @@ function readPlan(s: WorldState, id: Id, json: Loose): Reply {
   if (awake.length === 0) return { ok: false, why: `It is only ${hourOf(s.tick)}:00 and you are not tired. Do something else than sleep.` };
   const out = (a: Action): string => (a.type === 'craft' ? own(s.rules.recipes, a.recipe)?.out ?? '' : ''), sensible = awake.filter(a => !plenty(s, me, out(a)));
   if (sensible.length === 0) return { ok: false, why: `You have ${plenty(s, me, out(awake[0]!))} ${out(awake[0]!)} unsold. Do something else than make more of it.` };
-  return { ok: true, thought: plainWords(s, id, line(json.thought, 200)), actions: sensible };
+  const shut = (a: Action): Building | undefined => { const b = a.type === 'craft' ? own(s.buildings, a.targetId) : undefined; return b && barred(s, me, b) ? b : undefined; }, possible = sensible.filter(a => !shut(a));
+  if (possible.length === 0) { const b = shut(sensible[0]!)!; return { ok: false, why: `Only ${own(s.characters, b.ownerId)?.name ?? 'its owner'} may use ${placeName(s, b.id, id)}. Buy what is made there, or do something else.` }; }
+  return { ok: true, thought: plainWords(s, id, line(json.thought, 200)), actions: possible };
 }
 /** A plan lasts about an hour, so one made at eight may end in bed. Whole evenings were slept away before. */
 const bedtime = (s: WorldState, c: Character): boolean => hourOf(s.tick) >= 20 || hourOf(s.tick) < 5 || c.needs.energy < 30 || c.illUntil !== undefined;

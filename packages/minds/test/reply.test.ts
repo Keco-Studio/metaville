@@ -102,3 +102,9 @@ test('nobody makes more of what they have a dozen of unsold', () => {
   createItem(s, { kind: 'character', id: 'c1' }, 'bread', 1); expect(read(plan, s)).toMatchObject({ ok: true, actions: [eat] });
   expect(read({ thought: 'x', actions: [bake] }, s)).toMatchObject({ ok: false, why: expect.stringContaining('12 bread unsold') });
 });
+test('nobody plans to work in a workshop that is not theirs to use', () => {
+  const s = world(), eat = { type: 'eat', item: 'bread' }, bake = { type: 'craft', recipe: 'bread', targetId: 'b2' }, name = s.characters.c2!.name;
+  s.tick = 30_000; expect(read({ thought: 'x', actions: [bake, eat] }, s)).toMatchObject({ ok: true, actions: [eat] });
+  expect(read({ thought: 'x', actions: [bake] }, s)).toMatchObject({ ok: false, why: expect.stringContaining(`Only ${name} may use`) });
+  expect(read({ thought: 'x', actions: [{ ...bake, targetId: 'b3' }] }, s)).toMatchObject({ ok: true });
+});

@@ -36,7 +36,7 @@ test('people know what is not their trade, and who does it well', () => {
 test('a baker without flour hears what is missing, and that their own grain can be ground', () => {
   const s = createWorld(1, 10), baker = Object.values(s.characters).find(c => c.job === 'baker')!, me = { kind: 'character' as const, id: baker.id }, see = () => observe(s, baker.id, none), mill = Object.values(s.buildings).find(b => b.kind === 'mill')!;
   expect(see()).toContain('You cannot make bread now: you are short of 1 flour.'); expect(see()).not.toContain('Make flour first');
-  createItem(s, me, 'grain', 4); expect(see()).toContain(`Make flour first, from the grain you carry: {"type":"craft","recipe":"flour","targetId":"${mill.id}"}`);
+  mill.ownerId = null; createItem(s, me, 'grain', 4); expect(see()).toContain(`Make flour first, from the grain you carry: {"type":"craft","recipe":"flour","targetId":"${mill.id}"}`);
   createItem(s, me, 'flour', 1); expect(see()).not.toContain('You cannot make bread');
 });
 test('sleep is for the night, or for the tired', () => { const s = createWorld(1, 10); expect(JSON.stringify(thoughtPrompt(s, Object.keys(s.characters)[0]!, none, ''))).toContain('from 21:00, or when your energy is under 30'); });

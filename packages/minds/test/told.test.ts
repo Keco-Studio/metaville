@@ -49,3 +49,13 @@ test('what someone has a pile of is not among the things to make now', () => {
 test('people know who in town is asleep', () => {
   const { by, see } = town(), a = by('fisher'); a.status = 'asleep'; a.pos = { x: 0, y: 0 }; expect(see('miner')).toContain(`${a.name} (${a.id}, asleep)`);
 });
+test('people know which workshops are not theirs to use, and are not sent there', () => {
+  const { s, by, see } = town(), miller = by('miller'), baker = by('baker'), mill = Object.values(s.buildings).find(b => b.kind === 'mill')!; mill.ownerId = miller.id;
+  baker.items = baker.items.filter(k => k.item !== 'flour'); createItem(s, { kind: 'character', id: baker.id }, 'grain', 20);
+  const only = new RegExp(`the mill \\(${mill.id}\\), .* for ${miller.name} only$`, 'm'); expect(see('baker')).toMatch(only); expect(see('baker')).toContain('You cannot make bread now');
+  expect(see('baker')).not.toContain('"recipe":"flour"'); expect(see('baker')).toContain(`Only ${miller.name} may make flour at the mill: buy it, or swap your grain for it.`);
+  expect(see('miller')).not.toMatch(/ mill \(.* only$/m); mill.ownerId = null; expect(see('baker')).toContain('"recipe":"flour"'); expect(see('baker')).not.toMatch(only);
+});
+test('what went wrong is told in words', () => {
+  const { by, see } = town(); by('baker').lastError = 'not_allowed'; expect(see('baker')).toContain('Your last action failed: You do not have permission.'); expect(see('baker')).not.toContain('not_allowed');
+});
