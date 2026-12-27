@@ -85,3 +85,18 @@ test('a single gap to the side is way enough, and with none nothing is marked ou
   expect(stepsOff([3, 1], [[6, 1]])).toMatchObject({ path: 3, pos: [6, 1], site: true }); expect(stepsOff([3, 1], [[-1, 2]])).toMatchObject({ path: 5, pos: [-1, 2], site: true });
   const none = stepsOff([3, 1], []); expect(none).toMatchObject({ pos: [3, 1], site: false }); expect(audit(none.s)).toEqual([]);
 });
+test('whoever is on the way to mark out a house goes by its size as the law has it now, and takes no step too many', () => {
+  /** Orders a house of the old size, lets some ticks go by, changes the size, and says how many steps it all took. */
+  const go = (from: { x: number; y: number }, w: number, h: number, wait: number, ordered: 'before' | 'after', saved = false): { steps: number; site: boolean; repaths: number } => {
+    let s = createWorld(4, 11, 'settled'); const id = Object.keys(s.characters)[0]!, at = { x: 10, y: 6 }; for (const c of Object.values(s.characters)) { c.driver = 'human'; c.plan = []; c.current = null; }
+    for (const n of Object.values(s.nodes)) if (distance(n.pos, { x: 4, y: 2, w: 20, h: 14 }) === 0) delete s.nodes[n.id]; s.nextId++; for (let y = 2; y < 16; y++) for (let x = 4; x < 24; x++) s.terrain[y * s.width + x] = 'grass';
+    const order: Input = { kind: 'plan', characterId: id, actions: [{ type: 'build', kind: 'house', at }] }, law = (): Input => ({ kind: 'set_rules', rules: { ...s.rules, buildings: { ...s.rules.buildings, house: { ...s.rules.buildings.house!, w, h } } } });
+    let steps = 0, last = from, repaths = 0; s.characters[id]!.pos = { ...from }; const tick = (...input: Input[]): void => { applyTick(s, input); const c = s.characters[id]!; if (c.pos.x !== last.x || c.pos.y !== last.y) steps++; last = { ...c.pos }; repaths = Math.max(repaths, c.current?.repaths ?? 0); };
+    if (ordered === 'before') { tick(order); for (let i = 0; i < wait; i++) tick(); tick(law()); } else { tick(law()); tick(order); }
+    if (saved) s = deserialize(serialize(s)); for (let i = 0; i < 900; i++) tick(); return { steps, site: Object.values(s.buildings).some(b => b.site), repaths };
+  };
+  for (const [x, y] of [[16, 7], [18, 7], [20, 7], [12, 14], [11, 7], [5, 5]] as const) for (const [w, h] of [[6, 4], [5, 3], [4, 3], [2, 2], [1, 1]] as const) {
+    const fresh = go({ x, y }, w, h, 0, 'after'), early = go({ x, y }, w, h, 0, 'before'); expect(early.site, `${x},${y} ${w}x${h}`).toBe(true); expect(early.steps, `${x},${y} ${w}x${h}`).toBe(fresh.steps); expect(early.repaths).toBeLessThan(5);
+  }
+  expect(go({ x: 20, y: 7 }, 6, 4, 4, 'before', true)).toMatchObject({ steps: 4, site: true });
+}, 30_000);
