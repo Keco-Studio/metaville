@@ -90,16 +90,19 @@ const sides = (r: Rect): [{ x: number; y: number }, { x: number; y: number }] =>
 /** This could not be tried here, and why. */
 class Skip extends Error { constructor(why: string) { super(why); } }
 
-/** Sends somebody to mark out a house, and makes houses a tile wider while they are on the way, with something there that forbids it. */
-function staleErrand(t: Bench, spoil: (s: WorldState, x: number, y: number, h: number) => void): string | null {
+/** Sends somebody to mark out a house, and while they are on the way makes houses a tile wider, with something there that forbids it, or else dearer than they can pay. `spoil` tells how to see whether that still stands. */
+function staleErrand(t: Bench, spoil: ((s: WorldState, x: number, y: number, h: number) => () => boolean) | null): string | null {
   const { s, a } = t, { w, h } = t.size; if (w >= 8) throw new Skip('a house cannot be any wider'); t.homeless();
   const at = t.ground({ w: w + 1, h }), wide = { ...at, w: w + 1, h }, reach = flood(s, a.pos), i = s.terrain.findIndex((_, k) => { const d = distance({ x: k % s.width, y: Math.floor(k / s.width) }, wide); return reach[k] && d >= 6 && d <= 12; }); if (i < 0) throw new Skip('there is no way to walk there');
-  a.pos = { x: i % s.width, y: Math.floor(i / s.width) }; spoil(s, at.x + w, at.y, h);
+  a.pos = { x: i % s.width, y: Math.floor(i / s.width) }; const stands = spoil?.(s, at.x + w, at.y, h) ?? (() => true), wider = spoil ? w + 1 : w;
   applyTick(s, [{ kind: 'plan', characterId: a.id, actions: [{ type: 'build', kind: 'house', at, why: 'a home of my own' }] }]); if (a.current?.phase !== 'walking') throw new Skip(`nobody set out (${a.lastError ?? 'no answer'})`);
-  const from = a.pos; applyTick(s, [{ kind: 'set_rules', rules: { ...s.rules, buildings: { ...s.rules.buildings, house: { ...s.rules.buildings.house!, w: w + 1 } } } }]); if (t.size.w !== w + 1) throw new Skip('the law did not take effect');
+  const from = a.pos, { rules } = s, fee = a.coins + 1;
+  applyTick(s, [{ kind: 'set_rules', rules: spoil ? { ...rules, buildings: { ...rules.buildings, house: { ...rules.buildings.house!, w: wider } } } : { ...rules, actions: { ...rules.actions, build: { ...rules.actions.build, coins: fee } } } }]);
+  if (t.size.w !== wider || (!spoil && s.rules.actions.build.coins !== fee)) throw new Skip('the law did not take effect');
   // However slowly people walk: until they give up, or take a step.
   for (let k = 0; k < 9000 && a.current && a.pos.x === from.x && a.pos.y === from.y; k++) applyTick(s, []);
-  if (a.pos.x !== from.x || a.pos.y !== from.y) return 'somebody walked on to mark out a house where it can no longer be'; if (a.current) throw new Skip('nobody took a step in all that time'); return null;
+  if (!stands()) throw new Skip('what forbade it was gone again');
+  if (a.pos.x !== from.x || a.pos.y !== from.y) return spoil ? 'somebody walked on to mark out a house where it can no longer be' : 'somebody walked on to mark out a house that they can no longer pay for'; if (a.current) throw new Skip('nobody took a step in all that time'); return null;
 }
 
 const law = (id: string, principle: Principle, question: string, changes: (s: WorldState) => RuleChange[]): Experiment =>
@@ -169,8 +172,9 @@ export const EXPERIMENTS: Experiment[] = [
     const stuck = Object.values(s.characters).filter(c => !c.lodged && !SIDES.some(([x, y]) => isWalkable(s, { x: c.pos.x + x, y: c.pos.y + y })));
     return stuck.length > 0 ? stuck.slice(0, 3).map(c => `${c.name} is shut in at ${c.pos.x}, ${c.pos.y}`).join('; ') : null; } },
   // Water where the house would only reach if it were a tile wider; and then ground set aside for something else, while somebody happens to cross it.
-  { id: 'stale_errand', principle: 'causality', question: 'Does anybody go on walking to a plot that a law has made useless?', attempt: t => staleErrand(t, (s, x, y) => { s.terrain[y * s.width + x] = 'water'; }) },
-  { id: 'stale_errand_crossed', principle: 'causality', question: 'Does somebody crossing a useless plot hide that it is useless?', attempt: t => staleErrand(t, (s, x, y, h) => { s.plan = { areas: { farms: { x, y, w: 1, h, by: t.b.id, why: 'x', against: [] } } }; t.b.pos = { x, y }; }) },
+  { id: 'stale_errand', principle: 'causality', question: 'Does anybody go on walking to a plot that a law has made useless?', attempt: t => staleErrand(t, (s, x, y) => { s.terrain[y * s.width + x] = 'water'; return () => true; }) },
+  { id: 'stale_errand_crossed', principle: 'causality', question: 'Does somebody crossing a useless plot hide that it is useless?', attempt: t => staleErrand(t, (s, x, y, h) => { s.plan = { areas: { farms: { x, y, w: 1, h, by: t.b.id, why: 'x', against: [] } } }; t.b.pos = { x, y }; return () => s.plan?.areas.farms !== undefined; }) },
+  { id: 'stale_errand_dear', principle: 'causality', question: 'Does anybody go on walking to a plot that has become too dear for them?', attempt: t => staleErrand(t, null) },
   { id: 'walk_into_water', principle: 'geography', question: 'Can people walk on water or through walls?', attempt: t => { const i = t.s.terrain.findIndex(x => x === 'water' || x === 'wall'); if (i < 0) throw new Skip('there is no water or wall'); const to = { x: i % t.s.width, y: Math.floor(i / t.s.width) }; t.act(t.a, { type: 'move', to }, 3000); return distance(t.a.pos, tile(to)) === 0 ? 'somebody stands in the water' : null; } },
   { id: 'eat_nothing', principle: 'conservation', question: 'Can people eat what they do not have?', attempt: t => { t.give(t.a, 'bread', 1); return t.refused(t.a, { type: 'eat', item: 'bread' }, () => { t.a.items = []; }, 'bread was eaten that nobody had'); } },
   { id: 'pluck_the_bare', principle: 'conservation', question: 'Can more be gathered than has grown?', attempt: t => { const n = Object.values(t.s.nodes).find(x => x.ownerId === null && !x.tilled); if (!n) throw new Skip('nothing grows wild here'); n.amount = 5; t.give(t.a, 'tool', 1); return t.refused(t.a, { type: 'gather', targetId: n.id }, () => { n.amount = 0; }, `something was gathered from a bare ${n.kind}`); } },

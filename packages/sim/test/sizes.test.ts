@@ -121,8 +121,27 @@ test('whoever is on the way to a plot that the law has since made too large for 
   const dear = (s: WorldState): void => { applyTick(s, [{ kind: 'set_rules', rules: { ...s.rules, actions: { ...s.rules.actions, build: { ...s.rules.actions.build, coins: Object.values(s.characters)[0]!.coins + 1 } } } }]); };
   for (const who of [undefined, crossing]) for (const wait of [0, 5]) {
     expect(go(wait, wall, who), `the only way through, ${wait}`).toMatchObject({ steps: 0, coins: 0, fails: ['blocks_way'], site: false }); expect(go(wait, square, who), `the square, ${wait}`).toMatchObject({ steps: 0, coins: 0, fails: ['planned'], site: false });
-    expect(go(wait, () => {}, s => { who?.(s); dear(s); }), `too dear, ${wait}`).toMatchObject({ coins: 0, fails: ['no_coins'], site: false });
+    expect(go(wait, () => {}, s => { who?.(s); dear(s); }), `too dear, ${wait}`).toMatchObject({ steps: 0, coins: 0, site: false });
   }
   // Somebody who only happens to be walking across it is gone by the time they get there.
   expect(go(0, () => {}, s => { Object.values(s.characters)[1]!.pos = { x: 14, y: 8 }; }), 'a passer-by').toMatchObject({ steps: 9, fails: [], site: true });
+}, 30_000);
+test('whatever makes a plot useless while somebody is on the way there, they take no further step, and what does not concern it changes nothing', () => {
+  const go = (wait: number, change: (s: WorldState, id: string) => void, saved = false): { steps: number; fails: (string | undefined)[]; site: boolean } => {
+    let s = createWorld(4, 11, 'settled'); const id = Object.keys(s.characters)[0]!; for (const x of Object.values(s.characters)) { x.driver = 'human'; x.plan = []; x.current = null; }
+    for (const n of Object.values(s.nodes)) if (distance(n.pos, { x: 4, y: 2, w: 24, h: 14 }) === 0) delete s.nodes[n.id]; s.nextId++; for (let y = 2; y < 16; y++) for (let x = 4; x < 28; x++) s.terrain[y * s.width + x] = 'grass';
+    s.characters[id]!.pos = { x: 25, y: 7 }; const move = { ...s.rules.actions.move, coins: 1 }; applyTick(s, [{ kind: 'set_rules', rules: { ...s.rules, actions: { ...s.rules.actions, move } } }]);
+    applyTick(s, [{ kind: 'plan', characterId: id, actions: [{ type: 'build', kind: 'house', at: { x: 10, y: 6 } }] }]); for (let i = 0; i < wait; i++) applyTick(s, []);
+    change(s, id); if (saved) s = deserialize(serialize(s)); const c = s.characters[id]!, fails: (string | undefined)[] = []; let steps = 0, last = c.pos;
+    for (let i = 0; i < 900; i++) { const ev = applyTick(s, []); if (c.pos !== last) steps++; last = c.pos; for (const e of ev) if (e.type === 'action_failed' && e.actorId === id) fails.push(e.data!.error as string); } expect(audit(s)).toEqual([]); return { steps, fails, site: Object.values(s.buildings).some(b => b.site) };
+  };
+  const set = (s: WorldState, build: object): void => { const c = Object.values(s.characters)[0]!, at = c.pos; applyTick(s, [{ kind: 'set_rules', rules: { ...s.rules, actions: { ...s.rules.actions, build: { ...s.rules.actions.build, ...build } } } }]); expect(c.pos).toEqual(at); };
+  const area = (x: number) => (s: WorldState): void => { s.plan = { areas: { square: { x, y: 6, w: 6, h: 6, by: 'c1', why: 'x', against: [] } } }; };
+  // Two ticks a step: these are moments at which the next tick does not take one.
+  for (const wait of [0, 2, 6]) for (const saved of [false, true]) {
+    expect(go(wait, (s, id) => set(s, { coins: s.characters[id]!.coins + 1 }), saved), `too dear, ${wait}`).toEqual({ steps: 0, fails: ['no_coins'], site: false });
+    expect(go(wait, s => set(s, { requires: false }), saved), `forbidden, ${wait}`).toEqual({ steps: 0, fails: ['not_allowed'], site: false });
+    expect(go(wait, area(12), saved), `set aside, ${wait}`).toEqual({ steps: 0, fails: ['planned'], site: false });
+    const rest = go(wait, () => {}, saved); expect(rest.site).toBe(true); expect(go(wait, area(18), saved)).toEqual(rest); expect(go(wait, s => set(s, { coins: 1 }), saved)).toEqual(rest);
+  }
 }, 30_000);

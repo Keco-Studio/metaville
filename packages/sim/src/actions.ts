@@ -362,8 +362,8 @@ export function advance(s: WorldState, events: WorldEvent[], ch: Character): voi
   const calling = caller(s, ch);
   if (calling) { lookAt(ch, tile(calling.pos)); cur.ticksLeft = 1; return; }
   const next = cur.path[0];
-  // Only a law takes the way out from under somebody's feet: before looking for another, is there still a place to go to?
-  const gone = !next && needsRoom(cur.action) ? refusal(context(s, events, ch, cur.action), ch, cur.action, true) : null;
+  // A law or the town plan may have made the plot useless since they set out. They ask before every step, not only once they are there.
+  const gone = needsRoom(cur.action) ? refusal(context(s, events, ch, cur.action), ch, cur.action, true) : null;
   if (gone) return fail(s, events, ch, gone, cur.action);
   if (!next || !isWalkable(s, next)) return approach(s, events, ch);
   ch.facing = next.x > ch.pos.x ? 'right' : next.x < ch.pos.x ? 'left' : next.y > ch.pos.y ? 'down' : 'up';
