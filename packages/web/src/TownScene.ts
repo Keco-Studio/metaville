@@ -39,6 +39,7 @@ type Standing = { glow?: Image; key: string; image: Image; parts: Phaser.GameObj
 type Pet = { sprite: Image; at: Pos; home: Pos; to: Pos; wait: number; /** The house a cat goes into when it is wet. */ house?: Id };
 
 const capital = (x: string): string => x.charAt(0).toUpperCase() + x.slice(1);
+const AREA_COLOURS: Record<AreaView['use'], number> = { square: 0xf4c542, homes: 0xe2553f, works: 0xb9b4c4, farms: 0xf0dc82 };
 const TILES_ACROSS = 12;
 const DRAG = 6;
 /** How long someone standing about looks the same way. */
@@ -217,6 +218,7 @@ export class TownScene extends Phaser.Scene {
   setAreas(areas: AreaView[]): void { const now = JSON.stringify(areas.map(a => [a.use, a.x, a.y, a.w, a.h])); if (now === this.shownAreas) return; this.shownAreas = now; this.areas = areas; if (this.last) this.setThings(this.last); }
   /** The names of those, as big on the screen from near as from afar. */
   private signs: Phaser.GameObjects.Text[] = [];
+  private outlines: Phaser.GameObjects.Rectangle[] = [];
   private areas: AreaView[] = [];
   private shownAreas = '[]';
 
@@ -269,6 +271,10 @@ export class TownScene extends Phaser.Scene {
       for (const [x, y] of [[a.x, a.y], [right, a.y], [a.x, low], [right, low]] as const) edge.push([x, y, true]);
       for (let x = a.x + 2; x < right - 1; x += 2) edge.push([x, a.y, false], [x, low, false]);
       for (let y = a.y + 2; y < low - 1; y += 2) edge.push([a.x, y, false], [right, y, false]);
+      // The whole of it, faintly, so that its size can be told from afar.
+      const whole = `area-${a.use}`; seen.add(whole); const o = this.stand(whole, a.x, low, () => this.pics.post(a.use, true), { shade: false, note: `${a.w} ${a.h}` });
+      // Near by, the posts are enough.
+      if (o) { const line = this.add.rectangle(a.x * TW, a.y * TH, a.w * TW, a.h * TH, AREA_COLOURS[a.use], 0.1).setOrigin(0).setStrokeStyle(5, AREA_COLOURS[a.use], 0.75).setDepth(DEPTH.shadow - 0.6); this.outlines.push(line); o.parts.push(line); }
       for (const [x, y, tall] of edge) {
         const id = `area-${a.use}-${x}-${y}`; if (w.terrain[Math.min(y, w.height - 1) * w.width + Math.min(x, w.width - 1)] === 'water') continue;
         seen.add(id); const o = this.stand(id, x, y, () => this.pics.post(a.use, tall), { shade: tall, note: `${tall}` });
@@ -339,7 +345,7 @@ export class TownScene extends Phaser.Scene {
     return made;
   }
   private clear(o: Standing): void {
-    const gone = new Set<unknown>(o.parts); this.signs = this.signs.filter(l => !gone.has(l));
+    const gone = new Set<unknown>(o.parts); this.signs = this.signs.filter(l => !gone.has(l)); this.outlines = this.outlines.filter(l => !gone.has(l));
     this.lamps = this.lamps.filter(l => !gone.has(l)); this.turning = this.turning.filter(l => !gone.has(l)); this.smoke = this.smoke.filter(l => !gone.has(l.image));
     for (const p of o.parts) { this.shades.delete(p as Image); p.destroy(); }
     o.image.destroy();
@@ -616,6 +622,7 @@ export class TownScene extends Phaser.Scene {
   /** People close together would hide each other's names. */
   private clearNames(time: number, zoom: number, ease: number): void {
     for (const l of this.signs) l.setScale(1 / this.cameras.main.zoom);
+    for (const l of this.outlines) l.setVisible(!this.close);
     const shown = [...this.movers].flatMap(([id, m]) => (m.label?.visible ? [{ id, m, l: m.label }] : []));
     const up = stackNames(shown.map(({ id, m, l }) => ({ id, x: l.x, y: l.y + (m.lift ?? 0), w: l.displayWidth + 2 / zoom, h: l.displayHeight + (m.feather ? 26 : 2) / zoom, walks: time < m.start + m.ms + 400 })));
     for (const { id, m, l } of shown) {

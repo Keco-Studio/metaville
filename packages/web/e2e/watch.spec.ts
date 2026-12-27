@@ -102,6 +102,12 @@ test('a page that stood still for a while does not hang up on a line that is wel
   await page.evaluate(() => { const until = performance.now() + 6500; while (performance.now() < until); }); await page.waitForTimeout(2500);
   expect(lines).toBe(n); await expect(page.locator('body')).toHaveAttribute('data-status', 'live');
 });
+test('on a phone, whoever is tapped far down the page is shown, and not left above the screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 }); await page.goto('/'); await page.getByRole('button', { name: 'Whole town' }).click();
+  // A long box above the names, as when there is a plan for the town.
+  await page.getByRole('button', { name: 'Tobin', exact: true }).waitFor(); await page.locator('#people').evaluate(e => { const box = document.createElement('div'); box.style.height = '900px'; e.closest('section')!.before(box); });
+  await page.getByRole('button', { name: 'Tobin', exact: true }).click(); await expect(page.getByRole('button', { name: 'Stop following' })).toBeInViewport({ ratio: 1 });
+});
 test('on a phone, the way back from a person is in sight at once', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 664 }); await page.goto('/');
   await page.getByRole('button', { name: 'Whole town' }).click(); await page.getByRole('button', { name: 'Tobin', exact: true }).click();

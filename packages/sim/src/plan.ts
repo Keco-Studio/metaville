@@ -17,6 +17,8 @@ export const SMALLEST = 6, LARGEST = 24;
 const REST = 3 * TICKS_PER_DAY, FIELDS = 2, OPEN = 0.5;
 /** What each kind of ground is for. */
 const BELONGS: Record<AreaUse, string[]> = { square: ['market', 'well', 'inn', 'healer'], homes: ['house', 'hut'], works: ['mill', 'bakery', 'workshop'], farms: [] };
+/** What may be built there, by name. A new kind that a law brought may as well, except in the fields. */
+export const belongsIn = (s: WorldState, use: AreaUse): string[] => BELONGS[use].filter(k => own(s.rules.buildings, k));
 export const useFor = (kind: string): AreaUse | undefined => AREA_USES.find(u => BELONGS[u].includes(kind));
 
 const overlap = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -26,6 +28,11 @@ export function meantFor(s: WorldState, kind: string, r: Rect): AreaUse | undefi
   if (!s.plan) return undefined;
   const use = useFor(kind);
   return areasOf(s).find(([u, a]) => overlap(a, r) && u !== use && (use !== undefined || u === 'farms'))?.[0];
+}
+/** Ground set aside for something else that a home of theirs stands on, if only with a corner. */
+export function homeOn(s: WorldState, ch: Character): AreaUse | undefined {
+  const home = own(s.buildings, ch.homeId);
+  return s.plan && home?.ownerId === ch.id ? meantFor(s, home.kind, footprint(s.rules, home)) : undefined;
 }
 const fieldRect = (p: Pos): Rect => ({ x: p.x - 2, y: p.y, w: 5, h: 2 });
 const within = (r: Rect, a: Rect): boolean => r.x >= a.x && r.y >= a.y && r.x + r.w <= a.x + a.w && r.y + r.h <= a.y + a.h;
@@ -77,7 +84,11 @@ function tidy(s: WorldState): void {
 export function runPlan(s: WorldState, events: WorldEvent[]): void {
   if (!s.plan) return;
   const tell = (type: string, data: WorldEvent['data']): void => note({ state: s, events, args: {}, work: { left: RULE_WORK }, depth: 0 }, type, data);
-  if (!Object.values(s.rules.offices ?? {}).some(o => o.powers.includes('plan'))) { delete s.plan; return tell('plan_ended', {}); }
+  if (!Object.values(s.rules.offices ?? {}).some(o => o.powers.includes('plan'))) {
+    // What the town would not have stays refused, whoever may plan next.
+    if (areasOf(s).length > 0) { s.plan.areas = {}; tell('plan_ended', {}); }
+    return tidy(s);
+  }
   for (const u of AREA_USES) settle(s, u, tell);
   if (s.plan) tidy(s);
 }
@@ -97,12 +108,15 @@ export function nextArea(s: WorldState, ch: Character): (Marking & { why: string
   return null;
 }
 function aroundFields(s: WorldState): Rect | undefined {
-  const all = fields(s), taken = areasOf(s).filter(([u]) => u !== 'farms').map(([, a]) => a); let best: Rect | undefined, most = FIELDS - 1;
-  for (const i of all) for (const j of all) {
-    const x = Math.max(0, i.x - 1), y = Math.max(0, j.y - 1), inside = all.filter(f => within(f, { x, y, w: LARGEST - 1, h: LARGEST - 1 }));
-    if (inside.length <= most) continue;
+  const all = fields(s), taken = areasOf(s).filter(([u]) => u !== 'farms').map(([, a]) => a), homes = Object.values(s.buildings).filter(b => useFor(b.kind) === 'homes').map(b => footprint(s.rules, b));
+  // As many fields as may be, but rather fewer of them than a home that somebody lives in.
+  let best: Rect | undefined, worth = -Infinity;
+  for (const side of [LARGEST - 1, 18, 12]) for (const i of all) for (const j of all) {
+    const x = Math.max(0, i.x - 1), y = Math.max(0, j.y - 1), inside = all.filter(f => within(f, { x, y, w: side, h: side }));
+    if (inside.length < FIELDS) continue;
     const r = { x, y, w: Math.min(s.width - x, Math.max(SMALLEST, Math.max(...inside.map(f => f.x + f.w)) + 1 - x)), h: Math.min(s.height - y, Math.max(SMALLEST, Math.max(...inside.map(f => f.y + f.h)) + 1 - y)) };
-    if (!taken.some(t => overlap(t, r))) { best = r; most = inside.length; }
+    const good = inside.length - 100 * homes.filter(h => overlap(h, r)).length;
+    if (good > worth && !taken.some(t => overlap(t, r))) { best = r; worth = good; }
   }
   return best;
 }

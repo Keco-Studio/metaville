@@ -7,7 +7,7 @@ import { holderOf, usable } from './kinds';
 import { distance, footprint, isWalkable, tile, type Rect } from './path';
 import { recentPrice } from './market';
 import { choosing, officeWith, townSite } from './offices';
-import { STAKES, areasOf, meantFor, nextArea, useFor } from './plan';
+import { STAKES, homeOn, meantFor, nextArea, useFor } from './plan';
 import { causeFor, has, isNewLand, reasonToBuild, siteOf } from './needs';
 import { canWorkOn, fee, isBuilder, isShared, missing, ready } from './sites';
 import { int, pick } from './rng';
@@ -249,9 +249,8 @@ export function placeFor(s: WorldState, ch: Character, kind: string, central = i
 const TRUSTED = 5;
 function choose(s: WorldState, ch: Character): Action[] | null {
   // Whoever lives where homes may no longer be built says so, once.
-  const home = own(s.buildings, ch.homeId);
-  if (home?.ownerId === ch.id && !officeWith(s, ch.id, 'plan')) for (const [use, a] of areasOf(s)) if ((use === 'square' || use === 'works') && home.pos.x >= a.x && home.pos.x < a.x + a.w && home.pos.y >= a.y && home.pos.y < a.y + a.h && !a.against.includes(ch.id))
-    return [{ type: 'petition', area: use, stance: 'against', text: 'My home stands there, and I could never build it again.' }];
+  const on = homeOn(s, ch);
+  if (on && !s.plan!.areas[on]!.against.includes(ch.id) && !officeWith(s, ch.id, 'plan')) return [{ type: 'petition', area: on, stance: 'against', text: 'My home stands there, and I could never build it again.' }];
   for (const k in s.offices) {
     const o = s.offices[k]!, r = own(s.rules.offices, k);
     if (r?.chosenBy !== 'vote' || !choosing(s, o) || own(o.votes, ch.id)) continue;

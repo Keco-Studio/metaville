@@ -1,5 +1,5 @@
 import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Building, type Character, type Id, type Law, type Offer, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { beastBy, SITE_STEPS, has, LARGEST, SMALLEST, STAKES, areasOf, choosing, fee, forAll, nextArea, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
+import { beastBy, SITE_STEPS, has, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
 
 export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[]; /** Coins and goods handed over for nothing back, within a day. */ paid?: string[] };
@@ -114,10 +114,14 @@ function offices(s: WorldState, me: Character): string {
 /** What ground is meant for, and what this one can say or do about it. */
 function planning(s: WorldState, me: Character): string {
   const may = officeWith(s, me.id, 'plan') !== undefined, all = areasOf(s); if (!may && all.length === 0) return '';
+  // Shown how to object only where there is something to object to: small models copy whatever example they see.
+  const touched = homeOn(s, me), about = [touched, ...all.filter(([, a]) => opposed(s, a).length > 0).map(([u]) => u)].find(u => u && !s.plan!.areas[u]!.against.includes(me.id));
   const next = may ? nextArea(s, me) : null, petition = s.rules.actions.petition.enabled, wood = me.items.reduce((n, k) => n + (k.item === 'wood' ? k.qty : 0), 0);
   return section('Ground set aside', [
-    ...all.map(([use, a]) => `For ${AREA_NAMES[use]}: x ${a.x} to ${a.x + a.w - 1}, y ${a.y} to ${a.y + a.h - 1}, set aside because ${a.why}. ${use === 'farms' ? 'Nothing may be built there' : `Nothing else may be built there`}.${a.against.length > 0 ? ` ${opposed(s, a).length} speak against it${a.against.includes(me.id) ? ', you among them' : ''}.` : ''}`),
-    all.length > 0 && petition && 'Outside of it anybody builds where they like. If more than half of the town speaks against one, it is taken away. Only if you have a true reason: {"type":"petition","area":"' + all[0]![0] + '","stance":"against","text":"why"}',
+    ...all.map(([use, a]) => `For ${AREA_NAMES[use]}: x ${a.x} to ${a.x + a.w - 1}, y ${a.y} to ${a.y + a.h - 1}, set aside because ${a.why}. ${use === 'farms' ? 'Nothing may be built there.' : `Of the known kinds only ${belongsIn(s, use).map(kindName).join(' and ')} may be built there; so may new kinds.`} What stands there already may stay and be repaired.${a.against.length > 0 ? ` ${opposed(s, a).length} ${opposed(s, a).length === 1 ? 'speaks' : 'speak'} against it${a.against.includes(me.id) ? ', you among them' : ''}.` : ''}`),
+    all.length > 0 && 'Outside of it anybody builds where they like.',
+    touched && `Your home stands on the ground for ${AREA_NAMES[touched]}: it may stay, but you could not build a new one there.`,
+    about && petition && `If more than half of the town speaks against it, that ground is free again. Only for a true reason of your own: {"type":"petition","area":"${about}","stance":"against","text":"why"}`,
     may && `You may set ground aside for one use each: square, homes, works or farms, ${SMALLEST} to ${LARGEST} tiles a side. It takes ${STAKES} wood for the posts${wood < STAKES ? `, and you have ${wood}` : ''}.${next ? ` Called for now: ${AREA_NAMES[next.use]}, because ${next.why}. There or elsewhere: ${JSON.stringify({ type: 'build', area: next.use, at: { x: next.x, y: next.y }, w: next.w, h: next.h, why: next.why })}` : ' Nothing more is called for now.'}`,
   ]);
 }

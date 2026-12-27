@@ -1,6 +1,6 @@
 import { AREA_USES, TICKS_PER_DAY as DAY, type Action, type RuleChange, type WorldEvent, type WorldState } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { actionError, applyTick, audit, cloneState, createItem, createWorld, hashState, lawful, meantFor, nextArea, optionsFor, routinePlan, whyPlan } from '../src/index';
+import { actionError, applyTick, audit, cloneState, createItem, createWorld, footprint, hashState, lawful, meantFor, nextArea, optionsFor, routinePlan, whyPlan } from '../src/index';
 import { C, plan } from './helpers';
 
 const office = (more: object = {}): RuleChange => ({ in: 'offices', key: 'planner', to: { name: 'Planner', chosenBy: 'vote', seats: 1, days: 7, powers: ['plan'], ...more } });
@@ -69,4 +69,25 @@ test('a player who plans can mark ground out, and any player can speak against i
   expect(find(t.a.id, 'Set ground aside for the town square')).toMatchObject({ action: t.mark() }); expect(find(b.id, 'Set ground aside')).toBeUndefined(); t.act(t.a, t.mark());
   const no = find(b.id, 'Speak against the ground for the town square')!; expect(no.why).toBeUndefined(); t.act(b, { ...no.action, text: 'Not there.' } as Action); expect(t.s.plan!.areas.square!.against).toEqual([b.id]);
   const back = find(b.id, 'No longer speak against')!; expect(back.label).toContain('1 against it'); t.act(b, { ...back.action, text: 'Very well.' } as Action); expect(t.s.plan!.areas.square!.against).toEqual([]);
+});
+test('what the town would not have stays refused, though the office goes and comes back', () => {
+  const t = town(), m = t.mark(), rules = t.s.rules; t.act(t.a, m); for (let i = 1; i <= 6; i++) t.speak(i); const until = t.s.plan!.rest!.square!; expect(until).toBeGreaterThan(t.s.tick + 2 * DAY);
+  t.s.rules = { ...rules }; delete t.s.rules.offices; t.go(9001); expect(t.s.plan).toEqual({ areas: {}, rest: { square: until } }); expect(t.of('plan_ended')).toEqual([]);
+  t.s.rules = rules; t.go(3001); Object.assign(t.s.offices!.planner!, { holders: [t.a.id], until: t.s.tick + 6 * DAY }); expect(actionError(t.s, t.a.id, m)).toBe('not_allowed');
+  t.go(until - t.s.tick + 1); Object.assign(t.s.offices!.planner!, { holders: [t.a.id] }); expect(actionError(t.s, t.a.id, m)).toBeNull(); delete t.s.rules.offices; t.go(3001); expect(t.s.plan).toBeUndefined();
+}, 30_000);
+const touch = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+test('ground for fields is laid around where people live', () => {
+  for (const seed of [1, 2, 3, 5, 7, 11]) {
+    const s = createWorld(seed, 11, 'wild'), r = lawful(s, [office()]); if (!r.ok) throw new Error(r.reason); s.rules = r.rules; const a = Object.values(s.characters)[0]!; s.offices = { planner: { holders: [a.id], votes: {}, until: 9 * DAY } };
+    const n = nextArea(s, a), all = n?.use === 'homes' ? (s.plan = { areas: { homes: { ...n, by: a.id, against: [] } } }, nextArea(s, a)) : n; expect(all?.use, `seed ${seed}`).toBe('farms');
+    expect(Object.values(s.buildings).filter(b => touch(footprint(s.rules, b), all!)), `seed ${seed}`).toEqual([]); expect(Object.values(s.nodes).filter(x => x.kind === 'field' && touch({ x: x.pos.x - 2, y: x.pos.y, w: 5, h: 2 }, all!)).length).toBeGreaterThan(3);
+  }
+});
+test('whoever has their home on ground meant for something else says so, however little of it lies there', () => {
+  for (const use of ['square', 'works', 'farms', 'homes'] as const) {
+    const s = createWorld(1, 11, 'wild'), all = Object.values(s.characters), c = all[2]!, r = footprint(s.rules, s.buildings[c.homeId!]!), law = lawful(s, [office()]); if (!law.ok) throw new Error(law.reason); s.rules = law.rules;
+    s.offices = { planner: { holders: [all[0]!.id], votes: {}, until: 9 * DAY } }; s.plan = { areas: { [use]: { x: r.x + r.w - 1, y: r.y + r.h - 1, w: 10, h: 10, by: all[0]!.id, why: 'x', against: [] } } };
+    for (let i = 0; i < DAY / 3 && s.plan!.areas[use]!.against.length === 0; i++) applyTick(s, []); expect(s.plan!.areas[use]!.against, use).toEqual(use === 'homes' ? [] : [c.id]);
+  }
 });

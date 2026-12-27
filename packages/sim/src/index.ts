@@ -26,7 +26,7 @@ export * from './residents';
 export { holderOf, usable } from './kinds';
 export { SITE_STEPS, canWorkOn, fee, forAll, isBuilder, isShared, missing, ready, siteRefusal } from './sites';
 export { EXPERIMENTS, probe, type Finding, type Probe } from './nonsense';
-export { LARGEST, SMALLEST, STAKES, areasOf, markRefusal, meantFor, nextArea, opposed, useFor } from './plan';
+export { LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, markRefusal, meantFor, nextArea, opposed, useFor } from './plan';
 export { choosing, officeWith, tally, townSite } from './offices';
 export { causeFor, has, isNewLand, lacks, reasonToBuild, siteOf, whyPlan } from './needs';
 export * from './measure';

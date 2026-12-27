@@ -16,7 +16,7 @@ test('whoever plans is told what is called for and exactly how, and nobody else 
 });
 test('everyone is told what ground is meant for and how to speak against it, in words that are read back', () => {
   const { s, a, b } = town(); s.plan = { areas: { homes: { x: 10, y: 20, w: 12, h: 8, by: a.id, why: '9 people live in huts', against: [a.id] } } }; const t = told(s, b.id);
-  expect(t).toContain('For homes: x 10 to 21, y 20 to 27, set aside because 9 people live in huts. Nothing else may be built there. 1 speak against it.');
+  expect(t).toContain('For homes: x 10 to 21, y 20 to 27, set aside because 9 people live in huts. Of the known kinds only house and hut may be built there; so may new kinds. What stands there already may stay and be repaired. 1 speaks against it.');
   const say = { type: 'petition', area: 'homes', stance: 'against', text: 'Too far from the water.' }; expect(t).toContain('{"type":"petition","area":"homes","stance":"against"'); expect(readReply(s, b.id, json({ thought: 'x', actions: [say] }))).toMatchObject({ ok: true, actions: [say] });
   expect(json(readReply(s, b.id, json({ thought: 'x', actions: [{ ...say, area: 'farms' }] })))).toContain('farms');
   expect(digestText(s, { now: measure(s), dayAgo: null, threeDaysAgo: null, past: [], pending: [], events: [], lastReviews: [], rhythm: '' } as never)).toContain('Ground for homes: 12 by 8 tiles, set aside because 9 people live in huts; 1 speak against it.');
@@ -30,4 +30,10 @@ test('the power to plan is offered to the world mind, and told in the laws and t
 test('with a whole plan a prompt is still short', () => {
   const { s, a } = town(), area = { x: 10, y: 20, w: 12, h: 8, by: a.id, why: 'x'.repeat(100), against: [a.id] }; s.plan = { areas: { square: area, homes: area, works: area, farms: area } };
   expect(thoughtPrompt(s, a.id, { days: [], notes: [], recent: [] }, 'x').map(m => m.content).join('').length).toBeLessThan(14_000);
+});
+test('only whom it touches, or who hears a complaint, is shown how to speak against ground', () => {
+  const { s, a, b } = town(), home = s.buildings[b.homeId!]!, form = (id: string) => told(s, id).match(/\{"type":"petition","area".*?\}/)?.[0];
+  s.plan = { areas: { homes: { x: 1, y: 1, w: 8, h: 8, by: a.id, why: 'x', against: [] }, square: { x: home.pos.x, y: home.pos.y, w: 8, h: 8, by: a.id, why: 'x', against: [] } } };
+  expect(form(b.id)).toContain('"area":"square"'); expect(told(s, b.id)).toContain('Your home stands on the ground for the town square'); const c = Object.values(s.characters)[8]!; expect(form(c.id)).toBeUndefined();
+  s.plan.areas.square!.against = [b.id]; expect(form(c.id)).toContain('"area":"square"');
 });

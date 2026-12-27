@@ -133,7 +133,7 @@ export function showComing(m: Extract<ServerMessage, { t: 'laws' }>, tick: numbe
 let decided = '';
 /** Who decides for the town, once the laws let somebody. */
 export function showDeciding(m: Extract<ServerMessage, { t: 'laws' }>, tick: number, name: (id: Id | undefined) => string): void {
-  const items = (m.offices ?? []).map(o => [`${o.name}: ${o.holders.map(name).join(', ') || 'nobody yet'}`, `${o.holders.length > 0 ? 'Chosen again' : 'The votes are counted'} ${until(o.until - tick)}`, ...(o.votes.length > 0 ? [o.votes.map(([id, n]) => `${n} for ${name(id)}`).join(', ')] : [])]).concat((m.areas ?? []).map(a => [`Ground for ${AREA_NAMES[a.use]}`, `When it was marked out: ${a.why}${a.against > 0 ? `. ${a.against} ${a.against === 1 ? 'speaks' : 'speak'} against it` : ''}`])), text = JSON.stringify(items);
+  const items = (m.offices ?? []).map(o => [`${o.name}: ${o.holders.map(name).join(', ') || 'nobody yet'}`, `${o.holders.length > 0 ? 'Chosen again' : 'The votes are counted'} ${until(o.until - tick)}`, ...(o.votes.length > 0 ? [o.votes.map(([id, n]) => `${n} for ${name(id)}`).join(', ')] : [])]).concat((m.areas ?? []).map(a => [`Ground for ${AREA_NAMES[a.use]}`, `When it was marked out: ${a.why}${a.against > 0 ? `. ${a.against} ${a.against === 1 ? 'speaks' : 'speak'} against it` : ''}`]), (m.areas ?? []).length > 0 ? [['On that ground', 'Only what belongs there is built. What stands there already may stay and be repaired, but not built anew.']] : []), text = JSON.stringify(items);
   if (text === decided) return;
   decided = text;
   let box = document.getElementById('deciding');
@@ -205,6 +205,8 @@ export function showDetail(d: Detail | null, doing: string, name: (id: Id | unde
     top.append(el('h2', `${c.name}, ${c.job}`), button);
     card.append(top, el('div'), past);
     at.replaceChildren(card);
+    // Whoever tapped a name far down the page would otherwise see nothing happen.
+    if (card.getBoundingClientRect().top < 0) card.scrollIntoView({ block: 'start' });
   }
   const goods = new Map<string, number>();
   for (const k of c.items) goods.set(k.item, (goods.get(k.item) ?? 0) + k.qty);
