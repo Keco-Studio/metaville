@@ -30,3 +30,10 @@ test('taking control again from your own page works after the last turn has run 
   await page.goto(town.at + '/me.html'); await expect(page.getByRole('link', { name: 'Take control' })).toBeVisible(); await page.waitForTimeout(17_000);
   await page.getByRole('link', { name: 'Take control' }).click(); await expect(body).toHaveAttribute('data-status', 'live', { timeout: 20_000 }); await expect(body).toHaveAttribute('data-controlling', 'j1');
 });
+
+test('the time left before control ends is right, whatever the clock of the visitor says', async ({ page, town }) => {
+  // Four and a half minutes fast: without care the page would say that control is about to end.
+  await page.addInitScript(() => { const real = Date.now.bind(Date); Date.now = () => real() + 270_000; });
+  await sendRobin(page, town); await page.getByRole('button', { name: 'Take control' }).click(); await expect(page.locator('#control-bar')).toBeVisible(); await page.waitForTimeout(2500);
+  await expect(page.locator('#control-idle')).toBeEmpty();
+});

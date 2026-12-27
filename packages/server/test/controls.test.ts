@@ -178,3 +178,12 @@ test('100 handovers at random moments lose nothing', () => {
   }
   expect(c.thought).not.toBe('stale'); expect(store.restore()).toEqual(s);
 });
+test('the page hears how long is left, afresh after input, and nothing just because time goes by', () => {
+  const { loop, a, env, messages } = setup(), panels = () => messages.filter(m => m.t === 'options');
+  a.receive({ t: 'take' }); expect(messages.at(-1)).toMatchObject({ state: 'yours', idleIn: 300_000 }); for (let i = 0; i < 5; i++) loop.step(); expect(panels().at(-1)).toMatchObject({ idleIn: 300_000 });
+  env.now += 200_000; a.receive({ t: 'take' }); expect(messages.at(-1)).toMatchObject({ state: 'yours', idleIn: 100_000 });
+  a.receive({ t: 'act', action: { type: 'wait', ticks: 5 } as Action }); for (let i = 0; i < 5; i++) loop.step(); expect(panels().at(-1)).toMatchObject({ idleIn: 300_000 });
+  // The same panel but for the clock is not sent again.
+  for (let i = 0; i < 200; i++) loop.step(); const all = panels(), text = all.map(m => JSON.stringify({ ...m, idleIn: 0 })); env.now += 50_000; for (let i = 0; i < 5; i++) loop.step();
+  const after = panels().slice(all.length); expect(after.map(m => JSON.stringify({ ...m, idleIn: 0 }))).not.toContain(text.at(-1));
+});

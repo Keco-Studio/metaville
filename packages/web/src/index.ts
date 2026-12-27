@@ -46,8 +46,8 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) drive
 setInterval(() => {
   if (!controlled) return;
   if (!document.hidden) drive.heartbeat();
-  const left = Math.max(0, Math.ceil((idleAt - Date.now()) / 1000));
-  $('control-idle').textContent = left < 60 ? left + ' s until control returns' : '';
+  const left = Math.max(0, Math.ceil((idleAt - performance.now()) / 1000));
+  $('control-idle').textContent = left < 60 ? 'Move or act within ' + left + ' s to keep control' : '';
 }, 1000);
 
 function feedback(message: string): void {
@@ -133,12 +133,12 @@ function start(): void {
 function receive(m: ServerMessage): void {
   switch (m.t) {
     case 'control':
-      if (m.state === 'yours' && m.id) { idleAt = m.idleAt ?? 0; storeLease(m.lease ?? null); control(m.id); feedback(''); tried = true; }
+      if (m.state === 'yours' && m.id) { idleAt = performance.now() + (m.idleIn ?? 0); storeLease(m.lease ?? null); control(m.id); feedback(''); tried = true; }
       // An old turn that has run out is no answer to someone who asks for a new one.
       else { storeLease(null); control(null); if (m.state !== 'ended' || !takeAsAsked()) feedback(m.message ?? ''); }
       return;
     case 'options':
-      if (controlled) { idleAt = m.idleAt; showHud(m, hud); menu.update(m); }
+      if (controlled) { idleAt = performance.now() + m.idleIn; showHud(m, hud); menu.update(m); }
       return;
     case 'feedback': return feedback(m.message);
     case 'world':

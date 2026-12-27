@@ -98,7 +98,7 @@ export class Controls {
         l.dir = undefined; l.pending = undefined; l.stop = true;
       }
       l.client = client; l.lostAt = undefined; l.lastPanel = undefined; l.nextUpdate = 0;
-      client.send({ t: 'control', state: 'yours', id, lease: l.token, idleAt: l.idleAt });
+      client.send({ t: 'control', state: 'yours', id, lease: l.token, idleIn: l.idleAt - now });
       return;
     }
     if (!l || l.client !== client) return;
@@ -201,8 +201,9 @@ export class Controls {
       const bag: Record<string, number> = Object.create(null);
       for (const k of c.items) bag[k.item] = (bag[k.item] ?? 0) + k.qty;
       const panel: ServerMessage = { t: 'options', options: optionsFor(s, l.id), items: Object.keys(s.rules.items), bag,
-        needs: c.needs, coins: c.coins, doing: c.current ? doing(s, c) : 'ready', remaining: c.current?.ticksLeft ?? 0, idleAt: l.idleAt };
-      const key = JSON.stringify(panel);
+        needs: c.needs, coins: c.coins, doing: c.current ? doing(s, c) : 'ready', remaining: c.current?.ticksLeft ?? 0, idleIn: l.idleAt - this.now() };
+      // Time going by is no news: the page counts down by itself.
+      const key = JSON.stringify({ ...panel, idleIn: l.idleAt });
       if (l.lastPanel !== key) { l.lastPanel = key; l.client.send(panel); }
     }
   }

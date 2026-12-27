@@ -30,11 +30,11 @@ export type Option = {
   needs?: 'text' | 'qty' | 'price' | 'trade' | 'wage' | 'site';
 };
 export type ControlStatus = {
-  t: 'control'; state: 'yours' | 'ended' | 'elsewhere' | 'free'; id?: Id; /** To come back with after the line was lost. */ lease?: string; idleAt?: number; message?: string;
+  t: 'control'; state: 'yours' | 'ended' | 'elsewhere' | 'free'; id?: Id; /** To come back with after the line was lost. */ lease?: string; /** Milliseconds until control ends without input. Not a time of day: clocks differ. */ idleIn?: number; message?: string;
 };
 export type Dashboard = {
   t: 'options'; options: Option[]; items: string[]; bag: Record<string, number>; coins: number;
-  needs: Character['needs']; doing: string; remaining: number; idleAt: number;
+  needs: Character['needs']; doing: string; remaining: number; idleIn: number;
 };
 export type ServerMessage =
   | ControlStatus | Dashboard | { t: 'feedback'; message: string }
