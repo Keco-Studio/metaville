@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fitTown } from '../src/frame';
+import { densityFor, fitTown } from '../src/frame';
 
 const houses = [{ x: 480, y: 320, w: 192, h: 96 }, { x: 2400, y: 1500, w: 192, h: 96 }];
 test('the whole town is in view, in the middle, as large as it goes', () => {
@@ -17,4 +17,15 @@ test('room to spare goes to the fields, and never at the cost of a house or of s
   // Too many: as many as there is room for below the highest roof.
   const far = fitTown(houses, 1270, 900, [field(1700), field(2600)])!; expect(far.zoom).toBe(plain.zoom); expect(high(far)).toBeCloseTo(320 - 150); expect(low(far)).toBeGreaterThan(low(plain));
   expect(fitTown(houses, 1270, 900, [field(600)])).toEqual(plain);
+});
+test('a phone uses the finer dots of its screen when only they make room for the whole town', () => {
+  expect(densityFor(houses, 390, 455, 3)).toBe(3); expect(fitTown(houses, 390 * 3, 455 * 3)).not.toBeNull();
+  // A small phone with a coarser screen.
+  expect(densityFor(houses, 320, 330, 2)).toBe(2);
+  // There is room as it is, or even the finer dots do not help.
+  expect(densityFor(houses, 1270, 900, 2)).toBe(1); expect(densityFor(houses, 390, 455, 1)).toBe(1); expect(densityFor(houses, 200, 200, 2)).toBe(1); expect(densityFor([], 390, 455, 3)).toBe(1);
+});
+test('with the finer dots the town is as large as the view allows', () => {
+  const f = fitTown(houses, 1000, 1367, [], true)!, even = fitTown(houses, 1000, 1367)!; expect(f.zoom).toBeGreaterThan(even.zoom); expect(f.zoom).toBeLessThanOrEqual(0.5);
+  const left = (480 - f.x) * f.zoom + 500, right = (2592 - f.x) * f.zoom + 500; expect(left).toBeGreaterThan(0); expect(right).toBeLessThan(1000); expect(left).toBeLessThan(30); expect(fitTown(houses, 500, 500, [], true)).toBeNull();
 });

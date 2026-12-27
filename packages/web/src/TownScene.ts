@@ -1,6 +1,6 @@
 import { TICKS_PER_DAY, own, type CharacterView, type Creature, type Disaster, type Id, type Look, type Pile, type Pos, type Season, type ServerMessage, type Weather } from '@metaville/shared';
 import Phaser from 'phaser';
-import { fitTown } from './frame';
+import { densityFor, fitTown } from './frame';
 import { leap, roost } from './pets';
 import { TH, TW, inFront, spot } from './art/angle';
 import { CHUNK, Land, groundJobs } from './art/ground';
@@ -93,6 +93,8 @@ export class TownScene extends Phaser.Scene {
   private followed: Id | null = null;
   private close = true;
   private dragged = false;
+  /** Dots of the picture for each point of the page. More than one only where the whole town would not fit otherwise. */
+  private density = 1;
   controlled = false;
   walkTo?: (tile: Pos) => void;
 
@@ -101,7 +103,7 @@ export class TownScene extends Phaser.Scene {
   create(): void {
     this.pics = new Pictures(this.textures);
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
-      if (this.close || !p.isDown || p.getDistance() < DRAG) return;
+      if (this.close || !p.isDown || p.getDistance() < DRAG * this.density) return;
       const cam = this.cameras.main;
       this.dragged = true;
       cam.scrollX -= (p.x - p.prevPosition.x) / cam.zoom; cam.scrollY -= (p.y - p.prevPosition.y) / cam.zoom;
@@ -113,7 +115,7 @@ export class TownScene extends Phaser.Scene {
     });
     this.input.on('gameobjectup', (p: Phaser.Input.Pointer, o: Phaser.GameObjects.GameObject) => {
       const id = o.getData('id') as Id | undefined;
-      if (id && p.getDistance() < DRAG) this.picked(id);
+      if (id && p.getDistance() < DRAG * this.density) this.picked(id);
     });
     this.scale.on('resize', () => this.frameUp());
     this.ready();
@@ -384,15 +386,24 @@ export class TownScene extends Phaser.Scene {
   talk(a: Id, b: Id): void { for (const [who, to] of [[a, b], [b, a]] as const) { const m = this.movers.get(who); if (m) m.gaze = { id: to, until: this.time.now + GAZE }; } }
 
   follow(id: Id | null): void { this.followed = id; this.dragged = false; }
-  setClose(close: boolean): void { this.close = close; this.dragged = false; this.frameUp(); }
+  setClose(close: boolean): void { this.close = close; this.dragged = false; this.fit(); }
+  get started(): boolean { return !!this.pics; }
+  /** Fills this much of the page with the picture. */
+  fit(width = this.scale.width / this.density, height = this.scale.height / this.density): void {
+    this.density = this.close || !this.world ? 1 : densityFor(this.houses(this.world), width, height, devicePixelRatio);
+    this.scale.setZoom(1 / this.density); this.scale.resize(width * this.density, height * this.density);
+    // Phaser leaves the size it gave the canvas for the finer picture.
+    if (this.density === 1 && this.game.canvas.style.width) { this.game.canvas.style.width = this.game.canvas.style.height = ''; this.scale.refresh(); }
+  }
+  private houses(w: World): { x: number; y: number; w: number; h: number }[] { return w.buildings.map(b => { const d = w.sizes[b.kind] ?? { w: 1, h: 1 }; return { x: b.pos.x * TW, y: b.pos.y * TH, w: d.w * TW, h: d.h * TH }; }); }
 
   private whole = false;
   /** Whole-number zoom keeps the pixels square. */
   private frameUp(): void {
     const { width, height } = this.scale, cam = this.cameras.main;
     const close = Math.max(1, Math.round(Math.max(width, height * 0.8) / (TILES_ACROSS * TW)));
-    const w = this.world, all = this.close || !w ? null : fitTown(w.buildings.map(b => { const d = w.sizes[b.kind] ?? { w: 1, h: 1 }; return { x: b.pos.x * TW, y: b.pos.y * TH, w: d.w * TW, h: d.h * TH }; }), width, height, (this.last ?? w).nodes.filter(n => n.kind === 'field').map(n => ({ x: (n.pos.x - 2) * TW, y: n.pos.y * TH, w: 5 * TW, h: 2 * TH })));
-    this.whole = !!all; cam.setZoom(this.close ? close : all ? all.zoom : width >= 900 ? 1 : 0.5);
+    const w = this.world, all = this.close || !w ? null : fitTown(this.houses(w), width, height, (this.last ?? w).nodes.filter(n => n.kind === 'field').map(n => ({ x: (n.pos.x - 2) * TW, y: n.pos.y * TH, w: 5 * TW, h: 2 * TH })), this.density > 1);
+    this.whole = !!all; document.body.toggleAttribute('data-whole', this.whole); cam.setZoom(this.close ? close : all ? all.zoom : width >= 900 ? 1 : 0.5);
     if (all) cam.centerOn(Math.round(all.x), Math.round(all.y));
     else if (!this.followed && this.world) cam.centerOn(...spot(this.world.width / 2, this.world.height / 2));
   }
@@ -426,7 +437,7 @@ export class TownScene extends Phaser.Scene {
   }
 
   override update(now: number, delta: number): void {
-    const cam = this.cameras.main, zoom = cam.zoom, still = calm.matches;
+    const cam = this.cameras.main, zoom = cam.zoom / this.density, still = calm.matches;
     this.openRooms(now, still);
     const out = [...this.movers].flatMap(([id, m]) => (m.view && !m.inside ? [{ id, x: m.to.x, y: m.to.y }] : [])), places = spread(out), ease = still ? 1 : Math.min(1, delta / 160);
     for (const [id, m] of this.movers) { const want = places.get(id) ?? 0, a = m.aside ?? want; m.aside = Math.abs(want - a) < 0.5 ? want : a + (want - a) * ease; this.drawMover(m, now, zoom); }
