@@ -47,7 +47,8 @@ const WORKPLACES: [kind: string, at: Spot, ownerJob: string | null][] = [
   ['bakery', [43, 51], 'baker'], ['workshop', [56, 51], 'carpenter'], ['well', [47, 47], null],
 ];
 
-export function createWorld(seed: number, residents: 10 | 11 | 25): WorldState {
+/** `settled` begins with a whole town; `wild` with open land, where each has a hut and a plot and must build the rest. */
+export function createWorld(seed: number, residents: 10 | 11 | 25, start: 'settled' | 'wild' = 'settled'): WorldState {
   const s: WorldState = {
     schema: 1, tick: 6 * TICKS_PER_HOUR, rng: { s: seed | 0 }, nextId: 1, width: SIZE, height: SIZE,
     terrain: Array.from({ length: SIZE * SIZE }, (): Terrain => 'grass'),
@@ -55,8 +56,9 @@ export function createWorld(seed: number, residents: 10 | 11 | 25): WorldState {
     treasury: START_TREASURY, ledger: { coins: START_TREASURY + residents * START_COINS, items: {} },
     rules: defaultRules(), ruleVersion: 1, weather: { kind: 'clear', untilTick: 0 }, season: 'summer', disasters: {}, lastDisaster: null,
   };
-  shapeLand(s);
+  if (start === 'wild') openLand(s); else shapeLand(s);
   const all = [...JOBS.filter(j => j !== 'hunter'), ...MORE_JOBS], who = residents === 11 ? [...all.slice(0, 10).keys(), HUNTER] : [...all.slice(0, residents).keys()], jobs = who.map(i => all[i]!);
+  if (start === 'wild') { homestead(s, jobs, who); return s; }
   const homes = jobs.map((job, i) => build(s, 'house', HOMES[job]![jobs.slice(0, i).filter(j => j === job).length]!));
   const people = jobs.map((job, i) => settle(s, job, who[i]!, homes[i]!));
   const has = (job: string | null): Id | null => people.find(p => p.job === job)?.id ?? null;
@@ -67,6 +69,39 @@ export function createWorld(seed: number, residents: 10 | 11 | 25): WorldState {
   for (const p of people) p.pos = beside(s, footprint(s.rules, s.buildings[p.homeId!]!))!;
   for (const species of Object.keys(s.rules.species)) for (let i = 0; i < 4; i++) release(s, species);
   return s;
+}
+
+/** Seed for their first plot, and a little to eat until it grows. */
+const SEED = 3;
+/** Where the homesteads lie: rows on both sides of the open middle, each with room around it. */
+const ROWS = [21, 33, 45, 57, 69, 80], COLUMNS = [28, 39, 50, 61, 72];
+function openLand(s: WorldState): void {
+  area(s, 3, 21, 25, 77, 'forest', 5);
+  area(s, 27, 3, 74, 18, 'hill', 6);
+  area(s, 80, 25, 92, 69, 'water', 5);
+  area(s, 78, 74, 91, 91, 'tall_grass', 5);
+  area(s, 4, 4, 25, 18, 'tall_grass', 5);
+  for (let i = 0; i < SIZE; i++) for (const e of [0, 1, SIZE - 2, SIZE - 1]) { set(s, i, e, 'wall'); set(s, e, i, 'wall'); }
+}
+/** A hut and a plot of grass for each. The nearest to the middle are taken first; the middle itself stays free, for whatever they decide to build there. */
+function homestead(s: WorldState, jobs: string[], who: number[]): void {
+  // Only these towns know huts: in the others nobody has a use for the straw.
+  s.rules.buildings.hut = { name: 'Hut', w: 4, h: 3, cost: { wood: 5, grain: 2 }, decayPerDay: 6 };
+  const free: Spot[] = [];
+  for (const y of ROWS) for (const x of COLUMNS) if (!(y === 45 && x > 30 && x < 70)) free.push([x, y]);
+  free.sort((a, b) => Math.hypot(a[0] - 49, (a[1] - 47) * 0.9) - Math.hypot(b[0] - 49, (b[1] - 47) * 0.9) || a[0] - b[0]);
+  // A small town does not huddle: it takes every other of the places around the middle.
+  const spots = jobs.length <= 11 ? free.filter((_, i) => i % 2 === 0) : free;
+  const people = jobs.map((job, i) => {
+    const [x0, y0] = spots[i]!, x = x0 + int(s.rng, -1, 1), y = y0 + int(s.rng, -1, 0);
+    const p = settle(s, job, who[i]!, build(s, 'hut', [x, y]));
+    for (const dy of [5, 7]) { const id = newId(s, 'n'); s.nodes[id] = { id, kind: 'field', pos: { x: x + 2, y: y + dy }, amount: 0, ownerId: p.id, tilled: 'grass' }; }
+    createItem(s, { kind: 'character', id: p.id }, 'grain', SEED);
+    return p;
+  });
+  wilds(s); orchard(s, 60);
+  for (const p of people) p.pos = beside(s, footprint(s.rules, s.buildings[p.homeId!]!))!;
+  for (const species of Object.keys(s.rules.species)) for (let i = 0; i < 4; i++) release(s, species);
 }
 
 const set = (s: WorldState, x: number, y: number, t: Terrain): void => { s.terrain[y * s.width + x] = t; };
@@ -169,6 +204,14 @@ export const chance = (s: WorldState, odds: [string, number][]) => (): string | 
 };
 
 function plant(s: WorldState, farmers: Id[]): void {
+  wilds(s);
+  // Five strips of six fields, three on each side of the road; strips without a farmer are common land.
+  for (let i = 0; i < 5; i++) for (let k = 0; k < 6; k++)
+    node(s, 'field', { x: k < 3 ? 33 + k * 5 : 39 + k * 5, y: 71 + i * 3 + (k < 3 ? 0 : 1) }, farmers[i] ?? null);
+  orchard(s, 34);
+}
+/** What grows by itself. */
+function wilds(s: WorldState): void {
   spread(s, 6, 24, 23, 74, 3, 'forest', chance(s, [['tree', 0.65], ['berry_bush', 0.2]]));
   spread(s, 31, 5, 69, 19, 3, 'hill', chance(s, [['rock', 0.25], ['ore_vein', 0.2], ['herb_patch', 0.2]]));
   spread(s, 70, 74, 88, 88, 3, 'tall_grass', chance(s, [['berry_bush', 0.3], ['herb_patch', 0.2]]));
@@ -180,10 +223,6 @@ function plant(s: WorldState, farmers: Id[]): void {
     // Not in the mouth of the stream, which has no shore to stand on.
     if (at(s, x - 1, y) !== 'water') node(s, 'fishing_spot', { x, y });
   }
-  // Five strips of six fields, three on each side of the road; strips without a farmer are common land.
-  for (let i = 0; i < 5; i++) for (let k = 0; k < 6; k++)
-    node(s, 'field', { x: k < 3 ? 33 + k * 5 : 39 + k * 5, y: 71 + i * 3 + (k < 3 ? 0 : 1) }, farmers[i] ?? null);
-  orchard(s, 34);
 }
 
 /** Open grass away from doors, streets and whatever grows already. */

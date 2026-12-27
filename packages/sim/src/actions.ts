@@ -8,6 +8,7 @@ import { CURES, HANDIER, HANDY, trained, UNTRAINED, learn, mendsWith } from './t
 import { clampNeed, emit, limitNote, note, relate, runEffects } from './effects';
 import { RULE_WORK, WorkLimit, evalCond, evalExpr, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, wearTool } from './inventory';
+import { SITE_STEPS, canWorkOn, workOn } from './sites';
 import { buildingReach, frontReach, holderOf, inFront, isWhole, personReach, usable, type ActionKind } from './kinds';
 import { petition } from './laws';
 import { walkFactor } from './nature';
@@ -24,6 +25,10 @@ const AVOID_TICKS = 1500;
 export const WALKING = 'walking';
 const REPAIR = 25;
 
+/** The ground a field covers, turned over. */
+function dig(s: WorldState, p: Pos): void {
+  for (let y = p.y; y < p.y + 2; y++) for (let x = p.x - 2; x <= p.x + 2; x++) { const i = y * s.width + x; if (x >= 0 && x < s.width && ['grass', 'tall_grass', 'path'].includes(s.terrain[i] ?? '')) s.terrain[i] = 'soil'; }
+}
 function buildingAt(s: WorldState, p: Pos): Rect | undefined {
   for (const id in s.buildings) { const r = footprint(s.rules, s.buildings[id]!); if (distance(p, r) === 0) return r; }
   return undefined;
@@ -51,6 +56,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       if (own(s.piles, a.targetId)) return null;
       const n = own(s.nodes, a.targetId), rule = n && own(s.rules.nodes, n.kind);
       if (!n || !rule) return 'bad_target';
+      if (n.tilled) return n.tilled === 'dug' && countItem(s, holderOf(ch), rule.item) === 0 ? 'no_item' : null;
       if (rule.tool && countItem(s, holderOf(ch), rule.tool) === 0) return 'no_tool';
       return n.amount < 1 ? 'empty' : null;
     },
@@ -68,6 +74,8 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         return 'reported';
       }
       const n = s.nodes[a.targetId]!, rule = s.rules.nodes[n.kind]!;
+      if (n.tilled === 'grass') { n.tilled = 'dug'; dig(s, n.pos); learn(ch, rule.skill); note(c, 'plot_dug'); return 'reported'; }
+      if (n.tilled === 'dug') { destroyItem(s, me, rule.item, 1); delete n.tilled; learn(ch, rule.skill); note(c, 'plot_sown', { item: rule.item }); return 'reported'; }
       const qty = Math.min(n.amount, (own(ch.skills, rule.skill) ?? 0) >= 10 ? 2 : 1);
       n.amount -= qty;
       createItem(s, me, rule.item, qty);
@@ -99,11 +107,12 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     },
   },
   build: {
-    reach: (s, _ch, a) => ('repairId' in a ? frontReach(s, a.repairId) : 'furnishId' in a ? buildingReach(s, a.furnishId) : { rect: footprint(s.rules, { kind: a.kind, pos: a.at }), range: 1 }),
+    reach: (s, _ch, a) => ('siteId' in a ? frontReach(s, a.siteId) : 'repairId' in a ? frontReach(s, a.repairId) : 'furnishId' in a ? buildingReach(s, a.furnishId) : { rect: footprint(s.rules, { kind: a.kind, pos: a.at }), range: 1 }),
     check: (s, ch, a) => {
+      if ('siteId' in a) { const b = own(s.buildings, a.siteId); return !b?.site ? 'bad_target' : canWorkOn(s, b, ch) ? null : 'no_item'; }
       if ('repairId' in a) {
         const b = own(s.buildings, a.repairId);
-        if (!b) return 'bad_target';
+        if (!b || b.site) return 'bad_target';
         if (b.condition >= 100) return 'invalid';
         return mendsWith(s, b).some(i => countItem(s, holderOf(ch), i) > 0) ? null : 'no_item';
       }
@@ -114,15 +123,23 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       }
       const r = own(s.rules.buildings, a.kind);
       if (!r) return 'invalid';
-      if (!Object.entries(r.cost).every(([i, n]) => countItem(s, holderOf(ch), i) >= n)) return 'no_item';
       const site = footprint(s.rules, { kind: a.kind, pos: a.at });
       // The builder may be standing on the site; they step off it before starting.
       const others = { ...s, characters: Object.fromEntries(Object.entries(s.characters).filter(([id]) => id !== ch.id)) };
       return siteFree(others, site) ? null : 'bad_target';
     },
-    baseTicks: (_s, _ch, a) => ('repairId' in a ? 300 : 'furnishId' in a ? 600 : 1500),
+    baseTicks: (_s, _ch, a) => ('repairId' in a ? 300 : 'furnishId' in a ? 600 : 'siteId' in a ? 500 : 200),
     finish: (c, ch, a) => {
       const s = c.state;
+      if ('siteId' in a) {
+        const b = s.buildings[a.siteId]!, { brought, stepped } = workOn(s, b, ch);
+        if (b.site!.step < SITE_STEPS) { note(c, 'site_worked', { kind: b.kind, step: b.site!.step, brought, stepped: stepped ? 1 : 0 }); return 'reported'; }
+        delete b.site;
+        const owner = own(s.characters, b.ownerId);
+        if (b.kind === 'house' && owner && !own(s.buildings, owner.homeId)) owner.homeId = b.id;
+        c.targetId = b.id; c.args = { kind: b.kind };
+        return;
+      }
       if ('repairId' in a) {
         const b = s.buildings[a.repairId]!, have = (i: string): number => countItem(s, holderOf(ch), i);
         destroyItem(s, holderOf(ch), mendsWith(s, b).sort((x, y) => have(y) - have(x))[0]!, 1);
@@ -137,11 +154,10 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         note(c, 'furnished', { comfort: b.comfort, thing: PIECES[had]! });
         return 'reported';
       }
-      for (const [i, n] of Object.entries(s.rules.buildings[a.kind]!.cost)) destroyItem(s, holderOf(ch), i, n);
       const id = newId(s, 'b');
-      s.buildings[id] = { id, kind: a.kind, pos: { ...a.at }, ownerId: ch.id, condition: 100 };
-      if (a.kind === 'house' && !own(s.buildings, ch.homeId)) ch.homeId = id;
-      c.targetId = id; c.args = { kind: a.kind };
+      s.buildings[id] = { id, kind: a.kind, pos: { ...a.at }, ownerId: ch.id, condition: 100, site: { step: 0, has: {} } };
+      note({ ...c, targetId: id }, 'site_marked', { kind: a.kind });
+      return 'reported';
     },
   },
   eat: {

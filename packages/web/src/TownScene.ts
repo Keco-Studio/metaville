@@ -229,7 +229,7 @@ export class TownScene extends Phaser.Scene {
       const part = n.amount <= 0 ? 0 : n.amount < 4 ? 1 : 2, seed = seedOf(n.id), id = `node-${n.id}`;
       if (n.kind === 'field') {
         // A field spreads over its neighbours, a tile at a time so that people can stand among the wheat.
-        for (let j = 0; j < 2; j++) for (let i = -2; i < 3; i++) { const at = `${id}-${i}-${j}`, v = seed + i * 3 + j; seen.add(at); this.stand(at, n.pos.x + i + 0.5, n.pos.y + j + 0.5, wind => this.pics.node('field', part, Math.abs(v), wind), { foot: 18, moves: part > 0, note: String(part), shade: false }); }
+        for (let j = 0; j < 2; j++) for (let i = -2; i < 3; i++) { const at = `${id}-${i}-${j}`, v = seed + i * 3 + j; if (n.tilled === 'dug') continue; seen.add(at); if (n.tilled) { this.stand(at, n.pos.x + i + 0.5, n.pos.y + j + 0.5, () => this.pics.pegged(i, j), { foot: 4, note: 'grass', shade: false }); continue; } this.stand(at, n.pos.x + i + 0.5, n.pos.y + j + 0.5, wind => this.pics.node('field', part, Math.abs(v), wind), { foot: 18, moves: part > 0, note: String(part), shade: false }); }
         continue;
       }
       seen.add(id);
@@ -242,11 +242,12 @@ export class TownScene extends Phaser.Scene {
       const d = own(w.sizes, b.kind) ?? { w: 1, h: 1, look: undefined }, id = `building-${b.id}`, broken = b.condition <= 0, block = this.blocks.find(k => k.x === b.pos.x && k.y === b.pos.y)!;
       seen.add(id);
       const trade = b.kind === 'house' ? w.characters.find(c => c.id === b.ownerId)?.job : undefined;
-      const draw = (): string => this.pics.building(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade), { base, smoke, sails, door } = (draw(), extraOf(draw()));
-      const o = this.stand(id, b.pos.x + d.w / 2, b.pos.y + d.h / 2, draw, { tall: true, note: String(broken), base, depth: block.depth });
+      const step = b.site?.step, draw = (): string => step !== undefined ? this.pics.site(b.kind, d.w, d.h, step) : this.pics.building(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade), { base, smoke, sails, door } = (draw(), extraOf(draw()));
+      const o = this.stand(id, b.pos.x + d.w / 2, b.pos.y + d.h / 2, draw, { tall: true, note: `${broken} ${step}`, base, depth: block.depth });
       if (!o) continue;
+      if (step !== undefined) continue;
       if (broken) { this.shine(o.image, 0x8f86a0); continue; }
-      if (b.kind !== 'market' && b.kind !== 'well' && d.look?.shape !== 'stall') o.within = night => this.pics.room(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, night, b.comfort);
+      if (b.kind !== 'market' && b.kind !== 'well' && b.kind !== 'hut' && d.look?.shape !== 'stall') o.within = night => this.pics.room(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, night, b.comfort);
       const x = o.image.x - o.image.width / 2, y = o.image.y - o.image.height;
       if (sails) { const s = this.add.image(x + sails[0], y + sails[1], this.pics.sails(0)).setDepth(o.image.depth + 0.02); this.shine(s); this.turning.push(s); o.parts.push(s); }
       if (smoke) for (let i = 0; i < 5; i++) { const s = this.add.image(0, 0, this.pics.puff()).setDepth(o.image.depth + 0.03); this.smoke.push({ image: s, x: x + smoke[0], y: y + smoke[1], at: i / 5 + hash(b.pos.x, i, 3) * 0.1 }); o.parts.push(s); }

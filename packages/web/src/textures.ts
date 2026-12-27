@@ -1,4 +1,5 @@
 import type { CharacterView, Disaster, Look, Season } from '@metaville/shared';
+import { pegged, site } from './art/sites';
 import type Phaser from 'phaser';
 import { SAIL_FRAMES, building, lamp, sack, sails, type Painted } from './art/buildings';
 import { CHUNK, waterSheet } from './art/ground';
@@ -86,9 +87,14 @@ export class Pictures {
   puff(): string { return this.raw('puff', 16, 16, () => { const d = new Uint8ClampedArray(1024); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if ((x - 7.5) ** 2 + (y - 7.5) ** 2 < 58) d.set(x + y < 15 ? [255, 252, 244, 255] : [226, 214, 226, 255], (y * 16 + x) * 4); return d; }); }
 
   building(kind: string, w: number, h: number, seed: number, look?: Look, trade?: string): string {
-    const key = `building-${kind}-${w}x${h}-${kind === 'house' ? `${trade ?? ''}${seed % 20}` : 0}${tag(look)}${this.suffix}`;
-    return this.make(key, () => { const { sprite, shadow, ...rest } = building(kind, w, h, kind === 'house' ? seed % 20 : seed, look, this.season, trade); extras.set(key, rest); this.textures.addCanvas(`shadow-${key}`, canvas(shadow.w, shadow.h, shadow.d)); return sprite; });
+    const key = `building-${kind}-${w}x${h}-${kind === 'house' || kind === 'hut' ? `${trade ?? ''}${seed % 20}` : 0}${tag(look)}${this.suffix}`;
+    return this.make(key, () => { const { sprite, shadow, ...rest } = building(kind, w, h, kind === 'house' || kind === 'hut' ? seed % 20 : seed, look, this.season, trade); extras.set(key, rest); this.textures.addCanvas(`shadow-${key}`, canvas(shadow.w, shadow.h, shadow.d)); return sprite; });
   }
+  site(kind: string, w: number, h: number, step: number): string {
+    const key = `site-${kind}-${w}x${h}-${step}`;
+    return this.make(key, () => { const { sprite, shadow, ...rest } = site(kind, w, h, step, w * 7 + step); extras.set(key, rest); this.textures.addCanvas(`shadow-${key}`, canvas(shadow.w, shadow.h, shadow.d)); return sprite; });
+  }
+  pegged(i: number, j: number): string { return this.make(`pegged-${i}-${j}`, () => pegged(i, j)); }
   /** The same building opened up, and where everything in it is. */
   room(kind: string, w: number, h: number, seed: number, look?: Look, trade?: string, night = false, comfort = 0): { name: string; room: Omit<Room, 'sprite'> } {
     const home = kind === 'house', name = `room-${kind}-${w}x${h}-${home ? `${trade ?? ''}${seed % 20}` : 0}${tag(look)}${night ? '-night' : ''}${comfort ? `-${comfort}` : ''}`;

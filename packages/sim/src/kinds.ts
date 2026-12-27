@@ -38,5 +38,5 @@ export const personReach = (s: WorldState, id: string, range: number): Reach | n
   const t = own(s.characters, id);
   return t ? { rect: tile(t.pos), range } : null;
 };
-export const usable = (s: WorldState, b: { condition: number }): boolean =>
-  b.condition > 0 && b.condition >= num(s.rules, 'property.min_condition');
+export const usable = (s: WorldState, b: { condition: number; site?: unknown }): boolean =>
+  !b.site && b.condition > 0 && b.condition >= num(s.rules, 'property.min_condition');

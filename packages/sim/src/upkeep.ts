@@ -115,7 +115,7 @@ function regrow(s: WorldState): void {
   const growth = num(s.rules, 'nature.growth') * growthFactor(s);
   for (const n of Object.values(s.nodes)) {
     const rule = own(s.rules.nodes, n.kind);
-    if (!rule) continue;
+    if (!rule || n.tilled) continue;
     // A part of a unit becomes a chance of a whole one.
     const by = rule.regrowPerDay * growth, whole = Math.floor(by);
     const extra = by > whole && next(s.rng) < by - whole ? 1 : 0;

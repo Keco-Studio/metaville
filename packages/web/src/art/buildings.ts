@@ -3,6 +3,7 @@ import { FALL, RISE, plan } from './angle';
 import { P, Sprite, at, blend, cells, cl, fbm, fl, foliage, hash, noise, ramp, rgb, tones, type Ramp } from './pixels';
 import { GREENS, seasoned, snowed } from './season';
 import { blossom } from './nature';
+import { hut } from './sites';
 
 /** Room around the edge of a picture for eaves and plants. */
 export const EDGE = 24;
@@ -91,6 +92,7 @@ function raise(kind: string, w: number, h: number, seed: number, look: Look | un
   const roofed = (o: Style): Style => (snow ? { ...o, roof: snowed(o.roof), snow } : o);
   const { front, side } = plan(w, h);
   if (kind === 'well') { const sprite = well(snow), at = place(24 - front / 2 + side / 2, sprite.h - 10 + (front * RISE + side * FALL) / 2, side); return { sprite, base: [24, sprite.h - 10], shadow: cast(sprite, at, front, side, 34, 0) }; }
+  if (kind === 'hut') return hut(w, h, seed, snow);
   if (kind === 'market') return market(front, side, undefined, snow);
   if (look?.shape === 'stall') return market(front, side, [tones(look.colour), tones(look.accent)], snow);
   if (look) return cottage(roofed(styled(look)), kind, h, front, side, seed);

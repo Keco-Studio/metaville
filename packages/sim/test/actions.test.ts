@@ -74,15 +74,12 @@ test('crafting, eating, giving and talking', () => {
   expect(audit(s)).toEqual([]);
 });
 test('building uses materials and blocks the ground', () => {
-  const s = testWorld(); give(s, 'c1', 'stone', 8);
-  applyTick(s, [plan('c1', { type: 'build', kind: 'well', at: { x: 5, y: 5 } })]); run(s, 1700);
-  expect(Object.values(s.buildings)).toMatchObject([{ kind: 'well', ownerId: 'c1', condition: 100 }]);
+  const s = testWorld(); give(s, 'c1', 'stone', 8); const mark = (): void => { applyTick(s, [plan('c1', { type: 'build', kind: 'well', at: { x: 5, y: 5 } })]); run(s, 400); };
+  mark(); const [b] = Object.values(s.buildings); for (let i = 0; i < 5; i++) { applyTick(s, [plan('c1', { type: 'build', siteId: b!.id })]); run(s, 700); }
+  expect(Object.values(s.buildings)).toMatchObject([{ kind: 'well', ownerId: 'c1', condition: 100 }]); expect(b!.site).toBeUndefined();
   expect(countItem(s, C('c1'), 'stone')).toBe(0);
   expect(findPath(s, { x: 2, y: 2 }, { x: 5, y: 5 }, false)).toBeNull();
-  give(s, 'c1', 'stone', 8);
-  applyTick(s, [plan('c1', { type: 'build', kind: 'well', at: { x: 5, y: 5 } })]); run(s, 1700);
-  expect(Object.values(s.buildings)).toHaveLength(1);
-  expect(countItem(s, C('c1'), 'stone')).toBe(8);
+  mark(); expect(Object.values(s.buildings)).toHaveLength(1);
 });
 test('repairing costs a stone', () => {
   const s = testWorld(); give(s, 'c1', 'stone', 1);

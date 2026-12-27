@@ -24,6 +24,7 @@ export * from './worldgen';
 export * from './routine';
 export * from './residents';
 export { holderOf, usable } from './kinds';
+export { SITE_STEPS, canWorkOn, missing } from './sites';
 export * from './measure';
 export * from './trial';
 export * from './sickbed';

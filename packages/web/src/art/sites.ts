@@ -1,0 +1,115 @@
+import { FALL, RISE, plan } from './angle';
+import { EDGE, masonry, place, shape, slab, type Painted, type To } from './buildings';
+import { P, Sprite, at, cl, fl, hash, noise, type Ramp } from './pixels';
+
+// What stands on a piece of ground while somebody is building there: marked out, then a foundation,
+// the frame, the walls, and the roof. And the hut of sticks and straw that everyone begins with.
+
+/** A round piece of wood from one place to another. */
+function pole(s: Sprite, to: To, a: [number, number, number], b: [number, number, number], thick = 4, r: Ramp = P.wood, dim = 0): void {
+  const [x0, y0] = to(...a), [x1, y1] = to(...b), n = Math.max(1, Math.abs(x1 - x0), Math.abs(y1 - y0)), upright = Math.abs(y1 - y0) > Math.abs(x1 - x0);
+  for (let i = 0; i <= n; i++) for (let j = 0; j < thick; j++) {
+    const x = x0 + ((x1 - x0) * i) / n + (upright ? j : 0), y = y0 + ((y1 - y0) * i) / n + (upright ? 0 : j);
+    s.px(fl(x), fl(y), at(r, cl(0.86 - (j / thick) * 0.6 - dim + (hash(fl(i / 5), j, 3) - 0.5) * 0.14)));
+  }
+}
+/** Trodden earth where the building will stand. */
+function earth(s: Sprite, to: To, W: number, D: number, seed: number): void {
+  for (let y = -6; y <= D + 6; y += 0.5) for (let x = -6; x <= W + 6; x += 0.5) {
+    const edge = Math.min(x + 6, W + 6 - x, y + 6, D + 6 - y);
+    if (edge < noise(x / 7, y / 7, seed) * 9) continue;
+    const [X, Y] = to(x, y, 0); s.px(fl(X), fl(Y), at(P.soil, cl(0.72 + (noise(x / 5, y / 5, seed + 1) - 0.5) * 0.4)));
+  }
+}
+function stack(s: Sprite, to: To, x: number, y: number, stone: boolean, seed: number): void {
+  if (stone) for (let i = 0; i < 9; i++) { const [X, Y] = to(x + (i % 4) * 8 - fl(i / 4) * -4, y + (i % 2) * 3, fl(i / 4) * 6); s.ball(X, Y - 3, 5, 4, P.stone, 0.75 + hash(i, 1, seed) * 0.2); }
+  else for (let row = 0; row < 4; row++) for (let i = 0; i < 3; i++) slab(s, to, x + (row % 2) * 2, y + i * 6, row * 3, 34, 5, 2, P.wood);
+}
+
+/** `step` is how many steps are done: 0 marked ground, 1 foundation, 2 frame, 3 walls, 4 the roof half covered. */
+export function site(kind: string, w: number, h: number, step: number, seed: number): Painted {
+  const { front: W0, side: D0 } = plan(w, h), small = kind === 'hut', W = small ? fl(W0 * 0.62) : W0, D = small ? fl(D0 * 0.72) : D0;
+  const open = kind === 'market' || kind === 'well', full = shape(kind, h), eaves = small ? 26 : open ? 56 : full.eaves, ridge = small ? 34 : open ? 22 : full.ridge;
+  const cx = D + EDGE + 12, cy = Math.ceil(W * RISE + D * FALL + eaves + ridge + 28), s = new Sprite(W + D + EDGE * 2 + 40, cy + 34), to = place(cx, cy, D);
+  earth(s, to, W, D, seed);
+  if (step === 0) {
+    const pegs: [number, number][] = [[0, 0], [W, 0], [W, D], [0, D]];
+    pegs.forEach(([x, y], i) => { const [u, v] = pegs[(i + 1) % 4]!; pole(s, to, [x, y, 12], [u, v, 12], 1, P.plaster); });
+    for (const [x, y] of pegs) { pole(s, to, [x, y, 18], [x, y, 0], 4); const [X, Y] = to(x, y, 18); s.rect(fl(X), fl(Y) - 1, 5, 3, P.red[3]!); }
+  }
+  const base = small ? 2 : 9, posts = (): number[] => Array.from({ length: Math.max(2, Math.round(W / 34) + 1) }, (_, i, ) => (i * (W - 4)) / (Math.max(2, Math.round(W / 34) + 1) - 1));
+  if (step >= 1) {
+    const ring = new Sprite(W, base + 4), end = new Sprite(D, base + 4); masonry(ring, 0, 0, W, base + 4, seed, 9); masonry(end, 0, 0, D, base + 4, seed + 1, 9);
+    slab(s, to, 0, 0, 0, W, 5, base, P.stone); slab(s, to, W - 5, 0, 0, 5, D, base, P.stone);
+    s.slant(end, cx - D, cy - D * FALL - base - 4, FALL, 0.1); s.slant(ring, cx, cy - base - 4, -RISE);
+    for (let i = 0; i < W; i++) for (let j = 0; j < 4; j++) { const [X, Y] = to(i, D - j, base + 4); s.px(fl(X), fl(Y), P.stone[4]!); }
+    for (let i = 0; i < D; i++) for (let j = 0; j < 4; j++) { const [X, Y] = to(j, i, base + 4); s.px(fl(X), fl(Y), P.stone[5] ?? P.stone[4]!); }
+  }
+  if (step >= 2) {
+    const top = base + 2;
+    for (const x of posts()) pole(s, to, [x, 0, eaves], [x, 0, top], 4, P.wood, 0.2);
+    pole(s, to, [0, 0, eaves], [W, 0, eaves], 4, P.wood, 0.2); pole(s, to, [W - 2, 0, eaves], [W - 2, D, eaves], 4, P.wood, 0.2);
+    // The rafters on the far side, before what is nearer.
+    for (const x of posts()) pole(s, to, [x, D / 2, eaves + ridge], [x, 0, eaves], 3, P.wood, 0.15);
+    if (step >= 3 && !open) walls(s, to, W, D, eaves, ridge, base + 4, seed, small);
+    // None in the doorway.
+    for (const x of posts()) if (step < 3 || open || x + 5 < W * 0.42 || x > W * 0.42 + (small ? 18 : 26)) pole(s, to, [x, D, eaves], [x, D, top], 5);
+    for (const y of [0, D / 2]) pole(s, to, [0, y, eaves + (y ? ridge : 0)], [0, y, top], 4, P.wood, step >= 3 ? 0.1 : 0);
+    pole(s, to, [0, D, eaves], [W, D, eaves], 5); pole(s, to, [0, 0, eaves], [0, D, eaves], 5);
+    pole(s, to, [0, D / 2, eaves + ridge], [W, D / 2, eaves + ridge], 5);
+    for (const x of posts()) pole(s, to, [x, D / 2, eaves + ridge], [x, D, eaves], 3);
+    pole(s, to, [0, D / 2, eaves + ridge], [0, 0, eaves], 4);
+    if (step === 2) for (let i = 0; i + 1 < posts().length; i += 2) pole(s, to, [posts()[i]!, D, top + 4], [posts()[i + 1]!, D, eaves - 4], 3, P.wood, 0.1);
+    if (step >= 4) for (let y = D / 2; y < D + 5; y += 0.5) for (let x = -6; x < W * 0.62 + noise(y / 6, 1, seed) * 14; x++) {
+      const row = fl((y - D / 2) / 5), z = eaves + ridge - (y - D / 2) * (ridge / (D / 2)), [X, Y] = to(x, y, z + 3);
+      s.px(fl(X), fl(Y), at(small ? P.hay : P.wood, cl(0.74 - ((y - D / 2) % 5) * 0.06 + (hash(fl((x + (row % 2) * 6) / 12), row, seed) - 0.5) * 0.24)));
+      s.px(fl(X), fl(Y) + 1, at(small ? P.hay : P.wood, cl(0.6 - ((y - D / 2) % 5) * 0.06)));
+    }
+    // A ladder against the front.
+    if (step >= 3 && !small && !open) { const x = W * 0.8; for (const d of [0, 11]) pole(s, to, [x + d, D + 16, 0], [x + d, D + 2, eaves + 6], 3); for (let k = 1; k < 9; k++) { const t = k / 9; pole(s, to, [x, D + 16 - 14 * t, (eaves + 6) * t], [x + 11, D + 16 - 14 * t, (eaves + 6) * t], 2); } }
+  }
+  if (step < 4) { stack(s, to, W * 0.1, D + 12, step === 0 || step === 1 && !small, seed); if (step > 0 && !small) stack(s, to, W * 0.52, D + 12, false, seed + 1); }
+  return { sprite: s.outline(0.35), base: to(W / 2, D / 2, 0), shadow: new Sprite(s.w, s.h) };
+}
+
+/** Boards up to the eaves, a hole for the door and one for a window. */
+function walls(s: Sprite, to: To, W: number, D: number, eaves: number, ridge: number, from: number, seed: number, small: boolean): void {
+  const r = small ? P.hay : P.wood, board = (along: number, z: number, dim: number): number[] => at(r, cl((z % 8 < 1 ? 0.24 : 0.68) - dim + (hash(fl(z / 8), fl((along + hash(fl(z / 8), 2, seed) * 40) / 38), seed) - 0.5) * 0.2));
+  for (let y = 0; y < D; y++) { const top = eaves + ridge * (1 - Math.abs(y - D / 2) / (D / 2)); for (let z = from; z < top; z++) { const [X, Y] = to(0, y, z); s.px(fl(X), fl(Y), board(y, z, 0.14)); } }
+  const door = W * 0.42, wide = small ? 18 : 26, high = Math.min(eaves - 6, 58);
+  for (let x = 0; x < W; x++) for (let z = from; z < eaves; z++) {
+    const [X, Y] = to(x, D, z), hole = (x > door && x < door + wide && z < high) || (!small && x > W * 0.12 && x < W * 0.12 + 18 && z > 26 && z < 48);
+    s.px(fl(X), fl(Y), hole ? at(P.wood, 0.06) : board(x, z, 0));
+  }
+}
+
+/** Sticks leaned together under a thick coat of straw: just room to lie down. */
+export function hut(w: number, h: number, seed: number, snow: boolean): Painted {
+  const { front, side } = plan(w, h), W = fl(front * 0.6), D = fl(side * 0.78), high = 62, over = 6;
+  const cx = D + EDGE, cy = Math.ceil(W * RISE + D * FALL + high + 22), s = new Sprite(W + D + EDGE * 2, cy + 26), to = place(cx, cy, D);
+  earth(s, to, W, D, seed);
+  const straw = (x: number, y: number, dim: number): number[] => { const v = Math.abs(y - D / 2) + hash(fl(x / 2), 1, seed) * 4 + noise(x / 9, 2, seed) * 4, k = v % 11, c = at(P.hay, cl(0.72 - dim + (hash(fl(x), fl(v / 4), seed) - 0.5) * 0.34 - (k > 8.6 ? 0.26 : 0))); return snow && noise(x / 8, y / 6, seed) > 0.32 ? at(P.plaster, cl(0.95 - dim * 0.6)) : c; };
+  const up = (y: number): number => high * (1 - Math.abs(y - D / 2) / (D / 2 + 3));
+  for (let y = -3; y < D / 2; y += 0.4) for (let x = -over; x < W + over; x += 0.7) { const [X, Y] = to(x, y, up(y)); s.px(fl(X), fl(Y), straw(x, y, 0.3)); }
+  // The open end: dark inside, with a bed of straw to be seen, and the sticks that carry it all.
+  for (let y = 0; y <= D; y += 0.5) for (let z = 0; z < up(y) - 2; z++) { const [X, Y] = to(0, y, z); s.px(fl(X), fl(Y), z < 7 && y > D * 0.2 && y < D * 0.8 ? at(P.hay, cl(0.42 + (hash(fl(y), z, seed) - 0.5) * 0.4)) : at(P.wood, 0.05)); }
+  const slope = (hide: (x: number) => boolean): void => { for (let y = D / 2; y < D + 3; y += 0.4) for (let x = -over; x < W + over; x += 0.7) { if (hide(x) && y > D * 0.62) continue; const [X, Y] = to(x, y, up(y)); s.px(fl(X), fl(Y), straw(x, y, 0.02)); s.px(fl(X), fl(Y) + 1, straw(x, y, 0.08)); } };
+  slope(() => false);
+  for (const y of [-2, D + 2]) pole(s, to, [-over, D / 2, high + 7], [-over, y, 0], 4);
+  pole(s, to, [-over - 5, D / 2, high + 2], [W + over + 4, D / 2, high + 2], 4);
+  for (const x of [W * 0.3, W * 0.66]) { pole(s, to, [x, D / 2, high + 4], [x, D + 2, 3], 2, P.wood, 0.1); }
+  // A ring of stones with a small fire, and a little firewood.
+  const [X, Y] = to(W * 0.36, D + 24, 0); for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; s.ball(X + Math.cos(a) * 11, Y + Math.sin(a) * 6, 3.4, 2.8, P.stone, 0.8); }
+  s.ball(X, Y, 6, 3, P.wood, 0.12); for (let i = -1; i < 2; i++) for (let j = 0; j < 9 - Math.abs(i) * 3; j++) s.rect(fl(X) + i * 3 - (j > 5 ? 0 : 1), fl(Y) - j, j > 5 ? 1 : 3, 1, j < 3 ? P.gold[4]! : P.red[3]!);
+  s.light(fl(X) - 6, fl(Y) - 8, 12, 10, '#ffb050');
+  for (let i = 0; i < 3; i++) { const [U, V] = to(W * 0.78 + i * 5, D + 14, 0); s.ball(U, V - 3, 4, 3.4, P.wood, 0.5); s.ball(U, V - 3, 2.6, 2.2, P.wood, 0.95); }
+  return { sprite: s.outline(0.4), base: to(W / 2, D / 2, 0), shadow: new Sprite(s.w, s.h), door: to(0, D / 2, 0), smoke: [X, Y - 10] };
+}
+
+/** Pegs and a string around a plot nobody has dug yet: `i` counts across and `j` down. */
+export function pegged(i: number, j: number): Sprite {
+  const s = new Sprite(56, 64), y = j === 0 ? 34 : 60, peg = (x: number): void => { s.rect(x, y - 12, 3, 13, P.wood[3]!); s.rect(x, y - 12, 1, 13, P.wood[5]!); s.rect(x, y - 13, 3, 2, P.red[3]!); };
+  s.rect(4, y - 9, 48, 1, P.plaster[3]!);
+  if (i === -2) peg(4); if (i === 2) peg(49);
+  return s;
+}

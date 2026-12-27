@@ -115,7 +115,7 @@ function unknownName(s: WorldState, a: Action): string | undefined {
   switch (a.type) {
     case 'gather': return lacks(a.targetId, s.nodes, s.piles);
     case 'craft': return lacks(a.recipe, r.recipes) ?? lacks(a.targetId, s.buildings);
-    case 'build': return 'repairId' in a ? lacks(a.repairId, s.buildings) : 'furnishId' in a ? lacks(a.furnishId, s.buildings) : lacks(a.kind, r.buildings);
+    case 'build': return 'siteId' in a ? lacks(a.siteId, s.buildings) : 'repairId' in a ? lacks(a.repairId, s.buildings) : 'furnishId' in a ? lacks(a.furnishId, s.buildings) : lacks(a.kind, r.buildings);
     case 'eat': case 'post_offer': return lacks(a.item, r.items);
     case 'give': return lacks(a.targetId, s.characters) ?? lacks(a.item, r.items);
     case 'trade': return 'accept' in a ? lacks(a.accept, s.proposals) : lacks(a.targetId, s.characters) ?? lacks(a.give.item, r.items) ?? lacks(a.want.item, r.items);
