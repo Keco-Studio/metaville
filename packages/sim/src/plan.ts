@@ -77,8 +77,13 @@ export function markRefusal(s: WorldState, ch: Character, m: Marking): 'invalid'
 /** Those who speak against ground that has been set aside, and are still here to do so. */
 export const opposed = (s: WorldState, a: Area): Id[] => a.against.filter(id => own(s.characters, id)?.lodged === false);
 
+/** Why that ground: of fields, only those count that lie there. */
+function whyThere(s: WorldState, m: Marking): string {
+  const n = m.use === 'farms' ? new Set(Object.values(s.nodes).flatMap(x => (x.kind === 'field' && x.ownerId && within(fieldRect(x.pos), m) ? [x.ownerId] : []))).size : 0;
+  return n > 0 ? `${n === 1 ? 'somebody has' : `${n} people have`} fields there, and anybody may build right beside them` : whyPlan(s, m.use)!;
+}
 export function setAside(s: WorldState, ch: Character, m: Marking): string {
-  const why = whyPlan(s, m.use)!, plan = (s.plan ??= { areas: {} }), was = plan.areas[m.use];
+  const why = whyThere(s, m), plan = (s.plan ??= { areas: {} }), was = plan.areas[m.use];
   // Moving it a little does not make anybody content.
   plan.areas[m.use] = { x: m.x, y: m.y, w: m.w, h: m.h, by: ch.id, why, against: was && overlap(was, m) ? was.against : [] };
   return why;
@@ -126,7 +131,7 @@ export function nextArea(s: WorldState, ch: Character): (Marking & { why: string
     const now = s.plan?.areas[use], astray = use === 'square' && now && !holdsMarket(s, now);
     if ((now && !astray) || (s.plan?.rest?.[use] ?? 0) > s.tick) continue;
     const why = whyPlan(s, use), at = why && (use === 'farms' ? aroundFields(s) : spotFor(s, use));
-    if (why && at) return { use, why, ...at };
+    if (why && at) return { use, ...at, why: whyThere(s, { use, ...at }) };
   }
   return null;
 }

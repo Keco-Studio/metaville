@@ -11,7 +11,7 @@ import { stocked, type Room } from './art/rooms';
 import { PASS_MS, along, type Passing } from './exchange';
 import { hash, seedOf } from './art/pixels';
 import { decorate } from './decor';
-import { hoursOf, lightAt } from './light';
+import { hoursOf, lightAt, unlit } from './light';
 import { Pictures, extraOf, lights } from './textures';
 import { cloudOf, fallOf, hazeOf, marksOf, burning } from './weather';
 
@@ -368,7 +368,7 @@ export class TownScene extends Phaser.Scene {
   move(characters: CharacterView[], creatures: Creature[]): void {
     for (const c of characters) this.place(c.id, c.pos, c);
     for (const a of creatures) this.place(a.id, a.pos, undefined, a.species);
-    const dark = new Set([...this.movers.values()].flatMap(m => (m.view?.indoors && m.view.status === 'asleep' ? [`building-${m.view.indoors}`] : [])));
+    const dark = new Set([...unlit(hoursOf(this.tick), (this.last ?? this.world)?.buildings.map(b => b.id) ?? [], [...this.movers.values()].flatMap(m => m.view ?? []))].map(b => `building-${b}`));
     if (dark.size !== this.dark.size || [...dark].some(d => !this.dark.has(d))) { this.dark = dark; this.setLight(); }
   }
 

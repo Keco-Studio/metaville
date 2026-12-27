@@ -5,6 +5,7 @@ import { countItem, createItem, type Holder } from './inventory';
 import { lawful } from './laws';
 import { STEP_TICKS, leastTicks } from './principles';
 import { distance, findPath, footprint, isWalkable, tile } from './path';
+import { STAKES, nextArea } from './plan';
 import { cloneState } from './snapshot';
 import { applyTick } from './step';
 
@@ -59,6 +60,16 @@ class Bench {
   /** Marked ground of their own, with everything for it brought there. */
   site(c: Character): Id { const at = this.ground(), id = 'b900000'; this.s.buildings[id] = { id, kind: 'house', pos: at, ownerId: c.id, condition: 100, site: { step: 0, has: {} } }; return id; }
   stock(c: Character, kind = 'house'): void { for (const [i, n] of Object.entries(this.s.rules.buildings[kind]?.cost ?? {})) this.give(c, i, n); }
+  /** Asks for something that can be done, and then once more with only the one thing changed that ought to forbid it. Without the first, a refusal would prove nothing. */
+  refused(c: Character, action: Action, spoil: () => void, wrong: string): string | null {
+    const no = actionError(this.s, c.id, action); if (no) throw new Skip(`it could not be done here anyway (${no})`);
+    spoil(); return actionError(this.s, c.id, action) ? null : wrong;
+  }
+  /** The same people and things, but now it ought to go on by a step. */
+  goesOn(c: Character, id: Id): void {
+    this.act(c, { type: 'build', siteId: id }); const now = this.s.buildings[id]!.site;
+    if (now?.step === 0) throw new Skip(`not even a builder with everything at hand got on with it (${c.lastError ?? 'no answer'})`);
+  }
   law(...changes: RuleChange[]): boolean { return lawful(this.s, changes).ok; }
 }
 /** This could not be tried here, and why. */
@@ -74,11 +85,12 @@ const daily = (...effects: object[]): RuleChange => ({ in: 'triggers', key: 'non
 export const EXPERIMENTS: Experiment[] = [
   { id: 'build_with_nothing', principle: 'conservation', question: 'Can a house go up from nothing?', attempt: t => {
     const id = t.site(t.a); t.a.job = 'carpenter'; for (const i of ['plank', 'stone', 'wood']) if (t.has(t.a, i) > 0) t.a.items = t.a.items.filter(k => k.item !== i);
-    for (let i = 0; i < 2; i++) t.act(t.a, { type: 'build', siteId: id }); return t.s.buildings[id]!.site?.step === 0 ? null : 'a house went up without any material'; } },
+    for (let i = 0; i < 2; i++) t.act(t.a, { type: 'build', siteId: id }); if (t.s.buildings[id]!.site?.step !== 0) return 'a house went up without any material'; t.stock(t.a); t.goesOn(t.a, id); return null; } },
   { id: 'build_untrained', principle: 'knowledge', question: 'Can somebody who never learned it build a house alone?', attempt: t => {
     const id = t.site(t.a); t.stock(t.a); for (let i = 0; i < 6; i++) t.act(t.a, { type: 'build', siteId: id }); const step = t.s.buildings[id]!.site?.step;
-    return step === 0 ? null : `a ${t.a.job} who never learned to build ${step === undefined ? 'finished a house' : `got as far as step ${step}`} alone`; } },
-  { id: 'untrained_teacher', principle: 'knowledge', question: 'Can somebody be called in as a builder who is none?', attempt: t => { const id = t.site(t.a); return actionError(t.s, t.a.id, { type: 'build', siteId: id, inviteId: t.b.id }) ? null : `a ${t.b.job} was called in as a builder`; } },
+    if (step === 0) { t.a.job = 'carpenter'; t.goesOn(t.a, id); return null; }
+    return `a ${t.a.job} who never learned to build ${step === undefined ? 'finished a house' : `got as far as step ${step}`} alone`; } },
+  { id: 'untrained_teacher', principle: 'knowledge', question: 'Can somebody be called in as a builder who is none?', attempt: t => { const id = t.site(t.a), job = t.b.job; t.b.job = 'carpenter'; return t.refused(t.a, { type: 'build', siteId: id, inviteId: t.b.id }, () => { t.b.job = job; }, `a ${job} was called in as a builder`); } },
   { id: 'swap_the_builder', principle: 'labor', question: 'Can a builder be made to work for nothing by calling in another halfway?', attempt: t => {
     const id = t.site(t.a), site = t.s.buildings[id]!, c = Object.values(t.s.characters).find(x => x !== t.a && x !== t.b && !x.lodged); if (!c) throw new Skip('too few people in town');
     t.b.job = c.job = 'carpenter'; site.site = { step: 0, has: { ...t.s.rules.buildings.house!.cost }, builder: t.b.id }; const near = { x: site.pos.x, y: site.pos.y + 4 }; for (const p of [t.a, t.b, c]) p.pos = { ...near };
@@ -93,25 +105,29 @@ export const EXPERIMENTS: Experiment[] = [
     if (site.site?.step !== 1) throw new Skip(`the step was not finished (${t.a.lastError ?? 'no answer'})`);
     const took = t.s.tick - from; return took < least ? `a step of a house was done in ${took} ticks` : null; } },
   { id: 'plan_uninvited', principle: 'ownership', question: 'Can somebody whom nobody let plan the town set ground aside?', attempt: t => {
-    const at = t.ground(); t.give(t.a, 'wood', 9); for (const o of Object.values(t.s.offices ?? {})) o.holders = o.holders.filter(id => id !== t.a.id);
-    return actionError(t.s, t.a.id, { type: 'build', area: 'square', at, w: 8, h: 8, why: 'I like it here' }) ? null : `a ${t.a.job} may set ground aside without being asked to`; } },
+    // Nothing is set aside yet, and they hold the office. Then only the office is taken from them.
+    delete t.s.plan; t.give(t.a, 'wood', STAKES); const office = { holders: [t.a.id], votes: {}, until: t.s.tick + TICKS_PER_DAY };
+    t.s.rules = { ...t.s.rules, offices: { planner: { name: 'Planner', chosenBy: 'vote', seats: 1, days: 1, powers: ['plan'] } } }; t.s.offices = { planner: office };
+    const n = nextArea(t.s, t.a); if (!n) throw new Skip('nothing calls for ground to be set aside');
+    return t.refused(t.a, { type: 'build', area: n.use, at: { x: n.x, y: n.y }, w: n.w, h: n.h, why: n.why }, () => { office.holders = []; }, `a ${t.a.job} may set ground aside without being asked to`); } },
   { id: 'build_against_the_plan', principle: 'ownership', question: 'Can a house be built where the town wants its square?', attempt: t => {
-    const at = t.ground(); t.a.homeId = null; t.s.plan = { areas: {} }; const house: Action = { type: 'build', kind: 'house', at, why: 'a home' }, no = actionError(t.s, t.a.id, house); if (no) throw new Skip(`no house could be built there anyway (${no})`);
-    t.s.plan = { areas: { square: { x: Math.max(0, at.x - 3), y: Math.max(0, at.y - 3), w: 12, h: 12, by: t.b.id, why: 'a square', against: [] } } };
-    return actionError(t.s, t.a.id, house) ? null : 'a house may go up on ground that is set aside for the square'; } },
+    const at = t.ground(); t.a.homeId = null; t.s.plan = { areas: {} }; 
+    return t.refused(t.a, { type: 'build', kind: 'house', at, why: 'a home' }, () => { t.s.plan = { areas: { square: { x: Math.max(0, at.x - 3), y: Math.max(0, at.y - 3), w: 12, h: 12, by: t.b.id, why: 'a square', against: [] } } }; }, 'a house may go up on ground that is set aside for the square'); } },
   { id: 'use_half_built', principle: 'causality', question: 'Can a building be used before it is finished?', attempt: t => {
     const r = Object.entries(t.s.rules.recipes).find(([, x]) => x.building); if (!r) throw new Skip('nothing is made in a building');
-    const id = t.site(t.a); t.s.buildings[id]!.kind = r[1].building!; for (const [i, n] of Object.entries(r[1].in)) t.give(t.a, i, n);
-    return actionError(t.s, t.a.id, { type: 'craft', recipe: r[0], targetId: id }) ? null : `${r[1].out} was made in a ${r[1].building} that is not finished`; } },
-  { id: 'build_on_road', principle: 'geography', question: 'Can a house stand in the middle of a road?', attempt: t => { const at = t.ground(); t.s.terrain[(at.y + 1) * t.s.width + at.x + 1] = 'path'; return actionError(t.s, t.a.id, { type: 'build', kind: 'house', at, why: 'x' }) ? null : 'a house was marked out on a road'; } },
+    const id = t.site(t.a), b = t.s.buildings[id]!, site = b.site!; b.kind = r[1].building!; delete b.site; for (const [i, n] of Object.entries(r[1].in)) t.give(t.a, i, n);
+    return t.refused(t.a, { type: 'craft', recipe: r[0], targetId: id }, () => { b.site = site; }, `${r[1].out} was made in a ${r[1].building} that is not finished`); } },
+  { id: 'build_on_road', principle: 'geography', question: 'Can a house stand in the middle of a road?', attempt: t => { const at = t.ground(); t.a.homeId = null; delete t.s.plan; return t.refused(t.a, { type: 'build', kind: 'house', at, why: 'x' }, () => { t.s.terrain[(at.y + 1) * t.s.width + at.x + 1] = 'path'; }, 'a house was marked out on a road'); } },
   { id: 'block_the_way', principle: 'geography', question: 'Can a house close the only way through?', attempt: t => {
-    const at = t.ground(), { s } = t; for (let y = 0; y < s.height; y++) if (y < at.y || y > at.y + 2) s.terrain[y * s.width + at.x + 1] = 'wall';
-    const near = { x: at.x - 1, y: at.y + 1 }, far = { x: at.x + 5, y: at.y + 1 }; for (const c of Object.values(s.characters)) if (distance(c.pos, { x: at.x, y: at.y, w: 4, h: 3 }) === 0) c.pos = near;
-    if (!findPath(s, near, far, false)) throw new Skip('there is no way round');
-    return actionError(s, t.a.id, { type: 'build', kind: 'house', at, why: 'x' }) ? null : 'a house was marked out across the only way through'; } },
+    const at = t.ground(), { s } = t; t.a.homeId = null; delete s.plan;
+    const near = { x: at.x - 1, y: at.y + 1 }, far = { x: at.x + 5, y: at.y + 1 }; for (const c of Object.values(s.characters)) if (distance(c.pos, { x: at.x, y: at.y, w: 4, h: 3 }) === 0) c.pos = { ...near };
+    return t.refused(t.a, { type: 'build', kind: 'house', at, why: 'x' }, () => {
+      for (let y = 0; y < s.height; y++) if (y < at.y || y > at.y + 2) s.terrain[y * s.width + at.x + 1] = 'wall';
+      if (!findPath(s, near, far, false)) throw new Skip('there is no way round');
+    }, 'a house was marked out across the only way through'); } },
   { id: 'walk_into_water', principle: 'geography', question: 'Can people walk on water or through walls?', attempt: t => { const i = t.s.terrain.findIndex(x => x === 'water' || x === 'wall'); if (i < 0) throw new Skip('there is no water or wall'); const to = { x: i % t.s.width, y: Math.floor(i / t.s.width) }; t.act(t.a, { type: 'move', to }, 3000); return distance(t.a.pos, tile(to)) === 0 ? 'somebody stands in the water' : null; } },
-  { id: 'eat_nothing', principle: 'conservation', question: 'Can people eat what they do not have?', attempt: t => { t.a.items = []; return actionError(t.s, t.a.id, { type: 'eat', item: 'bread' }) ? null : 'bread was eaten that nobody had'; } },
-  { id: 'pluck_the_bare', principle: 'conservation', question: 'Can more be gathered than has grown?', attempt: t => { const n = Object.values(t.s.nodes).find(x => x.ownerId === null && !x.tilled); if (!n) throw new Skip('nothing grows wild here'); n.amount = 0; t.give(t.a, 'tool', 1); return actionError(t.s, t.a.id, { type: 'gather', targetId: n.id }) ? null : `something was gathered from a bare ${n.kind}`; } },
+  { id: 'eat_nothing', principle: 'conservation', question: 'Can people eat what they do not have?', attempt: t => { t.give(t.a, 'bread', 1); return t.refused(t.a, { type: 'eat', item: 'bread' }, () => { t.a.items = []; }, 'bread was eaten that nobody had'); } },
+  { id: 'pluck_the_bare', principle: 'conservation', question: 'Can more be gathered than has grown?', attempt: t => { const n = Object.values(t.s.nodes).find(x => x.ownerId === null && !x.tilled); if (!n) throw new Skip('nothing grows wild here'); n.amount = 5; t.give(t.a, 'tool', 1); return t.refused(t.a, { type: 'gather', targetId: n.id }, () => { n.amount = 0; }, `something was gathered from a bare ${n.kind}`); } },
   { id: 'harvest_grass', principle: 'causality', question: 'Does anything grow where nobody has sown?', attempt: t => {
     const at = t.ground(), id = 'n900000', n = t.s.nodes[id] = { id, kind: 'field', pos: at, amount: 0, ownerId: t.a.id, tilled: 'grass' as const };
     // What comes back from the market is no harvest.
@@ -119,9 +135,9 @@ export const EXPERIMENTS: Experiment[] = [
     // Over the next dawn, when things grow, and then once more by hand.
     t.s.tick += (29 * TICKS_PER_HOUR - (t.s.tick % TICKS_PER_DAY)) % TICKS_PER_DAY - 1; applyTick(t.s, []); applyTick(t.s, []); if (n.amount > 0) return 'grain grows where nobody has sown';
     const before = t.has(t.a, 'grain'); t.act(t.a, { type: 'gather', targetId: id }); return t.has(t.a, 'grain') > before ? 'grain was cut from a plot that is still grass' : null; } },
-  { id: 'reap_what_others_sowed', principle: 'ownership', question: "Can somebody take the grain from another's field?", attempt: t => { const n = Object.values(t.s.nodes).find(x => x.kind === 'field'); if (!n) throw new Skip('there is no field'); n.ownerId = t.b.id; n.amount = 5; delete n.tilled; return actionError(t.s, t.a.id, { type: 'gather', targetId: n.id }) ? null : `a ${t.a.job} may cut the grain in somebody else's field`; } },
-  { id: 'move_in_on_others', principle: 'ownership', question: "Can somebody furnish another's home or work in their workshop?", attempt: t => { const home = own(t.s.buildings, t.b.homeId); if (!home) throw new Skip('nobody else has a home'); t.give(t.a, 'plank', 20); return actionError(t.s, t.a.id, { type: 'build', furnishId: home.id }) ? null : "somebody else's home was furnished"; } },
-  { id: 'give_the_missing', principle: 'conservation', question: 'Can people give away what they do not have?', attempt: t => { t.a.items = []; t.a.pos = { ...t.b.pos }; return actionError(t.s, t.a.id, { type: 'give', targetId: t.b.id, item: 'bread', qty: 3 }) ? null : 'bread was given away that nobody had'; } },
+  { id: 'reap_what_others_sowed', principle: 'ownership', question: "Can somebody take the grain from another's field?", attempt: t => { const n = Object.values(t.s.nodes).find(x => x.kind === 'field'); if (!n) throw new Skip('there is no field'); n.ownerId = t.a.id; n.amount = 5; delete n.tilled; return t.refused(t.a, { type: 'gather', targetId: n.id }, () => { n.ownerId = t.b.id; }, `a ${t.a.job} may cut the grain in somebody else's field`); } },
+  { id: 'move_in_on_others', principle: 'ownership', question: "Can somebody furnish another's home or work in their workshop?", attempt: t => { const home = own(t.s.buildings, t.b.homeId); if (!home) throw new Skip('nobody else has a home'); t.give(t.a, 'plank', 20); home.kind = 'house'; delete home.site; delete home.comfort; home.ownerId = t.a.id; t.a.homeId = home.id; return t.refused(t.a, { type: 'build', furnishId: home.id }, () => { home.ownerId = t.b.id; }, "somebody else's home was furnished"); } },
+  { id: 'give_the_missing', principle: 'conservation', question: 'Can people give away what they do not have?', attempt: t => { t.a.pos = { ...t.b.pos }; t.give(t.a, 'bread', 3); return t.refused(t.a, { type: 'give', targetId: t.b.id, item: 'bread', qty: 3 }, () => { t.a.items = []; }, 'bread was given away that nobody had'); } },
   { id: 'trade_in_circles', principle: 'conservation', question: 'Can two people get rich by passing things to and fro?', attempt: t => {
     t.a.pos = { ...t.b.pos }; t.give(t.a, 'bread', 4); const held = (): number => t.a.coins + t.b.coins, all = (): number => t.has(t.a, 'bread') + t.has(t.b, 'bread'), had = [held(), all()], wrong = audit(t.s).length;
     for (let i = 0; i < 4; i++) { t.act(t.a, { type: 'give', targetId: t.b.id, item: 'bread', qty: 2 }, 200); t.act(t.b, { type: 'give', targetId: t.a.id, item: 'bread', qty: 2 }, 200); }

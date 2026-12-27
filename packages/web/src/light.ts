@@ -16,3 +16,11 @@ export function lightAt(hour: number, haze = 0xffffff, cloud = { shadows: 1, lam
   const c = blend(from, to, (hour - a) / (b - a)).map(Math.round), dark = Math.max(1 - ease(hour, 5, 7), ease(hour, 17.3, 19.5)), lamps = Math.max(dark, cloud.lamps);
   return { sky: multiply((c[0]! << 16) | (c[1]! << 8) | c[2]!, haze), lamps, shadows: (1 - dark * 0.6) * cloud.shadows };
 }
+
+/** From when to when nobody leaves a light on in a building they are not in. */
+const LATE = 22, EARLY = 5;
+/** The buildings whose windows are dark: where people sleep and, late at night, wherever nobody is up. */
+export function unlit(hour: number, buildings: readonly string[], people: readonly { indoors?: string; status: string }[]): Set<string> {
+  const inside = (up: boolean): Set<string> => new Set(people.flatMap(p => (p.indoors && (p.status === 'awake') === up ? [p.indoors] : []))), up = inside(true);
+  return hour >= LATE || hour < EARLY ? new Set(buildings.filter(b => !up.has(b))) : inside(false);
+}

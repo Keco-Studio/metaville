@@ -6,8 +6,8 @@ import type { Sprite } from '../src/art/pixels';
 
 const painted = (s: Sprite): number => { let n = 0; for (let k = 3; k < s.d.length; k += 4) if (s.d[k]) n++; return n; };
 
-test('every building has a room at any size, as wide as the building itself, and people stand on its floor', () => {
-  for (const kind of ['house', 'hut', 'mill', 'bakery', 'workshop', 'inn', 'healer', 'moon temple', 'constructor']) for (const [w, h] of [[1, 1], [2, 5], [4, 3], [5, 3], [12, 8]] as const) for (const seed of [1, 4, 9]) {
+for (const kind of ['house', 'hut', 'mill', 'bakery', 'workshop', 'inn', 'healer', 'moon temple', 'constructor']) test(`a building has a room at any size, as wide as the building itself, and people stand on its floor: ${kind}`, () => {
+  for (const [w, h] of [[1, 1], [2, 5], [4, 3], [5, 3], [12, 8]] as const) for (const seed of [1, 4, 9]) {
     const r = room(kind, w, h, seed, 'fisher'), b = building(kind, w, h, seed, undefined, 'summer', 'fisher');
     expect(r.sprite.w, `${kind} ${w}x${h}`).toBe(b.sprite.w); expect(r.base[0]).toBe(b.base[0]);
     for (const [x, y] of [...r.spots, r.work]) expect(r.sprite.on(x, y - 1), `${kind} ${w}x${h} at ${x},${y}`).toBe(true);

@@ -1,3 +1,4 @@
+import { unlit } from '../src/light';
 import { SEASONS, WEATHERS, DISASTERS, type Terrain } from '@metaville/shared';
 import { expect, test } from 'vitest';
 import { building } from '../src/art/buildings';
@@ -42,4 +43,8 @@ test('in winter the window boxes are white on the shaded walls too', () => {
   const green = ({ d }: Pixels): number => { let n = 0; for (let k = 0; k < d.length; k += 4) if (d[k + 3] && d[k + 1]! > d[k]! + 25 && d[k + 1]! > d[k + 2]! + 25) n++; return n; };
   // The inn has neither green doors nor green paint.
   for (const seed of [1, 2, 3]) { expect(green(building('inn', 5, 3, seed).sprite)).toBeGreaterThan(300); expect(green(building('inn', 5, 3, seed, undefined, 'winter').sprite)).toBeLessThan(40); }
+});
+test('late at night a window is lit only where somebody is up', () => {
+  const all = ['inn', 'mill', 'home', 'forge'], people = [{ indoors: 'home', status: 'asleep' }, { indoors: 'forge', status: 'awake' }, { status: 'awake' }] as const;
+  expect([...unlit(1, all, people)].sort()).toEqual(['home', 'inn', 'mill']); expect([...unlit(23, all, people)].sort()).toEqual(['home', 'inn', 'mill']); expect([...unlit(20, all, people)]).toEqual(['home']); expect([...unlit(6, all, people)]).toEqual(['home']);
 });

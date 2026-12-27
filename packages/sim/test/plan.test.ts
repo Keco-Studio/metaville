@@ -124,3 +124,8 @@ test('while the market is still being built nobody is said to come to it', () =>
   const t = town(), hut = Object.values(t.s.buildings)[0]!; hut.kind = 'market'; expect(whyPlan(t.s, 'square')).toContain('everyone comes to the market');
   hut.site = { step: 0, builder: null } as never; expect(whyPlan(t.s, 'square')).toBe('a market is being built, and it needs free ground around it');
 });
+test('the reason for keeping ground for fields counts only the fields that lie there', () => {
+  const t = town(); for (const use of ['square', 'homes', 'works'] as const) t.s.plan = { areas: {}, rest: { ...t.s.plan?.rest, [use]: t.s.tick + DAY } };
+  const n = nextArea(t.s, t.a)!; expect(n.use).toBe('farms'); const there = new Set(Object.values(t.s.nodes).filter(x => x.kind === 'field' && x.pos.x - 2 >= n.x && x.pos.x + 3 <= n.x + n.w && x.pos.y >= n.y && x.pos.y + 2 <= n.y + n.h).map(x => x.ownerId));
+  expect(there.size).toBeLessThan(11); expect(n.why).toBe(`${there.size} people have fields there, and anybody may build right beside them`); t.act(t.a, t.mark()); expect(t.s.plan!.areas.farms!.why).toBe(n.why);
+});
