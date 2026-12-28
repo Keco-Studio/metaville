@@ -1,5 +1,5 @@
 import type { MemoryStore } from '@metaville/minds';
-import { pastime } from './pastime';
+import { pastime, whereto } from './pastime';
 import { countItem, distance, footprint, holderOf, inSickbed, jobSite, shelterOf, sickbed, tile, WORK_TICKS } from '@metaville/sim';
 import { AREA_NAMES, own, type Action, type Character, type CharacterView, type Detail, type WorldState } from '@metaville/shared';
 
@@ -57,6 +57,8 @@ export function doing(s: WorldState, c: Character): string {
     if (!site) return `asking ${boss} for work`;
     return `${'node' in site ? describe(s, { type: 'gather', targetId: site.node.id })[1] : describe(s, { type: 'craft', recipe: site.recipe, targetId: site.building.id })[1]} for ${boss}`;
   }
+  // Nobody and nothing is there: they stroll.
+  if (a.type === 'move' && c.driver !== 'human' && c.plan[0]?.type === 'wait' && !whereto(s, c, a.to)) return 'out for a walk';
   return c.current.phase === 'walking' && c.current.action.type !== 'move' ? `on the way to ${what[0]}` : what[1];
 }
 
@@ -68,7 +70,7 @@ function describe(s: WorldState, a: Action, by?: string): [aim: string, now: str
   const some = (id: string | undefined, qty: number): string => (id && COUNTED.has(id) ? (qty === 1 ? `a ${item(id)}` : `${item(id)}s`) : item(id));
   const who = (id: string): string => own(s.characters, id)?.name ?? 'someone';
   switch (a.type) {
-    case 'move': return ['go somewhere', 'walking'];
+    case 'move': { const c = own(s.characters, by), to = c ? whereto(s, c, a.to) : ''; return [to ? `walk${to}` : 'go somewhere', `walking${to}`]; }
     case 'gather': {
       const n = own(s.nodes, a.targetId), x = n ? item(own(s.rules.nodes, n.kind)?.item) : 'things left on the ground';
       return [`gather ${x}`, `gathering ${x}`];

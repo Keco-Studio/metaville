@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { createWorld, footprint } from '@metaville/sim';
 import type { Pos } from '@metaville/shared';
-import { characterView } from '../src/view';
+import { characterView, detailOf } from '../src/view';
 
 function idle() {
   const s = createWorld(1, 11), [c, other] = Object.values(s.characters) as [typeof s.characters[string], typeof s.characters[string]];
@@ -42,4 +42,18 @@ test('beside any other building the caption names it, and a creature close by is
   const oren = Object.values(s.characters).find(x => x.job === 'baker')!; rest(c, below({ id: oren.homeId! }, 2)); expect(seen(s, c)[0]).toBe(`resting outside ${oren.name}'s home`);
   const at = c.pos, kindOf = Object.keys(s.rules.species)[0]!; s.creatures = { a1: { id: 'a1', species: kindOf, pos: { x: at.x + 1, y: at.y }, ownerId: null } as never };
   expect(seen(s, c)).toEqual([`watching a ${s.rules.species[kindOf]!.name.toLowerCase()}`, 'right']);
+});
+// "Walking. Then: rest", said the card, and nobody could tell where to or why.
+test('whoever walks somewhere is said to walk to what is there', () => {
+  const { s, c, other, rest } = idle(), mill = Object.values(s.buildings).find(b => b.kind === 'mill')!, theirs = s.buildings[other.homeId!]!; s.terrain = s.terrain.map(() => 'grass'); rest(c, { x: 5, y: 5 }); c.driver = 'ai';
+  const by = (b: typeof mill): Pos => { const r = footprint(s.rules, b); return { x: r.x, y: r.y + r.h }; }, going = (to: Pos): string => { c.current = { action: { type: 'move', to }, path: [to], phase: 'walking', ticksLeft: 5, repaths: 0 }; return characterView(s, c).doing; };
+  expect(going({ x: 1, y: 40 })).toBe('walking'); expect(going(by(mill))).toBe('walking to the mill'); expect(going(by(s.buildings[c.homeId!]!))).toBe('walking home'); expect(going(by(theirs))).toBe(`walking to ${other.name}'s home`);
+  mill.site = { step: 1, has: {} }; expect(going(by(mill))).toBe('walking to where a mill is being built'); mill.kind = 'inn'; expect(going(by(mill))).toBe('walking to where an inn is being built'); mill.kind = 'mill'; delete mill.site;
+  c.plan = [{ type: 'wait', ticks: 90 }]; expect(going({ x: 1, y: 40 })).toBe('out for a walk'); expect(going(by(mill))).toBe('walking to the mill'); c.plan = [];
+  theirs.kind = 'hut'; expect(going(by(theirs))).toBe(`walking to ${other.name}'s home`);
+  s.terrain[40 * s.width] = 'water'; expect(going({ x: 1, y: 40 })).toBe('walking to the water');
+  // Somebody who stands there comes before what is behind them; somebody who only passes does not.
+  rest(other, { x: 2, y: 40 }); expect(going({ x: 1, y: 40 })).toBe(`walking over to ${other.name}`); other.current!.phase = 'walking'; expect(going({ x: 1, y: 40 })).toBe('walking to the water');
+  // Said of what comes next as well; and whoever is steered by a person goes where that person likes.
+  c.plan = [{ type: 'move', to: by(mill) }]; expect(detailOf(s, c, { feelings: () => [], days: () => [], eventsAbout: () => [] } as never).plan).toContain('walk to the mill'); c.driver = 'human'; expect(going(by(mill))).toBe('walking');
 });
