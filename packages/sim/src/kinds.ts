@@ -41,3 +41,13 @@ export const personReach = (s: WorldState, id: string, range: number): Reach | n
 };
 export const usable = (s: WorldState, b: { condition: number; site?: unknown }): boolean =>
   !b.site && b.condition > 0 && b.condition >= num(s.rules, 'property.min_condition');
+
+/** Five minutes before habit tries the same thing again. */
+export const AVOID_TICKS = 1500;
+/** What to stay away from after this action fails: its target, or the whole kind if it has none. */
+export function avoidKey(a: Action): string {
+  if ('targetId' in a && a.targetId) return `${a.type} ${a.targetId}`;
+  if (a.type === 'take_offer') return `${a.type} ${a.offerId}`;
+  if (a.type === 'move') return `${a.type} ${a.to.x},${a.to.y}`;
+  return a.type === 'eat' ? `${a.type} ${a.item}` : a.type;
+}

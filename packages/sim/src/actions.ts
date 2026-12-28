@@ -1,4 +1,4 @@
-import { type Building, TICKS_PER_DAY, isNight, own, type Action, type ActionError, type ActionName, type Character, type Cond, type Expr, type Id, type Pos, type Proposal, type WorldEvent, type WorldState } from '@metaville/shared';
+import { type Building, TICKS_PER_DAY, isNight, own, type Action, type ActionError, type ActionName, type Character, type Cond, type Expr, type Id, type Offer, type Pos, type Proposal, type WorldEvent, type WorldState } from '@metaville/shared';
 import { hunt } from './beasts';
 import { befriend, helpFactor } from './creatures';
 import { inSickbed, poorly, sickbedFor } from './sickbed';
@@ -11,7 +11,7 @@ import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, wearToo
 import { officeWith, townSite } from './offices';
 import { SITE_STEPS, forAll, isBuilder, isShared, pullDown, siteRefusal, workOn } from './sites';
 import { causeFor, feel, has, isNewLand } from './needs';
-import { buildingReach, frontReach, holderOf, inFront, isWhole, personReach, usable, type ActionKind } from './kinds';
+import { AVOID_TICKS, avoidKey, buildingReach, frontReach, holderOf, inFront, isWhole, personReach, usable, type ActionKind } from './kinds';
 import { petition } from './laws';
 import { moveOn } from './residents';
 import { STAKES, markRefusal, meantFor, setAside } from './plan';
@@ -24,9 +24,9 @@ import { PAVE_TICKS, beginRoad, counts, nextTile, pave, paveRefusal, remember, r
 // Nothing changes hands until the finish, so an interrupted action costs nothing.
 
 const UNREACHABLE_REST = 25;
+/** In towns that begin with nothing, gathering and making take this many times as long as the rules say. A fish took four minutes, and a day's work an hour. */
+const GATHERING = 3, MAKING = 2;
 const MAX_REPATHS = 10;
-/** Five minutes before habit tries the same thing again. */
-const AVOID_TICKS = 1500;
 /** Whether the builder who was asked is doing a step there, or on the way to it: they are paid for that one before anybody takes their place. */
 const atWork = (s: WorldState, b: Building): boolean => { const a = own(s.characters, b.site?.builder ?? null)?.current?.action; return a?.type === 'build' && 'siteId' in a && a.siteId === b.id && !a.inviteId; };
 export const WALKING = 'walking';
@@ -72,7 +72,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     },
     baseTicks: (s, ch, a) => {
       const rule = own(s.rules.nodes, own(s.nodes, a.targetId)?.kind);
-      return rule ? rule.ticks * helpFactor(s, ch.id, rule.skill) * (countItem(s, holderOf(ch), rule.tool ?? HANDY) > 0 ? (rule.tool ? 1 : HANDIER) : rule.tool ? BARE_HANDS : 1) : 20;
+      return rule ? rule.ticks * (isNewLand(s) ? GATHERING : 1) * helpFactor(s, ch.id, rule.skill) * (countItem(s, holderOf(ch), rule.tool ?? HANDY) > 0 ? (rule.tool ? 1 : HANDIER) : rule.tool ? BARE_HANDS : 1) : 20;
     },
     finish: (c, ch, a) => {
       const s = c.state, me = holderOf(ch), pile = own(s.piles, a.targetId);
@@ -107,7 +107,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       }
       return Object.entries(r.in).every(([i, n]) => countItem(s, holderOf(ch), i) >= n) ? null : 'no_item';
     },
-    baseTicks: (s, ch, a) => (own(s.rules.recipes, a.recipe)?.ticks ?? 1) * (trained(s, ch, a.recipe) ? 1 : UNTRAINED),
+    baseTicks: (s, ch, a) => (own(s.rules.recipes, a.recipe)?.ticks ?? 1) * (isNewLand(s) ? MAKING : 1) * (trained(s, ch, a.recipe) ? 1 : UNTRAINED),
     finish: (c, ch, a) => {
       const r = c.state.rules.recipes[a.recipe]!;
       for (const [i, n] of Object.entries(r.in)) destroyItem(c.state, holderOf(ch), i, n);
@@ -270,6 +270,11 @@ export const price = (c: RuleContext, a: Action): number => Math.max(0, Math.flo
 export const feeFor = (s: WorldState, id: string, a: Action): number => { const ch = s.characters[id]!; return price(context(s, [], ch, a), a); };
 /** What a sum comes to for somebody with this much in the purse. A price may depend on that. */
 function withPurse<T>(ch: Character, coins: number, fn: () => T): T { const own = ch.coins; ch.coins = coins; try { return fn(); } finally { ch.coins = own; } }
+/** The coins left over from bringing this much of what somebody ordered, after the tax, the fee and the way there. */
+export function earns(s: WorldState, ch: Character, o: Offer, qty: number): number {
+  const a: Action = { type: 'take_offer', offerId: o.id, qty }, total = qty * o.unitPrice;
+  return total - Math.floor((total * num(s.rules, 'tax.sale_percent')) / 100) - feeFor(s, ch.id, a) - (ch.coins - Math.max(...pursesThere(s, ch, a)));
+}
 /** What is left in the purse after so many steps, each charged as it will be. Less than nothing if it runs out on the way. */
 function leftAfter(s: WorldState, ch: Character, steps: number): number {
   const move: Action = { type: 'move', to: ch.pos }, set = s.rules.actions.move.coins; if (set === 0) return ch.coins;
@@ -305,14 +310,6 @@ function refusal(c: RuleContext, ch: Character, a: Action, later = false): Actio
 }
 /** The coins it takes to do it once there: the fee, and what is bought or handed over. Walking is paid for step by step instead. */
 const due = (c: RuleContext, ch: Character, a: Action): number => (a.type === 'move' ? 0 : price(c, a)) + (kindOf(a).coins?.(c.state, ch, a) ?? 0);
-
-/** What to stay away from after this action fails: its target, or the whole kind if it has none. */
-export function avoidKey(a: Action): string {
-  if ('targetId' in a && a.targetId) return `${a.type} ${a.targetId}`;
-  if (a.type === 'take_offer') return `${a.type} ${a.offerId}`;
-  if (a.type === 'move') return `${a.type} ${a.to.x},${a.to.y}`;
-  return a.type === 'eat' ? `${a.type} ${a.item}` : a.type;
-}
 
 /** The funded job this action is for, if it is one. */
 const jobOf = (s: WorldState, ch: Character, a: Action): Proposal | undefined =>
@@ -396,7 +393,7 @@ export function advance(s: WorldState, events: WorldEvent[], ch: Character): voi
   const next = cur.path[0];
   // A law or the town plan may have made the plot useless since they set out. They ask before every step, not only once they are there.
   // So may whoever lays a stone: the road may have been given up, or the next stone belong somewhere else by now.
-  const laying = cur.action.type === 'build' && 'pave' in cur.action, gone = needsRoom(cur.action) || laying ? refusal(context(s, events, ch, cur.action), ch, cur.action, true) : null;
+  const laying = cur.action.type === 'build' && 'pave' in cur.action, gone = needsRoom(cur.action) || laying ? refusal(context(s, events, ch, cur.action), ch, cur.action, true) : tooLate(s, ch, cur.action) ? 'bad_target' : null;
   if (gone) return fail(s, events, ch, gone, cur.action);
   const stone = laying ? nextTile(s) : undefined, end = cur.path.at(-1);
   if (!next || !isWalkable(s, next) || (stone && end && distance(end, tile(stone)) > 1)) return approach(s, events, ch);
@@ -435,6 +432,11 @@ function applyEffects(c: RuleContext, action: ActionName): void {
     if (!(e instanceof WorkLimit)) throw e;
     limitNote(c, action);
   }
+}
+/** What they are on the way for is off the board, or so little of it is left that by habit they would rather not. */
+function tooLate(s: WorldState, ch: Character, a: Action): boolean {
+  if (a.type !== 'take_offer' || !isNewLand(s)) return false;
+  const o = own(s.offers, a.offerId); return !o || (ch.driver === 'routine' && o.side === 'buy' && o.by !== ch.id && o.qty < a.qty && earns(s, ch, o, o.qty) <= 0);
 }
 const needsRoom = (a: Action): a is Extract<Action, { at: Pos }> => a.type === 'build' && 'at' in a;
 /** Near enough to do it, and not standing on ground that has to be clear for it. Asked again at the end: a law may have made that ground larger. */

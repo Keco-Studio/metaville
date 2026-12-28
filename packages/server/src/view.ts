@@ -84,8 +84,9 @@ function describe(s: WorldState, a: Action, by?: string): [aim: string, now: str
     case 'post_offer': return a.side === 'sell' ? [`sell ${some(a.item, a.qty)}`, `selling ${some(a.item, a.qty)}`] : [`ask for ${some(a.item, a.qty)}`, `asking for ${some(a.item, a.qty)}`];
     case 'take_offer': {
       const o = own(s.offers, a.offerId), x = some(o?.item, a.qty);
-      if (o && o.by === by) return [`take back ${x}`, `taking back ${x}`];
-      return o?.side === 'buy' ? [`sell ${x}`, `selling ${x}`] : [`buy ${x}`, `buying ${x}`];
+      if (!o) return ['see what is at the market', 'looking over the market'];
+      if (o.by === by) return [`take back ${x}`, `taking back ${x}`];
+      return o.side === 'buy' ? [`sell ${x}`, `selling ${x}`] : [`buy ${x}`, `buying ${x}`];
     }
     case 'talk': return [`talk to ${who(a.targetId)}`, `talking to ${who(a.targetId)}`];
     case 'work_for': return a.employerId === 'treasury' ? ['work for the town', 'working for the town'] : [`work for ${who(a.employerId)}`, `working for ${who(a.employerId)}`];

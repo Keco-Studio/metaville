@@ -57,3 +57,8 @@ test('whoever walks somewhere is said to walk to what is there', () => {
   // Said of what comes next as well; and whoever is steered by a person goes where that person likes.
   c.plan = [{ type: 'move', to: by(mill) }]; expect(detailOf(s, c, { feelings: () => [], days: () => [], eventsAbout: () => [] } as never).plan).toContain('walk to the mill'); c.driver = 'human'; expect(going(by(mill))).toBe('walking');
 });
+test('whoever gets out of the way of a beast is said to, and whoever walks towards one or among houses is not', () => {
+  const s = createWorld(7, 11, 'wild'), c = Object.values(s.characters)[0]!; c.driver = 'routine'; s.terrain = s.terrain.map(() => 'forest'); for (const b of Object.values(s.buildings)) b.pos = { x: 4, y: 4 }; c.pos = { x: 40, y: 60 }; s.creatures = { a900: { id: 'a900', species: 'tusker', pos: { x: 44, y: 60 }, ownerId: null } } as never;
+  const says = (to: { x: number; y: number }) => { c.current = { action: { type: 'move', to }, path: [to], phase: 'walking', ticksLeft: 5, repaths: 0 }; return characterView(s, c).doing; };
+  expect(says({ x: 20, y: 60 })).toMatch(/^walking away from a \w+/); expect(says({ x: 42, y: 60 })).not.toContain('away'); for (const b of Object.values(s.buildings)) b.pos = { x: 40, y: 58 }; expect(says({ x: 20, y: 60 })).not.toContain('away');
+});

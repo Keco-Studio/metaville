@@ -135,3 +135,10 @@ test('beyond what can be looked ahead at, purchases, orders and fees still count
   t.give(kell, 'fish', 1); const sell = { type: 'take_offer', offerId: t.post(t.of('miller'), 'buy', 'fish', 1, 4), qty: 1 }; purse(1); expect(t.read(kell, wait(3000), sell, say, pay).ok).toBe(true); expect(t.read(kell, wait(3000), say, pay)).toMatchObject(no);
   t.s.rules = { ...t.s.rules, actions: { ...t.s.rules.actions, trade: { ...t.s.rules.actions.trade, coins: 1 } } }; purse(5); expect(t.read(kell, wait(3000), say, pay)).toMatchObject({ ok: false, why: expect.stringContaining('costs 1 more') }); purse(6); expect(t.read(kell, wait(3000), say, pay).ok).toBe(true);
 });
+// A law may charge for resting too, and beyond the look-ahead that was forgotten.
+test('what a long wait or a night costs is counted before anything is promised', () => {
+  const t = town('settled'), kell = t.of('hunter'), oren = t.of('baker'), purse = (n: number): void => { t.s.ledger.coins += n - kell.coins; kell.coins = n; }, say = { type: 'talk', targetId: oren.id, text: 'Five coins, as promised.' }, pay = { type: 'trade', targetId: oren.id, give: cash(5), want: cash(0) }, wait = (ticks: number) => ({ type: 'wait', ticks }), again = { type: 'wait', ticks: 40 };
+  const law = (type: 'wait' | 'sleep') => { t.s.rules = { ...t.s.rules, actions: { ...t.s.rules.actions, wait: { ...t.s.rules.actions.wait, coins: 0 }, sleep: { ...t.s.rules.actions.sleep, coins: 0 }, [type]: { ...t.s.rules.actions[type], coins: 1 } } }; };
+  law('wait'); for (const n of [1200, 2998, 3000]) { purse(6); expect(t.read(kell, wait(n), again, say, pay).ok, `${n}`).toBe(false); purse(7); expect(t.read(kell, wait(n), again, say, pay).ok, `${n}`).toBe(true); }
+  law('sleep'); kell.needs.energy = 20; purse(5); expect(t.read(kell, { type: 'sleep' }, rest, say, pay).ok).toBe(false); purse(6); expect(t.read(kell, { type: 'sleep' }, rest, say, pay).ok).toBe(true);
+});

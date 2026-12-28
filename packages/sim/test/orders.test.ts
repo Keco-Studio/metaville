@@ -33,3 +33,21 @@ test('the well-off order what they lack and nobody sells, once, for a fair price
   // A woodcutter fetches their own.
   const own = board('wood', 0, 0), b = own.of('woodcutter'); own.purse(b, 400); expect(own.first(b)).not.toMatchObject({ type: 'post_offer', side: 'buy', item: 'wood' });
 });
+// Two who had each ordered wood sold each other the same logs, over and over.
+test('who is still waiting for something does not sell theirs, and takes an order back once there is enough', () => {
+  const t = board('wood', 6, 4); t.purse(t.c, 300); t.give(t.c, 'wood', 2); const mine = 'o901'; expect(t.first(t.c)).toMatchObject({ type: 'take_offer', offerId: t.order, qty: 2 });
+  t.s.offers[mine] = { ...t.s.offers[t.order]!, id: mine, by: t.c.id, qty: 4, coins: 16 }; t.purse(t.c, 284); expect(t.first(t.c)).not.toMatchObject({ type: 'take_offer', offerId: t.order });
+  const u = board('wood', 6, 4); u.give(u.rich, 'wood', 2); u.rich.driver = 'routine'; expect(u.first(u.rich)).toEqual({ type: 'take_offer', offerId: u.order, qty: 2 }); u.give(u.rich, 'wood', 9); expect(u.first(u.rich)).toEqual({ type: 'take_offer', offerId: u.order, qty: 6 });
+  // What somebody asked for themselves, at a price of their own, is theirs to take back.
+  const v = board('wood', 6, 9); v.give(v.rich, 'wood', 9); v.rich.driver = 'routine'; expect(v.first(v.rich)).not.toMatchObject({ offerId: v.order });
+});
+test('nobody delivers at a loss: what the law and the way cost is counted against what it brings', () => {
+  const fee = (type: 'take_offer' | 'move', coins: number, have: number) => { const t = board('stone', 6, 3); t.give(t.c, 'stone', have); t.s.rules = { ...t.s.rules, actions: { ...t.s.rules.actions, [type]: { ...t.s.rules.actions[type], coins } } }; const a = t.first(t.c); return a.type === 'take_offer' && a.offerId === t.order; };
+  expect(fee('take_offer', 1, 1)).toBe(true); expect(fee('take_offer', 5, 1)).toBe(false); expect(fee('take_offer', 5, 5)).toBe(true); expect(fee('move', 1, 1)).toBe(false);
+});
+test('no more set out than are needed, somebody else goes if one turns back, and whoever comes too late knows at once', () => {
+  const t = board('stone', 2, 3), o = t.of('farmer'), p = t.of('miner'); for (const x of [t.c, o, p]) t.give(x, 'stone', 3); const goes = () => t.first(t.c).type === 'take_offer'; expect(goes()).toBe(true);
+  o.plan = [{ type: 'take_offer', offerId: t.order, qty: 1 }]; expect(t.first(t.c)).toMatchObject({ qty: 1 }); p.plan = [{ type: 'take_offer', offerId: t.order, qty: 1 }]; expect(goes()).toBe(false); p.plan = []; expect(goes()).toBe(true); o.plan = [];
+  t.c.driver = 'ai'; t.c.pos = { x: 60, y: 60 }; t.c.plan = [{ type: 'take_offer', offerId: t.order, qty: 2 }]; for (let i = 0; i < 6; i++) applyTick(t.s, []); expect(t.c.current?.phase).toBe('walking'); t.s.ledger.coins -= t.s.offers[t.order]!.coins; delete t.s.offers[t.order];
+  for (let i = 0; i < 6; i++) applyTick(t.s, []); expect(t.c.current).toBeNull(); expect(t.c.lastError).toBe('bad_target');
+});

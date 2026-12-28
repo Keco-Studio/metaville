@@ -1,4 +1,4 @@
-import { distance, footprint, isWet, shelterOf, tile } from '@metaville/sim';
+import { beastBy, distance, footprint, isWet, nearHouses, shelterOf, tile } from '@metaville/sim';
 import { own, type Building, type Character, type Pos, type WorldState } from '@metaville/shared';
 
 const NEAR = 2;
@@ -22,6 +22,8 @@ function called(s: WorldState, b: Building): string {
 /** What is where they are going: follows "walk" and "walking". Nothing where there is only grass. */
 export function whereto(s: WorldState, c: Character, to: Pos): string {
   if (c.driver === 'human') return '';
+  const beast = nearHouses(s, c.pos) ? undefined : beastBy(s, c.pos);
+  if (beast && distance(to, tile(beast.pos)) > distance(c.pos, tile(beast.pos))) return ` away from a ${(own(s.rules.species, beast.species)?.name ?? 'beast').toLowerCase()}`;
   if ([[-1, 0], [1, 0], [0, 1], [0, -1]].some(([x, y]) => to.x + x! >= 0 && to.x + x! < s.width && s.terrain[(to.y + y!) * s.width + to.x + x!] === 'water')) return ' to the water';
   const { place } = beside(s, to);
   return !place ? '' : place.id === c.homeId ? ' home' : ` to ${called(s, place)}`;

@@ -1,5 +1,5 @@
 import { own, type Action, type ActionError, type Character, type Id, type WorldEvent, type WorldState } from '@metaville/shared';
-import { CATCH, actionError, applyTick, cloneState, countItem, createItem, holderOf, interrupt } from '@metaville/sim';
+import { CATCH, actionError, applyTick, cloneState, countItem, createItem, feeFor, holderOf, interrupt, moveCoins, pursesThere } from '@metaville/sim';
 
 /** How much of a plan is looked ahead at. They think again long before that. */
 const AHEAD = 3000;
@@ -19,6 +19,8 @@ export class Rehearsal {
   constructor(s: WorldState, private readonly id: Id) {
     this.s = cloneState(s);
     for (const c of Object.values(this.s.characters)) { c.driver = 'human'; c.plan = []; if (c.id !== id && c.status !== 'asleep') c.current = null; }
+    // Whether a beast comes is a matter of luck, and no plan is judged by it.
+    for (const id in this.s.creatures) this.s.creatures[id]!.calmUntil = Number.MAX_SAFE_INTEGER;
     this.me.driver = 'ai';
     // Work that cannot be broken off is finished first, and may use up what they meant to give away.
     if (this.me.status === 'awake') { interrupt(this.me); while (this.me.current && !this.over) this.next(); }
@@ -39,14 +41,20 @@ export class Rehearsal {
     if (this.lost) return null;
     this.before = { s: cloneState(this.s), left: this.left, over: this.over };
     // How long they sleep is not for them to say.
-    if (a.type === 'sleep') { const no = actionError(this.s, this.id, a); if (!no && !this.over) { this.over = true; this.left = LATER; } return no; }
-    if (a.type === 'wait' && this.over) return actionError(this.s, this.id, a);
+    if (a.type === 'sleep') {
+      const no = actionError(this.s, this.id, a); if (no) return no;
+      if (!this.over) { this.over = true; this.left = LATER; }
+      // The night itself is passed over, but the way to bed and what a law asks for sleeping are paid.
+      const me = this.me, there = Math.max(...pursesThere(this.s, me, a)); moveCoins(this.s, holderOf(me), { kind: 'treasury' }, me.coins - there); moveCoins(this.s, holderOf(me), { kind: 'treasury' }, Math.min(me.coins, feeFor(this.s, this.id, a)));
+      return null;
+    }
     const prey = a.type === 'hunt' ? own(this.s.rules.species, own(this.s.creatures, a.targetId)?.species) : undefined; let caught = false;
     this.me.lastError = null;
     for (let first = true; first || this.me.current || this.me.plan.length > 0; first = false) {
       const events = this.next(first ? [a] : undefined); if (this.lost) return null;
       if (this.me.lastError) return this.me.lastError;
-      if (this.over && this.me.current?.action.type === 'wait') this.me.current = null;
+      // The waiting is cut short, but ends as it would have: a law may ask something for it.
+      if (this.over && this.me.current?.action.type === 'wait') this.me.current.ticksLeft = 1;
       caught ||= events.some(e => e.type === 'hunted' && e.actorId === this.id);
     }
     // Whether a hunt goes well is a matter of luck. They may count on it.

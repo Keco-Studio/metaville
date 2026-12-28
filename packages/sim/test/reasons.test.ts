@@ -68,7 +68,7 @@ test('who cannot build brings the materials and invites a builder, is taught by 
 test('without a tool wood and stone are only what lies about: slow, but never out of reach', () => {
   const { s, by } = town(), c = by('baker'); c.driver = 'human'; expect(c.items.some(k => k.item === 'tool')).toBe(false);
   const tree = Object.values(s.nodes).filter(n => n.kind === 'tree').sort((a, b) => Math.abs(a.pos.x - c.pos.x) + Math.abs(a.pos.y - c.pos.y) - Math.abs(b.pos.x - c.pos.x) - Math.abs(b.pos.y - c.pos.y))[0]!;
-  applyTick(s, [plan(c.id, { type: 'gather', targetId: tree.id })]); run(s, 500); expect(c.items.some(k => k.item === 'wood')).toBe(false); run(s, 600); expect(c.items.some(k => k.item === 'wood')).toBe(true);
+  applyTick(s, [plan(c.id, { type: 'gather', targetId: tree.id })]); run(s, 2000); expect(c.items.some(k => k.item === 'wood')).toBe(false); run(s, 800); expect(c.items.some(k => k.item === 'wood')).toBe(true);
 });
 test('who has no coins and no trade to live by yet fetches what the others buy, and sells it', () => {
   const { s, by } = town(), c = by('cook'); s.buildings.b900 = { id: 'b900', kind: 'market', pos: { x: 48, y: 47 }, ownerId: null, condition: 100 };

@@ -14,10 +14,13 @@ test.each([['routine', 60, true], ['ai', 60, true], ['routine', 100, false], ['h
 // Only a hunt under way was dropped: with a walk or a rest before it, it waited in the plan and killed them.
 test('a hunt still to come is dropped too, with the way there and what was to follow, but not what heals them first', () => {
   const far = { type: 'hunt', targetId: 'a900' } as const, on = (driver: 'ai' | 'human', plan: Action[], health = 60) => {
+   // Mostly they see it come and are gone. What counts here is when they did not.
+   for (let seed = 1; seed < 60; seed++) {
     const s = createWorld(7, 11, 'wild'), k = Object.values(s.characters).find(c => c.job === 'hunter')!; for (const c of Object.values(s.characters)) { c.driver = 'human'; c.plan = []; c.current = null; c.pos = { ...Object.values(s.buildings)[0]!.pos }; }
-    s.terrain = s.terrain.map(() => 'forest'); s.nodes = {}; for (const b of Object.values(s.buildings)) b.pos = { x: 2, y: 2 }; const y = 60; k.pos = { x: 40, y }; k.driver = driver; k.needs = { fed: 100, energy: 100, health }; createItem(s, { kind: 'character', id: k.id }, 'tool', 2);
+    s.rng.s = seed * 7919; s.terrain = s.terrain.map(() => 'forest'); s.nodes = {}; for (const b of Object.values(s.buildings)) b.pos = { x: 2, y: 2 }; const y = 60; k.pos = { x: 40, y }; k.driver = driver; k.needs = { fed: 100, energy: 100, health }; createItem(s, { kind: 'character', id: k.id }, 'tool', 2);
     s.creatures = { a900: { id: 'a900', species: 'tusker', pos: { x: 90, y }, ownerId: null }, ...Object.fromEntries(Array.from({ length: 240 }, (_, n) => [`a${n}`, { id: `a${n}`, species: 'tusker', pos: { x: 32 + (n % 60), y: y + [1, -1, 2, -2][Math.floor(n / 60)]! }, ownerId: null }])) };
-    k.plan = plan; let struck = false; for (let i = 0; i < 6000 && !struck; i++) struck = applyTick(s, []).some(e => e.type === 'wounded' && e.actorId === k.id && e.data.hunting === 0); expect(struck, JSON.stringify([driver, plan, health, k.pos, k.needs, k.lastError, s.tick])).toBe(true); return [k.current?.action, ...k.plan].flatMap(a => (a ? [a.type] : []));
+    k.plan = [...plan]; let struck = false, fled = false; for (let i = 0; i < 6000 && !struck && !fled; i++) for (const e of applyTick(s, [])) if (e.actorId === k.id) { struck ||= e.type === 'wounded' && e.data.hunting === 0; fled ||= e.type === 'backed_off'; } if (!struck) continue; return [k.current?.action, ...k.plan].flatMap(a => (a ? [a.type] : []));
+   } return ['never struck'];
   };
   const way: Action = { type: 'move', to: { x: 60, y: 60 } }, rest: Action = { type: 'wait', ticks: 4000 }, bite: Action = { type: 'eat', item: 'bread' };
   expect(on('ai', [way, far, bite])).toEqual([]); expect(on('ai', [rest, far])).toEqual([]); expect(on('ai', [rest, bite, way, far])).toEqual(['wait', 'eat']);

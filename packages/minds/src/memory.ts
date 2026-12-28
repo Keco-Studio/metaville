@@ -50,6 +50,7 @@ export function retell(s: WorldState, e: WorldEvent, id: Id): string | null {
     case 'fell_ill': return d.rough ? 'You caught a cold from sleeping outdoors.' : 'You caught a cold.';
     case 'got_well': return d.by ? `The ${d.by} cured your cold.` : 'Your cold has passed.';
     case 'wounded': return d.hunting ? `The ${d.by} you hunted wounded you.` : `A ${d.by} attacked and wounded you.`;
+    case 'backed_off': return `You saw a ${d.by} come close, left what you were doing and got away.`;
     case 'healed': return d.by ? `The ${d.by} healed your wound.` : 'Your wound has closed.';
     case 'hunted': return `You hunted down a ${d.species} and got ${d.qty} ${d.item}.`;
     case 'hunt_failed': return `The ${d.species} you hunted got away.`;

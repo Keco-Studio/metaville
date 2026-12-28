@@ -2,7 +2,8 @@ import { TICKS_PER_DAY, TICKS_PER_HOUR, own, type Action, type Character, type C
 import { clampNeed, note } from './effects';
 import { RULE_WORK, type RuleContext } from './expr';
 import { countItem, createItem, newId, wearTool } from './inventory';
-import { holderOf, type ActionKind } from './kinds';
+import { AVOID_TICKS, avoidKey, holderOf, type ActionKind } from './kinds';
+import { isNewLand } from './needs';
 import { distance, footprint, isWalkable, pathTo, tile, type Rect } from './path';
 import { next, pick } from './rng';
 import { HANDY, learn } from './trades';
@@ -81,7 +82,26 @@ export const atBay = (s: WorldState): Id[] => Object.values(s.characters).flatMa
   return a && distance(c.pos, tile(a.pos)) <= AT_BAY ? [a.id] : [];
 });
 
+/** From this near a beast is seen by whoever is at work or resting, though not every time they might have looked up. */
+const LOOK_EVERY = 50, SEEN_WITHIN = 6, LOOKS_UP = 0.6;
+/** Who sees a beast come leaves off and goes to where it does not follow. Hunters after one stand their ground, and whoever is played by a person decides alone. */
+function lookUp(s: WorldState, events: WorldEvent[]): void {
+  if (s.tick % LOOK_EVERY !== 0 || !isNewLand(s) || !s.rules.actions.move.enabled) return;
+  for (const c of Object.values(s.characters)) {
+    const at = c.current; if (c.driver === 'human' || c.status !== 'awake' || c.lodged || c.hurtUntil !== undefined || at?.phase === 'walking' || at?.action.type === 'hunt') continue;
+    let by: Creature | undefined, near = SEEN_WITHIN + 1;
+    for (const id in s.creatures) { const a = s.creatures[id]!, d = Math.abs(a.pos.x - c.pos.x) + Math.abs(a.pos.y - c.pos.y); if (d < near && a.ownerId === null && (a.calmUntil ?? 0) <= s.tick && fierceness(s, a) > 0) { by = a; near = d; } }
+    if (!by || nearHouses(s, c.pos) || next(s.rng) >= LOOKS_UP) continue;
+    const to = refuge(s, c.pos); if (!to) continue;
+    // Not straight back to the same patch.
+    if (at) c.avoid[avoidKey(at.action)] = s.tick + AVOID_TICKS;
+    c.current = null; c.plan = [{ type: 'move', to }];
+    note({ state: s, events, actorId: c.id, args: {}, work: { left: RULE_WORK }, depth: 0 }, 'backed_off', { by: by.species });
+  }
+}
+
 export function runBeasts(s: WorldState, events: WorldEvent[]): void {
+  lookUp(s, events);
   if (s.tick % PROWL_EVERY !== 0) return;
   const hunted = new Set(Object.values(s.characters).map(c => (c.current?.phase === 'doing' && c.current.action.type === 'hunt' ? c.current.action.targetId : null)));
   for (const a of Object.values(s.creatures)) {
