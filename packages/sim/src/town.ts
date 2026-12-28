@@ -37,7 +37,7 @@ export function townBuys(c: RuleContext): void {
   const costs = (p: Character): number => Math.min(...Object.values(s.offers).filter(o => o.side === 'sell' && o.item === 'medicine' && o.by !== p.id).map(o => o.unitPrice));
   for (const p of people) if ((p.illUntil ?? p.hurtUntil) !== undefined && p.coins < costs(p) && holds(p, 'medicine') === 0) buy(['medicine'], 1, 'sick', p.id);
   left = spare();
-  for (const p of people.filter(x => x.coins < POOR).sort((a, b) => a.needs.fed - b.needs.fed)) if (holds(p, 'bread') + holds(p, 'meal') === 0) buy(['bread', 'meal'], 1, 'poor', p.id);
+  for (const p of people.filter(x => x.coins < POOR).sort((a, b) => a.needs.fed - b.needs.fed)) if (holds(p, 'bread') + holds(p, 'meal') + holds(p, 'pie') === 0) buy(['bread', 'pie', 'meal'], 1, 'poor', p.id);
   const worst = Object.values(s.buildings).filter(b => b.ownerId === null && b.condition < WORN).sort((a, b) => a.condition - b.condition)[0];
   if (worst) worst.condition = Math.min(100, worst.condition + MENDS * buy(mendsWith(s, worst), Math.min(PIECES, Math.ceil((100 - worst.condition) / MENDS)), 'repair'));
 }

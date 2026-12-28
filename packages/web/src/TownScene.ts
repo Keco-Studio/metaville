@@ -1,5 +1,5 @@
 import { AREA_NAMES, type AreaView } from '@metaville/shared';
-import { TICKS_PER_DAY, own, sizeOf, type CharacterView, type Creature, type Disaster, type Id, type Look, type Pile, type Pos, type Season, type ServerMessage, type Weather } from '@metaville/shared';
+import { TICKS_PER_DAY, own, piecesOf, sizeOf, type CharacterView, type Creature, type Disaster, type Id, type Look, type Pile, type Pos, type Season, type ServerMessage, type Weather } from '@metaville/shared';
 import Phaser from 'phaser';
 import { densityFor, fitTown } from './frame';
 import { leap, roost } from './pets';
@@ -57,7 +57,7 @@ const SHADOW = 0.34;
 const WIND = [0, 1, 0, -1];
 const TOOLS: Record<string, Tool> = { wood: 'axe', stone: 'pick', ore: 'pick', fish: 'rod', grain: 'sickle', planks: 'hammer', plank: 'hammer', tools: 'hammer', tool: 'hammer' };
 /** What people hold while they make things, by what comes of it. */
-const CRAFTS: Record<string, Tool> = { meal: 'spoon', medicine: 'spoon', bread: 'peel', plank: 'saw', tool: 'hammer' };
+const CRAFTS: Record<string, Tool> = { meal: 'spoon', medicine: 'spoon', bread: 'peel', pie: 'peel', plank: 'saw', tool: 'hammer' };
 /** How long people stay inside after they stop, so that nobody pops in and out between two loaves. */
 const LINGER = 1600, GAZE = 6000, STEP_IN = 380;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -266,10 +266,12 @@ export class TownScene extends Phaser.Scene {
       const lit = !['house', 'hut'].includes(b.kind) || !own(w.sizes, 'hut') || b.fire !== undefined;
       const step = b.site?.step, draw = (): string => step !== undefined ? this.pics.site(b.kind, d.w, d.h, step) : this.pics.building(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, lit), { base, smoke, sails, door } = (draw(), extraOf(draw()));
       const o = this.stand(id, b.pos.x + d.w / 2, b.pos.y + d.h / 2, draw, { tall: true, note: `${broken} ${step} ${lit}`, base, depth: block.depth });
+      // The inside changes while the outside stays as it is: a new chair, or a clock that fell to pieces.
+      const here = this.things.get(id); if (here && step === undefined && !broken && b.kind !== 'market' && b.kind !== 'well' && d.look?.shape !== 'stall') here.within = night => this.pics.room(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, night, piecesOf(b), lit);
       if (!o) continue;
       if (step !== undefined) continue;
       if (broken) { this.shine(o.image, 0x8f86a0); continue; }
-      if (b.kind !== 'market' && b.kind !== 'well' && d.look?.shape !== 'stall') { o.within = night => this.pics.room(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, night, b.comfort, lit); o.cold = !lit; }
+      if (b.kind !== 'market' && b.kind !== 'well' && d.look?.shape !== 'stall') o.cold = !lit;
       const x = o.image.x - o.image.width / 2, y = o.image.y - o.image.height;
       if (sails) { const s = this.add.image(x + sails[0], y + sails[1], this.pics.sails(0)).setDepth(o.image.depth + 0.02); this.shine(s); this.turning.push(s); o.parts.push(s); }
       if (smoke && lit) for (let i = 0; i < 5; i++) { const s = this.add.image(0, 0, this.pics.puff()).setDepth(o.image.depth + 0.03); this.smoke.push({ image: s, x: x + smoke[0], y: y + smoke[1], at: i / 5 + hash(b.pos.x, i, 3) * 0.1 }); o.parts.push(s); }
@@ -568,7 +570,7 @@ export class TownScene extends Phaser.Scene {
     }
     document.body.dataset.fires = String(this.fires.filter(f => f.flame.visible).length);
   }
-  private noteRooms(): void { document.body.dataset.rooms = [...this.opened.keys()].map(k => k.replace('building-', '')).join(' '); }
+  private noteRooms(): void { document.body.dataset.looks = [...this.opened.values()].map(o => o.image.texture.key).join(' '); document.body.dataset.rooms = [...this.opened.keys()].map(k => k.replace('building-', '')).join(' '); }
 
   /** Takes the roof off wherever there is something to see: work close by, or whoever is being followed. */
   private openRooms(now: number, still: boolean): void {
@@ -593,7 +595,7 @@ export class TownScene extends Phaser.Scene {
     for (const [id, o] of this.opened) {
       const who = (inside.get(id) ?? []).sort((a, b) => (a.view!.id < b.view!.id ? -1 : 1)), made = who.find(m => m.inside!.making)?.inside?.making;
       const lit = made ? evening * 0.8 : evening * 0.22, tint = part(16, lit) | part(8, lit) | part(0, lit), busy = !!made && !still;
-      o.image.setTint(tint).setTexture(o.of.within!(evening > 0.5).name);
+      const look = o.of.within!(evening > 0.5).name; o.image.setTint(tint); if (o.image.texture.key !== look) { o.image.setTexture(look); this.noteRooms(); }
       // Makers stand at their work, guests keep to the table.
       // Whoever has no work here takes the seat, or a place to stand, and keeps it.
       const idle = who.filter(m => !m.inside!.making && m.view!.status === 'awake'), sit = o.room.sit;

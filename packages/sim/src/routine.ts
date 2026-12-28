@@ -24,14 +24,14 @@ import { HANDY, mendsWith, needsRemedy } from './trades';
 
 type Job = { gather?: string[]; craft?: string[]; hunt?: true };
 const JOBS: Record<string, Job> = {
-  farmer: { gather: ['field'] }, miller: { craft: ['flour'] }, baker: { craft: ['bread'] },
+  farmer: { gather: ['field'] }, miller: { craft: ['flour'] }, baker: { craft: ['bread', 'pie'] },
   fisher: { gather: ['fishing_spot'] }, woodcutter: { gather: ['tree'] }, miner: { gather: ['ore_vein', 'rock'] },
   carpenter: { craft: ['tool', 'plank'] }, cook: { craft: ['stew', 'meal'] }, healer: { gather: ['herb_patch'], craft: ['medicine'] },
   forager: { gather: ['berry_bush', 'herb_patch'] }, hunter: { hunt: true },
 };
 /** First asking prices, before the market has an opinion. */
 export const FIRST_PRICE: Record<string, number> = {
-  grain: 2, flour: 5, bread: 8, berries: 3, fish: 4, meal: 12, wood: 3, plank: 3, stone: 3, ore: 5, tool: 15, herbs: 2, medicine: 10, meat: 6,
+  grain: 2, flour: 5, bread: 8, pie: 11, berries: 3, fish: 4, meal: 12, wood: 3, plank: 3, stone: 3, ore: 5, tool: 15, herbs: 2, medicine: 10, meat: 6,
 };
 const SPARE_TO_SELL = 4;
 const ENOUGH_STOCK = 16;
@@ -49,6 +49,8 @@ const FAIR_FOOD = 0.4;
 const OWN_FOOD = 3;
 /** What counts as a proper dish. */
 const PROPER = 30;
+/** And as one of the best, which people with plenty go by turns as well. */
+const BEST = 40;
 const COMFORTABLE = 60;
 /** What can be done without taking a step. */
 const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
@@ -112,12 +114,12 @@ function buy(s: WorldState, ch: Character, o: Offer, want: number): Action[] {
 /** The same for what can wait: only out of what is left over once the builder is paid. */
 function spend(s: WorldState, ch: Character, o: Offer, want: number): Action[] | null {
   const keep = owed(s, ch); if (keep === 0) return buy(s, ch, o, want);
-  const qty = within(s, ch, Math.min(want, o.qty), n => ({ type: 'take_offer', offerId: o.id, qty: n }), keep, o.unitPrice); return qty > 0 ? buy(s, ch, o, qty) : null;
+  const qty = within(s, ch, Math.min(want, o.qty), n => ({ type: 'take_offer', offerId: o.id, qty: n }), keep); return qty > 0 ? buy(s, ch, o, qty) : null;
 }
-/** The most that leaves this much, whatever the laws take for it and however they take it. */
-function within(s: WorldState, ch: Character, want: number, some: (qty: number) => Action, keep: number, price: number): number {
+/** The most that leaves this much, whatever the laws take for it and however they take it. One fewer may cost far less, where a levy begins at some price: so each is tried. */
+function within(s: WorldState, ch: Character, want: number, some: (qty: number) => Action, keep: number): number {
   let qty = mostLeaving(s, ch, want, some, keep);
-  while (qty > 0) { const left = coinsAfter(s, ch.id, some(qty)); if (left === undefined || (left !== null && left >= keep)) break; qty -= Math.max(1, left === null ? 1 : Math.floor((keep - left) / Math.max(1, price))); }
+  while (qty > 0) { const left = coinsAfter(s, ch.id, some(qty)); if (left === undefined || (left !== null && left >= keep)) break; qty--; }
   return Math.max(0, qty);
 }
 
@@ -132,8 +134,8 @@ function heal(s: WorldState, ch: Character): Action[] | null {
 function feed(s: WorldState, ch: Character): Action[] | null {
   if (ch.needs.fed >= 50) return null;
   const foods = Object.entries(s.rules.items).filter(([, d]) => d.feeds > 0);
-  // A proper dish they did not have last time comes first, then whatever feeds best. Whoever has plenty has the best every time.
-  const plenty = isNewLand(s) && ch.coins >= PLENTY, change = ([i, d]: typeof foods[number]): boolean => !plenty && i !== ch.ate && d.feeds >= PROPER;
+  // A proper dish they did not have last time comes first, then whatever feeds best. Whoever has plenty has only the best dishes, but not the same one twice running.
+  const plenty = isNewLand(s) && ch.coins >= PLENTY, change = ([i, d]: typeof foods[number]): boolean => i !== ch.ate && d.feeds >= (plenty ? BEST : PROPER);
   foods.sort((a, b) => Number(change(b)) - Number(change(a)) || b[1].feeds - a[1].feeds);
   const carried = foods.find(([i]) => holds(s, ch, i) > 0);
   if (carried && ch.ate && change(carried)) return [{ type: 'eat', item: carried[0] }];
@@ -625,7 +627,7 @@ function order(s: WorldState, ch: Character): Action[] | null {
     if (qty <= 0 || products(s, ch).includes(item) || Object.values(s.offers).some(o => o.by === ch.id && o.side === 'buy' && o.item === item)) continue;
     const back = takeBack(s, ch, item, qty); if (back) return back;
     const unitPrice = fairPrice(item), o = cheapest(s, ch, item); if (o && o.unitPrice <= unitPrice) continue;
-    const bid = (n: number): Action => ({ type: 'post_offer', side: 'buy', item, qty: n, unitPrice }), keep = site.length > 0 ? Math.max(FOR_BUILDER, owed(s, ch)) : owed(s, ch), n = keep > 0 ? within(s, ch, qty, bid, keep, unitPrice) : mostLeaving(s, ch, qty, bid, 0); if (n > 0) return [bid(n)];
+    const bid = (n: number): Action => ({ type: 'post_offer', side: 'buy', item, qty: n, unitPrice }), keep = site.length > 0 ? Math.max(FOR_BUILDER, owed(s, ch)) : owed(s, ch), n = keep > 0 ? within(s, ch, qty, bid, keep) : mostLeaving(s, ch, qty, bid, 0); if (n > 0) return [bid(n)];
   }
   return null;
 }

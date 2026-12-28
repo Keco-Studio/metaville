@@ -3,7 +3,7 @@ import { hunt } from './beasts';
 import { befriend, helpFactor } from './creatures';
 import { inSickbed, poorly, sickbedFor } from './sickbed';
 import { answer } from './shelter';
-import { FURNISH_PLANKS, PIECES, plainHome, sleepShare } from './furnish';
+import { FURNISH_PLANKS, PIECES, nextPiece, plainHome, setPiece, sleepShare, usefulIn } from './furnish';
 import { CURES, HANDIER, HANDY, learnFarm, trained, UNTRAINED, learn, mendsWith } from './trades';
 import { clampNeed, emit, limitNote, note, onlyTaught, relate, runEffects } from './effects';
 import { RULE_WORK, WorkLimit, evalCond, evalExpr, num, type RuleContext } from './expr';
@@ -178,9 +178,10 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       }
       if ('furnishId' in a) {
         destroyItem(s, holderOf(ch), 'plank', FURNISH_PLANKS);
-        const b = s.buildings[a.furnishId]!, had = b.comfort ?? 0;
-        b.comfort = had + 1;
-        note(c, 'furnished', { comfort: b.comfort, thing: PIECES[had]! });
+        const b = s.buildings[a.furnishId]!, had = nextPiece(b);
+        // Where nothing wears out they come in order, and nobody asks how old they are.
+        if (isNewLand(s)) setPiece(b, had, s.tick); else b.comfort = had + 1;
+        note(c, 'furnished', { comfort: b.comfort!, thing: PIECES[had]! });
         return 'reported';
       }
       if ('roadTo' in a) { const r = beginRoad(s, ch, a.roadTo); note(c, 'road_begun', { to: s.buildings[a.roadTo]!.kind, tiles: r.tiles.length, why: r.why }); return 'reported'; }
@@ -532,7 +533,7 @@ function sleepScale(s: WorldState, ch: Character, a: Action): number {
   if (a.type !== 'sleep') return 1;
   const home = own(s.buildings, ch.homeId);
   if (inSickbed(s, ch)) return 1;
-  return home && distance(ch.pos, footprint(s.rules, home)) <= 1 ? (home.kind === 'hut' ? 1.3 : sleepShare(home.comfort)) : 2;
+  return home && distance(ch.pos, footprint(s.rules, home)) <= 1 ? (home.kind === 'hut' ? 1.3 : sleepShare(usefulIn(home))) : 2;
 }
 
 function complete(s: WorldState, events: WorldEvent[], ch: Character, a: Action): void {

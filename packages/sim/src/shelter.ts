@@ -50,7 +50,7 @@ const OF_WORK: Record<string, string> = {
   woodcutter: 'My arms know every tree in that forest.', miner: 'It is good to see the sky after the mine.', carpenter: 'I look at every table and see how it was made.', cook: 'A good soup cannot be hurried.',
   healer: 'I would rather see people here than in my sickbed.', forager: 'You would not believe what grows out there.', hunter: 'You have to be quiet out there, with the beasts.',
 };
-const MANY: Record<string, string> = { plank: 'planks', tool: 'tools', meal: 'hot meals' };
+const MANY: Record<string, string> = { plank: 'planks', tool: 'tools', meal: 'hot meals', pie: 'pies' };
 const COMING: Record<Disaster['kind'], string> = { blight: 'A blight', flood: 'A flood', wildfire: 'A wildfire', quake: 'An earthquake' };
 /** What there is to tell besides: what they sell, who is unwell, how their house is, what is on its way. */
 function tidings(s: WorldState, ch: Character, other: Character): string[] {

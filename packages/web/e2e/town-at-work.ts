@@ -21,3 +21,4 @@ const server = await startServer({ port: Number(env.METAVILLE_PORT), dbPath: env
 server.submit({ kind: 'plan', characterId: sleeper.id, actions: [{ type: 'sleep' }] });
 const again = (): void => { for (const w of work) if (!server.inside.state.characters[w.id]!.plan.length) server.submit({ kind: 'plan', characterId: w.id, actions: w.actions }); };
 again(); setInterval(again, 1000);
+setInterval(() => { const b = server.inside.state.buildings[sleeper.homeId!]!; b.pieces = b.comfort === 3 ? { 0: 1, 2: 1 } : { 0: 1, 1: 1, 2: 1 }; b.comfort = Object.keys(b.pieces).length; }, 3000);

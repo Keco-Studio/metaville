@@ -1,9 +1,9 @@
-import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, own, type Character, type Pos, type WorldEvent, type WorldState } from '@metaville/shared';
+import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, own, piecesOf, type Character, type Pos, type WorldEvent, type WorldState } from '@metaville/shared';
 import { clampNeed, emit, note } from './effects';
 import { RULE_WORK, num, type RuleContext } from './expr';
 import { countItem, destroyItem, moveItem, newId, type Holder } from './inventory';
 import { closeOffer, closeProposal } from './market';
-import { LASTS, PIECES, homeCold } from './furnish';
+import { HOLDS, ONE_IN, PIECES, homeCold, setPiece, usefulIn } from './furnish';
 import { burnOut, chill, stoke } from './hearth';
 import { breed } from './beasts';
 import { growthFactor } from './nature';
@@ -96,9 +96,13 @@ function dawn(s: WorldState, events: WorldEvent[]): void {
 
 /** How much of the usual risk of a cold is left under a roof of straw, and how much of one thing is more than anyone can use. */
 const HUT_COLD = 0.5, TOO_MUCH = 8;
-/** Chairs, shelves and clocks do not last for ever. The more somebody has, the more often one of them gives out. */
+/** Chairs, shelves and clocks do not last for ever, but what was put up in the last few days does not break. */
 function wearOut(s: WorldState, events: WorldEvent[]): void {
-  for (const b of Object.values(s.buildings)) if (b.comfort && next(s.rng) * LASTS < b.comfort) { b.comfort--; note(context(s, events, b.ownerId ?? undefined), 'furniture_broke', { thing: PIECES[b.comfort]! }); }
+  for (const b of Object.values(s.buildings)) for (const i of piecesOf(b)) {
+    const since = b.pieces?.[i] ?? -1, days = Math.floor((s.tick - since) / TICKS_PER_DAY);
+    if ((since >= 0 && days < HOLDS) || next(s.rng) * ONE_IN >= 1) continue;
+    setPiece(b, i, null); note(context(s, events, b.ownerId ?? undefined), 'furniture_broke', { thing: PIECES[i]!, ...(since >= 0 ? { days } : {}) });
+  }
 }
 /** What the last day was like, for those who might do something about it. */
 function remember(s: WorldState): void {
@@ -119,7 +123,7 @@ function catchColds(s: WorldState, events: WorldEvent[]): void {
   for (const ch of Object.values(s.characters)) {
     if (ch.lodged || ch.illUntil !== undefined) continue;
     const home = own(s.buildings, ch.homeId), rough = ch.status === 'asleep' && !(home && distance(ch.pos, footprint(s.rules, home)) <= 1);
-    if (next(s.rng) * 100 >= percent * (rough ? 1 : (home?.kind === 'hut' ? HUT_COLD : homeCold(home?.comfort)) * chill(s, ch)) * (wet ? 2 : 1)) continue;
+    if (next(s.rng) * 100 >= percent * (rough ? 1 : (home?.kind === 'hut' ? HUT_COLD : homeCold(usefulIn(home))) * chill(s, ch)) * (wet ? 2 : 1)) continue;
     ch.illUntil = s.tick + COLD_DAYS * TICKS_PER_DAY;
     note(context(s, events, ch.id), 'fell_ill', { rough: rough ? 1 : 0 });
   }

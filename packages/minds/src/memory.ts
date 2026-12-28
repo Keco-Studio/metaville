@@ -39,7 +39,7 @@ export function retell(s: WorldState, e: WorldEvent, id: Id): string | null {
     case 'building_built': return `You built a ${d.kind}.`;
     case 'site_marked': return `You marked out ground for a ${kindName(String(d.kind))}${d.why ? `: ${quoted(String(d.why), 120)}` : ''}.`;
     case 'site_worked': return d.stepped ? `You built on at the ${kindName(String(d.kind))}: step ${d.step} of 5.` : `You brought ${d.brought} things for the ${kindName(String(d.kind))}.`;
-    case 'furniture_broke': return `After long use, ${d.thing} in your home fell to pieces.`;
+    case 'furniture_broke': return `${d.thing} in your home fell to pieces${d.days ? ` after ${d.days} days` : ''}.`.replace(/^./, x => x.toUpperCase());
     case 'furnished': return `You put ${d.thing} in your home.`;
     case 'repaired': return `You repaired ${aKind(String(d.kind))}.`;
     case 'befriended': return `You made friends with a ${d.species}.`;

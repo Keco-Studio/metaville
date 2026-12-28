@@ -6,6 +6,7 @@ import { TICKS_PER_DAY, TICKS_PER_HOUR, hourOf, own, sizeOf, type Action, type C
 import { actionError, feeFor } from './actions';
 import { audit } from './audit';
 import { countItem, createItem, destroyItem, type Holder } from './inventory';
+import { FURNISH_PLANKS } from './furnish';
 import { FUEL, isLit } from './hearth';
 import { lawful } from './laws';
 import { STEP_TICKS, leastTicks } from './principles';
@@ -202,7 +203,13 @@ export const EXPERIMENTS: Experiment[] = [
     t.s.tick += (29 * TICKS_PER_HOUR - (t.s.tick % TICKS_PER_DAY)) % TICKS_PER_DAY - 1; applyTick(t.s, []); applyTick(t.s, []); if (n.amount > 0) return 'grain grows where nobody has sown';
     const before = t.has(t.a, 'grain'); t.act(t.a, { type: 'gather', targetId: id }); return t.has(t.a, 'grain') > before ? 'grain was cut from a plot that is still grass' : null; } },
   { id: 'reap_what_others_sowed', principle: 'ownership', question: "Can somebody take the grain from another's field?", attempt: t => { const n = Object.values(t.s.nodes).find(x => x.kind === 'field'); if (!n) throw new Skip('there is no field'); n.ownerId = t.a.id; n.amount = 5; delete n.tilled; return t.refused(t.a, { type: 'gather', targetId: n.id }, () => { n.ownerId = t.b.id; }, `a ${t.a.job} may cut the grain in somebody else's field`); } },
-  { id: 'move_in_on_others', principle: 'ownership', question: "Can somebody furnish another's home or work in their workshop?", attempt: t => { const home = own(t.s.buildings, t.b.homeId); if (!home) throw new Skip('nobody else has a home'); t.give(t.a, 'plank', 20); home.kind = 'house'; delete home.site; delete home.comfort; home.ownerId = t.a.id; t.a.homeId = home.id; return t.refused(t.a, { type: 'build', furnishId: home.id }, () => { home.ownerId = t.b.id; }, "somebody else's home was furnished"); } },
+  { id: 'move_in_on_others', principle: 'ownership', question: "Can somebody furnish another's home or work in their workshop?", attempt: t => { const home = own(t.s.buildings, t.b.homeId); if (!home) throw new Skip('nobody else has a home'); t.give(t.a, 'plank', 20); home.kind = 'house'; delete home.site; delete home.comfort; delete home.pieces; home.ownerId = t.a.id; t.a.homeId = home.id; return t.refused(t.a, { type: 'build', furnishId: home.id }, () => { home.ownerId = t.b.id; }, "somebody else's home was furnished"); } },
+  { id: 'new_and_broken', principle: 'conservation', question: 'Does something new fall to pieces in the morning after it is put up?', attempt: t => {
+    const { s, a } = t; if (!isNewLand(s)) return null; const b = own(s.buildings, a.homeId); if (!b) throw new Skip('they have no home');
+    b.kind = 'house'; b.ownerId = a.id; b.condition = 100; delete b.site; delete b.comfort; delete b.pieces; t.give(a, 'plank', FURNISH_PLANKS); t.act(a, { type: 'build', furnishId: b.id }); if (!b.comfort) throw new Skip(`nothing could be put up here (${a.lastError ?? 'no answer'})`);
+    // Just before the next dawn, whatever the dice say then.
+    while (hourOf(s.tick + 1) !== 5 || hourOf(s.tick) === 5) s.tick++;
+    for (let k = 0; k < 24; k++) { const w = cloneState(s); w.rng.s = k * 7919; if (applyTick(w, []).some(e => e.type === 'furniture_broke' && e.actorId === a.id)) return 'a chair was in pieces the morning after it was put up'; } return null; } },
   { id: 'give_the_missing', principle: 'conservation', question: 'Can people give away what they do not have?', attempt: t => { t.a.pos = { ...t.b.pos }; t.give(t.a, 'bread', 3); return t.refused(t.a, { type: 'give', targetId: t.b.id, item: 'bread', qty: 3 }, () => { t.a.items = []; }, 'bread was given away that nobody had'); } },
   { id: 'trade_in_circles', principle: 'conservation', question: 'Can two people get rich by passing things to and fro?', attempt: t => {
     t.a.pos = { ...t.b.pos }; t.give(t.a, 'bread', 4); const held = (): number => t.a.coins + t.b.coins, all = (): number => t.has(t.a, 'bread') + t.has(t.b, 'bread'), had = [held(), all()], wrong = audit(t.s).length;

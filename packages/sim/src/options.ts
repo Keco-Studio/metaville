@@ -1,5 +1,5 @@
 import { AREA_NAMES, own, type Action, type ActionError, type Bundle, type Id, type Option, type Pos, type WorldState } from '@metaville/shared';
-import { FURNISH_PLANKS, PIECES, plainHome } from './furnish';
+import { FURNISH_PLANKS, PIECES, nextPiece, plainHome } from './furnish';
 import { actionError } from './actions';
 import { distance, footprint, isWalkable, tile } from './path';
 import { causeFor, isNewLand } from './needs';
@@ -71,7 +71,7 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
     add('people', `Put ${p.name} forward as ${s.rules.offices[officeId]!.name}${o.votes[id] === p.id ? ' · your choice now' : ''}`, { type: 'petition', officeId, choiceId: p.id, text: 'Why' }, 'text');
   for (const b of buildings) if (!b.site && b.condition < 100) add('here', 'Repair ' + s.rules.buildings[b.kind]!.name, { type: 'build', repairId: b.id });
   const home = plainHome(s, s.characters[id]!);
-  if (home && buildings.includes(home)) add('here', `Furnish your home with ${PIECES[home.comfort ?? 0]!} · ${FURNISH_PLANKS} planks`, { type: 'build', furnishId: home.id });
+  if (home && buildings.includes(home)) add('here', `Furnish your home with ${PIECES[nextPiece(home)]!} · ${FURNISH_PLANKS} planks`, { type: 'build', furnishId: home.id });
   for (const p of Object.values(s.proposals)) if (p.to === id && !(p.kind === 'work' && p.coins)) {
     const who = s.characters[p.from]?.name ?? 'someone';
     add('people', p.kind === 'work' ? 'Hire ' + who + ' for ' + coins(p.want.coins) : 'Accept from ' + who + ' · receive ' + goods(p.give) + ', pay ' + goods(p.want), { type: 'trade', accept: p.id });

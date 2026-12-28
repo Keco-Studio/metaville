@@ -64,7 +64,7 @@ export function doing(s: WorldState, c: Character): string {
 }
 
 /** What people speak of one by one. */
-const COUNTED = new Set(['meal', 'tool', 'plank']);
+const COUNTED = new Set(['meal', 'tool', 'plank', 'pie']);
 /** The same action as an aim ("buy bread") and as something under way ("buying bread"). */
 function describe(s: WorldState, a: Action, by?: string, /** How often they go to the same place before that. */ before = 0): [aim: string, now: string] {
   const item = (id: string | undefined): string => (own(s.rules.items, id)?.name ?? 'something').toLowerCase();

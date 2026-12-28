@@ -1,5 +1,5 @@
-import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Action, type Building, type Character, type Id, type Law, type Offer, type Proposal, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { CURES, yieldOf, lacksFuel, stepTicks, builderOf, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, wantsPiece, USEFUL_PIECES, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
+import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, piecesOf, type Action, type Building, type Character, type Id, type Law, type Offer, type Proposal, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
+import { CURES, yieldOf, lacksFuel, stepTicks, builderOf, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, wantsPiece, USEFUL_PIECES, nextPiece, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
 import { tried } from './sense';
 
@@ -176,7 +176,7 @@ function going(s: WorldState, item: string): number | null {
   const asked = Object.values(s.offers).filter(o => o.side === 'sell' && o.item === item).map(o => o.unitPrice);
   return asked.length > 0 ? Math.min(...asked) : recentPrice(s, item);
 }
-const TRADES: Record<string, string[]> = { miller: ['flour'], baker: ['bread'], cook: ['meal'], carpenter: ['plank', 'tool'], healer: ['medicine'] };
+const TRADES: Record<string, string[]> = { miller: ['flour'], baker: ['bread', 'pie'], cook: ['meal'], carpenter: ['plank', 'tool'], healer: ['medicine'] };
 /** Whether their trade pays at today's prices. People made flour at a loss for days because nobody did this sum. */
 function worth(s: WorldState, me: Character): string[] {
   return (own(TRADES, me.job) ?? []).flatMap(name => {
@@ -214,7 +214,9 @@ export function nowhereToHave(s: WorldState, item: string, me: Character): boole
 /** Something another person holds out to them right now. What is held out to somebody else is between those two. */
 const heldOut = (s: WorldState, me: Character, item: string): Proposal[] => Object.values(s.proposals).filter(p => p.kind === 'trade' && p.to === me.id && p.give.item === item && p.expiresTick > s.tick);
 function noWorkshop(s: WorldState, me: Character, recipe: string): string[] {
-  const kind = nowhereToMake(s, recipe), out = own(s.rules.recipes, recipe)?.out; if (!kind || Object.values(s.rules.recipes).some(r => r.out === out && !r.building)) return [];
+  const kind = nowhereToMake(s, recipe), out = own(s.rules.recipes, recipe)?.out; const byHand = (item?: string): boolean => Object.values(s.rules.recipes).some(r => r.out === item && !r.building);
+  // Whoever can do some of their work by hand has something to do until then.
+  if (!kind || [out, ...(own(TRADES, me.job) ?? [])].some(byHand)) return [];
   const all = Object.values(s.buildings).filter(b => b.kind === kind), next = all.some(b => b.site) ? ' One is being built.' : all.length > 0 ? ' It has to be repaired first.' : isNewLand(s) && reasonToBuild(s, me)?.kind !== kind ? ' Who goes without is noted at the end of each day, and that is the reason to build one.' : '';
   return [`You cannot make ${recipe} now: that takes ${aKind(kind)}, and ${all.some(b => !b.site) ? 'the one here is falling down' : 'none stands here'}.${next}`];
 }
@@ -324,14 +326,14 @@ function properFood(s: WorldState, me: Character): string | false {
 function nicerHome(s: WorldState, me: Character): string | false {
   const home = wantsPiece(s, me), have = countItem(s, holderOf(me), 'plank');
   if (!home || !s.rules.actions.build.enabled || (me.coins < PLENTY && have < FURNISH_PLANKS)) return false;
-  const said = `You could furnish your home with ${FURNISH_PLANKS} planks: ${PIECES[home.comfort ?? 0]} would come next, ${(home.comfort ?? 0) < USEFUL_PIECES ? 'and you would sleep faster and catch fewer colds' : 'a fine thing to look at'}.`;
+  const said = `You could furnish your home with ${FURNISH_PLANKS} planks: ${PIECES[nextPiece(home)]} would come next, ${nextPiece(home) < USEFUL_PIECES ? 'and you would sleep faster and catch fewer colds' : 'a fine thing to look at'}.`;
   if (have >= FURNISH_PLANKS) return `${said} You have them: {"type":"build","furnishId":"${home.id}"}`;
   const o = Object.values(s.offers).filter(x => x.side === 'sell' && x.item === 'plank' && x.by !== me.id).sort((a, b) => a.unitPrice - b.unitPrice)[0];
   return !!o && s.rules.actions.take_offer.enabled && `${said} ${nameOf(s, o.by)} sells planks for ${o.unitPrice}: {"type":"take_offer","offerId":"${o.id}","qty":${Math.min(o.qty, FURNISH_PLANKS - have)}}`;
 }
 function furnished(home: Building): string {
   if (home.kind !== 'house') return '';
-  const has = PIECES.slice(0, home.comfort ?? 0);
+  const has = piecesOf(home).map(i => PIECES[i]!);
   return has.length === 0 ? '' : ` You have added ${has.length > 1 ? `${has.slice(0, -1).join(', ')} and ` : ''}${has.at(-1)}.`;
 }
 const GATHERERS = new Set(['farmer', 'fisher', 'woodcutter', 'miner', 'forager']);

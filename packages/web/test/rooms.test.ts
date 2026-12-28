@@ -68,3 +68,6 @@ test('a hut without wood has no flame before it, open or shut', () => {
 test('each finer piece can be seen in the room', () => {
   const drawn = (comfort: number): string => JSON.stringify([...room('house', 4, 3, 1, undefined, false, false, comfort).sprite.d]); const all = [3, 4, 5, 6].map(drawn); expect(new Set(all).size).toBe(4);
 });
+test('a home without a chair but with a painting shows just that', () => {
+  const drawn = (pieces: number | number[]): string => JSON.stringify([...room('house', 4, 3, 1, undefined, false, false, pieces).sprite.d]); expect(drawn([0, 1, 2])).toBe(drawn(3)); expect(new Set([drawn([]), drawn([3]), drawn([0]), drawn([0, 3])]).size).toBe(4);
+});

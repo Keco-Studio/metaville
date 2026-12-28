@@ -62,6 +62,8 @@ function shelf(s: Sprite, to: To, x: number, z: number, w: number, things: (s: S
 const bottle = (s: Sprite, x: number, y: number, n: number): void => { const r = [P.green, P.violet, P.red, P.teal, P.gold][n % 5]!, tall = 6 + (n * 7) % 4; s.rect(x - 2, y - tall, 5, tall, r[2]!); s.rect(x - 1, y - tall + 1, 1, tall - 2, r[5] ?? r[4]!); s.rect(x - 1, y - tall - 3, 3, 3, P.plaster[3]!); };
 const jar = (s: Sprite, x: number, y: number, n: number): void => { s.ball(x, y - 4, 3.6, 4, [P.wood, P.blue, P.plaster][n % 3]!, 0.7); s.rect(x - 2, y - 9, 5, 2, P.red[2]!); };
 const loaf = (s: Sprite, x: number, y: number): void => { s.ball(x, y - 3, 5, 3.4, P.gold, 0.56); for (const i of [-2, 1]) s.rect(x + i, y - 5, 1, 3, P.gold[5]!); };
+/** A pie in its dish: a crust with a wavy edge, and berries showing through. */
+const pie = (s: Sprite, x: number, y: number, r: number): void => { s.ball(x, y - 2, r, r * 0.45, P.plaster, 0.7); s.ball(x, y - 3, r - 0.5, r * 0.42, P.gold, 0.6); for (let i = -r + 2; i < r - 1; i += 3) { s.px(x + i, y - 2, P.gold[5]!); s.rect(x + i, y - 4, 2, 1, P.red[3]!); } };
 const plate = (s: Sprite, x: number, y: number, n: number): void => { s.ball(x, y - 4, 4, 4.4, P.plaster, 0.86); s.ball(x, y - 4, 2.2, 2.6, n & 1 ? P.blue : P.red, 0.8); };
 function sackOf(s: Sprite, to: To, x: number, y: number, fill: Ramp): void {
   const [X, Y] = to(x, y, 0); s.ball(X, Y - 7, 8, 8, P.plaster, 0.62); s.rect(X - 5, Y - 16, 10, 4, P.plaster[2]!); s.ball(X, Y - 16, 5, 2.4, fill, 0.8);
@@ -81,7 +83,8 @@ function mouth(s: Sprite, to: To, x: number, y: number, z: number, w: number, h:
 }
 
 /** The inside of a building. Kinds invented later get a room with a plain work table. */
-export function room(kind: string, w: number, h: number, seed: number, trade?: string, invented = false, night = false, comfort = 0, lit = true): Room {
+export function room(kind: string, w: number, h: number, seed: number, trade?: string, invented = false, night = false, /** How many pieces of furniture stand there besides the plainest, or which ones. */ comfort: number | readonly number[] = 0, lit = true): Room {
+  const got = (i: number): boolean => (typeof comfort === 'number' ? i < comfort : comfort.includes(i));
   if (kind === 'hut') { const { sprite, base, bed, floor, smoke } = hut(w, h, seed, false, true, lit); return { sprite, base, bed, fire: [Math.round(smoke![0]), Math.round(smoke![1]) + 11], spots: floor, work: floor[0]!, stock: [] }; }
   const { W, D } = insideOf(kind, w, h, seed, trade, invented), home = kind === 'house', look = own(WALLS, kind) ?? (home ? HOME[seed % HOME.length]! : { paint: P.plaster, low: P.wood, floor: P.wood });
   const cx = D + EDGE, cy = Math.ceil(W * RISE + D * FALL + HIGH + 12), s = new Sprite(W + D + EDGE * 2, cy + 16), to = place(cx, cy, D);
@@ -113,31 +116,31 @@ export function room(kind: string, w: number, h: number, seed: number, trade?: s
     {
       // A stool at the table, or a chair once there is some comfort, looking across the table.
       const cx0 = W * 0.12 + 31, cy0 = D * 0.34 + 2; for (const [a, b] of [[0, 0], [11, 0], [0, 11], [11, 11]] as const) for (let z = 0; z < 9; z++) { const [X, Y] = to(cx0 + a, cy0 + b, z); s.rect(X, Y, 2, 1, P.wood[2]!); }
-      slab(s, to, cx0, cy0, 8, 13, 12, 2, P.wood); if (comfort > 0) { slab(s, to, cx0 + 11, cy0, 10, 2, 13, 14, P.wood); slab(s, to, cx0 + 1, cy0 + 1, 10, 10, 10, 2, P.red); }
+      slab(s, to, cx0, cy0, 8, 13, 12, 2, P.wood); if (got(0)) { slab(s, to, cx0 + 11, cy0, 10, 2, 13, 14, P.wood); slab(s, to, cx0 + 1, cy0 + 1, 10, 10, 10, 2, P.red); }
       out.sit = { at: spotAt(cx0 + 5, cy0 + 7), flip: true }; out.mat = spotAt(W * 0.5, D * 0.74);
     }
-    if (comfort > 1) {
+    if (got(1)) {
       // Drawers at the foot of the bed, with a lamp.
       const dx = W - 21, dy = 67, long = Math.min(26, D - dy - 5); slab(s, to, dx, dy, 0, 19, long, 20, P.wood);
       for (const z of [6, 13]) for (let i = 2; i < long - 1; i++) { const [X, Y] = to(dx, dy + i, z); s.px(X, Y, P.wood[0]!); } for (const z of [3, 9, 16]) { const [X, Y] = to(dx, dy + long / 2, z); s.rect(X - 1, Y, 2, 2, P.gold[4]!); }
       { const [X, Y] = to(dx + 10, dy + long / 2, 20); s.rect(X - 1, Y - 6, 2, 6, P.gold[2]!); s.ball(X, Y - 9, 5, 4, P.gold, 0.95); }
     }
-    if (comfort > 2) {
+    if (got(2)) {
       // Books over the bed.
       slab(s, to, W - 8, 6, 38, 7, 30, 2, P.wood);
       for (let n = 0; n < 9; n++) { const high = 9 + (n * 5) % 4; slab(s, to, W - 7, 7 + n * 3, 40, 5, 2, high, [P.red, P.blue, P.gold, P.green, P.violet][(n * 3) % 5]!); }
     }
-    if (comfort > 3) {
+    if (got(3)) {
       // A painting over the hearth: hills, a sun and the water, in a gold frame.
       const px = W * 0.42 + 1, pz = 44; slab(s, to, px, 0, pz, 25, 1, 17, P.gold);
       for (let i = 2; i < 23; i++) for (let z = 2; z < 15; z++) { const [X, Y] = to(px + i, 1, pz + z), hill = 6 + Math.sin(i / 3.4 + seed) * 2.4; s.px(X, Y, z < 4 ? P.blue[3]! : z < hill ? P.green[2 + ((i + z) & 1)]! : (i - 17) ** 2 + (z - 11) ** 2 < 5 ? P.gold[4]! : P.teal[4]!); }
     }
-    if (comfort > 4) {
+    if (got(4)) {
       // A tall clock between the hearth and the shelf.
       const kx = W * 0.42 + 35; slab(s, to, kx, 0, 0, 13, 8, 5, P.wood); slab(s, to, kx + 1, 0, 5, 11, 7, 24, P.wood); slab(s, to, kx, 0, 29, 13, 8, 13, P.wood);
       const [X, Y] = to(kx + 6, 8, 36); s.ball(X, Y, 4, 5, P.plaster, 0.95); s.rect(X, Y - 3, 1, 4, P.iron[0]!); s.rect(X, Y, 3, 1, P.iron[0]!); for (let z = 9; z < 26; z++) { const [a, b] = to(kx + 6, 7, z); s.px(a, b, z < 13 ? P.gold[4]! : P.gold[2]!); }
     }
-    if (comfort > 5) {
+    if (got(5)) {
       // A little tree in a pot, by the side wall.
       const [X, Y] = to(9, D * 0.8, 0); s.rect(X - 1, Y - 20, 2, 12, P.wood[2]!); s.ball(X, Y - 5, 7, 6, P.red, 0.6); s.rect(X - 7, Y - 10, 14, 3, P.red[3]!); s.ball(X, Y - 26, 10, 9, P.green, 0.8); s.ball(X - 4, Y - 33, 6, 6, P.green, 0.9); for (const [a, b] of [[-6, -24], [3, -29], [6, -23], [-2, -35]] as const) s.rect(X + a, Y + b, 2, 2, P.gold[4]!);
     }
@@ -207,6 +210,11 @@ export function wares(item: string, part: Part): Sprite {
       else if (part === 1) { board(); for (const x of [8, 24]) s.ball(x, B - 1, 4, 1.4, P.plaster, 0.95); }
       else { board(); loaf(s, 10, B - 2); loaf(s, 23, B - 2); loaf(s, 17, B - 7); }
       break;
+    case 'pie':
+      if (part === 0) { board(); s.ball(13, B - 5, 8, 4, P.plaster, 0.86); berries(24, B - 4); }
+      else if (part === 1) { board(); s.ball(17, B - 3, 12, 4, P.plaster, 0.86); berries(13, B - 5); berries(20, B - 5); }
+      else { board(); pie(s, 17, B - 2, 12); }
+      break;
     case 'flour':
       if (part === 0) { s.ball(17, B - 3, 13, 6, P.hay, 0.66); for (let i = 0; i < 9; i++) s.px(8 + i * 2, B - 4 - (i % 3), P.hay[1]!); }
       else if (part === 1) { s.ball(12, B - 2, 8, 4, P.hay, 0.66); s.ball(24, B - 2, 7, 4, P.plaster, 0.95); }
@@ -240,6 +248,7 @@ export function bite(food: string): Sprite {
   const s = new Sprite(16, 14);
   if (food === 'meal') { s.ball(8, 9, 6.5, 4, P.plaster, 0.8); s.ball(8, 7, 5.5, 2, P.gold, 0.6); s.rect(6, 5, 2, 2, P.red[3]!); }
   else if (food === 'bread') loaf(s, 8, 12);
+  else if (food === 'pie') pie(s, 8, 12, 6);
   else if (food === 'fish') { s.ball(7, 8, 5, 2.6, P.blue, 0.78); s.rect(11, 5, 3, 6, P.blue[2]!); s.px(4, 7, P.iron[0]!); }
   else if (food === 'medicine') { s.ball(8, 9, 3.6, 3.8, P.violet, 0.74); s.rect(7, 2, 3, 4, P.water[5]!); s.rect(7, 1, 3, 2, P.wood[4]!); }
   else if (food === 'meat') { s.ball(6, 8, 5, 3.8, P.red, 0.5); s.ball(5, 7, 2, 1.4, P.red, 0.8); s.rect(11, 7, 4, 2, P.plaster[4]!); }
@@ -253,6 +262,7 @@ export function good(item: string): Sprite {
   const s = new Sprite(18, 18), B = 16;
   if (item === 'meal') { s.ball(9, B - 4, 5, 4.6, P.plaster, 0.86); s.ball(9, B - 5, 3.4, 2.6, P.gold, 0.6); }
   else if (item === 'bread') loaf(s, 9, B);
+  else if (item === 'pie') pie(s, 9, B, 7);
   else if (item === 'flour') { s.ball(9, B - 5, 6, 6, P.plaster, 0.66); s.rect(6, B - 12, 6, 3, P.plaster[2]!); s.ball(9, B - 12, 3.4, 1.6, P.plaster, 1); }
   else if (item === 'plank') for (let k = 0; k < 3; k++) { s.rect(1 + k, B - 3 - k * 3, 13, 3, P.wood[5]!); s.rect(1 + k, B - 1 - k * 3, 13, 1, P.wood[2]!); }
   else if (item === 'tool') { s.rect(8, B - 12, 2, 12, P.wood[4]!); s.rect(5, B - 14, 9, 4, P.iron[4]!); s.rect(5, B - 11, 9, 1, P.iron[2]!); }
@@ -262,7 +272,7 @@ export function good(item: string): Sprite {
 }
 /** What passes from hand to hand when people trade: goods, or a coin. Things nobody has drawn go in a crate. */
 export function parcel(item: string): Sprite {
-  if (['meal', 'bread', 'fish', 'medicine', 'meat', 'berries'].includes(item)) return bite(item);
+  if (['meal', 'bread', 'pie', 'fish', 'medicine', 'meat', 'berries'].includes(item)) return bite(item);
   const s = new Sprite(18, 18), B = 16;
   if (item === 'coin') { s.ball(9, 9, 5.5, 5.5, P.gold, 0.8); s.rect(8, 6, 2, 6, P.gold[2]!); s.px(6, 6, P.gold[5]!); }
   else if (item === 'grain') { for (let k = 0; k < 5; k++) { s.rect(5 + k * 2, B - 12 + Math.abs(k - 2), 1, 12 - Math.abs(k - 2), P.gold[3]!); s.rect(4 + k * 2, B - 13 + Math.abs(k - 2), 2, 5, P.gold[4]!); } s.rect(5, B - 5, 9, 2, P.red[2]!); }

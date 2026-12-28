@@ -15,7 +15,7 @@ export function el(tag: string, text = '', className = ''): HTMLElement {
 const pretty = (id: unknown): string => String(id ?? 'something').replaceAll('_', ' ');
 /** What people call a building. */
 const place = (kind: unknown): string => (kind === 'healer' ? 'healing house' : pretty(kind)), aPlace = (kind: unknown): string => `${/^[aeiou]/.test(place(kind)) ? 'an' : 'a'} ${place(kind)}`;
-const COUNTED = new Set(['tool', 'meal', 'plank']);
+const COUNTED = new Set(['tool', 'meal', 'plank', 'pie']);
 /** Things whose name already means many. */
 const ONE: Record<string, string> = { berries: 'berry', herbs: 'herb' };
 const some = (n: unknown, item: unknown): string => `${n} ${(Number(n) === 1 && ONE[String(item)]) || pretty(item)}${Number(n) !== 1 && COUNTED.has(String(item)) ? 's' : ''}`;

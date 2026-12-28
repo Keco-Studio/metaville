@@ -63,8 +63,10 @@ export type ActiveAction = { action: Action; path: Pos[]; phase: 'walking' | 'do
   from?: Pos;
 };
 
+/** Which pieces stand in a home. Towns saved before pieces had a date know only how many, and they came in order. */
+export const piecesOf = (b: Pick<Building, 'comfort' | 'pieces'>): number[] => (b.pieces ? Object.keys(b.pieces).map(Number).sort((x, y) => x - y) : Array.from({ length: b.comfort ?? 0 }, (_, i) => i));
 /** ownerId null means public. */
-export type Building = { id: Id; kind: string; pos: Pos; ownerId: Id | null; condition: number; /** Pieces of furniture beyond the plainest, in a home. */ comfort?: number; /** A log burns here until this tick. */ fire?: number;
+export type Building = { id: Id; kind: string; pos: Pos; ownerId: Id | null; condition: number; /** How many pieces of furniture beyond the plainest there are, in a home. */ comfort?: number; /** Which ones, and the tick each was put up: -1 if nobody knows. */ pieces?: Record<string, number>; /** A log burns here until this tick. */ fire?: number;
   /** Still being built: how many steps are done, and what has been brought. Gone once it is finished. */ site?: { step: number; has: Record<string, number>; /** The builder who was asked to raise it. */ builder?: Id; /** Who has brought something for it. */ hands?: Id[] };
   /** The ground it takes up, where the laws have since given its kind another size: what stands stays as it was built. */ size?: { w: number; h: number };
   /** What made somebody begin it. */ why?: string;

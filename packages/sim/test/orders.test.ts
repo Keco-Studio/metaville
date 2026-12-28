@@ -119,6 +119,8 @@ test('whatever a law takes on the way to the market is counted, however it takes
     const plan = routinePlan(t.s, t.rich.id), had = t.rich.items.filter(k => k.item === 'plank').length; expect(plan[0]).toMatchObject({ type: 'take_offer', offerId: 'o905' }); for (let i = 0; i < 1500 && t.s.offers.o905?.qty === 12; i++) applyTick(t.s, i ? [] : [{ kind: 'plan', characterId: t.rich.id, actions: [plan[0]!] }]); expect(t.s.offers.o905?.qty ?? 0).toBeLessThan(12); void had; return t.rich.coins; };
   expect(left(55, r => r)).toBe(20); expect(left(55, r => ({ ...r, actions: { ...r.actions, take_offer: { ...r.actions.take_offer, effects: [...r.actions.take_offer.effects, ...levy] } } }))).toBe(24);
   expect(left(55, r => ({ ...r, triggers: [...r.triggers, { id: 'due', on: 'item_sold', when: true, effects: [{ ...levy[0]!, from: 'target' }] }] as never }))).toBe(24);
+  // Eleven planks would cost 55, and from there on ten more: ten planks leave the wages whole, and nine would be one too few.
+  expect(left(75, r => ({ ...r, triggers: [...r.triggers, { id: 'large', on: 'item_sold', when: { cmp: '>=', a: { arg: 'total' }, b: 55 }, effects: [{ ...levy[0]!, from: 'target', amount: 10 }] }] as never }))).toBe(25);
   expect(left(120, r => ({ ...r, actions: { ...r.actions, move: { ...r.actions.move, effects: [...r.actions.move.effects, ...levy] } } }))).toBeGreaterThanOrEqual(20);
 });
 // Halden had twenty-six coins, owed twenty, and bought three fish: the house for the sick stood still for two days and a half.

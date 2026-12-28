@@ -22,6 +22,7 @@ export * from './upkeep';
 export * from './creatures';
 export * from './beasts';
 export * from './worldgen';
+export { createWorld } from './beginning';
 export * from './routine';
 export * from './residents';
 export { holderOf, usable } from './kinds';
