@@ -1,5 +1,5 @@
 import { own, type Action, type ActionError, type Character, type Id, type WorldEvent, type WorldState } from '@metaville/shared';
-import { CATCH, actionError, applyTick, cloneState, countItem, createItem, holderOf, interrupt, sleepThrough } from '@metaville/sim';
+import { CATCH, actionError, applyTick, cloneState, countItem, createItem, holderOf, interrupt, letPass, sleepThrough } from '@metaville/sim';
 
 /** How much of a plan is looked ahead at. They think again long before that. */
 const AHEAD = 3000;
@@ -57,8 +57,8 @@ export class Rehearsal {
     for (let first = true; first || this.me.current || this.me.plan.length > 0; first = false) {
       const events = this.next(first ? [a] : undefined); if (this.lost) return null;
       if (this.me.lastError) return this.me.lastError;
-      // Waiting and work are cut short, but end as they would have, with all that they use up and cost. Only the way there takes its time.
-      if (this.over && this.me.current?.phase === 'doing') this.me.current.ticksLeft = 1;
+      // Waiting and work are cut short, but end as and when they would have, with all that they use up and cost. Only the way there takes its time.
+      if (this.over && this.me.current?.phase === 'doing') { letPass(this.s, this.me.current.ticksLeft - 1); this.me.current.ticksLeft = 1; }
       caught ||= events.some(e => e.type === 'hunted' && e.actorId === this.id);
     }
     // Whether a hunt goes well is a matter of luck. They may count on it.

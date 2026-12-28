@@ -110,7 +110,11 @@ function setRules(s: WorldState, events: WorldEvent[], json: unknown): void {
   events.push({ tick: s.tick, type: 'rules_changed', data: { version: s.ruleVersion } });
 }
 
-/** For a copy of the town in which a plan is tried out: the rest of a sleep, for the sleeper alone, but for what comes with the hour and at dawn. They wake as hungry as they will be, and what the laws ask by then is taken. The clock is put back. */
+/** For a copy of the town in which a plan is tried out: the rest of a sleep, for the sleeper alone, but for what comes with the hour and at dawn. They wake as hungry as they will be, at the hour it will be, and what the laws ask by then is taken. */
 export function sleepThrough(s: WorldState, id: string): void {
-  const ch = s.characters[id]!, at = s.tick; while (ch.status === 'asleep' && s.tick < at + TICKS_PER_DAY) { s.tick++; advance(s, [], ch); ageABit(s, ch); if (s.tick % TICKS_PER_HOUR === 0) onTheHour(s, []); } s.tick = at;
+  const ch = s.characters[id]!, at = s.tick; while (ch.status === 'asleep' && s.tick < at + TICKS_PER_DAY) { s.tick++; advance(s, [], ch); ageABit(s, ch); if (s.tick % TICKS_PER_HOUR === 0) onTheHour(s, []); }
+}
+/** In such a copy: so much time goes by over some work, with what comes with the hour. */
+export function letPass(s: WorldState, ticks: number): void {
+  const till = s.tick + ticks; for (let t = (Math.floor(s.tick / TICKS_PER_HOUR) + 1) * TICKS_PER_HOUR; t <= till; t += TICKS_PER_HOUR) { s.tick = t; onTheHour(s, []); } s.tick = till;
 }

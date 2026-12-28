@@ -1,5 +1,5 @@
 import type { Character, WorldState } from '@metaville/shared';
-import { applyTick, countItem, createItem, createWorld, hashState } from '@metaville/sim';
+import { applyTick, cloneState, countItem, createItem, createWorld, hashState } from '@metaville/sim';
 import { expect, test } from 'vitest';
 import { observe, readPlans, readReply } from '../src/index';
 
@@ -170,4 +170,15 @@ test('what is due at dawn is gone before they wake', () => {
   t.s.rules = { ...t.s.rules, triggers: [...t.s.rules.triggers, { id: 'levy', on: 'character_day', when: { cmp: '>=', a: { stat: 'coins', of: 'actor' }, b: 30 }, effects: [{ do: 'transfer_coins', from: 'actor', to: 'treasury', amount: 1 }] } as never] }; kell.pos = { x: home.pos.x, y: home.pos.y + 3 }; oren.pos = { x: home.pos.x + 1, y: home.pos.y + 3 }; kell.needs = { fed: 100, energy: 27, health: 100 }; t.s.ledger.coins += 100 - kell.coins; kell.coins = 100;
   const ok = (n: number): boolean => { const r = t.read(kell, { type: 'sleep' }, { type: 'talk', targetId: oren.id, text: `${n} coins, as promised.` }, { type: 'trade', targetId: oren.id, give: cash(n), want: cash(0) }) as { ok: boolean; actions?: object[] }; return r.ok && r.actions!.length === 3; };
   expect([ok(99), ok(100)]).toEqual([true, false]);
+});
+// Awake a moment before the bell, or asleep across it: the coin is taken once, at the hour it really is.
+test('what is due at dawn is taken once, whether they are up by then or not', () => {
+  const at = (tick: number, energy: number, coins: number): [boolean, boolean] => { const t = town('settled'), kell = t.of('hunter'), oren = t.of('baker'), home = t.s.buildings[kell.homeId!]!; for (const c of Object.values(t.s.characters)) { c.current = null; c.driver = 'human'; } t.s.tick = tick; t.s.creatures = {};
+    t.s.rules = { ...t.s.rules, triggers: [...t.s.rules.triggers, { id: 'levy', on: 'character_day', when: { cmp: '>=', a: { stat: 'coins', of: 'actor' }, b: 30 }, effects: [{ do: 'transfer_coins', from: 'actor', to: 'treasury', amount: 1 }] } as never] }; kell.pos = { x: home.pos.x, y: home.pos.y + 3 }; oren.pos = { x: home.pos.x + 9, y: home.pos.y + 3 }; kell.needs = { fed: 100, energy, health: 100 }; t.s.ledger.coins += 100 - kell.coins; kell.coins = 100;
+    const list = [{ type: 'sleep' }, { type: 'talk', targetId: oren.id, text: `${coins} coins, as promised.` }, { type: 'trade', targetId: oren.id, give: cash(coins), want: cash(0) }] as const, r = t.read(kell, ...(list as unknown as object[])) as { ok: boolean; actions?: object[] };
+    const w = cloneState(t.s); let paid = false; for (let i = 0; i < 40_000 && !paid; i++) for (const e of applyTick(w, i ? [] : [{ kind: 'plan', characterId: kell.id, actions: list as never }])) if (e.type === 'traded' && e.actorId === kell.id) paid = true;
+    return [r.ok && r.actions!.length === 3, paid]; };
+  // They sleep until they are rested, so going to bed a little later is waking a little later.
+  for (const start of [66_000, 60_000]) for (const energy of [60, 70, 80, 90]) for (const coins of [99, 100]) { const [says, does] = at(start, energy, coins); expect([start, energy, coins, says]).toEqual([start, energy, coins, does]); }
+  for (let start = 86_900; start < 87_000; start += 10) for (const coins of [99, 100]) { const [says, does] = at(start, 99.9, coins); expect([start, coins, says]).toEqual([start, coins, does]); }
 });

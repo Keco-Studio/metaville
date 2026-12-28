@@ -105,3 +105,10 @@ test('nor on more firewood than is left over', () => {
     t.s.offers.o905 = { id: 'o905', by: t.c.id, side: 'sell', item: 'wood', qty: 12, unitPrice: 3, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(t.s, { kind: 'offer', id: 'o905' }, 'wood', 12); t.rich.driver = 'routine'; t.s.tick = 13 * 3000; const a = routinePlan(t.s, t.rich.id).find(a => a.type === 'take_offer' && a.offerId === 'o905') as { qty: number } | undefined; return a?.qty ?? 0; };
   expect(logs(60)).toBe(3); expect(logs(24)).toBe(1); expect(logs(21)).toBe(0);
 });
+// With a fee of one coin on the market Oren was left with nineteen of the twenty coins for the builder.
+test('the fees of the market come out of what is left over as well', () => {
+  const left = (coins: number, charge: number): [number, number] => { const t = board('', 0, 0), b = Object.values(t.s.buildings)[0]!, cost = t.s.rules.buildings.healer!.cost; t.purse(t.rich, coins); t.s.buildings.b901 = { ...b, id: 'b901', kind: 'healer', ownerId: t.rich.id, pos: { x: 60, y: 60 }, site: { step: 0, has: { ...cost, plank: 0 } } as never };
+    t.s.rules = { ...t.s.rules, actions: { ...t.s.rules.actions, take_offer: { ...t.s.rules.actions.take_offer, coins: charge } } }; t.s.offers.o905 = { id: 'o905', by: t.c.id, side: 'sell', item: 'plank', qty: 12, unitPrice: 5, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(t.s, { kind: 'offer', id: 'o905' }, 'plank', 12); t.rich.driver = 'routine';
+    const a = t.first(t.rich), qty = a.type === 'take_offer' ? a.qty : 0; return [qty, coins - qty * 5 - (qty ? charge : 0)]; };
+  expect(left(55, 0)).toEqual([7, 20]); expect(left(55, 1)).toEqual([6, 24]); expect(left(56, 1)).toEqual([7, 20]); expect(left(55, 5)).toEqual([6, 20]);
+});

@@ -4,7 +4,7 @@ import { befriend, helpFactor } from './creatures';
 import { inSickbed, poorly, sickbedFor } from './sickbed';
 import { answer } from './shelter';
 import { FURNISH_PLANKS, PIECES, plainHome, sleepShare } from './furnish';
-import { CURES, HANDIER, HANDY, trained, UNTRAINED, learn, mendsWith } from './trades';
+import { CURES, HANDIER, HANDY, learnFarm, trained, UNTRAINED, learn, mendsWith } from './trades';
 import { clampNeed, emit, limitNote, note, relate, runEffects } from './effects';
 import { RULE_WORK, WorkLimit, evalCond, evalExpr, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, wearTool } from './inventory';
@@ -83,15 +83,15 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         note(c, 'picked_up');
         return 'reported';
       }
-      const n = s.nodes[a.targetId]!, rule = s.rules.nodes[n.kind]!;
-      if (n.tilled === 'grass') { n.tilled = 'dug'; dig(s, n.pos); learn(ch, rule.skill); note(c, 'plot_dug'); return 'reported'; }
-      if (n.tilled === 'dug') { destroyItem(s, me, rule.item, 1); delete n.tilled; learn(ch, rule.skill); note(c, 'plot_sown', { item: rule.item }); return 'reported'; }
+      const n = s.nodes[a.targetId]!, rule = s.rules.nodes[n.kind]!, practise = (): void => (rule.skill === 'farming' ? learnFarm(s, ch) : learn(ch, rule.skill));
+      if (n.tilled === 'grass') { n.tilled = 'dug'; dig(s, n.pos); practise(); note(c, 'plot_dug'); return 'reported'; }
+      if (n.tilled === 'dug') { destroyItem(s, me, rule.item, 1); delete n.tilled; practise(); note(c, 'plot_sown', { item: rule.item }); return 'reported'; }
       const qty = Math.min(n.amount, (own(ch.skills, rule.skill) ?? 0) >= 10 ? 2 : 1);
       n.amount -= qty;
       createItem(s, me, rule.item, qty);
       const tool = rule.tool ?? HANDY;
       if (countItem(s, me, tool) > 0) wearTool(s, me, tool, own(s.rules.items, tool)?.wearLimit ?? null);
-      learn(ch, rule.skill);
+      practise();
       c.args = { item: rule.item, qty };
     },
   },
@@ -296,6 +296,13 @@ export function mostOf(s: WorldState, ch: Character, want: number, some: (qty: n
 }
 /** Whether they can pay for it once they are there with this much. */
 const canPayFor = (s: WorldState, ch: Character, a: Action, left: number): boolean => left >= 0 && withPurse(ch, left, () => left >= due(context(s, [], ch, a), ch, a));
+/** The most of it that leaves this much in the purse, with the way there and the fee; 0 if not even one does. */
+export function mostLeaving(s: WorldState, ch: Character, want: number, some: (qty: number) => Action, keep: number): number {
+  if (want <= 0) return 0;
+  const purses = pursesThere(s, ch, some(1));
+  for (let qty = want; qty > 0; qty--) { const a = some(qty), there = purses.find(left => canPayFor(s, ch, a, left)); if (there !== undefined && withPurse(ch, there, () => there - due(context(s, [], ch, a), ch, a)) >= keep) return qty; }
+  return 0;
+}
 /** What would be left in the purse after all of this, with the way to where the first of it is done, or null if a law forbids any of it or it cannot be paid for. Each step is asked about with the coins and goods they will have by then. Whether the goods are there is not asked. */
 export function purseAfter(s: WorldState, ch: Character, list: Action[]): number | null {
   const far = list.find(a => kindOf(a).reach?.(s, ch, a)); let left = far ? Math.max(...pursesThere(s, ch, far)) : ch.coins;

@@ -17,7 +17,7 @@ import { applyTick } from './step';
 // Silly things, tried on purpose in a copy of the town. Each says what it managed to do that nobody should be able to.
 
 export type Principle = 'conservation' | 'knowledge' | 'labor' | 'ownership' | 'geography' | 'causality' | 'capability' | 'dependency' | 'consequences';
-export type Finding = { id: string; principle: Principle; question: string; evidence: string };
+export type Finding = { id: string; principle: Principle; question: string; evidence: string; /** It happened in the town itself, and was not tried in a copy. */ live?: true };
 type Experiment = { id: string; principle: Principle; question: string; /** What went through that should not have, or null. */ attempt(t: Bench, /** The town itself, only to look at: in the copy everybody is well. */ real: WorldState): string | null };
 
 const mine = (id: Id): Holder => ({ kind: 'character', id });

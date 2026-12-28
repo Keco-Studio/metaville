@@ -1,5 +1,6 @@
-import { own, type Building, type Character, type WorldState } from '@metaville/shared';
+import { own, type Building, type Character, type ResourceNode, type WorldState } from '@metaville/shared';
 import { clampNeed } from './effects';
+import { distance, tile } from './path';
 
 const TRADES: Record<string, string> = { miller: 'milling', baker: 'baking', cook: 'cooking', carpenter: 'carpentry', healer: 'healing' };
 /** How much practice makes up for not having the trade: about fifty pieces of work. */
@@ -35,3 +36,13 @@ export function trained(s: WorldState, ch: Character, recipe: string): boolean {
 }
 /** Someone in town whose trade it is. */
 export const makerOf = (s: WorldState, recipe: string): Character | undefined => Object.values(s.characters).find(c => !c.lodged && own(TRADES, c.job) === own(s.rules.recipes, recipe)?.skill);
+
+/** Farming is learned beside a farmer. Until then their own field grows only a third as well as it might. */
+export const canFarm = (ch: Character): boolean => ch.job === 'farmer' || (own(ch.skills, 'farming') ?? 0) >= PRACTISED;
+/** What working a field teaches: on their own they get no further than this, unless somebody who can farm is close by. */
+const ALONE = 4, BESIDE = 5;
+export function learnFarm(s: WorldState, ch: Character): void {
+  if (own(s.rules.buildings, 'hut') && !canFarm(ch) && (own(ch.skills, 'farming') ?? 0) >= ALONE && !Object.values(s.characters).some(c => c !== ch && c.status === 'awake' && canFarm(c) && distance(ch.pos, tile(c.pos)) <= BESIDE)) return;
+  learn(ch, 'farming');
+}
+export const yieldOf = (s: WorldState, n: ResourceNode): number => { const by = n.kind === 'field' && own(s.rules.buildings, 'hut') ? own(s.characters, n.ownerId) : undefined; return !by || canFarm(by) ? 1 : 1 / UNTRAINED; };

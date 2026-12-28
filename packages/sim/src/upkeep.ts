@@ -16,6 +16,7 @@ import { runOffices } from './offices';
 import { runPlan } from './plan';
 import { runRoads } from './roads';
 import { townBuys } from './town';
+import { yieldOf } from './trades';
 
 const NEEDS_EVERY = 50;
 const DAWN = 5, TOWN_SHOPS = 9;
@@ -149,7 +150,7 @@ function regrow(s: WorldState): void {
     const rule = own(s.rules.nodes, n.kind);
     if (!rule || n.tilled) continue;
     // A part of a unit becomes a chance of a whole one.
-    const by = rule.regrowPerDay * growth, whole = Math.floor(by);
+    const by = rule.regrowPerDay * growth * yieldOf(s, n), whole = Math.floor(by);
     const extra = by > whole && next(s.rng) < by - whole ? 1 : 0;
     n.amount = Math.min(rule.max, n.amount + whole + extra);
   }
