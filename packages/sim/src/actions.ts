@@ -267,6 +267,13 @@ const allowed = (c: RuleContext, x: Cond): boolean => guarded(false, () => evalC
 export const price = (c: RuleContext, a: Action): number => Math.max(0, Math.floor(number(c, c.state.rules.actions[a.type].coins)));
 
 export const feeFor = (s: WorldState, id: string, a: Action): number => { const ch = s.characters[id]!; return price(context(s, [], ch, a), a); };
+/** What the walk to it costs by the way with the fewest steps, where steps are paid for. */
+export function walkCost(s: WorldState, ch: Character, a: Action): number {
+  const move: Action = { type: 'move', to: ch.pos }, toll = price(context(s, [], ch, move), move); if (toll === 0) return 0;
+  const reach = kindOf(a).reach?.(s, ch, a); return !reach || inPlace(ch, a, reach) ? 0 : toll * (pathTo(s, ch.pos, reach.rect, reach.range, true)?.length ?? 0);
+}
+/** Whether they can pay for it once they are there. */
+export const canPayFor = (s: WorldState, ch: Character, a: Action, walk: number): boolean => ch.coins >= walk + due(context(s, [], ch, a), ch, a);
 export function actionError(s: WorldState, id: string, a: Action): ActionError | null {
   const ch = own(s.characters, id);
   return ch && !ch.lodged && ch.status !== 'collapsed' ? refusal(context(s, [], ch, a), ch, a) : 'bad_target';

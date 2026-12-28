@@ -36,3 +36,14 @@ test('no house lies under what is on top of the picture, if there is room to mov
   // Nothing under it: nothing moves. And no house is pushed out below for the sake of another.
   expect(fitTown(houses, 750, 720, [], true, [{ x: 500, y: 0, w: 250, h: 100 }])).toEqual(plain); expect(low(fitTown(houses, 750, 500, [], true, box)!) - 110).toBeLessThanOrEqual(500);
 });
+test('a grown town stays in view when it is a little too tall for an even fraction, and does not jump as the window changes', () => {
+  // As high as a town of 25 people after twelve days.
+  const town = [{ x: 300, y: 300, w: 192, h: 96 }, { x: 2200, y: 2796, w: 192, h: 96 }];
+  for (let h = 700; h <= 1000; h++) {
+    const f = fitTown(town, 1110, h); expect(f, `${h}`).not.toBeNull();
+    for (const b of town) { expect((b.y - f!.y) * f!.zoom, `${h}`).toBeGreaterThan(-h / 2); expect((b.y + b.h - f!.y) * f!.zoom, `${h}`).toBeLessThan(h / 2); expect((b.x + b.w - f!.x) * f!.zoom).toBeLessThan(555); }
+  }
+  expect(fitTown(town, 1110, 928)!.zoom).toBe(1 / 3); expect(fitTown(town, 1110, 927)!.zoom).toBeGreaterThan(0.33); expect(fitTown(town, 1110, 600)).toBeNull();
+  // A phone still uses its finer dots rather than make everybody that small.
+  expect(densityFor(town, 1110, 800, 2)).toBe(2);
+});

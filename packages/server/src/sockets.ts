@@ -78,12 +78,19 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
     return true;
   });
   // However many follow someone, their life is put into words once a second.
-  const book = new MemoryBook(store), lives = new Map<Id, string>();
+  const book = new MemoryBook(store), lives = new Map<Id, { tick: number; text: string }>();
   const detail = (ws: WebSocket, id: Id | null): void => {
     const character = own(s.characters, id);
     if (!character) return;
-    if (!lives.has(character.id)) lives.set(character.id, JSON.stringify({ t: 'detail', ...detailOf(s, character, book) } satisfies ServerMessage));
-    send(ws, lives.get(character.id)!);
+    let life = lives.get(character.id);
+    // In a town that stands still nothing newer would follow, so an older one will not do.
+    if (!life || (loop.paused && life.tick !== s.tick)) lives.set(character.id, life = { tick: s.tick, text: JSON.stringify({ t: 'detail', ...detailOf(s, character, book) } satisfies ServerMessage) });
+    send(ws, life.text);
+  };
+
+  const tellThings = (): void => {
+    const now = JSON.stringify({ t: 'things', nodes: Object.values(s.nodes), buildings: Object.values(s.buildings), piles: Object.values(s.piles), ...roadOf(s) } satisfies ServerMessage);
+    if (now !== things) { things = now; allText(now); }
   };
 
   const silent = new Set<WebSocket>();
@@ -120,6 +127,8 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
   // Ticks stop with the world, but viewers must still hear from us, or they would think the line is dead.
   let paused = loop.paused;
   const beat = setInterval(() => {
+    // What would have been told a moment later, had it gone on.
+    if (loop.paused && !paused) { tellThings(); lives.clear(); for (const [ws, id] of following) detail(ws, id); }
     // Not kept for newcomers, who are told when they come.
     if (loop.paused || paused) { const m = JSON.stringify({ t: 'paused', paused: loop.paused } satisfies ServerMessage); for (const ws of following.keys()) send(ws, m); }
     paused = loop.paused;
@@ -144,8 +153,7 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
     const scene = director.onTick(s, events);
     if (scene) all({ t: 'scene', scene });
     if (s.tick % TICKS_PER_SECOND !== 0) return;
-    const now = JSON.stringify({ t: 'things', nodes: Object.values(s.nodes), buildings: Object.values(s.buildings), piles: Object.values(s.piles), ...roadOf(s) } satisfies ServerMessage);
-    if (now !== things) { things = now; allText(now); }
+    tellThings();
     // The map and building sizes only travel with the whole world, so a change to either sends it all again. Last, because it holds this tick's news.
     const ground = landOf(s);
     if (ground !== land) { land = ground; anew(); }

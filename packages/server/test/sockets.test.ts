@@ -111,3 +111,17 @@ test('a long pause does not make the first message longer for those who come', a
   const cookie = (await post('login')).headers.get('set-cookie')!.split(';')[0]!, look = async (ms: number): Promise<ServerMessage[]> => { const ws = new WebSocket(`ws://127.0.0.1:${s.port}/ws`), all: ServerMessage[] = []; ws.on('message', (m, b) => all.push(unpack(m, b))); await new Promise(r => setTimeout(r, ms)); ws.terminate(); return all; };
   await look(300); await post('pause', cookie); await look(200); await new Promise(r => setTimeout(r, 3500)); expect((await look(300)).filter(m => m.t === 'paused').length).toBeLessThan(3);
 }, 15_000);
+test('when the town stops, whoever watches has everything as it stands, and so has whoever comes then', async () => {
+  const { ws, got, server } = await connect(), loop = server.inside.loop, id = Object.keys(loop.state.characters)[0]!, node = Object.keys(loop.state.nodes)[0]!; ws.send(JSON.stringify({ t: 'follow', id }));
+  await vi.waitFor(() => { if (!got.some(m => m.t === 'detail')) throw new Error('not yet'); }, 5000);
+  // Something happens between two of the messages, and the town is stopped at that very moment.
+  await new Promise<void>(done => { const off = loop.onTick(s => { if (s.tick % 5 !== 2) return; off(); s.characters[id]!.coins = 777; s.nodes[node]!.amount = 77; loop.pause(); done(); }); });
+  const right = (all: ServerMessage[]): void => {
+    const d = all.findLast(m => m.t === 'detail') as Extract<ServerMessage, { t: 'detail' }> | undefined, n = all.flatMap(m => (m.t === 'things' || m.t === 'world' ? [m.nodes.find(x => x.id === node)] : [])).at(-1);
+    expect(d?.character.coins).toBe(777); expect(n?.amount).toBe(77);
+  };
+  const late = new WebSocket(`ws://127.0.0.1:${server.port}/ws`), seen: ServerMessage[] = []; late.on('message', (m, b) => seen.push(unpack(m, b))); await new Promise(r => late.once('open', r)); late.send(JSON.stringify({ t: 'follow', id }));
+  await vi.waitFor(() => right(seen), 4000); await vi.waitFor(() => right(got), 4000);
+  // It is said once, not every second.
+  const told = got.filter(m => m.t === 'detail').length; await new Promise(r => setTimeout(r, 2200)); expect(got.filter(m => m.t === 'detail')).toHaveLength(told); late.close();
+});
