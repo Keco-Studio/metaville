@@ -50,6 +50,8 @@ const TURN_MS = 9000;
  */
 /** More than this in the air at once and nobody could follow it. */
 const CROWDED = 12;
+/** A head as it is drawn, and how far up a name goes to keep off one, in pixels on the screen. */
+const FACE = { w: 26, h: 32 }, FURTHEST = 44;
 const DEPTH = { water: -4, land: -2, shadow: -1, sky: 1, standing: 1000, glow: 91_000, fall: 92_000, label: 100_000 };
 const SHADOW = 0.34;
 const WIND = [0, 1, 0, -1];
@@ -639,21 +641,24 @@ export class TownScene extends Phaser.Scene {
   /** People close together would hide each other's names. */
   private clearNames(time: number, zoom: number, ease: number): void {
     for (const l of this.signs) l.setScale(1 / zoom);
-    // A name whose corner is in sight is not cut off by the edge of the picture.
-    const sight = this.cameras.main.worldView, high = (l: Phaser.GameObjects.Text): number => { const y = l.getData('y') as number; return y > sight.bottom ? y : Math.min(y, sight.bottom - l.displayHeight - 4 / zoom); };
-    const apart = stackNames(this.signs.map(l => ({ id: l.name, x: l.x + l.displayWidth * (0.5 - l.originX), y: high(l) + l.displayHeight, w: l.displayWidth + 2 / zoom, h: l.displayHeight + 2 / zoom })));
-    for (const l of this.signs) l.setY(high(l) - (apart.get(l.name) ?? 0));
     for (const l of this.outlines) l.setVisible(!this.close);
-    const told = JSON.stringify(this.signs.map(l => ({ of: l.name, x: Math.round((l.x - l.displayWidth * l.originX - sight.x) * zoom), y: Math.round((l.y - sight.y) * zoom), w: Math.round(l.displayWidth * zoom), h: Math.round(l.displayHeight * zoom) })));
-    if (told !== document.body.dataset.signs) document.body.dataset.signs = told;
     const shown = [...this.movers].flatMap(([id, m]) => (m.label?.visible ? [{ id, m, l: m.label }] : []));
-    const up = stackNames(shown.map(({ id, m, l }) => ({ id, x: l.x, y: l.y + (m.lift ?? 0), w: l.displayWidth + 2 / zoom, h: l.displayHeight + (m.feather ? 26 : 2) / zoom, walks: time < m.start + m.ms + 400 })));
+    // Whoever walks by is soon gone: a name does not make way for them.
+    const faces = shown.length === 0 ? [] : [...this.movers].flatMap(([id, m]) => (m.view?.status === 'awake' && m.sprite.visible && time >= m.start + m.ms + 400 ? [{ id, x: m.sprite.x, y: m.sprite.y - (FOOT.y - CHIN), w: FACE.w, h: FACE.h }] : []));
+    const up = stackNames(shown.map(({ id, m, l }) => ({ id, x: l.x, y: l.y + (m.lift ?? 0), w: l.displayWidth + 2 / zoom, h: l.displayHeight + (m.feather ? 26 : 2) / zoom, walks: time < m.start + m.ms + 400 })), faces, FURTHEST / zoom);
     for (const { id, m, l } of shown) {
       const was = m.lift ?? 0, want = up.get(id)!;
       // Up at once, so that it is never over the other. Down again gently.
       const now = want > was || was - want < 0.5 ? want : was + (want - was) * ease;
       m.lift = now; l.y += was - now; if (m.feather) m.feather.y += was - now;
     }
+    // The names of the grounds make way for the names of people.
+    // A name whose corner is in sight is not cut off by the edge of the picture.
+    const sight = this.cameras.main.worldView, high = (l: Phaser.GameObjects.Text): number => { const y = l.getData('y') as number; return y > sight.bottom ? y : Math.min(y, sight.bottom - l.displayHeight - 4 / zoom); };
+    const apart = stackNames(this.signs.map(l => ({ id: l.name, x: l.x + l.displayWidth * (0.5 - l.originX), y: high(l) + l.displayHeight, w: l.displayWidth + 2 / zoom, h: l.displayHeight + 2 / zoom })), shown.map(({ id, l }) => ({ id: `name ${id}`, x: l.x, y: l.y, w: l.displayWidth, h: l.displayHeight })), FURTHEST / zoom);
+    for (const l of this.signs) l.setY(high(l) - (apart.get(l.name) ?? 0));
+    const told = JSON.stringify(this.signs.map(l => ({ of: l.name, x: Math.round((l.x - l.displayWidth * l.originX - sight.x) * zoom), y: Math.round((l.y - sight.y) * zoom), w: Math.round(l.displayWidth * zoom), h: Math.round(l.displayHeight * zoom) })));
+    if (told !== document.body.dataset.signs) document.body.dataset.signs = told;
   }
   private drawMover(m: Mover, now: number, zoom: number): void {
     const k = Math.min(1, (now - m.start) / m.ms), v = m.view;
