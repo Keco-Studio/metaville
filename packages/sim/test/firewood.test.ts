@@ -33,6 +33,7 @@ test('by habit people see to wood for the night in the afternoon, bought if they
   const rich = scene(14), by = Object.values(rich.s.characters)[4]!, b = Object.values(rich.s.buildings)[0]!; rich.s.buildings.b900 = { ...b, id: 'b900', kind: 'market', ownerId: null, pos: { x: b.pos.x + 8, y: b.pos.y } }; rich.s.offers.o900 = { id: 'o900', by: by.id, side: 'sell', item: 'wood', qty: 9, unitPrice: 3, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(rich.s, { kind: 'offer', id: 'o900' }, 'wood', 9); rich.s.nextId++; rich.s.ledger.coins += 90 - rich.c.coins; rich.c.coins = 90;
   expect(first(rich)).toMatchObject({ type: 'take_offer', offerId: 'o900' });
   // A warm night is worth more to whoever can afford it: at nine a log those with 166 coins went to bed cold.
+  rich.s.offers.o901 = { id: 'o901', by: rich.c.id, side: 'buy', item: 'wood', qty: 6, unitPrice: 4, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 };
   const dear = (coins: number): string => { rich.s.offers.o900!.unitPrice = 9; rich.s.ledger.coins += coins - rich.c.coins; rich.c.coins = coins; return first(rich).type; }; expect(dear(166)).toBe('take_offer'); expect(dear(40)).toBe('gather');
 });
 test('the daily check finds out when fires burn without wood', () => { const only = EXPERIMENTS.filter(e => e.id === 'fire_from_nothing'); expect(only).toHaveLength(1); const s = createWorld(7, 11, 'wild'); expect(probe(s, only)).toMatchObject({ findings: [], skipped: [] });
