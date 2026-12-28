@@ -8,6 +8,10 @@ import { mendsWith } from './trades';
 /** What the town keeps back, how much of that even for the sick, what counts as poor and as well off, and what it pays for a thing nobody has sold lately. */
 export const RESERVE = 100;
 const LAST = 20, POOR = 15, WELL_OFF = 100, MOST = 15;
+/** So much a dish has to feed to be a meal for somebody who has nothing. */
+const A_MEAL = 20;
+/** What is made to be eaten, and still feeds people by today's laws. */
+const dishes = (s: WorldState): string[] => [...new Set(Object.values(s.rules.recipes).map(r => r.out))].filter(i => (own(s.rules.items, i)?.feeds ?? 0) >= A_MEAL);
 const PIECES = 3, MENDS = 10, WORN = 90;
 
 /** Each morning the town spends a share of its money at the market: medicine for the ill and wounded who cannot pay, food for the poor, planks and stone for what everyone uses. */
@@ -36,8 +40,8 @@ export function townBuys(c: RuleContext): void {
   // Asked anew for each: the cheapest may have gone to the one before.
   const costs = (p: Character): number => Math.min(...Object.values(s.offers).filter(o => o.side === 'sell' && o.item === 'medicine' && o.by !== p.id).map(o => o.unitPrice));
   for (const p of people) if ((p.illUntil ?? p.hurtUntil) !== undefined && p.coins < costs(p) && holds(p, 'medicine') === 0) buy(['medicine'], 1, 'sick', p.id);
-  left = spare();
-  for (const p of people.filter(x => x.coins < POOR).sort((a, b) => a.needs.fed - b.needs.fed)) if (holds(p, 'bread') + holds(p, 'meal') + holds(p, 'pie') === 0) buy(['bread', 'pie', 'meal'], 1, 'poor', p.id);
+  left = spare(); const food = dishes(s);
+  for (const p of people.filter(x => x.coins < POOR).sort((a, b) => a.needs.fed - b.needs.fed)) if (!food.some(i => holds(p, i) > 0)) buy(food, 1, 'poor', p.id);
   const worst = Object.values(s.buildings).filter(b => b.ownerId === null && b.condition < WORN).sort((a, b) => a.condition - b.condition)[0];
   if (worst) worst.condition = Math.min(100, worst.condition + MENDS * buy(mendsWith(s, worst), Math.min(PIECES, Math.ceil((100 - worst.condition) / MENDS)), 'repair'));
 }

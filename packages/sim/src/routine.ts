@@ -12,7 +12,7 @@ import { STAKES, homeOn, meantFor, nextArea, useFor } from './plan';
 import { causeFor, has, isNewLand, reasonToBuild, siteOf } from './needs';
 import { SITE_STEPS, builderOf, canWorkOn, fee, forAll, isBuilder, isShared, missing, ready } from './sites';
 import { int, pick } from './rng';
-import { atInn, evening, shelter } from './shelter';
+import { greet, isWet, atInn, evening, shelter } from './shelter';
 import { beside } from './upkeep';
 import { FURNISH_PLANKS, PLENTY, wantsPiece } from './furnish';
 import { coinsAfter } from './foresee';
@@ -37,7 +37,9 @@ const SPARE_TO_SELL = 4;
 const ENOUGH_STOCK = 16;
 /** What sells slowly: a few are enough, and even one is worth offering. */
 const SLOW: Record<string, number> = { tool: 3, medicine: 4 };
-const enough = (item: string): number => own(SLOW, item) ?? ENOUGH_STOCK;
+/** Of what they make themselves, this much is a pile: people are told so, and habit stops there as well. */
+export const A_PILE = 12;
+const enough = (s: WorldState, item: string): number => own(SLOW, item) ?? (isNewLand(s) && Object.values(s.rules.recipes).some(r => r.out === item && r.building) ? A_PILE : ENOUGH_STOCK);
 const BATCH = 6;
 /** The health a hunter wants before facing a beast. */
 const FIT = 60;
@@ -205,24 +207,29 @@ function sell(s: WorldState, ch: Character): Action[] | null {
 
 /** The recipe to work on next: whichever product is shortest in stock. */
 function nextRecipe(s: WorldState, ch: Character): string | undefined {
-  const stock = (r: string): number => { const out = s.rules.recipes[r]!.out; return (holds(s, ch, out) + listed(s, ch, out)) / enough(out); };
+  const stock = (r: string): number => { const out = s.rules.recipes[r]!.out; return (holds(s, ch, out) + listed(s, ch, out)) / enough(s, out); };
   return (jobOf(ch).craft ?? []).filter(r => own(s.rules.recipes, r) && stock(r) < 1).sort((a, b) => stock(a) - stock(b))[0];
 }
+
+type Recipe = WorldState['rules']['recipes'][string];
+/** What all of it would cost together has to leave something to live on. What they carry was paid for too. */
+const pays = (s: WorldState, ch: Character, r: Recipe): boolean => Object.entries(r.in).reduce((sum, [item, n]) => sum + n * (cheapest(s, ch, item)?.unitPrice ?? own(FIRST_PRICE, item) ?? 0), 0) * MARGIN <= askingPrice(ch, r.out) * r.qty;
+/** Whether the same goods make something better, which they could do right now. Flour bought for pies went into bread that sold for less than the flour. */
+const spoils = (s: WorldState, ch: Character, r: Recipe): boolean => isNewLand(s) && !pays(s, ch, r) && (jobOf(ch).craft ?? []).some(k => { const x = own(s.rules.recipes, k); return !!x && x !== r && Object.keys(x.in).some(i => own(r.in, i)) && holds(s, ch, x.out) + listed(s, ch, x.out) < enough(s, x.out) && Object.entries(x.in).every(([i, n]) => toUse(s, ch, i) >= n) && pays(s, ch, x); });
 
 function restock(s: WorldState, ch: Character): Action[] | null {
   for (const name of jobOf(ch).craft ?? []) {
     const r = own(s.rules.recipes, name);
-    if (!r || (holds(s, ch, r.out) + listed(s, ch, r.out)) >= enough(r.out)) continue;
-    // What all of it would cost together has to leave something to live on. What they carry was paid for too.
-    const cost = Object.entries(r.in).reduce((sum, [item, n]) => sum + n * (cheapest(s, ch, item)?.unitPrice ?? own(FIRST_PRICE, item) ?? 0), 0);
+    if (!r || (holds(s, ch, r.out) + listed(s, ch, r.out)) >= enough(s, r.out)) continue;
     if (r.building && isNewLand(s) && !has(s, r.building)) continue;
-    if (cost * MARGIN > askingPrice(ch, r.out) * r.qty) continue;
+    if (!pays(s, ch, r)) continue;
     // Half of what a dish needs is no use while nobody sells the other half.
     if (Object.entries(r.in).some(([item, n]) => holds(s, ch, item) < n && !products(s, ch).includes(item) && !cheapest(s, ch, item))) continue;
     for (const [item, n] of Object.entries(r.in)) {
       if (holds(s, ch, item) >= n || products(s, ch).includes(item)) continue;
       const o = cheapest(s, ch, item);
-      if (o) return buy(s, ch, o, BATCH * n);
+      // For no more than there is still room for.
+      if (o) return buy(s, ch, o, isNewLand(s) ? Math.min(BATCH, Math.ceil((enough(s, r.out) - holds(s, ch, r.out) - listed(s, ch, r.out)) / r.qty)) * n - holds(s, ch, item) : BATCH * n);
     }
   }
   return null;
@@ -463,8 +470,8 @@ function work(s: WorldState, ch: Character): Action[] | null {
   const recipe = nextRecipe(s, ch), order = [recipe, ...(jobOf(ch).craft ?? [])];
   for (const name of order) {
     const r = own(s.rules.recipes, name);
-    if (!name || !r || holds(s, ch, r.out) + listed(s, ch, r.out) >= enough(r.out)) continue;
-    if (!Object.entries(r.in).every(([i, n]) => toUse(s, ch, i) >= n)) continue;
+    if (!name || !r || holds(s, ch, r.out) + listed(s, ch, r.out) >= enough(s, r.out)) continue;
+    if (!Object.entries(r.in).every(([i, n]) => toUse(s, ch, i) >= n) || spoils(s, ch, r)) continue;
     const place = r.building === null ? null : nearest(ch, Object.values(s.buildings).filter(b => b.kind === r.building && usable(s, b) && mayUse(s, ch.id, b.id)));
     if (place !== undefined) return [{ type: 'craft', recipe: name, targetId: place?.id ?? null }];
   }
@@ -653,6 +660,7 @@ const stay = (s: WorldState, ch: Character): Action[] | null =>
 const NEIGHBOURLY = 25;
 /** Now and then, over to somebody who is up and about, to stand beside them for a while. */
 function visit(s: WorldState, ch: Character): Action[] | null {
+  const word = isNewLand(s) && !isWet(s) ? greet(s, ch) : null; if (word) return [word, pause(s)];
   if (int(s.rng, 0, 2) > 0) return null;
   const near = Object.values(s.characters).filter(c => c.id !== ch.id && c.status === 'awake' && !c.lodged && distance(ch.pos, tile(c.pos)) <= NEIGHBOURLY);
   if (near.length === 0) return null;
@@ -702,7 +710,7 @@ const NEAR_BY = 25, IN_CALL = 10;
 /** Somebody who has done what they set out to do, and has not thought of anything new yet, goes on with the last work in it that can still be done.
     Not when they have enough of it or need to eat or rest: then habit knows better. While an offer between them and somebody waits, they stay close by. */
 export function keepOn(s: WorldState, id: Id, done: readonly Action[]): Action | null {
-  const ch = s.characters[id]!, h = hourOf(s.tick), full = (item: string): boolean => holds(s, ch, item) + listed(s, ch, item) >= enough(item);
+  const ch = s.characters[id]!, h = hourOf(s.tick), full = (item: string): boolean => holds(s, ch, item) + listed(s, ch, item) >= enough(s, item);
   if (h >= 21 || h < 5 || ch.needs.fed < 50 || ch.needs.energy < 20) return null;
   const reach = Object.values(s.proposals).some(p => p.from === id || p.to === id) ? IN_CALL : NEAR_BY, close = (at: Building | undefined): boolean => !at || distance(ch.pos, footprint(s.rules, at)) <= reach;
   const can = (a: Action): Action | null => (willing(s, ch, a) && actionError(s, id, a) === null ? a : null);

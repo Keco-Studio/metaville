@@ -19,7 +19,9 @@ import { townBuys } from './town';
 import { yieldOf } from './trades';
 
 const NEEDS_EVERY = 50;
-const DAWN = 5, TOWN_SHOPS = 9;
+const DAWN = 5;
+/** The hour at which the town goes to the market. */
+export const TOWN_SHOPS = 9;
 const PILE_DAYS = 3;
 const HEALTH_PER_DAY = 20;
 /** A cold is a nuisance: it takes this much health a day, but never more than down to what it leaves. */

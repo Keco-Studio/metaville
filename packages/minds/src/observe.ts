@@ -1,5 +1,5 @@
 import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, piecesOf, type Action, type Building, type Character, type Id, type Law, type Offer, type Proposal, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { CURES, yieldOf, lacksFuel, stepTicks, builderOf, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, wantsPiece, USEFUL_PIECES, nextPiece, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
+import { A_PILE, CURES, yieldOf, lacksFuel, stepTicks, builderOf, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, wantsPiece, USEFUL_PIECES, nextPiece, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
 import { tried } from './sense';
 
@@ -285,7 +285,7 @@ export function enough(s: WorldState, me: Character, item: string, coming = 0): 
   const most = uses.length > 0 ? Math.max(...uses.map(r => Math.ceil(pileOf(s, r!.out) / r!.qty) * r!.in[item]!)) : Object.values(s.rules.recipes).some(r => r.out === item) ? pileOf(s, item) : heapOf(s);
   return n >= most + wanted ? n : 0;
 }
-const PILE = 12, HUNGRY_ENOUGH = 70, WELL_OFF = 30;
+const PILE = A_PILE, HUNGRY_ENOUGH = 70, WELL_OFF = 30;
 /** What is bought one at a time and seldom. A healer brewed on to ten unsold while nobody was ill, and the price fell from twenty to six. */
 const SELDOM = new Set(['medicine', HANDY]);
 const pileOf = (s: WorldState, item: string): number => (SELDOM.has(item) ? Math.max(4, Math.floor(Object.keys(s.characters).length / 4)) : PILE);

@@ -14,6 +14,7 @@ import { cutsOff, distance, findPath, flood, footprint, isRoad, isWalkable, tile
 import { STAKES, nextArea } from './plan';
 import { cloneState } from './snapshot';
 import { applyTick } from './step';
+import { TOWN_SHOPS } from './upkeep';
 
 // Silly things, tried on purpose in a copy of the town. Each says what it managed to do that nobody should be able to.
 
@@ -204,6 +205,15 @@ export const EXPERIMENTS: Experiment[] = [
     const before = t.has(t.a, 'grain'); t.act(t.a, { type: 'gather', targetId: id }); return t.has(t.a, 'grain') > before ? 'grain was cut from a plot that is still grass' : null; } },
   { id: 'reap_what_others_sowed', principle: 'ownership', question: "Can somebody take the grain from another's field?", attempt: t => { const n = Object.values(t.s.nodes).find(x => x.kind === 'field'); if (!n) throw new Skip('there is no field'); n.ownerId = t.a.id; n.amount = 5; delete n.tilled; return t.refused(t.a, { type: 'gather', targetId: n.id }, () => { n.ownerId = t.b.id; }, `a ${t.a.job} may cut the grain in somebody else's field`); } },
   { id: 'move_in_on_others', principle: 'ownership', question: "Can somebody furnish another's home or work in their workshop?", attempt: t => { const home = own(t.s.buildings, t.b.homeId); if (!home) throw new Skip('nobody else has a home'); t.give(t.a, 'plank', 20); home.kind = 'house'; delete home.site; delete home.comfort; delete home.pieces; home.ownerId = t.a.id; t.a.homeId = home.id; return t.refused(t.a, { type: 'build', furnishId: home.id }, () => { home.ownerId = t.b.id; }, "somebody else's home was furnished"); } },
+  { id: 'fed_with_ornaments', principle: 'consequences', question: 'Does the town give the hungry what a law has made uneatable?', attempt: t => {
+    const { s, a, b } = t, out = [...new Set(Object.values(s.rules.recipes).map(r => r.out))].filter(i => (own(s.rules.items, i)?.feeds ?? 0) >= 20); if (out.length < 2) throw new Skip('there are not two dishes here'); if (!(Number(s.rules.values['town.spend_percent']) > 0)) return null;
+    const [plain, other] = out as [string, string]; for (const o of Object.values(s.offers)) closeOffer(s, o); for (const c of Object.values(s.characters)) if (c !== a) { c.coins = Math.max(c.coins, 50); delete c.illUntil; delete c.hurtUntil; } a.items = []; a.coins = 0; b.coins = 50; s.treasury = 5000; delete a.illUntil; delete a.hurtUntil; a.status = 'awake'; s.weather = { kind: 'clear', untilTick: s.tick + TICKS_PER_DAY };
+    for (const [item, unitPrice] of [[other, 1], [plain, 2]] as const) { const id = `o9${s.nextId++}`; s.offers[id] = { id, by: b.id, side: 'sell', item, qty: 3, unitPrice, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 2 * TICKS_PER_DAY }; createItem(s, { kind: 'offer', id }, item, 3); }
+    while (hourOf(s.tick + 1) !== TOWN_SHOPS || hourOf(s.tick) === TOWN_SHOPS) s.tick++;
+    const gets = (law: boolean, has: boolean): unknown[] => { const w = cloneState(s); if (law) w.rules = { ...w.rules, items: { ...w.rules.items, [other]: { ...w.rules.items[other]!, feeds: 0, heals: 0 } } }; if (has) createItem(w, mine(a.id), other, 1); return applyTick(w, []).filter(e => e.type === 'town_bought' && e.targetId === a.id).map(e => e.data.item); };
+    if (gets(false, false).length === 0) throw new Skip('the town helps nobody here');
+    // Once with nothing in the bag, and once with the useless thing in it already.
+    for (const has of [false, true]) { const got = gets(true, has); if (got.includes(other)) return `${other} was given to somebody hungry, and nobody can eat it`; if (!got.includes(plain)) return `somebody poor got nothing to eat${has ? ` because they had ${other}, which nobody can eat` : ''}`; } return null; } },
   { id: 'new_and_broken', principle: 'conservation', question: 'Does something new fall to pieces in the morning after it is put up?', attempt: t => {
     const { s, a } = t; if (!isNewLand(s)) return null; const b = own(s.buildings, a.homeId); if (!b) throw new Skip('they have no home');
     b.kind = 'house'; b.ownerId = a.id; b.condition = 100; delete b.site; delete b.comfort; delete b.pieces; t.give(a, 'plank', FURNISH_PLANKS); t.act(a, { type: 'build', furnishId: b.id }); if (!b.comfort) throw new Skip(`nothing could be put up here (${a.lastError ?? 'no answer'})`);

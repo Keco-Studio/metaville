@@ -2,7 +2,7 @@ import { type Building, TICKS_PER_DAY, isNight, own, type Action, type ActionErr
 import { hunt } from './beasts';
 import { befriend, helpFactor } from './creatures';
 import { inSickbed, poorly, sickbedFor } from './sickbed';
-import { answer } from './shelter';
+import { answer, shelterOf } from './shelter';
 import { FURNISH_PLANKS, PIECES, nextPiece, plainHome, setPiece, sleepShare, usefulIn } from './furnish';
 import { CURES, HANDIER, HANDY, learnFarm, trained, UNTRAINED, learn, mendsWith } from './trades';
 import { clampNeed, emit, limitNote, note, onlyTaught, relate, runEffects } from './effects';
@@ -238,7 +238,8 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     check: (s, ch, a) => { const other = own(s.characters, a.targetId); return !other || other === ch ? 'bad_target' : other.status === 'asleep' ? 'asleep' : null; },
     finish: (c, ch, a) => {
       const other = c.state.characters[a.targetId]!;
-      relate(other.relationships, ch.id, 1); relate(ch.relationships, other.id, 1);
+      // A passing word by habit makes nobody a friend. An evening together at the inn does, and so do words of their own.
+      if (ch.driver !== 'routine' || !isNewLand(c.state) || shelterOf(c.state, other)?.kind === 'inn' || shelterOf(c.state, ch)?.kind === 'inn') { relate(other.relationships, ch.id, 1); relate(ch.relationships, other.id, 1); }
       answer(c.state, ch, other, a.text);
       // Said by habit: seen and heard, but no news to anyone.
       c.args = { text: a.text, ...(ch.driver === 'routine' ? { smalltalk: 1 } : {}) };

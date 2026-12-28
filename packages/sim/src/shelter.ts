@@ -1,6 +1,7 @@
 import { hourOf, own, type Action, type Building, type Character, type Disaster, type Pos, type WorldState } from '@metaville/shared';
 import { usable } from './kinds';
-import { distance, footprint, isWalkable } from './path';
+import { isNewLand } from './needs';
+import { distance, footprint, isWalkable, tile } from './path';
 import { int, pick } from './rng';
 
 export const isWet = (s: WorldState): boolean => ['rain', 'storm', 'snow'].includes(s.weather.kind);
@@ -37,10 +38,12 @@ const OF_WEATHER: Record<WorldState['weather']['kind'], string> = {
 const OF_SEASON: Record<WorldState['season'], string> = {
   spring: 'Everything is in bloom again.', summer: 'These summer evenings are the best.', autumn: 'Have you seen the colours in the woods?', winter: 'A warm fire is the best thing in winter.',
 };
+/** What is said otherwise before the evening. */
+const BY_DAY: Record<string, string> = { clear: 'It is a fine day.', summer: 'I like these long summer days.' };
 const ASKING = 'How are things with you';
 /** Whoever is asked that at the inn, and lives by habit, turns round and says how it is. */
 export function answer(s: WorldState, by: Character, asked: Character, text: string): void {
-  if (by.driver !== 'routine' || asked.driver !== 'routine' || !text.startsWith(ASKING) || asked.current?.action.type !== 'wait' || shelterOf(s, asked)?.kind !== 'inn') return;
+  if (by.driver !== 'routine' || asked.driver !== 'routine' || !text.startsWith(ASKING) || asked.current?.action.type !== 'wait' || (shelterOf(s, asked)?.kind !== 'inn' && !isNewLand(s))) return;
   const how = asked.hurtUntil !== undefined ? 'Not so well. I have a wound that will not close.' : asked.illUntil !== undefined ? 'I have been better. It is this cold.' : asked.needs.fed < 40 ? 'I could do with a meal, to be honest.'
     : asked.coins < 10 ? 'I have hardly a coin left, to be honest.' : asked.needs.energy < 40 ? 'Tired, but well.' : asked.coins >= 150 ? 'Very well. I cannot complain about business.' : 'Well enough, thank you.';
   asked.current = null; asked.plan.unshift({ type: 'talk', targetId: by.id, text: how });
@@ -68,8 +71,15 @@ function tidings(s: WorldState, ch: Character, other: Character): string[] {
 }
 /** A few words between two people who live by habit. Only what is so. */
 function smallTalk(s: WorldState, ch: Character, other: Character): string {
-  const felt = [ch.hurtUntil !== undefined && 'That wound of mine still hurts.', ch.illUntil !== undefined && 'I cannot shake off this cold.', ch.needs.energy < 40 && 'I am tired tonight.', ch.coins < 10 && 'I am short of coins again.'].filter(x => x !== false);
-  return pick(s.rng, [`Good ${isEvening(s) ? 'evening' : 'day'}, ${other.name}.`, OF_WEATHER[s.weather.kind], OF_SEASON[s.season], `${ASKING}, ${other.name}?`, ...felt, ...tidings(s, ch, other)]);
+  const late = isEvening(s), felt = [ch.hurtUntil !== undefined && 'That wound of mine still hurts.', ch.illUntil !== undefined && 'I cannot shake off this cold.', ch.needs.energy < 40 && (late ? 'I am tired tonight.' : 'I am tired today.'), ch.coins < 10 && 'I am short of coins again.'].filter(x => x !== false);
+  return pick(s.rng, [`Good ${late ? 'evening' : 'day'}, ${other.name}.`, (own(late || isWet(s) ? {} : BY_DAY, s.weather.kind) ?? OF_WEATHER[s.weather.kind]), (own(late ? {} : BY_DAY, s.season) ?? OF_SEASON[s.season]), `${ASKING}, ${other.name}?`, ...felt, ...tidings(s, ch, other)]);
+}
+
+/** By day: a word to whoever stands beside them with nothing to do either. Not every time, or nobody would ever be done. */
+export function greet(s: WorldState, ch: Character): Action | null {
+  const idle = Object.values(s.characters).filter(c => c.id !== ch.id && c.driver === 'routine' && c.status === 'awake' && c.current?.phase === 'doing' && c.current.action.type === 'wait' && distance(ch.pos, tile(c.pos)) <= 2);
+  if (idle.length === 0 || int(s.rng, 1, 2) > 1) return null;
+  const other = pick(s.rng, idle); return { type: 'talk', targetId: other.id, text: smallTalk(s, ch, other) };
 }
 
 /** The building someone is resting, thinking or having a bite in: until the rain or snow is over, or of an evening at the inn. */
