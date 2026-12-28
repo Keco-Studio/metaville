@@ -1,0 +1,26 @@
+# Metaville
+
+A builder needs timber, a baker needs flour, and both need a way to earn a living. Watch a village grow from eleven households, follow a visitor through the pass, or take the controls of your own character.
+
+![Mira, Tobin, Oren and Sela walking between village workshops](https://raw.githubusercontent.com/Keco-Studio/metaville/main/packages/web/public/metaville-town.png)
+
+**Start here** · [Run a village locally](Getting-Started.md) · [Play or watch](Player-Guide.md) · [Release notes](Release-History.md)
+
+You can start a town without an account or an AI key. Leave the server running and the village keeps changing, even after you close the browser.
+
+## What would you like to do?
+
+| I want to… | Read |
+| --- | --- |
+| Start a new valley and keep my existing save | [Getting started](Getting-Started.md) |
+| Follow someone, join a town or hand control back | [Player guide](Player-Guide.md) |
+| Understand why a workshop is unfinished or a trade falls through | [Village life](Village-Life.md) |
+| See how a decision becomes an action on screen | [How Metaville works](How-Metaville-Works.md) |
+| Set spending limits, back up a town or recover a save | [Running a town](Running-a-Town.md) |
+| See what changed and what still needs work | [Release history](Release-History.md) |
+
+## A first experiment
+
+Start a wild village. Choose **Whole town**, pick the carpenter in **People** and watch for a building site. Look for deliveries, work on the structure and payment. Compare the same seed in a fresh **settled** village, where workshops are ready at the start. The comparison is easiest with two different save filenames.
+
+[Source code](https://github.com/Keco-Studio/metaville) · [Report a problem](https://github.com/Keco-Studio/metaville/issues)
