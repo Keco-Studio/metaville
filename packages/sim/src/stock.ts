@@ -24,7 +24,5 @@ export const JOBS: Record<string, Job> = {
 export const OWN_FOOD = 3;
 /** What whoever lives by this trade keeps back for themselves: something to eat, and planks that a carpenter still needs for tools. */
 export const reserve = (s: WorldState, job: string, item: string): number => ((own(s.rules.items, item)?.feeds ?? 0) > 0 ? OWN_FOOD : (own(JOBS, job)?.craft ?? []).some(r => own(own(s.rules.recipes, r)?.in ?? {}, item)) ? 2 : 0);
-/** The least and the most of what they make that whoever lives by this trade puts up for sale at once. They stop making more when they have enough, and keep some back. */
-export function loads(s: WorldState, job: string, item: string): [least: number, most: number] {
-  const batch = Math.max(1, ...(own(JOBS, job)?.craft ?? []).flatMap(r => { const x = own(s.rules.recipes, r); return x?.out === item ? [x.qty] : []; })); return [own(SLOW, item) ? 1 : SPARE_TO_SELL + 1, enough(s, item) - 1 + batch - reserve(s, job, item)];
-}
+/** The least and the most of something that anybody puts up for sale at once, whatever they live by. */
+export const loads = (s: WorldState, item: string): [least: number, most: number] => (own(SLOW, item) ? [1, enough(s, item) * 2] : [SPARE_TO_SELL + 1, ENOUGH_STOCK]);

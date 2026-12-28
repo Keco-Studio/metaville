@@ -43,7 +43,7 @@ export function runCallings(s: WorldState, events: WorldEvent[]): void {
   // Whoever began last has to find out first whether it feeds them. And nobody goes where the laws would never let them work.
   for (const { job, item } of tired.length > 0 ? short(s) : []) {
     if (living(job).some(c => c.late && !settled(s, c))) continue;
-    const ch = tired.find(c => c.job !== job && maySell(s, c, item, job) && (JOBS[job]!.craft ?? []).some(x => own(s.rules.recipes, x)?.out === item && placeFor(s, c, x))); if (ch) return takeUp(s, events, ch, job, item);
+    const ch = tired.find(c => c.job !== job && maySell(s, c, item) && (JOBS[job]!.craft ?? []).some(x => own(s.rules.recipes, x)?.out === item && placeFor(s, c, x))); if (ch) return takeUp(s, events, ch, job, item);
   }
 }
 function takeUp(s: WorldState, events: WorldEvent[], ch: Character, to: string, item: string): void {

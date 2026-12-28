@@ -1,6 +1,7 @@
 import { TICKS_PER_DAY, own, type Building, type Character, type WorldState } from '@metaville/shared';
 import { usable } from './kinds';
-import { SITE_STEPS, fee, isWorkplace } from './sites';
+import { atWork } from './market';
+import { SITE_STEPS, canBeSold, fee } from './sites';
 import { JOBS } from './stock';
 
 // Whoever gives up a trade keeps the place they worked in. Somebody who needs one can ask to buy it, and it is theirs to say yes or no.
@@ -15,7 +16,7 @@ export const worthOf = (s: WorldState, b: Building): number => Math.max(1, Math.
 export const leastFor = (s: WorldState, b: Building): number => Math.ceil(worthOf(s, b) * LEAST);
 /** Whether its owner has no more use for it, by their trade and by what was done there of late. */
 export function isIdle(s: WorldState, b: Building): boolean {
-  const owner = own(s.characters, b.ownerId); return !!owner && !owner.lodged && !b.site && !b.forTown && isWorkplace(s, b) && !usesIt(s, owner, b.kind) && s.tick - (b.used ?? 0) >= IDLE_FOR;
+  const owner = own(s.characters, b.ownerId); return !!owner && !owner.lodged && s.tick - (b.used ?? 0) >= IDLE_FOR && !usesIt(s, owner, b.kind) && canBeSold(s, b) && !atWork(s, b);
 }
 /** Places of this kind that somebody else no longer uses, the soundest first. */
 export const idleRooms = (s: WorldState, ch: Character, kind: string): Building[] => Object.values(s.buildings).filter(b => b.kind === kind && b.ownerId !== ch.id && usable(s, b) && isIdle(s, b)).sort((a, b) => b.condition - a.condition);

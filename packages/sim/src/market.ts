@@ -6,7 +6,7 @@ import { avoidKey, buildingReach, frontReach, holderOf, isWhole, personReach, us
 import { distance, footprint, tile, type Rect } from './path';
 import { isNewLand } from './needs';
 import { moveOn } from './residents';
-import { fee, isWorkplace } from './sites';
+import { canBeSold, fee } from './sites';
 
 // Goods and coins promised in an offer or proposal are moved into it at once, so nobody can
 // promise the same thing twice.
@@ -154,12 +154,12 @@ export const trade: ActionKind<'trade'> = {
     if ('accept' in a) {
       const p = own(s.proposals, a.accept);
       if (!p || p.to !== ch.id || agreed(p) || (p.kind === 'work' && (hired(s, p.from) || own(s.characters, p.from)?.lodged))) return 'bad_target';
-      if (p.place) return own(s.buildings, p.place)?.ownerId === ch.id ? null : 'bad_target';
+      if (p.place) return !stands(s, p) ? 'bad_target' : atWork(s, s.buildings[p.place]!) ? 'busy' : null;
       return has(s, ch, p.want);
     }
     if ('buildingId' in a) {
       const b = own(s.buildings, a.buildingId), owner = own(s.characters, b?.ownerId ?? null);
-      return !b || b.site || !owner || owner === ch || owner.lodged || !isWorkplace(s, b) ? 'bad_target' : !isWhole(a.coins) ? 'invalid' : ch.coins < a.coins ? 'no_coins' : owner.status === 'asleep' ? 'asleep' : null;
+      return !b || !owner || owner === ch || owner.lodged || !canBeSold(s, b) ? 'bad_target' : !isWhole(a.coins) ? 'invalid' : ch.coins < a.coins ? 'no_coins' : owner.status === 'asleep' ? 'asleep' : null;
     }
     if (!own(s.characters, a.targetId) || a.targetId === ch.id) return 'bad_target';
     if (!validBundle(s, a.give) || !validBundle(s, a.want)) return 'invalid';
@@ -262,6 +262,11 @@ function workplace(s: WorldState, employerId: Id, at: Pos): { node: ResourceNode
   }
   return null;
 }
+/** Whether what was offered for a place can still be accepted: it is theirs, and one that can be sold. */
+const stands = (s: WorldState, p: Proposal): boolean => { const b = own(s.buildings, p.place ?? null); return !!b && b.ownerId === p.to && canBeSold(s, b); };
+/** Whether somebody is making something in there, for themselves or for its owner, or has been taken on to. */
+export const atWork = (s: WorldState, b: Building): boolean => Object.values(s.characters).some(c => c.current?.phase === 'doing' && c.current.action.type === 'craft' && c.current.action.targetId === b.id)
+  || Object.values(s.proposals).some(p => { if (!agreed(p) || p.to !== b.ownerId) return false; const w = own(s.characters, p.from) && workplace(s, p.to, s.characters[p.from]!.pos); return !!w && 'building' in w && w.building === b; });
 /** Where someone hired works, once they have been taken on. */
 export const jobSite = (s: WorldState, ch: Character, employerId: Id): ReturnType<typeof workplace> => (agreement(s, ch.id, employerId) ? workplace(s, employerId, ch.pos) : null);
 function canMake(s: WorldState, id: Id, building: string, recipe: string): boolean {
@@ -312,7 +317,7 @@ export const workFor: ActionKind<'work_for'> = {
       const r = s.rules.recipes[w.recipe]!;
       for (let i = 0; i < HIRED_YIELD && canMake(s, a.employerId, w.building.kind, w.recipe); i++) {
         for (const [item, n] of Object.entries(r.in)) destroyItem(s, boss, item, n);
-        createItem(s, boss, r.out, r.qty);
+        createItem(s, boss, r.out, r.qty); if (isNewLand(s)) w.building.used = s.tick;
       }
     }
     const wage = p.coins;
@@ -349,7 +354,7 @@ export function expireOffers(s: WorldState, events: WorldEvent[]): void {
     endOffers(s, events);
     nextEnd.set(s.offers, { nextId: s.nextId, tick: Object.values(s.offers).reduce((t, o) => Math.min(t, o.expiresTick), Infinity) });
   }
-  for (const p of Object.values(s.proposals)) if (p.expiresTick <= s.tick) closeProposal(s, p);
+  for (const p of Object.values(s.proposals)) if (p.expiresTick <= s.tick || (p.place && !stands(s, p))) closeProposal(s, p);
 }
 function endOffers(s: WorldState, events: WorldEvent[]): void {
   for (const o of Object.values(s.offers)) if (o.expiresTick <= s.tick) {

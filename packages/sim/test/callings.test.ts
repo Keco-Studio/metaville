@@ -1,9 +1,9 @@
-import { TICKS_PER_DAY, type Character, type WorldState } from '@metaville/shared';
+import { TICKS_PER_DAY, type Action, type Character, type WorldState } from '@metaville/shared';
 import { expect, test, vi } from 'vitest';
 import { applyTick, audit, actionError, canFarm, causeFor, createItem, createWorld, deserialize, EXPERIMENTS, isBuilder, probe, reasonToBuild, routinePlan, serialize, trained } from '../src/index';
 import * as callings from '../src/callings';
 import * as costs from '../src/costs';
-import { maySell } from '../src/may';
+import { aim, mayOpen, maySell } from '../src/may';
 import { moveOn, newWishes } from '../src/residents';
 import { enough, loads } from '../src/stock';
 
@@ -148,12 +148,16 @@ test('no coin is thought to be in two purses at once', () => {
   // What it could be like is a town in which everything adds up, and in which it really can be done.
   for (const b of [0, 100]) { const { s, healer } = crowded(); deny(s, 'craft', both(all - b)); const was = JSON.stringify(s), a = { type: 'craft', recipe: 'medicine', targetId: 'b901' } as const, way = costs.wayTo(s, healer, a)!; expect(audit(way)).toEqual([]); expect(actionError(way, healer.id, a)).toBeNull(); expect(JSON.stringify(s)).toBe(was); }
 });
-test('the loads that a trade is held to are those that its makers really bring to market', () => {
-  for (const [job, item, most] of [['baker', 'pie', 10], ['cook', 'meal', 10], ['healer', 'medicine', 4]] as const) {
-    const s = createWorld(19, 25, 'wild'), p = Object.values(s.characters).find(c => c.job === job)!; s.tick = 9 * 3000; s.buildings = { b900: { id: 'b900', kind: 'market', pos: { x: 2, y: 2 }, ownerId: null, condition: 100 } }; expect(loads(s, job, item)[1], item).toBe(most);
-    // What they have when they stop making more, and one batch above it.
-    const batch = Math.max(...Object.values(s.rules.recipes).filter(r => r.out === item).map(r => r.qty)); p.items = []; p.needs = { fed: 100, energy: 100, health: 100 }; createItem(s, { kind: 'character', id: p.id }, item, enough(s, item) - 1 + batch); expect(routinePlan(s, p.id)[0]).toMatchObject({ type: 'post_offer', item, qty: most });
-    for (const n of [most, most + 1]) { deny(s, 'post_offer', arg('qty', '>=', n)); expect(maySell(s, p, item), `${item} ${n}`).toBe(n === most); }
+// Under a law against small loads, Odette held twelve meals, offered nine of them forty-nine times, and sold none.
+test('whoever makes something for sale makes and offers as much as the law asks for, as long as anybody could', () => {
+  for (const [job, item, usual, most] of [['baker', 'pie', 10, 16], ['cook', 'meal', 10, 16], ['healer', 'medicine', 4, 8]] as const) for (const asked of [usual - 1, usual, usual + 1, most, most + 1]) {
+    const s = createWorld(19, 25, 'wild'), p = Object.values(s.characters).find(c => c.job === job)!, made = Object.entries(s.rules.recipes).find(([, r]) => r.out === item)!, name = `${item}, ${asked} or more`; s.tick = 9 * 3000;
+    s.buildings = { b900: { id: 'b900', kind: 'market', pos: { x: 2, y: 2 }, ownerId: null, condition: 100 }, b901: { id: 'b901', kind: made[1].building!, pos: { x: 10, y: 2 }, ownerId: p.id, condition: 100 } }; expect(loads(s, item)[1], item).toBe(most);
+    deny(s, 'post_offer', arg('qty', '>=', asked)); expect(maySell(s, p, item), name).toBe(asked <= most); for (const other of ['farmer', job]) { p.job = other; expect(mayOpen(s, p, made[0]), `${name}, by a ${other}`).toBe(asked <= most); }
+    // They go on until there is enough for a load that may be sold, and stop there where none may.
+    p.items = []; p.needs = { fed: 100, energy: 100, health: 100 }; const next = (): Action | undefined => { p.needs = { fed: 100, energy: 100, health: 100 }; return routinePlan(s, p.id)[0]; }; let load = 0, had = 0; const stop = asked <= most ? 40 : enough(s, item) + 2;
+    for (; had < stop; had++) { const a = next(); if (a?.type === 'post_offer' && a.item === item) { load = a.qty; break; } createItem(s, { kind: 'character', id: p.id }, item, 1); }
+    if (asked <= most) { expect(load, name).toBeGreaterThanOrEqual(asked); expect(actionError(s, p.id, { type: 'post_offer', side: 'sell', item, qty: load, unitPrice: 5 }), name).toBeNull(); expect(aim(s, p, item), name).toBeGreaterThanOrEqual(had); } else { expect(load, name).toBe(0); expect(aim(s, p, item)).toBe(enough(s, item)); }
   }
 });
 test('a price that all the coins in town could not pay is as good as a ban', () => {

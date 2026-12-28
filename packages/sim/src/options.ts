@@ -1,6 +1,6 @@
-import { AREA_NAMES, own, type Action, type ActionError, type Bundle, type Id, type Option, type Pos, type WorldState } from '@metaville/shared';
+import { AREA_NAMES, own, type Action, type ActionError, type Building, type Bundle, type Id, type Option, type Pos, type WorldState } from '@metaville/shared';
 import { FURNISH_PLANKS, PIECES, nextPiece, plainHome } from './furnish';
-import { actionError } from './actions';
+import { actionError, feeFor } from './actions';
 import { distance, footprint, isWalkable, tile } from './path';
 import { causeFor, isNewLand } from './needs';
 import { isIdle, worthOf } from './rooms';
@@ -19,6 +19,7 @@ const reasons: Record<ActionError, string> = {
 
 export function explain(error: ActionError, a?: Action): string {
   if (error === 'bad_target' && a?.type === 'take_offer') return 'That offer has sold out or expired.';
+  if (error === 'busy' && a?.type === 'trade') return 'Somebody is at work in it. Answer again when they are done.';
   if (error === 'bad_target' && a?.type === 'build') return 'You cannot build there.';
   if (error === 'no_coins' && a?.type === 'work_for' && a.employerId === 'treasury') return 'The town does not have enough coins to pay for that now.';
   if (error === 'no_coins' && a?.type === 'build' && 'siteId' in a) return 'Whoever pays for it does not have enough coins for the next step.';
@@ -26,6 +27,7 @@ export function explain(error: ActionError, a?: Action): string {
   return reasons[error];
 }
 
+const roomName = (s: WorldState, b: Building): string => (b.kind === 'healer' ? "healer's house" : own(s.rules.buildings, b.kind)?.name.toLowerCase() ?? 'place');
 const coins = (n: number): string => n + (n === 1 ? ' coin' : ' coins');
 
 /** Generate ordinary actions. The same checks run again when a step starts and finishes. */
@@ -75,13 +77,14 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
   if (home && buildings.includes(home)) add('here', `Furnish your home with ${PIECES[nextPiece(home)]!} · ${FURNISH_PLANKS} planks`, { type: 'build', furnishId: home.id });
   for (const p of Object.values(s.proposals)) if (p.to === id && !(p.kind === 'work' && p.coins)) {
     const who = s.characters[p.from]?.name ?? 'someone';
-    add('people', p.place ? `Sell ${who} your ${s.rules.buildings[own(s.buildings, p.place)?.kind ?? '']?.name.toLowerCase() ?? 'place'} for ${coins(p.give.coins)}` : p.kind === 'work' ? 'Hire ' + who + ' for ' + coins(p.want.coins) : 'Accept from ' + who + ' · receive ' + goods(p.give) + ', pay ' + goods(p.want), { type: 'trade', accept: p.id });
+    if (p.place) { const b = own(s.buildings, p.place); if (b) { const accept: Action = { type: 'trade', accept: p.id }, fee = feeFor(s, id, accept), left = p.give.coins - fee; add('people', `Sell ${who} your ${roomName(s, b)} at ${b.pos.x}, ${b.pos.y} for ${coins(p.give.coins)}${fee > 0 ? ` · the town takes ${fee} for it · you end up with ${left === 0 ? 'as much as before' : `${coins(Math.abs(left))} ${left < 0 ? 'less' : 'more'}`}` : ''}`, accept, 'sure'); } continue; }
+    add('people', p.kind === 'work' ? 'Hire ' + who + ' for ' + coins(p.want.coins) : 'Accept from ' + who + ' · receive ' + goods(p.give) + ', pay ' + goods(p.want), { type: 'trade', accept: p.id });
   }
   const job = hired(s, id);
   if (job) add('people', 'Finish hired work', { type: 'work_for', employerId: job.to, wage: job.coins });
   for (const p of nearby(s.characters)) if (p !== c) {
     const targetId = p.id;
-    for (const b of Object.values(s.buildings)) if (b.ownerId === p.id && isIdle(s, b)) add('people', `Offer ${p.name} ${coins(worthOf(s, b))} for the ${s.rules.buildings[b.kind]!.name.toLowerCase()} they no longer use`, { type: 'trade', buildingId: b.id, coins: worthOf(s, b) });
+    for (const b of Object.values(s.buildings)) if (b.ownerId === p.id && isIdle(s, b)) add('people', `Offer ${p.name} ${coins(worthOf(s, b))} for the ${roomName(s, b)} they no longer use`, { type: 'trade', buildingId: b.id, coins: worthOf(s, b) });
     add('people', 'Talk to ' + p.name, { type: 'talk', targetId, text: 'Hello' }, 'text');
     add('people', 'Trade with ' + p.name, { type: 'trade', targetId, give: { item: null, qty: 0, coins: 0 }, want: { item: null, qty: 0, coins: 1 } }, 'trade');
     for (const item of bag) add('people', 'Give ' + itemName(item) + ' to ' + p.name, { type: 'give', targetId, item, qty: 1 }, 'qty');

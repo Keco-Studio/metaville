@@ -10,6 +10,7 @@ import { audit } from './audit';
 import { countItem, createItem, destroyItem, type Holder } from './inventory';
 import { FURNISH_PLANKS } from './furnish';
 import { inVain } from './may';
+import { forAll } from './sites';
 import { FUEL, isLit } from './hearth';
 import { lawful } from './laws';
 import { STEP_TICKS, leastTicks } from './principles';
@@ -261,6 +262,10 @@ export const EXPERIMENTS: Experiment[] = [
     const s = crowd(t); if (!s) return null;
     for (const status of ['asleep', 'collapsed'] as const) { const v = cloneState(s), c = v.characters[t.a.id]!; c.status = status; c.needs = { fed: 90, energy: 5, health: 90 }; if (status === 'asleep') c.current = { action: { type: 'sleep' }, path: [], phase: 'doing', ticksLeft: TICKS_PER_HOUR, repaths: 0 }; if (turned(v, c.id) && c.status === status) return `${c.name} took up another trade while ${status}`; }
     return null; } },
+  { id: 'home_for_sale', principle: 'ownership', question: 'If a law let people work at home, could anybody buy a home that somebody lives in?', attempt: t => {
+    const { s, a, b } = t, [r] = Object.values(s.rules.recipes), at = Object.values(s.buildings).find(x => !x.site && !forAll(x)); if (!r || !at) throw new Skip('nothing is made here, or nothing stands here');
+    at.kind = 'house'; at.ownerId = b.id; b.homeId = at.id; b.status = 'awake'; s.rules = { ...s.rules, recipes: { ...s.rules.recipes, at_home: { ...r, building: 'house' } } };
+    return actionError(s, a.id, { type: 'trade', buildingId: at.id, coins: 1 }) === null ? `${a.name} could buy the house that ${b.name} lives in` : null; } },
   { id: 'trade_in_vain', principle: 'consequences', question: 'Under the laws of today, does somebody take up a trade, or build for one, in which they could never make or sell anything?', attempt: t => {
     const law = t.s.rules.actions, s = crowd(t); if (!s) return null; const free = s.rules.actions, under = (v: WorldState, actions: typeof law): void => { v.rules = { ...v.rules, actions }; };
     const none = barred(s, t.a.id, 'medicine'); if (none) throw new Skip(`even with every law gone, nobody could ${none}`);

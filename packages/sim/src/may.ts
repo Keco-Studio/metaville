@@ -1,9 +1,9 @@
 import { own, type Action, type Building, type Character, type Id, type WorldState } from '@metaville/shared';
-import { everMay, wayTo } from './costs';
+import { everMay, mayNow, wayTo } from './costs';
 import { mayUse } from './expr';
 import { usable } from './kinds';
 import { isBuilder } from './sites';
-import { askingPrice, loads } from './stock';
+import { askingPrice, enough, loads, reserve } from './stock';
 
 // Whether a trade is open to somebody at all under the laws in force: asked before they take it up, and again before they build for it.
 
@@ -28,8 +28,16 @@ function mayRaise(s: WorldState, ch: Character, kind: string): boolean {
 /** Whether the laws let them build a place for this work, do it there and sell what comes of it. */
 export const mayOpen = (s: WorldState, ch: Character, recipe: string): boolean => { const r = own(s.rules.recipes, recipe); return !!r?.building && mayRaise(s, ch, r.building) && mayMake(s, ch, recipe) && maySell(s, ch, r.out); };
 /** Whether the laws let them sell it in any of the loads that habit brings to market, at what they ask. */
-export function maySell(s: WorldState, ch: Character, item: string, job = ch.job): boolean {
-  const [least, most] = loads(s, job, item), unitPrice = askingPrice(ch, item); for (let qty = least; qty <= most; qty++) if (everMay(s, ch, { type: 'post_offer', side: 'sell', item, qty, unitPrice })) return true; return false;
+export function maySell(s: WorldState, ch: Character, item: string): boolean {
+  const [least, most] = loads(s, item), unitPrice = askingPrice(ch, item); for (let qty = least; qty <= most; qty++) if (everMay(s, ch, { type: 'post_offer', side: 'sell', item, qty, unitPrice })) return true; return false;
+}
+const lets = (s: WorldState, ch: Character, item: string, qty: number): boolean => mayNow(s, ch, { type: 'post_offer', side: 'sell', item, qty, unitPrice: askingPrice(ch, item) });
+/** As much of what they can spare as the laws let them put up for sale at once today, or 0 if that is nothing worth the walk. */
+export function loadOf(s: WorldState, ch: Character, item: string, spare: number): number { const [least] = loads(s, item); for (let qty = spare; qty >= least; qty--) if (lets(s, ch, item, qty)) return qty; return 0; }
+/** How much of it they make before they stop: enough, or more where the laws let nobody sell so little. */
+export function aim(s: WorldState, ch: Character, item: string): number {
+  const n = enough(s, item), kept = reserve(s, ch.job, item), [, most] = loads(s, item); if (loadOf(s, ch, item, n - kept) > 0) return n;
+  for (let qty = n - kept + 1; qty <= most; qty++) if (lets(s, ch, item, qty)) return qty + kept; return n;
 }
 /**
  * What nobody lets them do of making this and selling it, or null. For each there has to be a town as it could be, in which every coin
@@ -39,7 +47,7 @@ export function inVain(s: WorldState, ch: Character, item: string, tried: (way: 
   const works = (v: WorldState, a: Action): boolean => { const way = wayTo(v, ch, a); return way !== null && tried(way, a); }, recipes = Object.entries(s.rules.recipes).filter(([, r]) => r.out === item && r.building);
   const rooms = (kind: string): Id[] => Object.values(s.buildings).filter(b => b.kind === kind && usable(s, b) && mayUse(s, ch.id, b.id)).map(b => b.id);
   if (!recipes.some(([recipe, r]) => works(withTheirs(s, ch, r.building!), { type: 'craft', recipe, targetId: NEW }) || rooms(r.building!).some(targetId => works(s, { type: 'craft', recipe, targetId })))) return 'make';
-  const [least, most] = loads(s, ch.job, item), unitPrice = askingPrice(ch, item); for (let qty = least; qty <= most; qty++) if (works(s, { type: 'post_offer', side: 'sell', item, qty, unitPrice })) return null; return 'sell';
+  const [least, most] = loads(s, item), unitPrice = askingPrice(ch, item); for (let qty = least; qty <= most; qty++) if (works(s, { type: 'post_offer', side: 'sell', item, qty, unitPrice })) return null; return 'sell';
 }
 /** Whether they could make this the way the trade does: in a place that is there, or in one they may build. */
 export const placeFor = (s: WorldState, ch: Character, recipe: string): boolean => (own(s.rules.recipes, recipe)?.building === null ? mayMake(s, ch, recipe) : mayWorkIn(s, ch, recipe) || mayOpen(s, ch, recipe));

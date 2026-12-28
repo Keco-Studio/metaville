@@ -27,7 +27,8 @@ export type Direction = Character['facing'];
 export type Option = {
   group: 'here' | 'people' | 'market' | 'bag' | 'town';
   label: string; action: Action; why?: string;
-  needs?: 'text' | 'qty' | 'price' | 'trade' | 'wage' | 'site';
+  /** What is still to be filled in, or that it is asked once more. */
+  needs?: 'text' | 'qty' | 'price' | 'trade' | 'wage' | 'site' | 'sure';
 };
 export type ControlStatus = {
   t: 'control'; state: 'yours' | 'ended' | 'elsewhere' | 'free'; id?: Id; /** To come back with after the line was lost. */ lease?: string; /** Milliseconds until control ends without input. Not a time of day: clocks differ. */ idleIn?: number; message?: string;

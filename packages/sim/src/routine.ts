@@ -1,4 +1,4 @@
-import { MAX_PLAN, hourOf, own, type Action, type Building, type Character, type Id, type Offer, type Pos, type ResourceNode, type WorldState } from '@metaville/shared';
+import { MAX_PLAN, hourOf, own, type Action, type Building, type Character, type Id, type Offer, type Pos, type Proposal, type ResourceNode, type WorldState } from '@metaville/shared';
 import { WALKING, actionError, earns, feeFor, mostLeaving, mostOf, purseAfter, pursesThere } from './actions';
 import { beastBy, fierceness, nearHouses } from './beasts';
 import { mayUse, num } from './expr';
@@ -10,6 +10,7 @@ import { choosing, officeWith, townSite } from './offices';
 import { canPay, nextRoad, nextTile, paveRefusal, stonesWanted, tilePay } from './roads';
 import { STAKES, homeOn, meantFor, nextArea, useFor } from './plan';
 import { causeFor, has, isNewLand, reasonToBuild, siteOf } from './needs';
+import { aim, loadOf } from './may';
 import { idleRooms, isIdle, leastFor, worthOf } from './rooms';
 import { SITE_STEPS, builderOf, canWorkOn, fee, forAll, isBuilder, isShared, missing, ready } from './sites';
 import { int, pick } from './rng';
@@ -19,7 +20,7 @@ import { FURNISH_PLANKS, PLENTY, wantsPiece } from './furnish';
 import { coinsAfter } from './foresee';
 import { FUEL, lacksFuel } from './hearth';
 import { HANDY, mendsWith, needsRemedy } from './trades';
-import { A_PILE, ENOUGH_STOCK, FIRST_PRICE, JOBS, OWN_FOOD, SLOW, SPARE_TO_SELL, askingPrice, enough, reserve, type Job } from './stock';
+import { A_PILE, ENOUGH_STOCK, FIRST_PRICE, JOBS, OWN_FOOD, SLOW, SPARE_TO_SELL, askingPrice, reserve, type Job } from './stock';
 export { A_PILE, FIRST_PRICE, JOBS, SLOW, askingPrice } from './stock';
 
 // Plain habits, used when no AI is driving. It looks after a character and does its job,
@@ -183,15 +184,15 @@ function sell(s: WorldState, ch: Character): Action[] | null {
   for (const item of products(s, ch)) {
     // Their own building comes first.
     const spare = holds(s, ch, item) - keep(s, ch, item) - (wanted.find(([i]) => i === item)?.[1] ?? 0);
-    if (spare > (own(SLOW, item) ? 0 : SPARE_TO_SELL) && listed(s, ch, item) === 0)
-      return [{ type: 'post_offer', side: 'sell', item, qty: spare, unitPrice: askingPrice(ch, item) }];
+    if (spare <= (own(SLOW, item) ? 0 : SPARE_TO_SELL) || listed(s, ch, item) > 0) continue;
+    const qty = loadOf(s, ch, item, spare); if (qty > 0) return [{ type: 'post_offer', side: 'sell', item, qty, unitPrice: askingPrice(ch, item) }];
   }
   return null;
 }
 
 /** The recipe to work on next: whichever product is shortest in stock. */
 function nextRecipe(s: WorldState, ch: Character): string | undefined {
-  const stock = (r: string): number => { const out = s.rules.recipes[r]!.out; return (holds(s, ch, out) + listed(s, ch, out)) / enough(s, out); };
+  const stock = (r: string): number => { const out = s.rules.recipes[r]!.out; return (holds(s, ch, out) + listed(s, ch, out)) / aim(s, ch, out); };
   return (jobOf(ch).craft ?? []).filter(r => own(s.rules.recipes, r) && stock(r) < 1).sort((a, b) => stock(a) - stock(b))[0];
 }
 
@@ -199,13 +200,13 @@ type Recipe = WorldState['rules']['recipes'][string];
 /** What all of it would cost together has to leave something to live on. What they carry was paid for too. */
 const pays = (s: WorldState, ch: Character, r: Recipe): boolean => Object.entries(r.in).reduce((sum, [item, n]) => sum + n * (cheapest(s, ch, item)?.unitPrice ?? own(FIRST_PRICE, item) ?? 0), 0) * MARGIN <= askingPrice(ch, r.out) * r.qty;
 /** Whether the same goods make something better, which they could do right now. Flour bought for pies went into bread that sold for less than the flour. */
-const spoils = (s: WorldState, ch: Character, r: Recipe): boolean => isNewLand(s) && !pays(s, ch, r) && (jobOf(ch).craft ?? []).some(k => { const x = own(s.rules.recipes, k); return !!x && x !== r && Object.keys(x.in).some(i => own(r.in, i)) && holds(s, ch, x.out) + listed(s, ch, x.out) < enough(s, x.out) && Object.entries(x.in).every(([i, n]) => toUse(s, ch, i) >= n) && pays(s, ch, x); });
+const spoils = (s: WorldState, ch: Character, r: Recipe): boolean => isNewLand(s) && !pays(s, ch, r) && (jobOf(ch).craft ?? []).some(k => { const x = own(s.rules.recipes, k); return !!x && x !== r && Object.keys(x.in).some(i => own(r.in, i)) && holds(s, ch, x.out) + listed(s, ch, x.out) < aim(s, ch, x.out) && Object.entries(x.in).every(([i, n]) => toUse(s, ch, i) >= n) && pays(s, ch, x); });
 
 /** With an empty purse nobody buys what goes into their work. What grows, swims or lies about they fetch, for the next few pieces. */
 function supply(s: WorldState, ch: Character): Action[] | null {
   if (!isNewLand(s) || ch.coins >= COMFORTABLE || (ch.illUntil ?? ch.hurtUntil) !== undefined) return null;
   for (const name of jobOf(ch).craft ?? []) {
-    const r = own(s.rules.recipes, name); if (!r || (r.building && !Object.values(s.buildings).some(b => b.kind === r.building && usable(s, b) && mayUse(s, ch.id, b.id))) || holds(s, ch, r.out) + listed(s, ch, r.out) >= enough(s, r.out)) continue;
+    const r = own(s.rules.recipes, name); if (!r || (r.building && !Object.values(s.buildings).some(b => b.kind === r.building && usable(s, b) && mayUse(s, ch.id, b.id))) || holds(s, ch, r.out) + listed(s, ch, r.out) >= aim(s, ch, r.out)) continue;
     // What can only be bought has to be there first, or the rest is fetched for nothing.
     const grows = (i: string): boolean => Object.values(s.rules.nodes).some(n => n.item === i && (n.tool === null || holds(s, ch, n.tool) > 0)), lacks = Object.entries(r.in).filter(([i, n]) => toUse(s, ch, i) < n);
     if (lacks.length === 0 || lacks.some(([i, n]) => !grows(i) && (cheapest(s, ch, i)?.unitPrice ?? Infinity) * n > ch.coins)) continue;
@@ -217,7 +218,7 @@ function supply(s: WorldState, ch: Character): Action[] | null {
 function restock(s: WorldState, ch: Character): Action[] | null {
   for (const name of jobOf(ch).craft ?? []) {
     const r = own(s.rules.recipes, name);
-    if (!r || (holds(s, ch, r.out) + listed(s, ch, r.out)) >= enough(s, r.out)) continue;
+    if (!r || (holds(s, ch, r.out) + listed(s, ch, r.out)) >= aim(s, ch, r.out)) continue;
     if (r.building && isNewLand(s) && !has(s, r.building)) continue;
     if (!pays(s, ch, r)) continue;
     // Half of what a dish needs is no use while nobody sells the other half.
@@ -226,7 +227,7 @@ function restock(s: WorldState, ch: Character): Action[] | null {
       if (holds(s, ch, item) >= n || products(s, ch).includes(item)) continue;
       const o = cheapest(s, ch, item);
       // For no more than there is still room for.
-      if (o) return buy(s, ch, o, isNewLand(s) ? Math.min(BATCH, Math.ceil((enough(s, r.out) - holds(s, ch, r.out) - listed(s, ch, r.out)) / r.qty)) * n - holds(s, ch, item) : BATCH * n);
+      if (o) return buy(s, ch, o, isNewLand(s) ? Math.min(BATCH, Math.ceil((aim(s, ch, r.out) - holds(s, ch, r.out) - listed(s, ch, r.out)) / r.qty)) * n - holds(s, ch, item) : BATCH * n);
     }
   }
   return null;
@@ -331,14 +332,15 @@ const owed = (s: WorldState, ch: Character): number => {
 function askFor(s: WorldState, ch: Character, kind: string): Action | null {
   for (const b of idleRooms(s, ch, kind)) {
     if (s.characters[b.ownerId!]!.status !== 'awake') continue;
-    const some = (coins: number): Action => ({ type: 'trade', buildingId: b.id, coins }), least = leastFor(s, b), coins = within(s, ch, Math.min(worthOf(s, b), Math.max(least, Math.floor(ch.coins / 2))), some, 1); if (coins >= least && willing(s, ch, some(coins))) return some(coins);
+    const some = (coins: number): Action => ({ type: 'trade', buildingId: b.id, coins }), least = leastFor(s, b) + feeFor(s, b.ownerId!, { type: 'trade', accept: '' }), coins = within(s, ch, Math.min(worthOf(s, b), Math.max(least, Math.floor(ch.coins / 2))), some, 1); if (coins >= least && willing(s, ch, some(coins))) return some(coins);
   }
   return null;
 }
-/** Somebody offers coins for a place they have no more use for. */
+/** Somebody offers coins for a place they have no more use for. What the sale itself costs comes off, and has to be paid first. */
 function letGo(s: WorldState, ch: Character): Action[] | null {
-  const p = Object.values(s.proposals).filter(x => { const b = x.to === ch.id ? own(s.buildings, x.place ?? null) : undefined; return b && b.ownerId === ch.id && isIdle(s, b) && x.give.coins >= leastFor(s, b); }).sort((a, b) => b.give.coins - a.give.coins)[0];
-  return p ? [{ type: 'trade', accept: p.id }] : null;
+  const yes = (id: Id): Action => ({ type: 'trade', accept: id }), left = (p: Proposal): number => p.give.coins - feeFor(s, ch.id, yes(p.id));
+  const p = Object.values(s.proposals).filter(x => { const b = x.to === ch.id ? own(s.buildings, x.place ?? null) : undefined; return b && b.ownerId === ch.id && isIdle(s, b) && left(x) >= leastFor(s, b) && ch.coins >= feeFor(s, ch.id, yes(x.id)); }).sort((a, b) => left(b) - left(a))[0];
+  return p ? [yes(p.id)] : null;
 }
 /** Building: only ever for a reason, with what they have or can buy, and with a builder where they do not know how. */
 function raise(s: WorldState, ch: Character): Action[] | null {
@@ -472,7 +474,7 @@ const gatherAt = (n: ResourceNode, times: number): Action[] =>
 /** Beasts are hunted one at a time, by someone sound and with a tool, and only while the meat still sells. */
 function chase(s: WorldState, ch: Character): Action[] | null {
   if (!jobOf(ch).hunt || ch.hurtUntil !== undefined || ch.needs.health < FIT || holds(s, ch, HANDY) === 0) return null;
-  if (products(s, ch).every(i => holds(s, ch, i) + listed(s, ch, i) >= ENOUGH_STOCK)) return null;
+  if (products(s, ch).every(i => holds(s, ch, i) + listed(s, ch, i) >= Math.max(ENOUGH_STOCK, aim(s, ch, i)))) return null;
   const a = nearest(ch, Object.values(s.creatures).filter(x => x.ownerId === null && fierceness(s, x) > 0 && willing(s, ch, { type: 'hunt', targetId: x.id })));
   return a ? [{ type: 'hunt', targetId: a.id }] : null;
 }
@@ -485,14 +487,14 @@ function work(s: WorldState, ch: Character): Action[] | null {
     // Whoever makes something of it takes only what the next few pieces need.
     const uses = (jobOf(ch).craft ?? []).filter(r => own(own(s.rules.recipes, r)?.in ?? {}, item ?? ''));
     if (uses.length > 0 && (!nextRecipe(s, ch) || holds(s, ch, item!) >= s.rules.recipes[uses[0]!]!.in[item!]! * 2)) continue;
-    if (!item || holds(s, ch, item) + listed(s, ch, item) >= ENOUGH_STOCK) continue;
+    if (!item || holds(s, ch, item) + listed(s, ch, item) >= Math.max(ENOUGH_STOCK, aim(s, ch, item))) continue;
     const n = open(s, ch, x => x.kind === kind);
     if (n) return gatherAt(n, 4);
   }
   const recipe = nextRecipe(s, ch), order = [recipe, ...(jobOf(ch).craft ?? [])];
   for (const name of order) {
     const r = own(s.rules.recipes, name);
-    if (!name || !r || holds(s, ch, r.out) + listed(s, ch, r.out) >= enough(s, r.out)) continue;
+    if (!name || !r || holds(s, ch, r.out) + listed(s, ch, r.out) >= aim(s, ch, r.out)) continue;
     if (!Object.entries(r.in).every(([i, n]) => toUse(s, ch, i) >= n) || spoils(s, ch, r)) continue;
     const place = r.building === null ? null : nearest(ch, Object.values(s.buildings).filter(b => b.kind === r.building && usable(s, b) && mayUse(s, ch.id, b.id)));
     if (place !== undefined) return [{ type: 'craft', recipe: name, targetId: place?.id ?? null }];
@@ -732,7 +734,7 @@ const NEAR_BY = 25, IN_CALL = 10;
 /** Somebody who has done what they set out to do, and has not thought of anything new yet, goes on with the last work in it that can still be done.
     Not when they have enough of it or need to eat or rest: then habit knows better. While an offer between them and somebody waits, they stay close by. */
 export function keepOn(s: WorldState, id: Id, done: readonly Action[]): Action | null {
-  const ch = s.characters[id]!, h = hourOf(s.tick), full = (item: string): boolean => holds(s, ch, item) + listed(s, ch, item) >= enough(s, item);
+  const ch = s.characters[id]!, h = hourOf(s.tick), full = (item: string): boolean => holds(s, ch, item) + listed(s, ch, item) >= aim(s, ch, item);
   if (h >= 21 || h < 5 || ch.needs.fed < 50 || ch.needs.energy < 20) return null;
   const reach = Object.values(s.proposals).some(p => p.from === id || p.to === id) ? IN_CALL : NEAR_BY, close = (at: Building | undefined): boolean => !at || distance(ch.pos, footprint(s.rules, at)) <= reach;
   const can = (a: Action): Action | null => (willing(s, ch, a) && actionError(s, id, a) === null ? a : null);

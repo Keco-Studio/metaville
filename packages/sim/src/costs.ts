@@ -55,7 +55,7 @@ const bagOf = (ch: Character): Record<string, number> => { const bag: Record<str
 const stacks = (bag: Record<string, number>): Character['items'] => Object.entries(bag).filter(([, qty]) => qty > 0).map(([item, qty]) => ({ item, qty, bornDay: 0, wear: 0 }));
 
 /** How things could stand for the laws to let them do this, or null if nothing that was thought of will do. */
-function search(s: WorldState, ch: Character, a: Action): Way | null {
+function search(s: WorldState, ch: Character, a: Action, now = false): Way | null {
   const rule = s.rules.actions[a.type]; if (!rule.enabled || rule.requires === false) return null;
   const base = a.type === 'craft' ? makingTicks(s, ch, a.recipe) : a.type === 'build' ? ('siteId' in a ? (a.inviteId ? INVITE_TICKS : STEP_TICKS) : MARK_TICKS) : 1;
   const args: Record<string, string | number> = { base_ticks: base }; for (const [k, v] of Object.entries(a)) if (typeof v === 'string' || typeof v === 'number') args[k] = v;
@@ -66,8 +66,9 @@ function search(s: WorldState, ch: Character, a: Action): Way | null {
   const me = vary(ch.id), bag = bags.get(ch.id)!; me.coins = ch.coins; for (const [i, n] of Object.entries(takes)) bag[i] = Math.max(n, own(bag, i) ?? 0); me.items = stacks(bag);
   const c: RuleContext = { state: v, events: [], actorId: ch.id, targetId: 'targetId' in a ? a.targetId ?? undefined : undefined, args, work: { left: RULE_WORK }, depth: 0 };
   const may = (): boolean => allowed(c, rule.requires) && me.coins >= price(c, a), purse = (id: Id | 'treasury'): number => (id === 'treasury' ? v.treasury : v.characters[id]!.coins);
+  if (may()) return { coins: new Map(), people }; if (now) return null;
   const { about, marks } = asked(c, rule.requires, rule.coins), purses = [...new Set<Id | 'treasury'>([ch.id, ...about.filter(x => x.sort === 'coins').map(x => x.id)])];
-  const way = (): Way => ({ coins: new Map(purses.map(id => [id, purse(id)])), people }); if (may()) return way();
+  const way = (): Way => ({ coins: new Map(purses.map(id => [id, purse(id)])), people });
   // What is held for offers and proposals stays where it is. The rest is all there is, however it is shared out.
   const held = [...Object.values(s.offers), ...Object.values(s.proposals)].reduce((n, h) => n + h.coins, 0), all = s.ledger.coins - held, others = !purses.includes('treasury') || Object.keys(s.characters).some(id => !purses.includes(id));
   const REST = -1, near = marks.flatMap(m => [Math.ceil(m), Math.floor(m), Math.floor(m) + 1, Math.ceil(m) - 1]), alone = about.length === 1;
@@ -97,6 +98,8 @@ function search(s: WorldState, ch: Character, a: Action): Way | null {
  * and always with what the thing itself takes. What is refused in every case is forbidden, by a switch, a condition or a price.
  */
 export const everMay = (s: WorldState, ch: Character, a: Action): boolean => search(s, ch, a) !== null;
+/** Whether the laws let them do this as things are, given what the thing itself takes. */
+export const mayNow = (s: WorldState, ch: Character, a: Action): boolean => { const r = s.rules.actions[a.type]; return (r.enabled && r.requires === true && r.coins === 0) || search(s, ch, a, true) !== null; };
 /** The town as it could be, with nothing in it that does not add up, for them to be let do this. Null if they never would be. */
 export function wayTo(s: WorldState, ch: Character, a: Action): WorldState | null {
   const way = search(s, ch, a); if (!way) return null;

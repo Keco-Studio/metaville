@@ -1,5 +1,5 @@
 import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, piecesOf, type Action, type Building, type Character, type Id, type Law, type Offer, type Proposal, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { idleRooms, worthOf, A_PILE, CURES, yieldOf, lacksFuel, stepTicks, builderOf, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, wantsPiece, USEFUL_PIECES, nextPiece, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
+import { feeFor, idleRooms, worthOf, A_PILE, CURES, yieldOf, lacksFuel, stepTicks, builderOf, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, wantsPiece, USEFUL_PIECES, nextPiece, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
 import { tried } from './sense';
 
@@ -71,7 +71,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
     section('Waiting for your answer', Object.values(s.proposals).filter(p => p.to === id && !(p.kind === 'work' && p.coins > 0)).slice(0, REQUESTS).map(p => {
       const goodsShort = p.want.item ? Math.max(0, p.want.qty - have(p.want.item)) : 0, coinsShort = Math.max(0, p.want.coins - me.coins);
       const accept = goodsShort + coinsShort > 0 ? `You cannot accept: you are short of ${goods({ item: goodsShort ? p.want.item : null, qty: goodsShort, coins: coinsShort })}.` : `Accept: {"type":"trade","accept":"${p.id}"}`;
-      if (p.place) return `${nameOf(s, p.from)} (${p.from}) offers ${p.give.coins} coins for your ${kindName(own(s.buildings, p.place)?.kind ?? 'building')} (${p.place}). It would be theirs from then on. ${accept}`;
+      if (p.place) return `${nameOf(s, p.from)} (${p.from}) offers ${p.give.coins} coins for your ${kindName(own(s.buildings, p.place)?.kind ?? 'building')} (${p.place}). It would be theirs from then on.${sellingCosts(s, p, id)} ${accept}`;
       return p.kind === 'work' ? `${nameOf(s, p.from)} (${p.from}) wants to work for you for ${p.want.coins} coins. ${accept}`
         : empty(p.give) ? `${nameOf(s, p.from)} (${p.from}) asks you for ${goods(p.want)} and gives nothing for it. ${accept}` : `${nameOf(s, p.from)} (${p.from}) offers ${goods(p.give)} for your ${goods(p.want)}. ${accept}`;
     })),
@@ -378,6 +378,8 @@ function inNeed(s: WorldState, id: Id): string {
   return (hurt.length > 0 ? `Wounded by beasts: ${names(hurt)}. ` : '') + (ill.length + hungry.length === 0 ? `Nobody else in town is ill or going hungry.${own(s.characters, id)?.illUntil === undefined ? ' There is no fever or cough about.' : ''}` : [ill.length > 0 ? `Ill: ${names(ill)}.` : 'Nobody else is ill.', hungry.length > 0 ? `Going hungry: ${names(hungry)}.` : 'Nobody else goes hungry.'].join(' ')) + all;
 }
 /** What a kind of building is called. The one named after its owner's trade would sound like a person. */
+/** What saying yes to an offer for a place would cost them, and leave them with. */
+const sellingCosts = (s: WorldState, p: Proposal, id: Id): string => { const fee = feeFor(s, id, { type: 'trade', accept: p.id }), left = p.give.coins - fee; return fee > 0 ? ` The town takes ${fee} for it, so you would ${left < 0 ? `lose ${-left}` : `keep ${left}`}.` : ''; };
 export const kindName = (kind: string): string => (kind === 'healer' ? 'healing house' : kind.replaceAll('_', ' '));
 export const aKind = (kind: string): string => `${/^[aeiou]/.test(kindName(kind)) ? 'an' : 'a'} ${kindName(kind)}`;
 /** What people call a building. */
