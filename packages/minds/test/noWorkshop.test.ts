@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { Character, WorldState } from '@metaville/shared';
 import { createItem, createWorld } from '@metaville/sim';
-import { observe, readReply } from '../src/index';
+import { observe, readPlans, readReply } from '../src/index';
 
 const empty = { days: [], notes: [], recent: [] };
 /** New land, where no healing house stands, and a healer with herbs. */
@@ -66,4 +66,20 @@ test('no more is counted on than an offer still holds', () => {
   const { s, h, w } = wild(), gift = (qty: number) => ({ type: 'give', targetId: w.id, item: 'medicine', qty }), buy = { type: 'take_offer', offerId: 'o900', qty: 2 }; h.coins = 50;
   s.offers.o900 = { id: 'o900', by: w.id, side: 'sell', item: 'medicine', qty: 1, unitPrice: 5, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 9000 };
   expect(plan(s, h.id, brew, buy, gift(2))).toMatchObject({ ok: true, actions: [buy] }); expect(plan(s, h.id, brew, buy, gift(1))).toMatchObject({ ok: true, actions: [buy, gift(1)] });
+});
+
+test('a workshop left unnamed is one they may use, or the plan is turned down', () => {
+  const s = createWorld(7, 11, 'settled'), all = Object.values(s.characters), o = all.find(c => c.job === 'baker')!, m = all.find(c => c.job === 'miller')!, at = (kind: string) => Object.values(s.buildings).find(b => b.kind === kind)!; o.items = []; createItem(s, { kind: 'character', id: o.id }, 'grain', 4);
+  const bake = { type: 'craft', recipe: 'bread', targetId: at('bakery').id };
+  for (const grind of [{ type: 'craft', recipe: 'flour' }, { type: 'craft', recipe: 'flour', targetId: null }, { type: 'craft', recipe: 'flour', targetId: at('mill').id }]) for (const read of [plan(s, o.id, grind, bake), readPlans(s, o.id, JSON.stringify({ plans: [{ thought: 'x', actions: [grind, bake] }] }))]) expect(read).toMatchObject({ ok: false, why: expect.stringContaining(`Only ${m.name} may use`) });
+  createItem(s, { kind: 'character', id: m.id }, 'grain', 4); expect(plan(s, m.id, { type: 'craft', recipe: 'flour' })).toMatchObject({ ok: true, actions: [{ targetId: at('mill').id }] });
+  // Mended first, and then not named again.
+  const t = ruin(1); expect(plan(t.s, t.h.id, t.mend, { type: 'craft', recipe: 'medicine' })).toMatchObject({ ok: true, actions: [t.mend, { type: 'craft', targetId: 'b900' }] });
+});
+test('what was only asked for is not counted on yet', () => {
+  const s = createWorld(7, 11, 'settled'), all = Object.values(s.characters), o = all.find(c => c.job === 'baker')!, m = all.find(c => c.job === 'miller')!, at = (kind: string) => Object.values(s.buildings).find(b => b.kind === kind)!; o.items = []; o.coins = 20; createItem(s, { kind: 'character', id: o.id }, 'grain', 4); createItem(s, { kind: 'character', id: m.id }, 'flour', 1);
+  const grind = { type: 'craft', recipe: 'flour', targetId: at('mill').id }, ask = { type: 'trade', targetId: m.id, give: { item: null, qty: 0, coins: 3 }, want: { item: 'flour', qty: 1, coins: 0 } }, bake = { type: 'craft', recipe: 'bread', targetId: at('bakery').id };
+  expect(plan(s, o.id, grind, ask, bake)).toMatchObject({ ok: true, actions: [ask] });
+  // The other has offered just that already: it is a deal at once.
+  s.proposals.p900 = { id: 'p900', kind: 'trade', from: m.id, to: o.id, give: { item: 'flour', qty: 1, coins: 0 }, want: { item: null, qty: 0, coins: 3 }, items: [], coins: 0, expiresTick: s.tick + 900 }; expect(plan(s, o.id, grind, ask, bake)).toMatchObject({ ok: true, actions: [ask, bake] });
 });

@@ -1,6 +1,5 @@
 import { own, type Action, type Building, type Character, type WorldState } from '@metaville/shared';
-import { REPAIR, countItem, holderOf, mendsWith, usable } from '@metaville/sim';
-import { nowhereToMake } from './observe';
+import { REPAIR, countItem, holderOf, distance, mayUse, mendsWith, tile, usable } from '@metaville/sim';
 
 /** What someone will have in hand as a plan goes on. Only their own part is foreseen, and that things go well. */
 class Hands {
@@ -20,7 +19,11 @@ function flow(s: WorldState, me: Character, a: Action): { out: [string, number][
     case 'craft': { const r = own(s.rules.recipes, a.recipe); return r ? { out: Object.entries(r.in), in: [[r.out, r.qty]] } : { out: [], in: [] }; }
     case 'take_offer': { const o = own(s.offers, a.offerId), all: [string, number][] = o ? [[o.item, Math.min(a.qty, o.qty)]] : []; return o?.side === 'sell' ? { out: [], in: all } : { out: all, in: [] }; }
     case 'trade': {
-      if (!('accept' in a)) return { out: of(a.give), in: of(a.want) };
+      if (!('accept' in a)) {
+        // It is theirs only when the other has offered just that already. Otherwise it has to be agreed to first, which takes a while or never comes.
+        const met = Object.values(s.proposals).some(p => p.kind === 'trade' && p.from === a.targetId && p.to === me.id && p.give.item === a.want.item && p.give.qty === a.want.qty && p.want.item === a.give.item && p.want.qty === a.give.qty && a.give.coins >= p.want.coins && a.want.coins <= p.give.coins);
+        return { out: of(a.give), in: met ? of(a.want) : [] };
+      }
       const p = own(s.proposals, a.accept); return p && p.to === me.id ? { out: of(p.want), in: of(p.give) } : { out: [], in: [] };
     }
     default: return { out: [], in: [] };
@@ -28,16 +31,22 @@ function flow(s: WorldState, me: Character, a: Action): { out: [string, number][
 }
 
 /** The part of a plan that can be done where there is no workshop for some of it, and the first thing that cannot be made. A workshop mended on the way counts. */
-export function feasible(s: WorldState, me: Character, plan: Action[], /** What is made where they may not go. */ barred: (a: Action) => boolean): { actions: Action[]; never: Extract<Action, { type: 'craft' }> | undefined } {
-  let hands = new Hands(s, me); const mended = new Map<string, number>(), vain = new Set<Action>(), never = new Set<string>();
+export function feasible(s: WorldState, me: Character, asked: Action[], /** What is made where they may not go. */ barred: (a: Action) => boolean): { actions: Action[]; never: Extract<Action, { type: 'craft' }> | undefined } {
+  const plan = [...asked]; let hands = new Hands(s, me); const mended = new Map<string, number>(), vain = new Set<Action>(), never = new Set<string>();
   const willStand = (b: Building): boolean => usable(s, { condition: mended.get(b.id) ?? b.condition, site: b.site });
-  for (const a of plan) {
+  for (const [i, step] of plan.entries()) {
+    let a = step;
     if (a.type === 'build' && 'repairId' in a) {
       const b = own(s.buildings, a.repairId), by = b && !b.site ? mendsWith(s, b).find(i => hands.has(i) > 0) : undefined;
       if (b && by !== undefined) { hands.add(by, -1); mended.set(b.id, Math.min(100, (mended.get(b.id) ?? b.condition) + REPAIR)); }
     } else if (a.type === 'craft') {
-      const kind = nowhereToMake(s, a.recipe), to = own(s.buildings, a.targetId);
-      if (barred(a) || (kind !== null && !(to?.kind === kind && willStand(to)))) { vain.add(a); never.add(s.rules.recipes[a.recipe]!.out); continue; }
+      const r = own(s.rules.recipes, a.recipe), to = own(s.buildings, a.targetId), shut = barred(a);
+      // Where none is named, or one that is no use, the nearest they may work in will do, if it stands by then.
+      if (r?.building && !shut && !(to?.kind === r.building && willStand(to))) {
+        const at = tile(me.pos), other = Object.values(s.buildings).filter(b => b.kind === r.building && willStand(b) && mayUse(s, me.id, b.id)).sort((x, y) => distance(x.pos, at) - distance(y.pos, at))[0];
+        if (other) plan[i] = a = { ...a, targetId: other.id };
+        else { vain.add(a); never.add(r.out); continue; }
+      } else if (shut) { vain.add(a); if (r) never.add(r.out); continue; }
     }
     const f = flow(s, me, a); for (const [i, n] of f.out) hands.add(i, -n); for (const [i, n] of f.in) hands.add(i, n);
   }

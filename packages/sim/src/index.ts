@@ -24,7 +24,7 @@ export * from './worldgen';
 export * from './routine';
 export * from './residents';
 export { holderOf, usable } from './kinds';
-export { SITE_STEPS, canWorkOn, fee, forAll, isBuilder, isShared, missing, ready, siteRefusal } from './sites';
+export { SITE_STEPS, builderOf, canWorkOn, fee, forAll, isBuilder, isShared, missing, ready, siteRefusal } from './sites';
 export { EXPERIMENTS, probe, type Finding, type Probe } from './nonsense';
 export { LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, markRefusal, meantFor, nextArea, opposed, useFor } from './plan';
 export { PAVE_TICKS, againstRoad, canPay, nextRoad, nextTile, roadsWanted, stonesWanted, BEARS, tilePay, type Road } from './roads';

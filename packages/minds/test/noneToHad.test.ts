@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Character, WorldState } from '@metaville/shared';
-import { createItem, createWorld } from '@metaville/sim';
+import { applyTick, createItem, createWorld, footprint } from '@metaville/sim';
 import { observe, readReply } from '../src/index';
 
 const empty = { days: [], notes: [], recent: [] }, NONE = 'Nobody in town has any medicine now, and it cannot be made before a healing house stands: do not ask for it.';
@@ -20,4 +20,13 @@ test('nobody proposes a swap for what is nowhere to be had', () => {
   expect(plan(s, me.id, { type: 'post_offer', side: 'buy', item: 'medicine', qty: 1, unitPrice: 8 }).ok).toBe(true); expect(plan(s, me.id, { ...ask, want: { item: 'plank', qty: 1, coins: 0 } }).ok).toBe(true);
   createItem(s, { kind: 'character', id: other.id }, 'medicine', 1); expect(plan(s, me.id, ask)).toMatchObject({ ok: true, actions: [ask] });
   const t = hurt(), any = Object.values(t.s.buildings)[0]!; t.s.buildings.b900 = { ...any, id: 'b900', kind: 'healer', ownerId: other.id }; expect(plan(t.s, t.me.id, ask).ok).toBe(true);
+});
+test('a dose they could not pay for once there is not put forward as an order', () => {
+  for (const [coins, step, fee, says] of [[10, 0, 0, true], [10, 1, 0, false], [14, 1, 0, true], [8, 0, 1, false], [9, 0, 1, true]] as const) {
+    const s = createWorld(1, 11), [me, h] = Object.values(s.characters) as [Character, Character], m = Object.values(s.buildings).find(b => b.kind === 'market')!, r = footprint(s.rules, m); for (const c of Object.values(s.characters)) c.driver = 'human'; s.ledger.coins += coins - me.coins; me.coins = coins; me.pos = { x: r.x, y: r.y + r.h + 3 }; me.hurtUntil = s.tick + 90000; for (const id in s.offers) delete s.offers[id];
+    s.rules = { ...s.rules, actions: { ...s.rules.actions, move: { ...s.rules.actions.move, coins: step }, take_offer: { ...s.rules.actions.take_offer, coins: fee } } };
+    s.offers.o900 = { id: 'o900', by: h.id, side: 'sell', item: 'medicine', qty: 1, unitPrice: 8, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 90000 }; createItem(s, { kind: 'offer', id: 'o900' }, 'medicine', 1);
+    const line = observe(s, me.id, empty).split('\n').find(l => l.startsWith('A beast wounded you'))!; expect(line.includes('take_offer'), `${coins} ${step} ${fee}`).toBe(says); if (!says) expect(line).toContain(`${h.name} sells some for 8, more than you can pay with the way there and the fees.`);
+    let got = false; for (let i = 0; i < 400 && !got; i++) got = applyTick(s, i ? [] : [{ kind: 'plan', characterId: me.id, actions: [{ type: 'take_offer', offerId: 'o900', qty: 1 }] }]).some(e => e.type === 'item_sold'); expect(got, `${coins} ${step} ${fee}`).toBe(says);
+  }
 });

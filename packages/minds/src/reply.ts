@@ -71,7 +71,8 @@ function readPlan(s: WorldState, id: Id, json: Loose): Reply {
   if (real.length === 0 && able.length > 0) return { ok: false, why: `Nobody in town has ${vain(able[0]!)}, and nobody can make it now. Do something else than ask for it.` };
   if (real.length === 0 && never) {
     const b = shut(never); if (b) return keptOut(b);
-    const name = out(never), kind = nowhereToMake(s, never.recipe)!, worn = Object.values(s.buildings).some(b => b.kind === kind && !b.site);
+    const kind = nowhereToMake(s, never.recipe), theirs = Object.values(s.buildings).find(x => x.kind === s.rules.recipes[never.recipe]!.building && usable(s, x)); if (!kind) return keptOut(theirs!);
+    const name = out(never), worn = Object.values(s.buildings).some(b => b.kind === kind && !b.site);
     return { ok: false, why: `${name[0]!.toUpperCase()}${name.slice(1)} takes ${aKind(kind)}, and ${worn ? 'the one here has to be repaired first' : 'none stands here. Nobody can make it now'}. Do something else.` };
   }
   // Coins that come in on the way are not foreseen. Tobin said "five coins, as promised" with three in the purse.

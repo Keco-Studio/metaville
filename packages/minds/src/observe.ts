@@ -1,5 +1,5 @@
 import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Action, type Building, type Character, type Id, type Law, type Offer, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { stepTicks, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
+import { stepTicks, builderOf, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
 
 export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[]; /** Coins and goods handed over for nothing back, within a day. */ paid?: string[] };
@@ -140,7 +140,7 @@ function building(s: WorldState, me: Character): string {
   if (reason && at) lines.push(`You have a reason to build ${aKind(reason.kind)}: ${reason.why}. It takes ${list(Object.entries(s.rules.buildings[reason.kind]!.cost))}, which can come later. Mark out the ground: ${write({ kind: reason.kind, at, why: reason.why })}`);
   const sites = Object.values(s.buildings).filter(b => b.site && (b.ownerId === me.id || forAll(b) || b.site.builder === me.id)).slice(0, SITES);
   for (const b of sites) {
-    const { step, builder } = b.site!, lacks = missing(s, b), no = siteRefusal(s, b, me), guest = own(s.characters, builder ?? null), its = b.ownerId === me.id ? `Your ${kindName(b.kind)}` : forAll(b) || !b.ownerId ? `The ${kindName(b.kind)}` : `${nameOf(s, b.ownerId)}'s ${kindName(b.kind)}`;
+    const { step, builder } = b.site!, lacks = missing(s, b), no = siteRefusal(s, b, me), guest = builderOf(s, b), its = b.ownerId === me.id ? `Your ${kindName(b.kind)}` : forAll(b) || !b.ownerId ? `The ${kindName(b.kind)}` : `${nameOf(s, b.ownerId)}'s ${kindName(b.kind)}`;
     const next = !no ? `Go on with it: ${write({ siteId: b.id })}`
       : no === 'no_item' ? (builder === me.id ? 'Wait until it is there.' : 'Bring some of that.')
       : no === 'no_coins' ? `${forAll(b) ? 'The town' : nameOf(s, b.ownerId!)} cannot pay you now.`
@@ -235,8 +235,9 @@ function lacking(s: WorldState, me: Character): string[] {
 function remedy(s: WorldState, me: Character): string {
   if (nowhereToHave(s, 'medicine')) { const kind = Object.keys(s.rules.recipes).filter(r => s.rules.recipes[r]!.out === 'medicine').map(r => nowhereToMake(s, r))[0]; return ` Nobody in town has any medicine now${kind ? `, and it cannot be made before ${aKind(kind)} stands` : ''}: do not ask for it.`; }
   if (!s.rules.actions.take_offer.enabled) return '';
-  const o = Object.values(s.offers).filter(x => x.side === 'sell' && x.item === 'medicine' && x.by !== me.id && x.unitPrice <= me.coins).sort((a, b) => a.unitPrice - b.unitPrice)[0];
-  return o ? ` ${nameOf(s, o.by)} sells some for ${o.unitPrice}: {"type":"take_offer","offerId":"${o.id}","qty":1}` : '';
+  const o = Object.values(s.offers).filter(x => x.side === 'sell' && x.item === 'medicine' && x.by !== me.id).sort((a, b) => a.unitPrice - b.unitPrice)[0]; if (!o) return '';
+  const buy: Action = { type: 'take_offer', offerId: o.id, qty: 1 }, says = ` ${nameOf(s, o.by)} sells some for ${o.unitPrice}`;
+  return mostOf(s, me, 1, () => buy) > 0 ? `${says}: ${JSON.stringify(buy)}` : me.coins < o.unitPrice ? `${says}, more than you have.` : `${says}, more than you can pay with the way there and the fees.`;
 }
 /** Said beside what they can make but others make better. */
 function slower(s: WorldState, me: Character, recipe: string): string {

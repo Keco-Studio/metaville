@@ -56,7 +56,7 @@ test('gatherers without a tool hear what one would do for them, if they can affo
 test('the ill hear who sells medicine, and the healer that herbs grow wild', () => {
   const s = createWorld(1, 10), by = (job: string) => Object.values(s.characters).find(c => c.job === job)!, me = by('farmer'), h = by('healer'); me.illUntil = s.tick + 9000; me.coins = 30;
   s.offers.o7 = { id: 'o7', by: h.id, side: 'sell', item: 'medicine', qty: 2, unitPrice: 9, items: [], coins: 0, expiresTick: s.tick + 900 } as never;
-  expect(observe(s, me.id, none)).toContain(`${h.name} sells some for 9: {"type":"take_offer","offerId":"o7","qty":1}`); me.coins = 5; expect(observe(s, me.id, none)).not.toContain('sells some for 9');
+  expect(observe(s, me.id, none)).toContain(`${h.name} sells some for 9: {"type":"take_offer","offerId":"o7","qty":1}`); me.coins = 5; expect(observe(s, me.id, none)).toContain(`${h.name} sells some for 9, more than you have.`);
   h.items = h.items.filter(k => k.item !== 'herbs'); expect(observe(s, h.id, none)).toMatch(/herbs grow wild, free to gather/);
 });
 test('whoever has plenty hears that their home could be nicer', () => {

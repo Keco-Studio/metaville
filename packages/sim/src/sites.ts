@@ -16,6 +16,8 @@ export const isBuilder = (ch: Character): boolean => ch.job === 'carpenter' || (
 const mayRaise = (ch: Character): boolean => isBuilder(ch);
 
 const costOf = (s: WorldState, b: Building): [string, number][] => Object.entries(own(s.rules.buildings, b.kind)?.cost ?? {});
+/** The builder who was asked, unless they are away for now: nobody can wait for them. */
+export const builderOf = (s: WorldState, b: Building): Character | undefined => { const c = own(s.characters, b.site?.builder ?? null); return c?.lodged ? undefined : c; };
 /** What still has to be brought. */
 export const missing = (s: WorldState, b: Building): [string, number][] =>
   costOf(s, b).map(([i, n]): [string, number] => [i, n - (own(b.site?.has ?? {}, i) ?? 0)]).filter(([, n]) => n > 0);

@@ -15,6 +15,7 @@ import { buildingReach, frontReach, holderOf, inFront, isWhole, personReach, usa
 import { petition } from './laws';
 import { moveOn } from './residents';
 import { STAKES, markRefusal, meantFor, setAside } from './plan';
+import { collapse } from './upkeep';
 import { STEP_TICKS, leastTicks } from './principles';
 import { agreement, closeProposal, postOffer, takeOffer, trade, workFor } from './market';
 import { cutsOff, distance, footprint, isRoad, isWalkable, pathTo, paved, stepTicks, tile, wayOff, type Rect } from './path';
@@ -536,4 +537,6 @@ function complete(s: WorldState, events: WorldEvent[], ch: Character, a: Action)
   applyEffects(c, a.type);
   const type = EVENTS[a.type];
   if (type && !reported) emit(c, type, c.args);
+  // Whoever this cost the last of their health falls here and now, not some steps further on.
+  if (ch.needs.health === 0) collapse(s, events, ch);
 }

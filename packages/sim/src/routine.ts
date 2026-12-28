@@ -10,7 +10,7 @@ import { choosing, officeWith, townSite } from './offices';
 import { canPay, nextRoad, nextTile, paveRefusal, stonesWanted, tilePay } from './roads';
 import { STAKES, homeOn, meantFor, nextArea, useFor } from './plan';
 import { causeFor, has, isNewLand, reasonToBuild, siteOf } from './needs';
-import { canWorkOn, fee, forAll, isBuilder, isShared, missing, ready } from './sites';
+import { builderOf, canWorkOn, fee, forAll, isBuilder, isShared, missing, ready } from './sites';
 import { int, pick } from './rng';
 import { atInn, evening, shelter } from './shelter';
 import { beside } from './upkeep';
@@ -302,7 +302,7 @@ function raise(s: WorldState, ch: Character): Action[] | null {
   if (canWorkOn(s, b, ch)) return [{ type: 'build', siteId: b.id }];
   const lacks = missing(s, b);
   if (lacks.length === 0) {
-    const asked = own(s.characters, b.site!.builder ?? null);
+    const asked = builderOf(s, b);
     if (!asked) { const who = nearest(ch, Object.values(s.characters).filter(c => c !== ch && isBuilder(c) && c.status === 'awake')); return who ? [{ type: 'build', siteId: b.id, inviteId: who.id }] : null; }
     // Beside the builder, to lend a hand and to learn how it is done.
     const r = footprint(s.rules, b), at = distance(asked.pos, r) <= 4 && asked.status === 'awake' ? beside(s, r) : undefined;
@@ -313,7 +313,7 @@ function raise(s: WorldState, ch: Character): Action[] | null {
 }
 /** Their builder waits to be paid and they cannot: what they carry from outside their own trade and do not need goes on sale, if it is only one. */
 function cashIn(s: WorldState, ch: Character): Action[] | null {
-  const b = isNewLand(s) && has(s, 'market') ? siteOf(s, ch) : undefined, asked = b?.site?.builder;
+  const b = isNewLand(s) && has(s, 'market') ? siteOf(s, ch) : undefined, asked = b && builderOf(s, b)?.id;
   if (!b || b.ownerId !== ch.id || forAll(b) || !asked || asked === ch.id || ch.coins >= fee(s) || missing(s, b).length > 0) return null;
   for (const item of new Set(ch.items.map(k => k.item))) {
     if (products(s, ch).includes(item)) continue;

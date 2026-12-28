@@ -23,3 +23,8 @@ test('they keep their tool and what they need to eat, and whoever can pay sells 
   // What is built for everyone, the town pays for.
   const town = waiting(0, [['ore', 4]]); Object.assign(town.s.buildings[town.id]!, { ownerId: null, forTown: true }); expect(sells(town.s, town.mira)).toEqual([]);
 });
+test('a builder who has gone away for now is not waited for: another is asked', () => {
+  const { s, mira, fenn, id } = waiting(60, []), other = Object.values(s.characters).find(c => c.job === 'miner')!; other.skills.building = 9; other.status = 'awake';
+  const asks = () => routinePlan(s, mira.id).find(a => a.type === 'build' && 'inviteId' in a); expect(asks()).toBeUndefined();
+  fenn.lodged = true; expect(asks()).toMatchObject({ siteId: id, inviteId: other.id });
+});

@@ -57,7 +57,8 @@ function tireAndHunger(s: WorldState, events: WorldEvent[], ch: Character): void
   }
 }
 
-function collapse(s: WorldState, events: WorldEvent[], ch: Character): void {
+export function collapse(s: WorldState, events: WorldEvent[], ch: Character): void {
+  if (ch.status === 'collapsed') return;
   ch.status = 'collapsed'; ch.plan = []; ch.current = null;
   if (ch.items.length > 0) {
     const id = newId(s, 'g'), me: Holder = { kind: 'character', id: ch.id };

@@ -116,3 +116,12 @@ test('a beast that a house was built beside goes away, and stays away', () => {
     expect(out, `${seed}`).toBeGreaterThan(-1); expect(out).toBeLessThan(3000);
   }
 });
+test('a hunter whose health runs out falls right there, with what they carry beside them', () => {
+  const s = woods({ x: 3, y: 2 }), c = s.characters.c1!; give(s, 'c1', 'tool', 60); give(s, 'c1', 'bread', 3); let checked = 0;
+  for (let i = 0; i < 60 && !checked; i++) {
+    s.creatures.a1 = { id: 'a1', species: 'tusker', pos: { x: 3, y: 2 }, ownerId: null }; c.hurtUntil = s.tick + 90000; c.needs = { fed: 100, energy: 100, health: 15 }; c.pos = { x: 5, y: 2 };
+    applyTick(s, [plan('c1', { type: 'hunt', targetId: 'a1' }, { type: 'move', to: { x: 8, y: 2 } })]);
+    for (let j = 0; j < 700 && !checked; j++) { const ev = applyTick(s, []); if (c.needs.health > 0) continue; checked++; expect(ev.map(e => e.type)).toEqual(expect.arrayContaining(['wounded', 'character_collapsed'])); expect(c.status).toBe('collapsed'); expect(c.items).toEqual([]); expect(Object.values(s.piles).some(p => p.pos.x === c.pos.x && p.pos.y === c.pos.y && p.items.some(k => k.item === 'bread'))).toBe(true); const at = { ...c.pos }; expect(run(s, 120).filter(e => e.type === 'character_collapsed')).toEqual([]); expect(c.pos).toEqual(at); }
+  }
+  expect(checked).toBe(1); expect(audit(s)).toEqual([]);
+});
