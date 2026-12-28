@@ -21,7 +21,7 @@ You can start a town without an account or an AI key. Leave the server running a
 
 ## Follow an order
 
-In a village that started **wild**, look for a shop sign with a coin. Follow a buyer to the counter, then check their bag. If they placed an order and left before it arrived, their panel shows what is waiting at the market. The [player guide](Player-Guide.md#collect-an-order) shows where to find it.
+In a village that started **wild**, look for a shop sign with a coin. Follow a buyer to the counter, then check their bag. If they placed an order and left before it arrived, their panel shows what is waiting at the market. See [Market orders](Market-Orders.md) for the pickup steps and the buttons to look for.
 
 ## A first experiment
 

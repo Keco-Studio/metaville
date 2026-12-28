@@ -19,7 +19,7 @@ The same rules hold for everyone. Neither DeepSeek nor a player can simply write
 
 When someone places a buy order, the town sets aside coins. Delivery pays the seller. In a wild village the goods go into the buyer's bag if they are at the market, or wait at the stall until pickup. That is why a sale can appear in **News** before the buyer carries the item.
 
-A resident following a routine checks again when an order arrives during another purchase. They may still need more of the same item. A player can deliberately buy another one. See the [pickup example](Player-Guide.md#collect-an-order).
+A resident following a routine checks again when an order arrives during another purchase. They may still need more of the same item. A player can deliberately buy another one. See the [pickup example](Market-Orders.md).
 
 ## Time
 

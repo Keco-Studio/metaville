@@ -25,7 +25,7 @@ In villages that started **wild**, a workshop owner can sell there or hire a hel
 
 When a keeper sells someone else's goods at the common stall, the keeper's share comes out of the seller's proceeds. The share is a tenth rounded down, with a minimum of one coin on sales of five coins or more. On a six-coin sale the seller gets five and the keeper gets one, before any fees.
 
-A buyer can also post an order. The seller gets paid on delivery. If the buyer is away, the goods wait at the market for that buyer. [Learn how to collect an order](Player-Guide.md#collect-an-order).
+A buyer can also post an order. The seller gets paid on delivery. If the buyer is away, the goods wait at the market for that buyer. [Learn how to collect an order](Market-Orders.md).
 
 ### What the town buys
 

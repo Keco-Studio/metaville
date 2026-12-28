@@ -21,7 +21,7 @@ A resident following a routine rechecks a purchase when a matching order arrives
 
 Known problems with fees on hired work, workshop sales under a walking charge, crafting bans during hired work and repeated furniture orders remain open. Very narrow screens at 1× display density can still cut off the town overview.
 
-[See the pickup example](Player-Guide.md#collect-an-order) · [Compare with 0.1.0](https://github.com/Keco-Studio/metaville/compare/v0.1.0...v0.2.0)
+[See the pickup example](Market-Orders.md) · [Compare with 0.1.0](https://github.com/Keco-Studio/metaville/compare/v0.1.0...v0.2.0)
 
 ## 0.1.0, 28 December 2026
 

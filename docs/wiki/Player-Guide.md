@@ -45,9 +45,7 @@ To sell your own goods, go to your workshop or use the common stall if you have 
 
 ## Collect an order
 
-1. At the market, open **Actions → Market** and choose **Offer to buy**. Set the quantity and price. The order sets aside those coins.
-2. In a wild village, stay nearby to receive the goods directly or leave and do something else. If a seller delivers while you are away, the character panel lists the goods waiting for you.
-3. Choose **Actions → Market → Walk to the market**. When you arrive, reopen **Market** and choose the line for your order, such as [**Take the 1 Wood you ordered**](images/market-pickup.png). Check your bag. The goods are already paid for, though local laws may charge a fee for an action.
+If you ordered something and it has arrived, open **Actions → Market**. Walk back to the market if needed, then choose **Take** for the order. The [market orders guide](Market-Orders.md) explains the menu and shows the pickup button on a phone.
 
 ![Robin Dale has 47 coins, bread and a tool in the bag, and one wood waiting at the market.](images/market-order.png)
 
