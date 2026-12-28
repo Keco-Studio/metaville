@@ -1,5 +1,5 @@
 import { own, type Action, type Building, type Character, type Id, type WorldState } from '@metaville/shared';
-import { everMay, mayNow, wayTo } from './costs';
+import { everMay, mayNow, unrestricted, wayTo } from './costs';
 import { mayUse } from './expr';
 import { usable } from './kinds';
 import { isBuilder } from './sites';
@@ -38,6 +38,8 @@ export const loadOf = (s: WorldState, ch: Character, item: string, spare: number
 /** How much of it they make before they stop: enough, or more where the laws let nobody sell so little. Asked as it will be then, with what they keep still in the bag. */
 export function aim(s: WorldState, ch: Character, item: string): number {
   const n = enough(s, item), kept = reserve(s, ch.job, item), [least, most] = loads(s, item);
+  // The first load can be sold as it stands. No need to copy the entire town to try it.
+  if (n - kept >= least && unrestricted(s, 'post_offer')) return n;
   const lets = (qty: number, held: number): boolean => { const c: Character = { ...ch, items: [...ch.items.filter(i => i.item !== item), { item, qty: held, bornDay: 0, wear: 0 }] }; return mayNow({ ...s, characters: { ...s.characters, [ch.id]: c } }, c, { type: 'post_offer', side: 'sell', item, qty, unitPrice: askingPrice(ch, item) }); };
   for (let qty = n - kept; qty >= least; qty--) if (lets(qty, n)) return n; for (let qty = Math.max(least, n - kept + 1); qty <= most; qty++) if (lets(qty, qty + kept)) return qty + kept;
   // A smaller lot, with more left in the bag.

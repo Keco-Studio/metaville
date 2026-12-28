@@ -21,11 +21,12 @@ export function applyTick(s: WorldState, inputs: Input[]): WorldEvent[] {
   s.tick++;
   for (const input of inputs) applyInput(s, events, input);
   if (s.travel) travel(s, events);
-  const people = Object.values(s.characters);
+  // Arrivals have already joined. Only a visitor walking out can change the roster during this tick.
+  let people = Object.values(s.characters);
   for (const ch of people) {
     if (goesOn(s, ch)) continue;
     if (ch.driver === 'routine' && isTurn(s, ch)) ch.plan = ch.visit ? visitPlan(s, ch, events) : routinePlan(s, ch.id);
-    if (ch.visit && !s.characters[ch.id]) continue;
+    if (ch.visit && !s.characters[ch.id]) { people = Object.values(s.characters); continue; }
     fall(s, events, ch); advance(s, events, ch, people); fall(s, events, ch);
   }
   expireOffers(s, events);
@@ -34,7 +35,7 @@ export function applyTick(s: WorldState, inputs: Input[]): WorldEvent[] {
   runCallings(s, events);
   runCreatures(s, events);
   runBeasts(s, events);
-  for (const ch of Object.values(s.characters)) fall(s, events, ch);
+  for (const ch of people) fall(s, events, ch);
   return events;
 }
 

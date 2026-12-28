@@ -253,4 +253,3 @@ const evenly = (open: Pos[], count: number): Pos[] => Array.from({ length: Math.
 function hedges(s: WorldState, count: number): void { for (const p of evenly(meadow(s, 4, 2), count)) node(s, 'berry_bush', p); }
 /** Trees between the houses, so that the village is not all lawn. */
 function orchard(s: WorldState, count: number): void { for (const p of evenly(meadow(s, 3, 3), count)) node(s, 'tree', p); }
-

@@ -98,8 +98,13 @@ function search(s: WorldState, ch: Character, a: Action, now = false): Way | nul
  * and always with what the thing itself takes. What is refused in every case is forbidden, by a switch, a condition or a price.
  */
 export const everMay = (s: WorldState, ch: Character, a: Action): boolean => search(s, ch, a) !== null;
+/** The action has no requirements or fee to check against the person or quantity. */
+export const unrestricted = (s: WorldState, action: ActionName): boolean => {
+  const r = s.rules.actions[action];
+  return r.enabled && r.requires === true && r.coins === 0;
+};
 /** Whether the laws let them do this as things are, given what the thing itself takes. */
-export const mayNow = (s: WorldState, ch: Character, a: Action): boolean => { const r = s.rules.actions[a.type]; return (r.enabled && r.requires === true && r.coins === 0) || search(s, ch, a, true) !== null; };
+export const mayNow = (s: WorldState, ch: Character, a: Action): boolean => unrestricted(s, a.type) || search(s, ch, a, true) !== null;
 /** The town as it could be, with nothing in it that does not add up, for them to be let do this. Null if they never would be. */
 export function wayTo(s: WorldState, ch: Character, a: Action): WorldState | null {
   const way = search(s, ch, a); if (!way) return null;
