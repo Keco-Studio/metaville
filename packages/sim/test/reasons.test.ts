@@ -1,6 +1,6 @@
 import type { WorldState } from '@metaville/shared';
 import { beforeAll, expect, test } from 'vitest';
-import { actionError, applyTick, audit, createItem, createWorld, isBuilder, reasonToBuild, routinePlan } from '../src/index';
+import { actionError, applyTick, audit, causeFor, createItem, createWorld, isBuilder, lacks, reasonToBuild, routinePlan } from '../src/index';
 import { C, plan, run } from './helpers';
 
 const town = () => { const s = createWorld(1, 11, 'wild'); return { s, by: (job: string) => Object.values(s.characters).find(c => c.job === job)! }; };
@@ -87,4 +87,12 @@ test('goods are not carried to a market that is not there', () => {
 test('not everyone loses patience with their hut on the same day', () => {
   const { s } = town(), all = Object.values(s.characters); const want = (n: number) => all.filter(c => { c.troubles = { rough_night: n }; return reasonToBuild(s, c)?.kind === 'house'; }).length;
   expect(want(1)).toBe(0); expect(want(3)).toBeGreaterThan(0); expect(want(3)).toBeLessThan(all.length); expect(want(9)).toBe(all.length);
+});
+// Bread grew cheap, nobody ate anything raw any more, and the cook went without an inn for good.
+test('the same thing to eat day after day is a reason for an inn as well, and a change or an inn is none', () => {
+  const eats = (items: string[]) => { const t = town(), c = t.by('fisher'), cook = t.by('cook'); for (const x of Object.values(t.s.characters)) { x.driver = 'human'; x.troubles = {}; } delete c.ate; for (const i of items) { createItem(t.s, C(c.id), i, 1); c.needs.fed = 30; applyTick(t.s, [plan(c.id, { type: 'eat', item: i })]); run(t.s, 200); } return { ...t, c, cook }; };
+  expect(eats(['bread', 'bread', 'bread']).c.troubles).toEqual({ same_meal: 2 }); expect(eats(['bread', 'meal', 'bread', 'meal']).c.troubles ?? {}).toEqual({});
+  const t = eats(['bread', 'bread']); t.c.troubles!.same_meal = 99; expect(causeFor(t.s, t.cook, 'inn')).toBeNull(); t.c.troubles!.same_meal = 100; expect(causeFor(t.s, t.cook, 'inn')).toBe('100 times somebody had the same to eat as the time before');
+  const home = t.s.buildings[t.cook.homeId!]!; home.kind = 'house'; expect(reasonToBuild(t.s, t.cook)).toEqual({ kind: 'inn', why: '100 times somebody had the same to eat as the time before' }); expect(lacks(t.s).join()).toContain('100 times somebody had the same to eat');
+  t.s.buildings.b901 = { ...home, id: 'b901', kind: 'inn', ownerId: t.cook.id }; expect(causeFor(t.s, t.cook, 'inn')).toBeNull(); createItem(t.s, C(t.c.id), 'bread', 1); applyTick(t.s, [plan(t.c.id, { type: 'eat', item: 'bread' })]); run(t.s, 200); expect(t.c.troubles!.same_meal).toBe(100);
 });

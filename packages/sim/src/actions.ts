@@ -208,6 +208,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       const i = c.state.rules.items[a.item]!;
       destroyItem(c.state, holderOf(ch), a.item, 1);
       ch.needs.fed = clampNeed(ch.needs.fed + i.feeds * (ch.ate && ch.ate !== a.item ? CHANGE : 1));
+      if (i.feeds > 0 && ch.ate === a.item && isNewLand(c.state) && !has(c.state, 'inn')) feel(ch, 'same_meal');
       if (i.feeds > 0) ch.ate = a.item;
       ch.needs.health = clampNeed(ch.needs.health + i.heals);
       if (i.heals >= CURES && ch.illUntil !== undefined) { delete ch.illUntil; note(c, 'got_well', { by: a.item }); }

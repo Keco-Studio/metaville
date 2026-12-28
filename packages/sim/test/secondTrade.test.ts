@@ -23,3 +23,25 @@ test('not at a usual price, nor with a full purse, nor hurt, nor where enough ot
 test('left alone, they earn by it, and the price comes down', () => {
   const t = dear(9, 40); for (let i = 0; i < 30_000; i++) { t.c.needs = { fed: 100, energy: 100, health: 100 }; applyTick(t.s, []); } const mine = Object.values(t.s.offers).filter(o => o.by === t.c.id && o.item === 'wood'); expect(mine).toHaveLength(1); expect(mine[0]!.unitPrice).toBe(8); expect(countItem(t.s, { kind: 'offer', id: mine[0]!.id }, 'wood')).toBeGreaterThan(3);
 });
+/** The same town, but it is bread that has become dear, and the farmer cannot sell the grain. */
+function loaves(price: number, coins: number, grain: number, own = false) {
+  const t = dear(3, coins), farmer = t.all.find(x => x.job === 'farmer')!, baker = t.all.find(x => x.job === 'baker')!, C = (id: string) => ({ kind: 'character' as const, id }); createItem(t.s, C(t.c.id), 'bread', 3);
+  t.s.offers.o901 = { ...t.s.offers.o900!, id: 'o901', by: baker.id, item: 'bread', qty: 8, unitPrice: price }; createItem(t.s, { kind: 'offer', id: 'o901' }, 'bread', 8); if (grain) { t.s.offers.o902 = { ...t.s.offers.o900!, id: 'o902', by: own ? t.c.id : farmer.id, item: 'grain', qty: 30, unitPrice: grain }; createItem(t.s, { kind: 'offer', id: 'o902' }, 'grain', 30); }
+  return { ...t, first: () => routinePlan(t.s, t.c.id)[0]!, give: (i: string, n: number) => createItem(t.s, C(t.c.id), i, n) };
+}
+// Grain lay unsold at one coin beside bread at twelve, and a farmer with seven coins looked on.
+test('what can be made by hand is made to sell when it has become dear, from what is bought, taken back or at hand', () => {
+  const t = loaves(12, 40, 1); expect(t.first()).toMatchObject({ type: 'take_offer', offerId: 'o902' }); expect(loaves(12, 40, 1, true).first()).toMatchObject({ type: 'take_offer', offerId: 'o902' });
+  t.give('grain', 6); expect(t.first()).toEqual({ type: 'craft', recipe: 'bread_by_hand', targetId: null }); t.give('bread', 5); expect(t.first()).toEqual({ type: 'post_offer', side: 'sell', item: 'bread', qty: 5, unitPrice: 11 });
+});
+test('not at a usual price, nor when what goes into it costs too much, nor by somebody with plenty', () => {
+  for (const [price, coins, grain] of [[8, 40, 1], [12, 40, 5], [12, 150, 1]] as const) { const t = loaves(price, coins, grain); expect(t.first(), `${price} ${coins} ${grain}`).not.toMatchObject({ offerId: 'o902' }); }
+});
+test('the poorest see what is dear too, though they could not buy it themselves', () => {
+  expect(dear(9, 3).goes()).toBe(true); expect(loaves(12, 4, 1).first()).toMatchObject({ type: 'take_offer', offerId: 'o902' });
+});
+test('the price is seen from any purse, but a fee they cannot pay keeps them from selling', () => {
+  const has = (coins: number, fee: number) => { const t = dear(9, coins); createItem(t.s, { kind: 'character', id: t.c.id }, 'wood', 6); t.s.rules = { ...t.s.rules, actions: { ...t.s.rules.actions, post_offer: { ...t.s.rules.actions.post_offer, coins: fee } } }; return routinePlan(t.s, t.c.id)[0]!; };
+  for (const coins of [0, 8, 9]) expect(has(coins, 0), `${coins}`).toMatchObject({ type: 'post_offer', item: 'wood', qty: 6, unitPrice: 8 });
+  expect(has(3, 5)).not.toMatchObject({ type: 'post_offer' }); expect(has(5, 5)).toMatchObject({ type: 'post_offer' });
+});

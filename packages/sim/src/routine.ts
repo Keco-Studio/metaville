@@ -93,8 +93,17 @@ function cheapest(s: WorldState, ch: Character, item: string, value = 1): Offer 
     }
   return best;
 }
-/** As many as they want and can pay for, with the walk there and the fee. */
+/** Whether they can pay what a law asks for it, and the way there. */
+const affords = (s: WorldState, ch: Character, a: Action): boolean => willing(s, ch, a) && mostOf(s, ch, 1, () => a) > 0;
+/** Some of what they have up for sale themselves, taken back. In towns of old they never thought of it. */
+function takeBack(s: WorldState, ch: Character, item: string, want: number, under = Infinity): Action[] | null {
+  if (!isNewLand(s)) return null;
+  const o = Object.values(s.offers).find(x => x.by === ch.id && x.side === 'sell' && x.item === item && x.unitPrice <= under), a: Action | null = o ? { type: 'take_offer', offerId: o.id, qty: Math.min(want, o.qty) } : null;
+  return a && affords(s, ch, a) ? [a] : null;
+}
+/** As many as they want and can pay for, with the walk there and the fee. Their own come first, unless they ask more for them. */
 function buy(s: WorldState, ch: Character, o: Offer, want: number): Action[] {
+  const mine = takeBack(s, ch, o.item, want, o.unitPrice); if (mine) return mine;
   const some = (qty: number): Action => ({ type: 'take_offer', offerId: o.id, qty });
   return [some(Math.max(1, mostOf(s, ch, Math.min(want, o.qty, o.unitPrice > 0 ? Math.floor(ch.coins / o.unitPrice) : want), some)))];
 }
@@ -362,7 +371,9 @@ const toUse = (s: WorldState, ch: Character, item: string): number => {
 };
 function firewood(s: WorldState, ch: Character): Action[] | null {
   const h = hourOf(s.tick); if (h < NOON || h >= 21 || !lacksFuel(s, ch)) return null;
-  const o = ch.coins >= BROKE ? cheapest(s, ch, FUEL) : undefined; if (o && o.unitPrice <= Math.max(LOG_WORTH, ch.coins * OF_PURSE)) return buy(s, ch, o, o.unitPrice <= LOG_WORTH ? LOGS : 1);
+  const o = ch.coins >= BROKE ? cheapest(s, ch, FUEL) : undefined; if (o && o.unitPrice <= Math.max(LOG_WORTH, ch.coins * OF_PURSE)) return buy(s, ch, o, o.unitPrice <= LOG_WORTH && !products(s, ch).includes(FUEL) ? LOGS : 1);
+  // Who sells wood for a living would only put the rest up again.
+  const back = takeBack(s, ch, FUEL, products(s, ch).includes(FUEL) ? 1 : LOGS); if (back) return back;
   const n = (ch.illUntil ?? ch.hurtUntil) === undefined ? open(s, ch, x => own(s.rules.nodes, x.kind)?.item === FUEL && nearHouses(s, x.pos) && !spokenFor(s, ch, x)) : undefined;
   return n ? gatherAt(n, LOGS) : null;
 }
@@ -447,17 +458,37 @@ function oddJob(s: WorldState, ch: Character): Action[] | null {
 
 /** Something that anyone can gather counts as dear at this many times what it once cost. */
 const DEAR = 1.5, MODEST = 100, ENOUGH_HANDS = 2, LOAD_TO_SELL = 6;
+/** What others ask for it at least, whether or not one could pay that. Infinity where nobody sells any. */
+const asked = (s: WorldState, ch: Character, item: string): number => forSale(s, item).reduce((p, o) => (o.by === ch.id ? p : Math.min(p, o.unitPrice)), Infinity);
 /** What the cheapest seller asks for something that has become dear and that they do not live by. Null if it is not. */
-function dearPrice(s: WorldState, ch: Character, item: string): number | null {
-  const o = products(s, ch).includes(item) ? undefined : cheapest(s, ch, item), usual = own(FIRST_PRICE, item) ?? 5;
-  return o && o.unitPrice >= usual * DEAR ? o.unitPrice : null;
+function dearPrice(s: WorldState, ch: Character, item: string, times = DEAR): number | null {
+  const price = products(s, ch).includes(item) ? Infinity : asked(s, ch, item);
+  return price < Infinity && price >= (own(FIRST_PRICE, item) ?? 5) * times ? price : null;
+}
+/** Bread and the like can be made by hand as well, slowly. That pays if it has become dear by this much and leaves this much over what goes into it. */
+const HAND_DEAR = 1.25, HAND_PAY = 3, HAND_LOAD = 3;
+const byHand = (s: WorldState): [string, WorldState['rules']['recipes'][string]][] => Object.entries(s.rules.recipes).filter(([, r]) => r.building === null);
+/** Makes something dear by hand, or first gets what goes into it: taken back from the market, or bought. */
+function handwork(s: WorldState, ch: Character): Action[] | null {
+  for (const [recipe, r] of byHand(s)) {
+    const price = listed(s, ch, r.out) > 0 ? null : dearPrice(s, ch, r.out, HAND_DEAR); if (price === null) continue;
+    const worth = (i: string): number => { const p = Math.min(asked(s, ch, i), ...Object.values(s.offers).filter(o => o.by === ch.id && o.side === 'sell' && o.item === i).map(o => o.unitPrice)); return p < Infinity ? p : own(FIRST_PRICE, i) ?? 5; };
+    if ((price - 1) * r.qty < Object.entries(r.in).reduce((n, [i, k]) => n + k * worth(i), 0) * MARGIN + HAND_PAY) continue;
+    let hands = 0; for (const id in s.characters) { const c = s.characters[id]!; if (c !== ch && [c.current?.action, ...c.plan].some(a => a?.type === 'craft' && a.recipe === recipe)) hands++; }
+    if (hands >= ENOUGH_HANDS) continue;
+    const short = Object.entries(r.in).find(([i, n]) => toUse(s, ch, i) < n); if (!short) { const a: Action = { type: 'craft', recipe, targetId: null }; if (willing(s, ch, a)) return [a]; continue; }
+    const o = cheapest(s, ch, short[0]), get = takeBack(s, ch, short[0], short[1] * HAND_LOAD) ?? (o ? buy(s, ch, o, short[1] * HAND_LOAD) : null);
+    if (get?.every(a => willing(s, ch, a))) return get;
+  }
+  return null;
 }
 /** Those of modest means who have a load of something dear sell it for a coin less than the others. */
 function undercut(s: WorldState, ch: Character): Action[] | null {
   if (!isNewLand(s) || !has(s, 'market') || ch.coins >= MODEST) return null;
-  for (const item of new Set(Object.values(s.rules.nodes).map(n => n.item))) {
-    const price = dearPrice(s, ch, item), n = spareOf(s, ch, item);
-    if (price !== null && n >= LOAD_TO_SELL - 1 && listed(s, ch, item) === 0) return [{ type: 'post_offer', side: 'sell', item, qty: n, unitPrice: price - 1 }];
+  const made = new Set(byHand(s).map(([, r]) => r.out));
+  for (const item of new Set([...Object.values(s.rules.nodes).map(n => n.item), ...made])) {
+    const price = dearPrice(s, ch, item, made.has(item) ? HAND_DEAR : DEAR), n = spareOf(s, ch, item);
+    if (price !== null && n >= (own(SLOW, item) ? 1 : made.has(item) ? HAND_LOAD : LOAD_TO_SELL - 1) && listed(s, ch, item) === 0) { const a: Action = { type: 'post_offer', side: 'sell', item, qty: n, unitPrice: price - 1 }; if (affords(s, ch, a)) return [a]; }
   }
   return null;
 }
@@ -470,7 +501,7 @@ function sideline(s: WorldState, ch: Character): Action[] | null {
     const n = hands < ENOUGH_HANDS ? open(s, ch, x => own(s.rules.nodes, x.kind)?.item === item && x.amount >= SPARED && !spokenFor(s, ch, x)) : undefined;
     if (n) return gatherAt(n, 4);
   }
-  return null;
+  return handwork(s, ch);
 }
 
 /** What is wanted on the board, in towns that begin with nothing: in the others the habits of old are kept. The best paid comes first. */

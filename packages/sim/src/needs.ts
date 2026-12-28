@@ -18,13 +18,23 @@ const begun = (s: WorldState, kind: string): boolean => Object.values(s.building
 const NIGHTS = 3, PATIENCE = 5, STUCK = 3;
 const patience = (ch: Character): number => NIGHTS + (Number(ch.id.slice(1)) * 7) % PATIENCE;
 /** For each trade: what it would build, the trouble that calls for it, and how much of it. */
-const TRADES: Record<string, [kind: string, trouble: string, times: number, why: (n: number) => string]> = {
+type Ground = [kind: string, trouble: string, times: number, why: (n: number) => string];
+const TRADES: Record<string, Ground> = {
   carpenter: ['workshop', 'plank_by_hand', 10, n => `${n} planks were split by hand, each taking far too long`],
   miller: ['mill', 'bread_by_hand', 4, n => `grain was ground between stones ${n} times`],
   baker: ['bakery', 'bread_by_hand', 6, n => `bread was baked over open fires ${n} times`],
   cook: ['inn', 'cold_meal', 25, n => `${n} meals were eaten raw and cold`],
   healer: ['healer', 'untreated', 2, n => `${n} times somebody lay ill or hurt and there was nothing to give them`],
 };
+/** Where there is bread for everybody nobody eats raw things, but nobody has anything else either. */
+const DULL: Ground = ['inn', 'same_meal', 100, n => `${n} times somebody had the same to eat as the time before`];
+const GROUNDS: Ground[] = [...Object.values(TRADES), DULL];
+/** The first thing that went badly often enough to call for a building of this kind. */
+function called(s: WorldState, kind: string): string | null {
+  if (begun(s, kind)) return null;
+  for (const [k, trouble, times, why] of GROUNDS) if (k === kind) { const n = together(s, trouble); if (n >= times) return why(n); }
+  return null;
+}
 
 const badNights = (nights: number, wet: number): string => `${nights} bad nights in a hut${wet ? `, ${wet} of them with the rain coming in` : ''}`;
 const noMarket = (stuck: number): string => `${stuck} people have goods and nowhere to sell them`;
@@ -34,7 +44,7 @@ export function lacks(s: WorldState): string[] {
   if (!isNewLand(s)) return [];
   const stuck = people(s, 'unsold'), nights = together(s, 'rough_night');
   return [...(stuck > 0 && !begun(s, 'market') ? [noMarket(stuck)] : []), ...(nights > 0 ? [badNights(nights, together(s, 'wet_night'))] : []),
-    ...Object.values(TRADES).flatMap(([kind, trouble, , why]) => { const n = together(s, trouble); return n > 0 && !begun(s, kind) ? [why(n)] : []; })];
+    ...GROUNDS.flatMap(([kind, trouble, , why]) => { const n = together(s, trouble); return n > 0 && !begun(s, kind) ? [why(n)] : []; })];
 }
 
 const HOMELESS = 'they have no home of their own';
@@ -50,9 +60,8 @@ export function reasonToBuild(s: WorldState, ch: Character): Reason | null {
   if (nights + wet >= patience(ch) && own(s.buildings, ch.homeId)?.kind === 'hut') return { kind: 'house', why: badNights(nights, wet) };
   if (own(s.buildings, ch.homeId)?.ownerId !== ch.id) return { kind: 'house', why: HOMELESS };
   const t = own(TRADES, ch.job);
-  if (!t || begun(s, t[0])) return null;
-  const n = together(s, t[1]);
-  return n >= t[2] ? { kind: t[0], why: t[3](n) } : null;
+  const why = t ? called(s, t[0]) : null;
+  return t && why ? { kind: t[0], why } : null;
 }
 /**
  * Why a building of this kind is called for, as it really happened, whoever wants to begin it. Null if nothing calls for it.
@@ -67,10 +76,7 @@ export function causeFor(s: WorldState, ch: Character, kind: string): string | n
     return kind === 'house' && home.kind === 'hut' && nights + wet >= NIGHTS ? badNights(nights, wet) : null;
   }
   if (kind === 'market') { const stuck = people(s, 'unsold'); return stuck >= STUCK && !begun(s, kind) ? noMarket(stuck) : null; }
-  const t = Object.values(TRADES).find(x => x[0] === kind);
-  if (!t) return undefined;
-  const n = together(s, t[1]);
-  return n >= t[2] && !begun(s, kind) ? t[3](n) : null;
+  return GROUNDS.some(x => x[0] === kind) ? called(s, kind) : undefined;
 }
 /** What someone is in the middle of building, or is needed for: their own site, or a market when they have goods to sell. */
 export function siteOf(s: WorldState, ch: Character): Building | undefined {
@@ -85,7 +91,7 @@ export function whyPlan(s: WorldState, use: AreaUse): string | null {
   if (use === 'farms') { const n = new Set(Object.values(s.nodes).flatMap(x => (x.kind === 'field' && x.ownerId ? [x.ownerId] : []))).size; return n >= 2 ? `${n} people have fields, and anybody may build right beside them` : null; }
   if (use === 'homes') { const n = Object.values(s.characters).filter(c => !c.lodged && (own(s.buildings, c.homeId)?.ownerId !== c.id || s.buildings[c.homeId!]!.kind === 'hut')).length; return n >= STUCK ? `${n} people live in huts or have no home of their own` : null; }
   if (use === 'square') { const stuck = people(s, 'unsold'); return Object.values(s.buildings).some(b => b.kind === 'market' && !b.site) ? 'everyone comes to the market, and anything may be built against it' : begun(s, 'market') ? 'a market is being built, and it needs free ground around it' : stuck >= STUCK ? noMarket(stuck) : null; }
-  for (const [kind, trouble, times, why] of Object.values(TRADES)) if (WORKS.includes(kind) && !begun(s, kind)) { const n = together(s, trouble); if (n >= times) return why(n); }
+  for (const kind of WORKS) { const why = called(s, kind); if (why) return why; }
   return null;
 }
 const WORKS = ['workshop', 'mill', 'bakery'];

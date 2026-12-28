@@ -1,5 +1,5 @@
 import { own, type Action, type ActionError, type Character, type Id, type WorldEvent, type WorldState } from '@metaville/shared';
-import { CATCH, actionError, applyTick, cloneState, countItem, createItem, feeFor, holderOf, interrupt, moveCoins, pursesThere } from '@metaville/sim';
+import { CATCH, actionError, applyTick, cloneState, countItem, createItem, feeFor, holderOf, interrupt, moveCoins } from '@metaville/sim';
 
 /** How much of a plan is looked ahead at. They think again long before that. */
 const AHEAD = 3000;
@@ -44,9 +44,13 @@ export class Rehearsal {
     if (a.type === 'sleep') {
       const no = actionError(this.s, this.id, a); if (no) return no;
       if (!this.over) { this.over = true; this.left = LATER; }
-      // The night itself is passed over, but the way to bed and what a law asks for sleeping are paid.
-      const me = this.me, there = Math.max(...pursesThere(this.s, me, a)); moveCoins(this.s, holderOf(me), { kind: 'treasury' }, me.coins - there); moveCoins(this.s, holderOf(me), { kind: 'treasury' }, Math.min(me.coins, feeFor(this.s, this.id, a)));
-      return null;
+      // They really go to bed, and what comes next begins there. Only the night itself is passed over.
+      this.me.lastError = null;
+      for (let first = true; this.me.status === 'awake' && (first || this.me.current); first = false) { this.next(first ? [a] : undefined); if (this.lost) return null; if (this.me.lastError) return this.me.lastError; }
+      const me = this.me; me.status = 'awake'; me.current = null; me.needs.energy = 100;
+      // What a law asks for sleeping is due on waking. Who cannot pay it then does nothing more of what they planned.
+      const fee = feeFor(this.s, this.id, a); if (me.coins < fee) return 'no_coins';
+      moveCoins(this.s, holderOf(me), { kind: 'treasury' }, fee); return null;
     }
     const prey = a.type === 'hunt' ? own(this.s.rules.species, own(this.s.creatures, a.targetId)?.species) : undefined; let caught = false;
     this.me.lastError = null;

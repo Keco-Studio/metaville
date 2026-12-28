@@ -47,3 +47,18 @@ test('late in the day nobody makes a plank of the log for tonight; earlier there
     for (const [i, n] of [['tool', 1], ['wood', wood]] as const) createItem(s, { kind: 'character', id: c.id }, i, n); c.job = 'idler'; s.tick = hour * 3000; s.offers.o900 = { id: 'o900', by: rich.id, side: 'buy', item: 'plank', qty: 1, unitPrice: 7, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; return routinePlan(s, c.id)[0]!; };
   const plank = { type: 'craft', recipe: 'plank_by_hand' }; expect(at(9, 2)).toMatchObject(plank); expect(at(18, 2)).not.toMatchObject(plank); expect(at(18, 3)).toMatchObject(plank);
 });
+// Juno bought three logs of Dov's and Dov three of Juno's within four moments, at three coins each, and both had plenty of their own at the market.
+test('what they have up for sale themselves is taken back sooner than the same is bought, unless another asks less', () => {
+  const scene = (mine: number, theirs: number, qty: number, coins = 90, job = 'idler') => {
+    const { s, c } = night(0), by = Object.values(s.characters)[4]!, b = Object.values(s.buildings)[0]!; s.tick = 14 * 3000; c.driver = 'routine'; c.job = job; c.plan = []; c.needs = { fed: 100, energy: 100, health: 100 }; createItem(s, { kind: 'character', id: c.id }, 'tool', 1); for (const id in s.nodes) if (s.nodes[id]!.ownerId === c.id) delete s.nodes[id];
+    s.buildings.b900 = { ...b, id: 'b900', kind: 'market', ownerId: null, pos: { x: b.pos.x + 8, y: b.pos.y } }; s.ledger.coins += coins - c.coins; c.coins = coins;
+    for (const [id, who, n, unitPrice] of [['o900', by.id, 9, theirs], ['o901', c.id, qty, mine]] as const) { s.offers[id] = { id, by: who, side: 'sell', item: 'wood', qty: n, unitPrice, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(s, { kind: 'offer', id }, 'wood', n); } s.nextId += 2;
+    return { s, c, first: () => routinePlan(s, c.id)[0]! };
+  };
+  expect(scene(3, 3, 9).first()).toEqual({ type: 'take_offer', offerId: 'o901', qty: 3 }); expect(scene(5, 6, 9).first()).toMatchObject({ offerId: 'o901' }); expect(scene(5, 3, 9).first()).toMatchObject({ offerId: 'o900' });
+  expect(scene(3, 3, 1).first()).toEqual({ type: 'take_offer', offerId: 'o901', qty: 1 }); expect(scene(3, 3, 9, 0).first()).toMatchObject({ offerId: 'o901' });
+  // Who sells wood for a living takes one for tonight, and does not put the rest up again.
+  expect(scene(3, 3, 9, 90, 'woodcutter').first()).toEqual({ type: 'take_offer', offerId: 'o901', qty: 1 });
+  // Sold while they were on their way: nothing is lost, and they look again.
+  const t = scene(3, 3, 9); for (let i = 0; i < 700 && !t.c.current; i++) applyTick(t.s, []); expect(t.c.current?.action).toMatchObject({ offerId: 'o901' }); const o = t.s.offers.o901!; o.items = []; delete t.s.offers.o901; t.s.ledger.items.wood! -= 9; const was = t.c.coins; for (let i = 0; i < 3000 && logs(t.s, t.c) === 0; i++) applyTick(t.s, []); expect(logs(t.s, t.c)).toBeGreaterThan(0); expect(t.c.coins).toBeLessThanOrEqual(was);
+});
