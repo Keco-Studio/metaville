@@ -15,11 +15,11 @@ const isOwnShop = (s: WorldState, b: Building): boolean => b.ownerId !== null &&
 const marketOf = (s: WorldState, ch: Character): Building | undefined => Object.values(s.buildings).filter(b => b.kind === 'market' && (isNewLand(s) ? usable(s, b) : !b.site)).sort((a, b) => distance(ch.pos, footprint(s.rules, a)) - distance(ch.pos, footprint(s.rules, b)))[0];
 /** Where this person puts up what they sell: at their own place, or else at the market. */
 export const shopFor = (s: WorldState, ch: Character): Building | undefined => (isNewLand(s) ? Object.values(s.buildings).find(b => b.ownerId === ch.id && isOwnShop(s, b)) : undefined) ?? marketOf(s, ch);
-/** Where an offer is. Orders hang at the market, and so does whatever was in a shop that is no more. */
+/** Where an offer is. What the town bought for somebody waits where it was bought. Orders hang at the market, and so does whatever was in a shop that is no more. */
 export function shopOf(s: WorldState, o: Offer, ch: Character): Building | undefined {
-  const b = own(s.buildings, o.shop ?? null); return o.side === 'sell' && b && b.kind !== 'market' && b.ownerId === o.by && isOwnShop(s, b) ? b : marketOf(s, ch);
+  const b = own(s.buildings, o.shop ?? null); return b && (o.side === 'kept' || (o.side === 'sell' && b.kind !== 'market' && b.ownerId === o.by && isOwnShop(s, b))) ? b : marketOf(s, ch);
 }
-const isThere = (s: WorldState, c: Character, b: Building): boolean => c.status === 'awake' && !c.lodged && c.current?.phase !== 'walking' && distance(c.pos, footprint(s.rules, b)) <= 1;
+export const isThere = (s: WorldState, c: Character, b: Building): boolean => c.status === 'awake' && !c.lodged && c.current?.phase !== 'walking' && distance(c.pos, footprint(s.rules, b)) <= 1;
 /** Whether they are in there now to sell what others have made. */
 export const keeps = (s: WorldState, c: Character, b: Building): boolean => {
   const a = c.current?.phase === 'doing' ? c.current.action : undefined;

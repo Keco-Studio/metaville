@@ -36,7 +36,7 @@ export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): s
     case 'gave': return `${a} gave ${b} ${some(d.qty, d.item)}`;
     case 'hired': return `${a} hired ${b} for ${coins(d.wage)}`;
     case 'worked': return `${a} finished work for ${b} and earned ${coins(d.wage)}`;
-    case 'town_bought': return `The town bought ${some(d.qty, d.item)} from ${a} for ${coins(d.total)}${d.use === 'repair' ? ', for repairs' : ` and gave ${Number(d.qty) === 1 ? 'it' : 'them'} to ${b}`}`;
+    case 'town_bought': return `The town bought ${some(d.qty, d.item)} from ${a} for ${coins(d.total)}${d.use === 'repair' ? ', for repairs' : d.kept ? ` for ${b}, who can come for ${Number(d.qty) === 1 ? 'it' : 'them'}` : ` and gave ${Number(d.qty) === 1 ? 'it' : 'them'} to ${b}`}`;
     case 'public_work': return `${a} fixed up the town ${place(d.kind)} for ${coins(d.wage)}`;
     case 'office_open': return d.by === 'vote' ? `The town is to choose a ${d.office}` : `A ${d.office} is to be drawn by lot`;
     case 'office_closed': return `There is no ${d.office} any more`;
@@ -234,7 +234,7 @@ export function showDetail(d: Detail | null, doing: string, name: (id: Id | unde
       return row;
     }),
     el('p', `Carrying: ${[...goods].map(([i, n]) => some(n, i)).join(', ') || 'nothing'}`),
-    ...(d.waiting?.length ? [el('p', `Ordered, and waiting at the market: ${d.waiting.map(w => some(w.qty, w.item)).join(', ')}`)] : []),
+    ...(d.waiting ?? []).map(w => el('p', `${w.gift ? 'Paid for by the town' : 'Ordered'}, and waiting at the ${w.at}: ${some(w.qty, w.item)}`)),
     el('p', coins(c.coins)),
     ...(c.thought && c.driver === 'ai' ? [thought] : []),
     ...c.goals.slice(0, 2).map(g => el('p', `Wants to ${g.charAt(0).toLowerCase()}${g.slice(1)}`)),

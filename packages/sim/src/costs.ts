@@ -10,8 +10,12 @@ function guarded<T>(fallback: T, fn: () => T): T {
 }
 export const number = (c: RuleContext, e: Expr): number => guarded(0, () => evalExpr({ ...c, work: { left: RULE_WORK } }, e));
 export const allowed = (c: RuleContext, x: Cond): boolean => guarded(false, () => evalCond({ ...c, work: { left: RULE_WORK } }, x));
+/** Whether this is fetching what the town has paid for on their behalf. That is for those with nothing, so neither the way there nor the deed costs them anything. */
+export function isGift(s: WorldState, id: Id | undefined, a: { type: ActionName }): boolean {
+  const o = a.type === 'take_offer' ? own(s.offers, (a as Extract<Action, { type: 'take_offer' }>).offerId) : undefined; return o?.side === 'kept' && o.gift === true && o.by === id;
+}
 /** What a deed costs under the laws in force: whole coins, and never less than none. */
-export const price = (c: RuleContext, a: { type: ActionName }): number => Math.max(0, Math.floor(number(c, c.state.rules.actions[a.type].coins)));
+export const price = (c: RuleContext, a: { type: ActionName }): number => isGift(c.state, c.actorId, a) ? 0 : Math.max(0, Math.floor(number(c, c.state.rules.actions[a.type].coins)));
 
 /** `small` marks what habit says to pass the time. Nobody can ask for it: what comes in from outside has no such field, so whatever a person or an AI says, they mean, in whatever words. */
 export type Talk = Extract<Action, { type: 'talk' }> & { small?: true };

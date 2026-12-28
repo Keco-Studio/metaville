@@ -424,7 +424,7 @@ function market(s: WorldState, me: Character): string {
     ...best(others.filter(o => o.side === 'sell'), 1).slice(0, SELL).map(o => { const n = Math.floor(me.coins / o.unitPrice); return `For sale, ${line(o)}${!useful(s, me, o.item) ? ', no use to you' : enough(s, me, o.item) ? ', you have plenty' : o.item === 'medicine' && sound && countItem(s, holderOf(me), o.item) > 0 ? ', you carry some already' : n >= o.qty ? '' : n > 0 ? `, you can pay for ${n}` : ', too dear'}`; }),
     stall && `Nobody sells at the market stall. You could, for a tenth of what is sold: {"type":"wait","ticks":1200,"shopId":"${stall.id}"}`,
     ...best(others.filter(o => o.side === 'buy'), -1).slice(0, BUY).map(o => `Wanted, ${line(o)}`),
-    ...waits.slice(0, 4).map(o => `Your ${o.qty} ${o.item} has come and waits for you at the market: {"type":"take_offer","offerId":"${o.id}","qty":${o.qty}}`),
+    ...waits.slice(0, 4).map(o => `${o.gift ? 'The town paid for' : 'Your'} ${o.qty} ${o.item}${o.gift ? ', which' : ' has come and'} waits for you at the ${kindName(shopOf(s, o, me)?.kind ?? 'market')}: {"type":"take_offer","offerId":"${o.id}","qty":${o.qty}}`),
     own.length > 0 && `Yours: ${own.slice(0, 6).map(o => `${o.id} ${o.side === 'sell' ? 'selling' : 'buying'} ${o.qty} ${o.item} at ${o.unitPrice}`).join(', ')}. Post again at a new price, or take_offer to take it back.`,
     prices.length > 0 && `Sold lately for: ${prices.join(', ')}`,
   ]);

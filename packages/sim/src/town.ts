@@ -1,12 +1,13 @@
 import { TICKS_PER_HOUR, dayOf, hourOf, own, type Character, type Id, type Offer, type WorldEvent, type WorldState } from '@metaville/shared';
-import { mostOf } from './actions';
+import { canCome, mostOf } from './actions';
 import { note } from './effects';
 import { RULE_WORK, num, type RuleContext } from './expr';
 import { countItem, destroyItem, moveCoins, moveItem } from './inventory';
-import { overCounter, recentPrice } from './market';
+import { overCounter, putBy, recentPrice, thinkAgain } from './market';
 import { isNewLand } from './needs';
 import { RESERVE } from './principles';
-import { sellerOf, shopOf } from './shops';
+import { isThere, sellerOf, shopOf } from './shops';
+import { footprint } from './path';
 import { mendsWith } from './trades';
 
 /** How much of what the town keeps back is there even for the sick, what counts as poor and as well off, and what it pays for a thing nobody has sold lately. */
@@ -32,23 +33,29 @@ export function townBuys(c: RuleContext): void {
   const now = isNewLand(s), today = dayOf(s.tick), first = !now || s.shopping?.day !== today; if (now && first) s.shopping = { day: today, spent: 0, done: [] };
   const done = (what: string): boolean => now && s.shopping!.done.includes(what), did = (what: string, n: number): number => { if (now && n > 0) s.shopping!.done.push(what); return n; };
   let left = share > 0 ? Math.max(0, s.treasury - LAST) : 0;
-  const people = Object.values(s.characters).filter(p => !p.lodged && p.status !== 'collapsed');
+  // Guests have their own purse, and are gone before they could come for anything.
+  const people = Object.values(s.characters).filter(p => !p.lodged && !(now && p.visit) && p.status !== 'collapsed');
   /** Whether somebody is there to sell it now. */
   const onSale = (o: Offer): boolean => { const by = own(s.characters, o.by); return o.side === 'sell' && (!now || (!!by && sellerOf(s, o, by) !== undefined)); };
-  const holds = (p: Character, item: string): number => countItem(s, { kind: 'character', id: p.id }, item);
+  /** What they have, and what waits for them. */
+  const holds = (p: Character, item: string): number => countItem(s, { kind: 'character', id: p.id }, item) + Object.values(s.offers).reduce((n, o) => (o.side === 'kept' && o.by === p.id && o.item === item ? n + o.qty : n), 0);
   const buy = (items: string[], most: number, use: string, to?: Id): number => {
     const seller = (o: Offer): Character | undefined => own(s.characters, o.by);
     const fair = (o: Offer): boolean => o.unitPrice <= Math.max(MOST, (recentPrice(s, o.item) ?? 0) * 1.5) && o.unitPrice <= left;
+    const canHave = (o: Offer): boolean => { const b = now && to ? shopOf(s, o, seller(o)!) : undefined, p = to ? s.characters[to]! : undefined; return !b || !p || isThere(s, p, b) || canCome(s, p, o, footprint(s.rules, b)); };
     // The poorest seller first: this is also how the town helps those whose trade goes badly. But there may be one healer only, and the sick cannot wait for a poorer one.
     const o = Object.values(s.offers).filter(x => items.includes(x.item) && x.by !== to && onSale(x) && (use === 'sick' || (seller(x)?.coins ?? WELL_OFF) < WELL_OFF) && fair(x))
-      .sort((a, b) => seller(a)!.coins - seller(b)!.coins || a.unitPrice - b.unitPrice)[0];
+      .sort((a, b) => seller(a)!.coins - seller(b)!.coins || a.unitPrice - b.unitPrice).find(canHave);
     if (!o) return 0;
     const qty = Math.min(most, o.qty, Math.floor(left / Math.max(1, o.unitPrice))), total = qty * o.unitPrice, held = { kind: 'offer' as const, id: o.id }, shop = now ? shopOf(s, o, seller(o)!) : undefined, keeper = shop && sellerOf(s, o, seller(o)!);
-    if (to) moveItem(s, held, { kind: 'character', id: to }, o.item, qty); else destroyItem(s, held, o.item, qty);
+    // Nobody carries it across the town: whoever is not at that counter comes for it.
+    const stays = shop && to && !isThere(s, s.characters[to]!, shop) ? shop.id : undefined;
+    if (now && to && !stays) thinkAgain(s, s.characters[to]!, o.item);
+    if (to) moveItem(s, held, stays ? putBy(s, to, o.item, qty, o.unitPrice, stays) : { kind: 'character', id: to }, o.item, qty); else destroyItem(s, held, o.item, qty);
     moveCoins(s, { kind: 'treasury' }, { kind: 'character', id: o.by }, total);
     o.qty -= qty; o.sold = (o.sold ?? 0) + qty; left -= total;
     if (o.qty === 0) delete s.offers[o.id];
-    note({ ...c, actorId: o.by, ...(to ? { targetId: to } : {}) }, 'town_bought', { item: o.item, qty, total, use, ...(shop ? overCounter(s, o, shop, keeper, total) : {}) });
+    note({ ...c, actorId: o.by, ...(to ? { targetId: to } : {}) }, 'town_bought', { item: o.item, qty, total, use, ...(stays ? { kept: 1 } : {}), ...(shop ? overCounter(s, o, shop, keeper, total) : {}) });
     return qty;
   };
   // Asked anew for each: the cheapest may have gone to the one before.

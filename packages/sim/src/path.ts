@@ -184,3 +184,10 @@ export function findPath(s: WorldState, from: Pos, to: Pos, adjacent: boolean): 
   const b = Object.values(s.buildings).find(x => distance(to, footprint(s.rules, x)) === 0);
   return pathTo(s, from, b ? footprint(s.rules, b) : tile(to), 1);
 }
+
+/** A free tile next to a building, below it if possible. */
+export function beside(s: WorldState, r: Rect): Pos | undefined {
+  for (let y = r.y + r.h; y >= r.y - 1; y--) for (let x = r.x + r.w; x >= r.x - 1; x--)
+    if (distance({ x, y }, r) === 1 && isWalkable(s, { x, y })) return { x, y };
+  return undefined;
+}

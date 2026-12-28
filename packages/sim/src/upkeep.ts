@@ -7,7 +7,8 @@ import { HOLDS, ONE_IN, PIECES, homeCold, setPiece, usefulIn } from './furnish';
 import { burnOut, chill, stoke } from './hearth';
 import { breed } from './beasts';
 import { growthFactor } from './nature';
-import { distance, footprint, isWalkable, type Rect } from './path';
+import { beside, distance, footprint } from './path';
+export { beside };
 import { next } from './rng';
 import { isWet } from './shelter';
 import { mend } from './sickbed';
@@ -171,9 +172,3 @@ function revive(s: WorldState, events: WorldEvent[], ch: Character): void {
   note(context(s, events, ch.id), 'recovered');
 }
 
-/** A free tile next to a building, below it if possible. */
-export function beside(s: WorldState, r: Rect): Pos | undefined {
-  for (let y = r.y + r.h; y >= r.y - 1; y--) for (let x = r.x + r.w; x >= r.x - 1; x--)
-    if (distance({ x, y }, r) === 1 && isWalkable(s, { x, y })) return { x, y };
-  return undefined;
-}

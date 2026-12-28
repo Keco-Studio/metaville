@@ -84,12 +84,14 @@ export type Creature = { id: Id; species: string; pos: Pos; ownerId: Id | null; 
 /** `day` is when it was dropped. */
 export type Pile = { id: Id; pos: Pos; items: Stack[]; day: number };
 export type Offer = {
-  id: Id; by: Id; /** Kept: they ordered it, it has been paid for and brought, and waits at the market until they come for it. */ side: 'sell' | 'buy' | 'kept'; item: string; qty: number; unitPrice: number;
+  id: Id; by: Id; /** Kept: it has been paid for, and waits at that counter until they come for it. They ordered it, or the town bought it for them. */ side: 'sell' | 'buy' | 'kept'; item: string; qty: number; unitPrice: number;
   items: Stack[]; coins: number; postedTick: number; expiresTick: number;
   /** How many have gone already. */
   sold?: number;
   /** The building it is sold in. Older offers are at the market. */
   shop?: Id;
+  /** The town has paid for it. */
+  gift?: true;
 };
 export type Bundle = { item: string | null; qty: number; coins: number };
 export type Proposal = {

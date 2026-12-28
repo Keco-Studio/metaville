@@ -1,6 +1,6 @@
 import type { MemoryStore } from '@metaville/minds';
 import { pastime, whereto } from './pastime';
-import { countItem, distance, footprint, holderOf, inSickbed, jobSite, shelterOf, shopFronts, sickbed, tile, WORK_TICKS } from '@metaville/sim';
+import { countItem, distance, footprint, holderOf, inSickbed, jobSite, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS } from '@metaville/sim';
 import { AREA_NAMES, own, type Action, type Character, type CharacterView, type Detail, type Place, type WorldState } from '@metaville/shared';
 
 /** How near two people are when they talk. */
@@ -41,7 +41,7 @@ export function detailOf(s: WorldState, c: Character, book: MemoryStore): Detail
   const { id, name, job, driver, status, needs, items, coins, skills, goals, thought } = c;
   return {
     character: { id, name, job, driver, status, needs, items, coins, skills, goals, thought, ...(c.illUntil !== undefined ? { ill: true as const } : {}), ...(c.hurtUntil !== undefined ? { hurt: true as const } : {}) },
-    plan: intentions(s, c), waiting: Object.values(s.offers).flatMap(o => (o.side === 'kept' && o.by === id ? [{ item: o.item, qty: o.qty }] : [])),
+    plan: intentions(s, c), waiting: Object.values(s.offers).flatMap(o => { if (o.side !== 'kept' || o.by !== id) return []; const kind = shopOf(s, o, c)?.kind ?? 'market'; return [{ item: o.item, qty: o.qty, at: (own(s.rules.buildings, kind)?.name ?? kind).toLowerCase(), ...(o.gift ? { gift: true as const } : {}) }]; }),
     feelings: Object.entries(c.relationships).flatMap(([who, n]) => { const other = own(s.characters, who); return other && Math.abs(n) >= 8 ? [{ n, name: other.name }] : []; })
       .sort((a, b) => Math.abs(b.n) - Math.abs(a.n)).slice(0, FEELINGS).map(x => ({ name: x.name, how: feeling(x.n) })),
     // Days that no AI wrote about are notes for its next thought ("You sold..."), not a diary. The events say the same.
@@ -95,7 +95,7 @@ function describe(s: WorldState, a: Action, by?: string, /** How often they go t
     case 'take_offer': {
       const o = own(s.offers, a.offerId), x = some(o?.item, a.qty);
       if (!o) return ['see what is at the market', 'looking over the market'];
-      if (o.side === 'kept') return [`fetch ${x} they ordered`, `fetching ${x} they ordered`];
+      if (o.side === 'kept') { const why = o.gift ? 'the town paid for' : 'they ordered'; return [`fetch ${x} ${why}`, `fetching ${x} ${why}`]; }
       if (o.by === by) return [`take back ${x}`, `taking back ${x}`];
       return o.side === 'buy' ? [`sell ${x}`, `selling ${x}`] : [`buy ${x}`, `buying ${x}`];
     }

@@ -100,7 +100,11 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
     if (r?.feeds || r?.heals) add('bag', (r.feeds ? 'Eat ' : 'Use ') + r.name, { type: 'eat', item });
   }
   const board = Object.values(s.buildings).find(b => b.kind === 'market' && !b.site), mine = shopFor(s, c), nearBy = (b: Building): boolean => distance(c.pos, footprint(s.rules, b)) <= 1;
-  const offer = (o: Offer): void => { if (o.side === 'kept') { if (o.by === id) add('market', 'Take the ' + o.qty + ' ' + itemName(o.item) + ' you ordered', { type: 'take_offer', offerId: o.id, qty: o.qty }); return; } add('market', (o.by === id ? 'Take back ' : o.side === 'sell' ? 'Buy ' : 'Sell ') + itemName(o.item) + ' · ' + coins(o.unitPrice) + ' each · ' + o.qty + ' left' + (isOpen(s, o, c) ? '' : ' · nobody is here to sell it'), { type: 'take_offer', offerId: o.id, qty: 1 }, 'qty'); };
+  const offer = (o: Offer): void => { if (o.side === 'kept') { if (o.by === id) add('market', 'Take the ' + o.qty + ' ' + itemName(o.item) + (o.gift ? ' the town paid for' : ' you ordered'), { type: 'take_offer', offerId: o.id, qty: o.qty }); return; } add('market', (o.by === id ? 'Take back ' : o.side === 'sell' ? 'Buy ' : 'Sell ') + itemName(o.item) + ' · ' + coins(o.unitPrice) + ' each · ' + o.qty + ' left' + (isOpen(s, o, c) ? '' : ' · nobody is here to sell it'), { type: 'take_offer', offerId: o.id, qty: 1 }, 'qty'); };
+  // The town paid for it: from anywhere they can set out for that very counter, and the way costs nothing.
+  for (const o of Object.values(s.offers)) if (o.side === 'kept' && o.gift && o.by === id) {
+    const b = shopOf(s, o, c), who = b && b.kind !== 'market' && own(s.characters, b.ownerId)?.name; if (b && !nearBy(b)) add('market', `Fetch the ${o.qty} ${itemName(o.item)} the town paid for, at the ${roomName(s, b)}${who ? ` of ${who}` : ''}`, { type: 'take_offer', offerId: o.id, qty: o.qty });
+  }
   // In a shop, what is sold there.
   for (const o of Object.values(s.offers)) { const b = shopOf(s, o, c); if (b && b !== board && nearBy(b)) offer(o); }
   for (const b of new Set([mine, board])) if (b && isNewLand(s) && nearBy(b) && !keeperOf(s, b)) add('market', b === board ? 'Keep the stall for four minutes, for a share of what is sold' : 'Keep your shop for four minutes', { type: 'wait', ticks: 1200, shopId: b.id });
@@ -111,7 +115,7 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
     for (let y = r.y - 1; y <= r.y + r.h; y++) for (let x = r.x - 1; x <= r.x + r.w; x++)
       if (distance({ x, y }, r) === 1 && isWalkable(s, { x, y })) edges.push({ x, y });
     const to = edges.sort((a, b) => far(a) - far(b))[0];
-    const waits = Object.values(s.offers).filter(o => o.side === 'kept' && o.by === id), n = waits.reduce((sum, o) => sum + o.qty, 0);
+    const waits = Object.values(s.offers).filter(o => o.side === 'kept' && !o.gift && o.by === id && (shopOf(s, o, c) ?? board) === board), n = waits.reduce((sum, o) => sum + o.qty, 0);
     if (to) add('market', 'Walk to the market' + (n > 0 ? ', where ' + waits.map(o => some(o.qty, o.item)).join(' and ') + (n > 1 ? ' wait' : ' waits') + ' for you' : ''), { type: 'move', to });
   } else if (board) {
     for (const o of Object.values(s.offers)) if ((shopOf(s, o, c) ?? board) === board) offer(o);

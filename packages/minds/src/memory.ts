@@ -13,7 +13,7 @@ export function retell(s: WorldState, e: WorldEvent, id: Id): string | null {
   switch (e.type) {
     case 'item_sold': if (d.kept) return mine ? `You left ${thing} at the market for ${them}, who had ordered it, for ${d.total} coins.` : `${them} brought ${thing} you had ordered for ${d.total} coins. It waits for you at the market.`; return mine ? `You sold ${thing} to ${them} for ${d.total} coins.` : `You bought ${thing} from ${them} for ${d.total} coins.`;
     case 'talked': if (d.hidden) return `You talked with ${them}.`; return mine ? `You said to ${them}: ${text}` : `${them} said to you: ${text}`;
-    case 'town_bought': return mine ? `The town bought ${thing} from you for ${d.total} coins.` : `The town bought ${thing} and gave it to you.`;
+    case 'town_bought': return mine ? `The town bought ${thing} from you for ${d.total} coins.` : d.kept ? `The town bought ${thing} for you. It waits for you at the ${d.at}.` : `The town bought ${thing} and gave it to you.`;
     case 'gave': return mine ? `You gave ${thing} to ${them}.` : `${them} gave you ${thing}.`;
     case 'traded': if (d.got === 'nothing') return mine ? `You gave ${them} ${d.gave}.` : `${them} gave you ${d.gave}.`;
       return `You and ${them} made a swap${d.got ? `: you gave ${mine ? d.gave : d.got} and got ${mine ? d.got : d.gave}` : ''}.`;
@@ -37,8 +37,8 @@ export function retell(s: WorldState, e: WorldEvent, id: Id): string | null {
     case 'item_eaten': return `You ate ${d.item}.`;
     case 'picked_up': return 'You picked up what lay on the ground.';
     case 'offer_posted': return `You offered to ${d.side} ${thing} at ${d.unitPrice} each.`;
-    case 'offer_withdrawn': return d.kept ? `You fetched ${thing} that you had ordered from the market.` : `You took back ${thing} from the market.`;
-    case 'offer_expired': return `Your offer of ${thing} ended without a buyer.`;
+    case 'offer_withdrawn': return d.kept ? d.gift ? `You fetched ${thing} that the town had paid for.` : `You fetched ${thing} that you had ordered from the market.` : `You took back ${thing} from the market.`;
+    case 'offer_expired': return d.kept ? `You never came for ${thing} that waited for you, and it was put on the ground beside the counter.` : `Your offer of ${thing} ended without a buyer.`;
     case 'building_built': return `You built a ${d.kind}.`;
     case 'site_marked': return `You marked out ground for a ${kindName(String(d.kind))}${d.why ? `: ${quoted(String(d.why), 120)}` : ''}.`;
     case 'site_worked': return d.stepped ? `You built on at the ${kindName(String(d.kind))}: step ${d.step} of 5.` : `You brought ${d.brought} things for the ${kindName(String(d.kind))}.`;

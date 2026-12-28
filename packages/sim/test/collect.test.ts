@@ -21,7 +21,7 @@ test('whoever stands there gets it in their hands, and in towns of old it is as 
   const t = ordered(); act(t.s, 'c1', { type: 'move', to: { x: 5, y: 6 } }); t.bring(); expect(t.fish('c1')).toBe(1); expect(t.kept()).toEqual([]); const u = ordered(false); u.bring(); expect(u.fish('c1')).toBe(1);
 });
 test('nobody orders again what already waits for them, and it is not lost when it is left for long', () => {
-  const t = ordered(); t.bring(); t.bring(); t.s.tick += 72_000 * 40; run(t.s, 5); expect(t.kept()).toEqual([]); expect(t.fish('c1')).toBe(2); expect(audit(t.s)).toEqual([]);
+  const t = ordered(); t.bring(); t.bring(); t.s.tick += 72_000 * 40; run(t.s, 5); expect(t.kept()).toEqual([]); expect(t.fish('c1')).toBe(0); expect(Object.values(t.s.piles).map(p => p.items.map(i => [i.item, i.qty]))).toEqual([[['fish', 2]]]); expect(audit(t.s)).toEqual([]);
 });
 test('nobody buys another while the one they paid for waits', () => {
   for (const [item, set] of [['medicine', 'ill'], ['bread', 'hungry'], ['tool', 'tool']] as const) {

@@ -1,6 +1,6 @@
 import { type Building, TICKS_PER_DAY, isNight, own, type Action, type ActionError, type ActionName, type Character, type Id, type Offer, type Pos, type Proposal, type WorldEvent, type WorldState } from '@metaville/shared';
 import { hunt } from './beasts';
-import { INVITE_TICKS, MARK_TICKS, makingTicks, allowed, isSmall, mayChat, number, price } from './costs';
+import { INVITE_TICKS, MARK_TICKS, makingTicks, allowed, isSmall, mayChat, number, price, isGift } from './costs';
 import { befriend, helpFactor } from './creatures';
 import { inSickbed, poorly, sickbedFor } from './sickbed';
 import { answer, oneRoof, shelterOf, spokenLately, stillSo } from './shelter';
@@ -293,7 +293,8 @@ export function earns(s: WorldState, ch: Character, o: Offer, qty: number): numb
   return total - Math.floor((total * num(s.rules, 'tax.sale_percent')) / 100) - feeFor(s, ch.id, a) - (ch.coins - Math.max(...pursesThere(s, ch, a)));
 }
 /** What is left in the purse after so many steps, each charged as it will be. Less than nothing if it runs out on the way. */
-function leftAfter(s: WorldState, ch: Character, steps: number): number {
+function leftAfter(s: WorldState, ch: Character, steps: number, goal: Action): number {
+  if (isGift(s, ch.id, goal)) return ch.coins;
   const move: Action = { type: 'move', to: ch.pos }, set = s.rules.actions.move.coins; if (set === 0) return ch.coins;
   if (typeof set === 'number') return ch.coins - steps * Math.max(0, Math.floor(set));
   let left = ch.coins; for (let i = 0; i < steps && left >= 0; i++) left -= withPurse(ch, left, () => price(context(s, [], ch, move), move)); return left;
@@ -303,7 +304,7 @@ export function pursesThere(s: WorldState, ch: Character, a: Action): number[] {
   if (s.rules.actions.move.coins === 0) return [ch.coins];
   const reach = kindOf(a).reach?.(s, ch, a); if (!reach || inPlace(ch, a, reach)) return [ch.coins];
   const steps = (direct: boolean): number => pathTo(s, ch.pos, reach.rect, reach.range, direct)?.length ?? 0, direct = steps(true), quick = mayDetour(s) ? steps(false) : direct;
-  return (quick === direct ? [direct] : [quick, direct]).map(n => leftAfter(s, ch, n));
+  return (quick === direct ? [direct] : [quick, direct]).map(n => leftAfter(s, ch, n, a));
 }
 /** The most of something they can pay for once they are there; 0 if not even one. */
 export function mostOf(s: WorldState, ch: Character, want: number, some: (qty: number) => Action, purses = pursesThere(s, ch, some(1))): number {
@@ -348,6 +349,11 @@ function refusal(c: RuleContext, ch: Character, a: Action, later = false): Actio
   if (error) return error;
   // A price may depend on the purse, so on the way there it can fall by more than the walk costs.
   return ch.coins >= due(c, ch, a) || (c.state.rules.actions.move.coins !== 0 && pursesThere(c.state, ch, a).some(left => canPayFor(c.state, ch, a, left))) ? null : 'no_coins';
+}
+/** Whether they could come here for something that is put by for them: the laws let them, and there is a way. */
+export function canCome(s: WorldState, ch: Character, o: Offer, to: Rect): boolean {
+  const lets = (a: Action): boolean => { const rule = s.rules.actions[a.type]; return rule.enabled && allowed(context(s, [], ch, a), rule.requires); };
+  return lets({ type: 'take_offer', offerId: o.id, qty: 1 }) && lets({ type: 'move', to: ch.pos }) && pathTo(s, ch.pos, to, 1) !== null;
 }
 /** The coins it takes to do it once there: the fee, and what is bought or handed over. Walking is paid for step by step instead. */
 const due = (c: RuleContext, ch: Character, a: Action): number => (a.type === 'move' ? 0 : price(c, a)) + (kindOf(a).coins?.(c.state, ch, a) ?? 0);
@@ -463,7 +469,7 @@ function step(s: WorldState, events: WorldEvent[], ch: Character, to: Pos): Acti
   if (free) { ch.pos = to; return null; }
   const a: Action = { type: 'move', to }, c = context(s, events, ch, a);
   if (!allowed(c, rule.requires)) return 'not_allowed';
-  const cost = price(c, a);
+  const cost = ch.current && isGift(s, ch.id, ch.current.action) ? 0 : price(c, a);
   if (ch.coins < cost) return 'no_coins';
   ch.pos = to;
   if (cost > 0) moveCoins(s, holderOf(ch), { kind: 'treasury' }, cost);
@@ -510,7 +516,7 @@ function approach(s: WorldState, events: WorldEvent[], ch: Character): void {
   if (cur.repaths++ >= MAX_REPATHS) return a.type === 'sleep' ? begin(s, events, ch, a) : fail(s, events, ch, 'unreachable', a);
   let path = needsRoom(a) && d === 0 ? wayOff(s, ch.pos, reach.rect) : pathTo(s, ch.pos, reach.rect, reach.range);
   // A road may be quicker and yet longer, and so is the way round a field. Where each step is paid for, whoever would have too little left for what they go there to do goes straight there.
-  if (path && mayDetour(s) && s.rules.actions.move.coins !== 0 && !(needsRoom(a) && d === 0) && !canPayFor(s, ch, a, leftAfter(s, ch, path.length))) { const direct = pathTo(s, ch.pos, reach.rect, reach.range, true); if (direct && direct.length < path.length) path = direct; }
+  if (path && mayDetour(s) && s.rules.actions.move.coins !== 0 && !(needsRoom(a) && d === 0) && !canPayFor(s, ch, a, leftAfter(s, ch, path.length, a))) { const direct = pathTo(s, ch.pos, reach.rect, reach.range, true); if (direct && direct.length < path.length) path = direct; }
   // Whoever cannot get to a bed lies down where they are.
   if (!path && a.type === 'sleep') return begin(s, events, ch, a);
   if (!path) return fail(s, events, ch, 'unreachable', a);

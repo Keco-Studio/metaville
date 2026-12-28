@@ -17,7 +17,7 @@ export function passings(e: WorldEvent): Passing[] {
     // Left at the counter for whoever ordered it, and fetched from there later.
     case 'item_sold': if (e.data.kept) return [both(item, a, undefined), both('coin', undefined, a)]; return [both(item, seller, b), both('coin', b, seller)];
     // The town gives some of it on at once, which is told apart.
-    case 'town_bought': return [both(item, seller, b), both('coin', undefined, seller)];
+    case 'town_bought': return [...(e.data.kept ? [] : [both(item, seller, b)]), both('coin', undefined, seller)];
     case 'offer_withdrawn': return e.data.kept ? [both(item, undefined, a)] : [];
     case 'gave': return [both(item, a, b)];
     case 'public_work': return [both('coin', undefined, a)];

@@ -12,6 +12,7 @@ export function townNews(s: WorldState, events: WorldEvent[]): string[] {
   const who = (id: Id | undefined): string => quoted(own(s.characters, id)?.name ?? 'someone', 30), out: string[] = [], talk: string[] = [], totals = new Map<string, Map<string, number>>();
   for (const e of events) {
     const d = e.data, title = `"${quoted(String(d.title), 60)}"`, because = `"${quoted(String(d.reason), 300)}"`;
+    if (e.type === 'offer_expired' && d.kept) continue;
     if (TOTALS[e.type]) {
       const t = totals.get(e.type) ?? new Map<string, number>();
       t.set(String(d.item), (t.get(String(d.item)) ?? 0) + Number(d.qty ?? 1)); totals.set(e.type, t);

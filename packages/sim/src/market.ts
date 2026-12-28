@@ -3,7 +3,7 @@ import { emit, note, relate } from './effects';
 import { RULE_WORK, WorkLimit, evalExpr, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, type Holder, type Purse } from './inventory';
 import { avoidKey, buildingReach, frontReach, holderOf, isWhole, personReach, usable, type ActionKind, type Reach } from './kinds';
-import { distance, footprint, tile, type Rect } from './path';
+import { beside, distance, footprint, tile, type Rect } from './path';
 import { isNewLand } from './needs';
 import { moveOn } from './residents';
 import { canBeSold, fee } from './sites';
@@ -69,7 +69,7 @@ function marketReach(s: WorldState, ch: Character, /** What is their own can be 
 const listings = (s: WorldState, by: Id, item: string): Offer[] => Object.values(s.offers).filter(o => o.by === by && o.side === 'sell' && o.item === item).sort((a, b) => b.unitPrice - a.unitPrice);
 /** Goods, or the coins put aside for them, go back to whoever made the offer. */
 function takeBack(s: WorldState, o: Offer, qty: number): void {
-  if (qty >= o.qty) return closeOffer(s, o);
+  if (qty >= o.qty) return closeOffer(s, o, true);
   const from = { kind: 'offer' as const, id: o.id }, to = { kind: 'character' as const, id: o.by };
   if (o.side !== 'buy') moveItem(s, from, to, o.item, qty); else moveCoins(s, from, to, qty * o.unitPrice);
   o.qty -= qty;
@@ -112,16 +112,20 @@ export function overCounter(s: WorldState, o: Offer, shop: Building, keeper: Cha
 /** So long nobody touches what waits for somebody. */
 const KEPT_DAYS = 30;
 /** They were just about to buy this from somebody else. By habit they look again at what they still need. */
-function thinkAgain(s: WorldState, c: Character, item: string): void {
+export function thinkAgain(s: WorldState, c: Character, item: string): void {
   const a = c.driver === 'routine' ? c.current?.action : undefined, o = a?.type === 'take_offer' ? own(s.offers, a.offerId) : undefined; if (o?.side === 'sell' && o.by !== c.id && o.item === item) { c.current = null; c.plan = []; }
+}
+/** Puts something by for somebody who has it paid for already, at the market or, if the town bought it, in that shop. */
+export function putBy(s: WorldState, by: Id, item: string, qty: number, unitPrice: number, shop?: Id): Holder {
+  let kept = Object.values(s.offers).find(x => x.by === by && x.side === 'kept' && x.item === item && x.shop === shop);
+  if (kept) kept.qty += qty; else { const id = newId(s, 'o'); kept = s.offers[id] = { id, by, side: 'kept', item, qty, unitPrice, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + KEPT_DAYS * TICKS_PER_DAY, ...(shop ? { shop, gift: true as const } : {}) }; }
+  return { kind: 'offer', id: kept.id };
 }
 /** Where goods go that somebody ordered: into their hands if they stand there, or else they are put by for them. */
 const isAtMarket = (s: WorldState, c: Character): boolean => { const at = marketReach(s, c); return !!at && c.status === 'awake' && distance(c.pos, at.rect) <= at.range; };
 function orderedBy(s: WorldState, o: Offer, qty: number): Holder {
   const buyer = s.characters[o.by]!; if (isAtMarket(s, buyer)) { thinkAgain(s, buyer, o.item); return holderOf(buyer); }
-  let kept = Object.values(s.offers).find(x => x.by === o.by && x.side === 'kept' && x.item === o.item);
-  if (kept) kept.qty += qty; else { const id = newId(s, 'o'); kept = s.offers[id] = { id, by: o.by, side: 'kept', item: o.item, qty, unitPrice: o.unitPrice, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + KEPT_DAYS * TICKS_PER_DAY }; }
-  return { kind: 'offer', id: kept.id };
+  return putBy(s, o.by, o.item, qty, o.unitPrice);
 }
 export const takeOffer: ActionKind<'take_offer'> = {
   reach: (s, ch, a) => { const o = own(s.offers, a.offerId); return (o && counter(s, shopOf(s, o, ch))) ?? marketReach(s, ch, o?.by === ch.id); },
@@ -142,7 +146,7 @@ export const takeOffer: ActionKind<'take_offer'> = {
   },
   finish: (c, ch, a) => {
     const s = c.state, o = s.offers[a.offerId]!, qty = Math.min(a.qty, o.qty), total = qty * o.unitPrice;
-    if (o.by === ch.id) { takeBack(s, o, qty); return note(c, 'offer_withdrawn', { item: o.item, qty, ...(o.side === 'kept' ? { kept: 1 } : {}) }); }
+    if (o.by === ch.id) { takeBack(s, o, qty); return note(c, 'offer_withdrawn', { item: o.item, qty, ...(o.side === 'kept' ? { kept: 1, ...(o.gift ? { gift: 1 } : {}) } : {}) }); }
     const shop = isNewLand(s) && o.side === 'sell' ? shopOf(s, o, ch) : undefined, keeper = shop && sellerOf(s, o, ch);
     const left = isNewLand(s) && o.side === 'buy' && !isAtMarket(s, s.characters[o.by]!), me = holderOf(ch), poster = { kind: 'character' as const, id: o.by }, held = { kind: 'offer' as const, id: o.id };
     if (o.side === 'sell') { moveItem(s, held, me, o.item, qty); moveCoins(s, me, poster, total); }
@@ -420,7 +424,14 @@ function refund(s: WorldState, held: (Offer | Proposal), kind: 'offer' | 'propos
   for (const item of new Set(held.items.map(k => k.item))) moveItem(s, from, to, item, countItem(s, from, item));
   moveCoins(s, from, owner ? { kind: 'character', id: ownerId } : { kind: 'treasury' }, held.coins);
 }
-export function closeOffer(s: WorldState, o: Offer): void { refund(s, o, 'offer', o.by); delete s.offers[o.id]; }
+export function closeOffer(s: WorldState, o: Offer, /** They are there and take it. */ inHand = false): void {
+  // What waits for somebody is at that counter, wherever they are themselves. If they do not come for it, that is where it lies.
+  const at = o.side === 'kept' && !inHand ? own(s.buildings, o.shop ?? null) ?? Object.values(s.buildings).find(b => b.kind === 'market' && !b.site) : undefined;
+  if (at && countItem(s, { kind: 'offer', id: o.id }, o.item) > 0) {
+    const id = newId(s, 'g'); s.piles[id] = { id, pos: beside(s, footprint(s.rules, at)) ?? { ...at.pos }, items: [], day: dayOf(s.tick) }; moveItem(s, { kind: 'offer', id: o.id }, { kind: 'pile', id }, o.item, o.qty);
+  }
+  refund(s, o, 'offer', o.by); delete s.offers[o.id];
+}
 /** A trade returns to whoever proposed it; a wage returns to the employer. */
 export function closeProposal(s: WorldState, p: Proposal): void {
   refund(s, p, 'proposal', p.kind === 'work' ? p.to : p.from);
@@ -442,7 +453,7 @@ function endOffers(s: WorldState, events: WorldEvent[]): void {
     closeOffer(s, o);
     // Too dear only if hardly any of it went. Whoever sells by the pile never sells out, and could once only ask less: down to one coin.
     if (o.side === 'sell') { const part = (o.sold ?? 0) / ((o.sold ?? 0) + o.qty); if (part < SOLD_WELL) askMore(s, o, -1); else if (part >= SOUGHT) askMore(s, o, 1); }
-    events.push({ tick: s.tick, type: 'offer_expired', actorId: o.by, data: { item: o.item, qty: o.qty } });
+    events.push({ tick: s.tick, type: 'offer_expired', actorId: o.by, data: { item: o.item, qty: o.qty, ...(o.side === 'kept' ? { kept: 1 } : {}) } });
   }
 }
 
