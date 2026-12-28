@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { sendRobin, test } from './join-town';
 
-test.skip(({ isMobile }) => !isMobile, 'Fingers are for phones.');
+test.skip(({ hasTouch }) => !hasTouch, 'Fingers are for phones.');
 test('two fingers zoom, and lifting them sends nobody anywhere; one finger still does', async ({ page, town }) => {
   test.setTimeout(80_000);
   const sent: string[] = []; page.on('websocket', s => s.on('framesent', ({ payload }) => { const t = payload.toString(); if (/"move"|"walk"/.test(t)) sent.push(t); }));

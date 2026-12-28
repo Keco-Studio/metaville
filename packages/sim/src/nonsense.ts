@@ -19,7 +19,7 @@ import { cutsOff, distance, findPath, flood, footprint, isRoad, isWalkable, tile
 import { STAKES, nextArea } from './plan';
 import { cloneState } from './snapshot';
 import { applyTick, isTurn } from './step';
-import { TOWN_SHOPS } from './upkeep';
+import { TOWN_SHOPS } from './town';
 
 // Silly things, tried on purpose in a copy of the town. Each says what it managed to do that nobody should be able to.
 
@@ -234,7 +234,9 @@ export const EXPERIMENTS: Experiment[] = [
     const { s, a, b } = t, out = [...new Set(Object.values(s.rules.recipes).map(r => r.out))].filter(i => (own(s.rules.items, i)?.feeds ?? 0) >= 20); if (out.length < 2) throw new Skip('there are not two dishes here'); if (!(Number(s.rules.values['town.spend_percent']) > 0)) return null;
     const [plain, other] = out as [string, string]; for (const o of Object.values(s.offers)) closeOffer(s, o); for (const c of Object.values(s.characters)) if (c !== a) { c.coins = Math.max(c.coins, 50); delete c.illUntil; delete c.hurtUntil; } a.items = []; a.coins = 0; b.coins = 50; s.treasury = 5000; delete a.illUntil; delete a.hurtUntil; a.status = 'awake'; s.weather = { kind: 'clear', untilTick: s.tick + TICKS_PER_DAY };
     for (const [item, unitPrice] of [[other, 1], [plain, 1]] as const) { const id = `o9${s.nextId++}`; s.offers[id] = { id, by: b.id, side: 'sell', item, qty: 3, unitPrice, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 2 * TICKS_PER_DAY }; createItem(s, { kind: 'offer', id }, item, 3); }
-    while (hourOf(s.tick + 1) !== TOWN_SHOPS || hourOf(s.tick) === TOWN_SHOPS) s.tick++;
+    // The town buys only where somebody is there to sell, so the one whose goods they are stands at the stall.
+    if (isNewLand(s)) { const stall = Object.values(s.buildings).find(x => x.kind === 'market' && !x.site) ?? Object.values(s.buildings)[0]; if (!stall) throw new Skip('nothing stands here'); if (stall.kind !== 'market') { stall.kind = 'market'; stall.ownerId = null; delete stall.site; delete stall.size; } stall.condition = 100; b.status = 'awake'; b.lodged = false; b.plan = []; b.pos = { x: stall.pos.x - 1, y: stall.pos.y }; b.current = { action: { type: 'wait', ticks: 3000, shopId: stall.id }, path: [], phase: 'doing', ticksLeft: 3000, repaths: 0 }; }
+    delete s.shopping; while (hourOf(s.tick + 1) !== TOWN_SHOPS || hourOf(s.tick) === TOWN_SHOPS) s.tick++;
     const gets = (law: boolean, has: boolean): unknown[] => { const w = cloneState(s); if (law) w.rules = { ...w.rules, items: { ...w.rules.items, [other]: { ...w.rules.items[other]!, feeds: 0, heals: 0 } } }; if (has) createItem(w, mine(a.id), other, 1); return applyTick(w, []).filter(e => e.type === 'town_bought' && e.targetId === a.id).map(e => e.data.item); };
     if (gets(false, false).length === 0) throw new Skip('the town helps nobody here');
     // Once with nothing in the bag, and once with the useless thing in it already.

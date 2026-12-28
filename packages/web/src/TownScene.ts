@@ -450,10 +450,10 @@ export class TownScene extends Phaser.Scene {
   }
   /** Turns two people to each other for a moment. */
   talk(a: Id, b: Id): void { for (const [who, to] of [[a, b], [b, a]] as const) { const m = this.movers.get(who); if (m) { m.gaze = { id: to, until: this.time.now + GAZE }; m.sign = { kind: 'talk', with: to, until: this.time.now + GAZE }; } } }
-  /** A sign over those who made a deal, but only where they are really at it: beside each other, or at the market. */
+  /** A sign over the two who made a deal, but only where they are really at it: at that counter, or beside each other. Whoever only owned the goods has none. */
   deal(a: Id | undefined, b: Id | undefined, shop = '', keeper?: Id): void {
-    const stalls = (this.last ?? this.world)?.buildings.filter(x => (x.kind === 'market' || x.id === shop) && !x.site) ?? [], at = (m: Mover): boolean => stalls.some(x => { const d = sizeOf(this.world!.sizes, x); return m.to.x >= x.pos.x - 2 && m.to.y >= x.pos.y - 2 && m.to.x < x.pos.x + d.w + 2 && m.to.y < x.pos.y + d.h + 2; });
-    for (const [who, to] of [[a, b], [b, a], ...(keeper ? [[keeper, b] as const] : [])] as const) { const m = who ? this.movers.get(who) : undefined; if (m && (at(m) || this.beside(m, to))) m.sign = { kind: 'trade', until: this.time.now + SHAKEN }; }
+    const stalls = (this.last ?? this.world)?.buildings.filter(x => (shop ? x.id === shop : x.kind === 'market') && !x.site) ?? [], at = (m: Mover): boolean => stalls.some(x => { const d = sizeOf(this.world!.sizes, x); return m.to.x >= x.pos.x - 2 && m.to.y >= x.pos.y - 2 && m.to.x < x.pos.x + d.w + 2 && m.to.y < x.pos.y + d.h + 2; });
+    for (const [who, to] of [[keeper ?? a, b], [b, keeper ?? a]] as const) { const m = who ? this.movers.get(who) : undefined; if (m && (at(m) || this.beside(m, to))) m.sign = { kind: 'trade', until: this.time.now + SHAKEN }; }
   }
   private beside(m: Mover, id: Id | undefined): boolean { const o = id ? this.movers.get(id) : undefined; return !!o && m.view?.status === 'awake' && o.view?.status === 'awake' && Math.abs(o.to.x - m.to.x) + Math.abs(o.to.y - m.to.y) <= 3; }
   private overheads = '';

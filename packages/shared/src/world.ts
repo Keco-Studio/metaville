@@ -97,6 +97,8 @@ export type Proposal = {
   items: Stack[]; coins: number; expiresTick: number;
   /** The building that the coins are offered for. */
   place?: Id;
+  /** The work that was agreed on, and where: something to make, nothing but selling (null), or, without either, a field. */
+  job?: { at: Id; recipe?: string | null };
 };
 export type Sale = { tick: number; item: string; qty: number; unitPrice: number };
 
@@ -149,6 +151,8 @@ export type WorldState = {
   /** The last 500. */
   sales: Sale[];
   treasury: number;
+  /** What the town still has for shopping today, and what it has seen to. */
+  shopping?: { day: number; left: number; done: string[] };
   /** What the totals should be, kept by the inventory functions and checked by audit. */
   ledger: { coins: number; items: Record<string, number> };
   rules: RuleSet;

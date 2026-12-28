@@ -1,0 +1,60 @@
+import type { Action, WorldState } from '@metaville/shared';
+import { expect, test } from 'vitest';
+import { applyTick, audit, countItem, jobSite, routinePlan, shopFronts } from '../src/index';
+import { isIdle } from '../src/rooms';
+import { wageFor } from '../src/hands';
+import { C, give, marketWorld, plan, run } from './helpers';
+
+/** A new town with a market at 6,6 and c1's bakery at 1,7. */
+function shops(): WorldState {
+  const s = marketWorld(); s.rules.buildings.hut = { ...s.rules.buildings.house! }; s.tick = 36_000; s.weather = { kind: 'clear', untilTick: 1e9 };
+  s.buildings.b2 = { id: 'b2', kind: 'bakery', pos: { x: 1, y: 7 }, ownerId: 'c1', condition: 100 }; return s;
+}
+const act = (s: WorldState, id: string, a: Action, ticks = 200) => [...applyTick(s, [plan(id, a)]), ...run(s, ticks)];
+const put = (s: WorldState, id: string, item = 'bread', qty = 10, unitPrice = 4) => { give(s, id, item, qty); act(s, id, { type: 'post_offer', side: 'sell', item, qty, unitPrice }); return Object.values(s.offers).find(o => o.by === id && o.item === item)!; };
+const away = (s: WorldState, id: string, x = 9, y = 2) => act(s, id, { type: 'move', to: { x, y } });
+const ask = (s: WorldState, wage = 4) => { act(s, 'c3', { type: 'work_for', employerId: 'c1', wage }); return Object.values(s.proposals)[0]!; };
+const hire = (s: WorldState, wage = 4) => { const p = ask(s, wage); act(s, 'c1', { type: 'trade', accept: p.id }, 150); return p; };
+const bread = (s: WorldState) => countItem(s, C('c1'), 'bread'), flour = (s: WorldState) => countItem(s, C('c1'), 'flour');
+
+test('whoever was hired to sell goes on selling, even if flour comes', () => {
+  const s = shops(); put(s, 'c1'); away(s, 'c1'); hire(s); const at = s.characters.c3!; run(s, at.current!.ticksLeft - 2); give(s, 'c1', 'flour', 3);
+  expect(jobSite(s, at, 'c1')).toMatchObject({ recipe: null }); run(s, 10); expect(at.coins).toBe(104); expect(flour(s)).toBe(3); expect(bread(s)).toBe(0); expect(audit(s)).toEqual([]);
+});
+test('whoever was hired to bake has the flour for it from the start, and what is over goes back', () => {
+  const s = shops(); give(s, 'c1', 'flour', 5); away(s, 'c1'); const p = hire(s), at = s.characters.c3!; expect(flour(s)).toBe(2); expect(countItem(s, { kind: 'proposal', id: p.id }, 'flour')).toBe(3); expect(audit(s)).toEqual([]);
+  act(s, 'c1', { type: 'give', targetId: 'c2', item: 'flour', qty: 2 }); expect(jobSite(s, at, 'c1')).toMatchObject({ recipe: 'bread' }); s.rules.recipes.bread!.in = { flour: 2 }; run(s, 1700); expect(at.coins).toBe(104); expect(bread(s)).toBe(s.rules.recipes.bread!.qty); expect(flour(s)).toBe(1); expect(s.proposals).toEqual({}); expect(audit(s)).toEqual([]);
+});
+test('nobody is taken on for work that is no longer there', () => {
+  const s = shops(); give(s, 'c1', 'flour', 3); away(s, 'c1'); const p = ask(s); act(s, 'c1', { type: 'give', targetId: 'c2', item: 'flour', qty: 3 }); act(s, 'c1', { type: 'trade', accept: p.id });
+  expect(s.characters.c1!.lastError).toBe('bad_target'); expect(s.characters.c1!.coins).toBe(100);
+});
+test('a seller is paid by what lies in that shop, not by what its owner has elsewhere', () => {
+  const s = shops(); put(s, 'c1', 'bread', 10, 2); const o = put(s, 'c1', 'fish', 10, 40); o.shop = 'b1'; s.buildings.b1!.ownerId = null; away(s, 'c1');
+  // What was left at the market before they had a shop is sold there.
+  expect(wageFor(s, s.characters.c1!, s.characters.c3!.pos)).toBe(2);
+});
+test('the town buys only over an open counter, pays the keeper their part, and comes again later in the day', () => {
+  const s = shops(); s.tick = 72_000 + 9 * 3000 - 700; for (const b of Object.values(s.buildings)) b.condition = 100; const poor = s.characters.c3!; poor.coins = 3; s.treasury = 97 + 300; s.ledger.coins += 300;
+  put(s, 'c2', 'bread', 10, 10); s.characters.c2!.coins -= 40; s.treasury += 40; away(s, 'c2', 11, 0); const buys = (n: number) => run(s, n).filter(e => e.type === 'town_bought');
+  const had = s.characters.c2!.coins; expect(buys(9 * 3000 + 72_000 - s.tick + 10)).toEqual([]); expect(s.characters.c2!.coins).toBe(had);
+  applyTick(s, [plan('c1', { type: 'wait', ticks: 3000, shopId: 'b1' })]); const e = buys(3500); expect(e).toMatchObject([{ actorId: 'c2', targetId: 'c3', data: { use: 'poor', shop: 'b1', keeper: 'c1', total: 10 } }]);
+  expect(s.characters.c2!.coins).toBe(had + 9); expect(s.characters.c1!.coins).toBe(101); expect(audit(s)).toEqual([]);
+});
+test('a stall that has fallen to ruin is closed until it is mended, and what lies there can be fetched', () => {
+  const s = shops(), o = put(s, 'c2', 'fish'); applyTick(s, [plan('c3', { type: 'wait', ticks: 5000, shopId: 'b1' })]); run(s, 60); expect(shopFronts(s).b1).toMatchObject({ open: true });
+  s.buildings.b1!.condition = 0; expect(shopFronts(s).b1).toBeUndefined(); const buy = () => { act(s, 'c1', { type: 'take_offer', offerId: o.id, qty: 1 }); return countItem(s, C('c1'), 'fish'); }; expect(buy()).toBe(0); expect(s.characters.c1!.lastError).toBe('closed');
+  give(s, 'c1', 'fish', 1); act(s, 'c1', { type: 'post_offer', side: 'sell', item: 'fish', qty: 1, unitPrice: 2 }); act(s, 'c2', { type: 'take_offer', offerId: o.id, qty: 4 }); expect(countItem(s, C('c2'), 'fish')).toBe(4);
+  s.buildings.b1!.condition = 80; expect(shopFronts(s).b1).toMatchObject({ open: true }); const n = countItem(s, C('c1'), 'fish'); expect(buy()).toBe(n + 1); expect(audit(s)).toEqual([]);
+});
+test('a shop in which things are sold is in use, whatever its owner does for a living', () => {
+  const s = shops(); s.tick = 72_000 * 5 + 36_000; const c = s.characters.c1!; c.job = 'farmer'; const b = s.buildings.b2!; b.used = 0; expect(isIdle(s, b)).toBe(true);
+  const o = put(s, 'c1', 'grain'); expect(isIdle(s, b)).toBe(false); b.used = 0; act(s, 'c2', { type: 'take_offer', offerId: o.id, qty: 2 }); expect(isIdle(s, b)).toBe(false);
+  s.tick += 72_000 * 4; expect(isIdle(s, b)).toBe(true);
+});
+test('the sign shows something that can be bought there now', () => {
+  const s = shops(); put(s, 'c2', 'wood'); away(s, 'c2', 11, 0); put(s, 'c3', 'berries'); expect(shopFronts(s).b1).toEqual({ wares: 'berries', open: true }); away(s, 'c3', 11, 2); expect(shopFronts(s).b1).toEqual({ wares: 'wood', open: false });
+});
+test('by habit an owner takes on only whoever asked for the work there is now', () => {
+  const s = shops(); put(s, 'c1', 'bread', 10, 6); away(s, 'c1'); const p = ask(s, 6); const yes = () => routinePlan(s, 'c1').some(a => a.type === 'trade' && 'accept' in a && a.accept === p.id); expect(yes()).toBe(true); p.job = { at: 'b2', recipe: 'bread' }; expect(yes()).toBe(false);
+});

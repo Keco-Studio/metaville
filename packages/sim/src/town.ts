@@ -1,12 +1,17 @@
-import { own, type Character, type Id, type Offer, type WorldState } from '@metaville/shared';
+import { dayOf, hourOf, own, type Character, type Id, type Offer, type WorldState } from '@metaville/shared';
 import { note } from './effects';
 import { num, type RuleContext } from './expr';
 import { countItem, destroyItem, moveCoins, moveItem } from './inventory';
-import { recentPrice } from './market';
+import { overCounter, recentPrice } from './market';
+import { isNewLand } from './needs';
+import { sellerOf, shopOf } from './shops';
 import { mendsWith } from './trades';
 
 /** What the town keeps back, how much of that even for the sick, what counts as poor and as well off, and what it pays for a thing nobody has sold lately. */
 export const RESERVE = 100;
+/** From when until when it buys. */
+export const TOWN_SHOPS = 9;
+const TOWN_HOME = 20;
 const LAST = 20, POOR = 15, WELL_OFF = 100, MOST = 15;
 /** So much a dish has to feed to be a meal for somebody who has nothing. */
 const A_MEAL = 20;
@@ -14,11 +19,15 @@ const A_MEAL = 20;
 const dishes = (s: WorldState): string[] => [...new Set(Object.values(s.rules.recipes).map(r => r.out))].filter(i => (own(s.rules.items, i)?.feeds ?? 0) >= A_MEAL);
 const PIECES = 3, MENDS = 10, WORN = 90;
 
-/** Each morning the town spends a share of its money at the market: medicine for the ill and wounded who cannot pay, food for the poor, planks and stone for what everyone uses. */
+/** By day the town looks in at the shops every hour, since it can only buy where somebody is there to sell; but it spends no more than its share for the day, and helps nobody twice in one. */
+export const townIsOut = (s: WorldState): boolean => { const h = hourOf(s.tick); return h === TOWN_SHOPS || (isNewLand(s) && h > TOWN_SHOPS && h < TOWN_HOME); };
+/** Each day the town spends a share of its money at the market: medicine for the ill and wounded who cannot pay, food for the poor, planks and stone for what everyone uses. */
 export function townBuys(c: RuleContext): void {
   const s = c.state;
   const share = num(s.rules, 'town.spend_percent'), spare = (): number => Math.floor((Math.max(0, s.treasury - RESERVE) * share) / 100);
   // The sick come first, and for them the town goes below what it keeps back.
+  const now = isNewLand(s), today = dayOf(s.tick), first = !now || s.shopping?.day !== today; if (now && first) s.shopping = { day: today, left: spare(), done: [] };
+  const done = (what: string): boolean => now && s.shopping!.done.includes(what), did = (what: string, n: number): number => { if (now && n > 0) s.shopping!.done.push(what); return n; };
   let left = share > 0 ? Math.max(0, s.treasury - LAST) : 0;
   const people = Object.values(s.characters).filter(p => !p.lodged && p.status !== 'collapsed');
   const holds = (p: Character, item: string): number => countItem(s, { kind: 'character', id: p.id }, item);
@@ -26,22 +35,23 @@ export function townBuys(c: RuleContext): void {
     const seller = (o: Offer): Character | undefined => own(s.characters, o.by);
     const fair = (o: Offer): boolean => o.unitPrice <= Math.max(MOST, (recentPrice(s, o.item) ?? 0) * 1.5) && o.unitPrice <= left;
     // The poorest seller first: this is also how the town helps those whose trade goes badly. But there may be one healer only, and the sick cannot wait for a poorer one.
-    const o = Object.values(s.offers).filter(x => x.side === 'sell' && items.includes(x.item) && x.by !== to && (use === 'sick' || (seller(x)?.coins ?? WELL_OFF) < WELL_OFF) && fair(x))
+    const o = Object.values(s.offers).filter(x => x.side === 'sell' && items.includes(x.item) && x.by !== to && (!now || (!!seller(x) && sellerOf(s, x, seller(x)!) !== undefined)) && (use === 'sick' || (seller(x)?.coins ?? WELL_OFF) < WELL_OFF) && fair(x))
       .sort((a, b) => seller(a)!.coins - seller(b)!.coins || a.unitPrice - b.unitPrice)[0];
     if (!o) return 0;
-    const qty = Math.min(most, o.qty, Math.floor(left / Math.max(1, o.unitPrice))), total = qty * o.unitPrice, held = { kind: 'offer' as const, id: o.id };
+    const qty = Math.min(most, o.qty, Math.floor(left / Math.max(1, o.unitPrice))), total = qty * o.unitPrice, held = { kind: 'offer' as const, id: o.id }, shop = now ? shopOf(s, o, seller(o)!) : undefined, keeper = shop && sellerOf(s, o, seller(o)!);
     if (to) moveItem(s, held, { kind: 'character', id: to }, o.item, qty); else destroyItem(s, held, o.item, qty);
     moveCoins(s, { kind: 'treasury' }, { kind: 'character', id: o.by }, total);
     o.qty -= qty; o.sold = (o.sold ?? 0) + qty; left -= total;
     if (o.qty === 0) delete s.offers[o.id];
-    note({ ...c, actorId: o.by, ...(to ? { targetId: to } : {}) }, 'town_bought', { item: o.item, qty, total, use });
+    note({ ...c, actorId: o.by, ...(to ? { targetId: to } : {}) }, 'town_bought', { item: o.item, qty, total, use, ...(shop ? overCounter(s, o, shop, keeper, total) : {}) });
     return qty;
   };
   // Asked anew for each: the cheapest may have gone to the one before.
   const costs = (p: Character): number => Math.min(...Object.values(s.offers).filter(o => o.side === 'sell' && o.item === 'medicine' && o.by !== p.id).map(o => o.unitPrice));
-  for (const p of people) if ((p.illUntil ?? p.hurtUntil) !== undefined && p.coins < costs(p) && holds(p, 'medicine') === 0) buy(['medicine'], 1, 'sick', p.id);
-  left = spare(); const food = dishes(s);
-  for (const p of people.filter(x => x.coins < POOR).sort((a, b) => a.needs.fed - b.needs.fed)) if (!food.some(i => holds(p, i) > 0)) buy(food, 1, 'poor', p.id);
+  for (const p of people) if ((p.illUntil ?? p.hurtUntil) !== undefined && p.coins < costs(p) && holds(p, 'medicine') === 0 && !done('sick ' + p.id)) did('sick ' + p.id, buy(['medicine'], 1, 'sick', p.id));
+  left = now ? Math.min(s.shopping!.left, Math.max(0, s.treasury - RESERVE)) : spare(); const before = left; const food = dishes(s);
+  for (const p of people.filter(x => x.coins < POOR).sort((a, b) => a.needs.fed - b.needs.fed)) if (!food.some(i => holds(p, i) > 0) && !done('poor ' + p.id)) did('poor ' + p.id, buy(food, 1, 'poor', p.id));
   const worst = Object.values(s.buildings).filter(b => b.ownerId === null && b.condition < WORN).sort((a, b) => a.condition - b.condition)[0];
-  if (worst) worst.condition = Math.min(100, worst.condition + MENDS * buy(mendsWith(s, worst), Math.min(PIECES, Math.ceil((100 - worst.condition) / MENDS)), 'repair'));
+  if (worst && !done('repair')) worst.condition = Math.min(100, worst.condition + MENDS * did('repair', buy(mendsWith(s, worst), Math.min(PIECES, Math.ceil((100 - worst.condition) / MENDS)), 'repair')));
+  if (now) s.shopping!.left -= before - left;
 }

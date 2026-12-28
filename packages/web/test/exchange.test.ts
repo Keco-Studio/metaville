@@ -6,6 +6,9 @@ import { along, passings } from '../src/exchange';
 const e = (type: string, data: object, targetId: string | undefined = 'b') => ({ tick: 1, type, actorId: 'a', ...(targetId ? { targetId } : {}), data }) as WorldEvent;
 test('goods go to whoever gets them, and coins the other way', () => {
   expect(passings(e('item_sold', { item: 'bread', qty: 2, total: 10 }))).toEqual([{ what: 'bread', from: 'a', to: 'b' }, { what: 'coin', from: 'b', to: 'a' }]);
+  // Whoever keeps the shop hands it over, though the goods are somebody else's.
+  for (const type of ['item_sold', 'town_bought']) expect(passings(e(type, { item: 'bread', qty: 2, total: 10, keeper: 'k' }))[0]).toEqual({ what: 'bread', from: 'k', to: 'b' });
+  expect(passings(e('item_sold', { item: 'bread', qty: 2, total: 10, keeper: 'k' }))[1]).toEqual({ what: 'coin', from: 'b', to: 'k' });
   expect(passings(e('gave', { item: 'fish', qty: 1 }))).toEqual([{ what: 'fish', from: 'a', to: 'b' }]);
   expect(passings(e('worked', { wage: 5 }))).toEqual([{ what: 'coin', from: 'b', to: 'a' }]);
   // In a swap, it is the one who said yes who tells of it.

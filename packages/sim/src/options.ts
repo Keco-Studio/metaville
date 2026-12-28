@@ -1,3 +1,4 @@
+import { usable } from './kinds';
 import { AREA_NAMES, own, type Action, type ActionError, type Building, type Bundle, type Id, type Offer, type Option, type Pos, type WorldState } from '@metaville/shared';
 import { FURNISH_PLANKS, PIECES, nextPiece, plainHome } from './furnish';
 import { actionError, feeFor } from './actions';
@@ -111,8 +112,8 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
     const to = edges.sort((a, b) => far(a) - far(b))[0];
     if (to) add('market', 'Walk to the market', { type: 'move', to });
   } else if (board) {
-    for (const o of Object.values(s.offers)) if (shopOf(s, o, c) === board) offer(o);
-    for (const side of ['sell', 'buy'] as const) for (const item of side === 'sell' ? (mine === board ? bag : []) : Object.keys(s.rules.items)) {
+    for (const o of Object.values(s.offers)) if ((shopOf(s, o, c) ?? board) === board) offer(o);
+    if (!isNewLand(s) || usable(s, board)) for (const side of ['sell', 'buy'] as const) for (const item of side === 'sell' ? (mine === board ? bag : []) : Object.keys(s.rules.items)) {
       const lately = recentPrice(s, item), price = Math.max(1, Math.round(lately ?? own(FIRST_PRICE, item) ?? 1));
       add('market', (side === 'sell' ? 'Offer to sell ' : 'Offer to buy ') + itemName(item) + (lately === null ? '' : ' · sold lately for about ' + coins(price)),
         { type: 'post_offer', item, side, qty: 1, unitPrice: side === 'buy' ? Math.max(1, Math.min(price, c.coins)) : price }, 'price');

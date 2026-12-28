@@ -5,7 +5,7 @@ import { mayUse, num } from './expr';
 import { countItem } from './inventory';
 import { holderOf, usable, avoidKey } from './kinds';
 import { distance, footprint, inField, isWalkable, tile, type Rect } from './path';
-import { recentPrice } from './market';
+import { recentPrice, sameWork } from './market';
 import { choosing, officeWith, townSite } from './offices';
 import { canPay, nextRoad, nextTile, paveRefusal, stonesWanted, tilePay } from './roads';
 import { STAKES, homeOn, meantFor, nextArea, useFor } from './plan';
@@ -368,7 +368,7 @@ function askWork(s: WorldState, ch: Character): Action[] | null {
 /** Somebody asks for work: gladly, if they have plenty, and what is asked is no more than fair. */
 function takeOn(s: WorldState, ch: Character): Action[] | null {
   if (!isNewLand(s) || ch.coins < NEEDY) return null; const asked = Object.values(s.proposals).filter(p => p.kind === 'work' && p.to === ch.id && p.coins === 0); if (asked.length === 0 || helped(s, ch)) return null;
-  const p = asked.filter(x => { const from = own(s.characters, x.from), wage = from && from.status === 'awake' ? wageFor(s, ch, from.pos) : null; return wage !== null && x.want.coins <= wage && (ch.coins >= MODEST || needsSeller(s, ch, from!.pos)); }).sort((a, b) => a.want.coins - b.want.coins)[0];
+  const p = asked.filter(x => { const from = own(s.characters, x.from), wage = from && from.status === 'awake' ? wageFor(s, ch, from.pos) : null; return wage !== null && sameWork(s, x, from!.pos) && x.want.coins <= wage && (ch.coins >= MODEST || needsSeller(s, ch, from!.pos)); }).sort((a, b) => a.want.coins - b.want.coins)[0];
   return p ? [{ type: 'trade', accept: p.id }] : null;
 }
 /** Building: only ever for a reason, with what they have or can buy, and with a builder where they do not know how. */

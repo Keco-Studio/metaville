@@ -59,8 +59,8 @@ function askMore(s: WorldState, o: Offer, by: number): void {
   seller.asking[o.item] = Math.max(1, o.unitPrice + by);
 }
 
-function marketReach(s: WorldState, ch: Character): Reach | null {
-  const markets = Object.values(s.buildings).filter(b => b.kind === 'market' && !b.site).map(b => footprint(s.rules, b));
+function marketReach(s: WorldState, ch: Character, /** What is their own can be fetched from there all the same. */ evenRuined = false): Reach | null {
+  const markets = Object.values(s.buildings).filter(b => b.kind === 'market' && !b.site && (evenRuined || !isNewLand(s) || usable(s, b))).map(b => footprint(s.rules, b));
   markets.sort((a, b) => distance(ch.pos, a) - distance(ch.pos, b));
   return markets[0] ? { rect: markets[0], range: 1 } : null;
 }
@@ -94,13 +94,21 @@ export const postOffer: ActionKind<'post_offer'> = {
       id, by: ch.id, side: a.side, item: a.item, qty: a.qty, unitPrice: a.unitPrice, items: [], coins: 0,
       postedTick: s.tick, expiresTick: s.tick + Math.round(num(s.rules, 'offer.days') * TICKS_PER_DAY),
     };
-    if (a.side === 'sell' && isNewLand(s)) s.offers[id].shop = shopFor(s, ch)!.id;
+    if (a.side === 'sell' && isNewLand(s)) { const shop = shopFor(s, ch)!; s.offers[id].shop = shop.id; inUse(s, shop); }
     if (a.side === 'sell') { ch.asking[a.item] = a.unitPrice; moveItem(s, holderOf(ch), { kind: 'offer', id }, a.item, a.qty); }
     else moveCoins(s, holderOf(ch), { kind: 'offer', id }, a.qty * a.unitPrice);
     note(c, 'offer_posted', { side: a.side, item: a.item, qty: a.qty, unitPrice: a.unitPrice });
   },
 };
 
+/** Whoever sells in a place of their own has a use for it. */
+const inUse = (s: WorldState, b: Building): void => { if (b.ownerId !== null) b.used = s.tick; };
+/** After a sale at the counter: what whoever keeps the common stall gets of it from the one whose goods they were. And who sold it, and where. */
+export function overCounter(s: WorldState, o: Offer, shop: Building, keeper: Character | undefined, total: number): { shop: Id; at: string; keeper?: Id } {
+  const other = keeper && keeper.id !== o.by ? keeper : undefined, share = other && shop.kind === 'market' ? shareOf(total) : 0;
+  if (share > 0) moveCoins(s, { kind: 'character', id: o.by }, holderOf(other!), share);
+  inUse(s, shop); return { shop: shop.id, at: shop.kind, ...(other ? { keeper: other.id } : {}) };
+}
 /** So long nobody touches what waits for somebody. */
 const KEPT_DAYS = 30;
 /** Where goods go that somebody ordered: into their hands if they stand there, or else they are put by for them. */
@@ -111,7 +119,7 @@ function orderedBy(s: WorldState, o: Offer, qty: number): Holder {
   return { kind: 'offer', id: kept.id };
 }
 export const takeOffer: ActionKind<'take_offer'> = {
-  reach: (s, ch, a) => { const o = own(s.offers, a.offerId); return o ? counter(s, shopOf(s, o, ch)) : marketReach(s, ch); },
+  reach: (s, ch, a) => { const o = own(s.offers, a.offerId); return (o && counter(s, shopOf(s, o, ch))) ?? marketReach(s, ch, o?.by === ch.id); },
   check: (s, ch, a) => {
     const o = own(s.offers, a.offerId);
     if (!o || !own(s.characters, o.by)) return 'bad_target';
@@ -140,8 +148,7 @@ export const takeOffer: ActionKind<'take_offer'> = {
       // Sold out within a day: ask a little more next time.
       if (o.side === 'sell' && s.tick - o.postedTick <= TICKS_PER_DAY) askMore(s, o, 1);
     }
-    const other = keeper && keeper.id !== o.by ? keeper : undefined, share = other && shop!.kind === 'market' ? shareOf(total) : 0; if (share > 0) moveCoins(s, poster, holderOf(other!), share);
-    recordSale(c, o.side === 'sell' ? o.by : ch.id, o.side === 'sell' ? ch.id : o.by, o.item, qty, total, shop ? { shop: shop.id, at: shop.kind, ...(other ? { keeper: other.id } : {}) } : {});
+    recordSale(c, o.side === 'sell' ? o.by : ch.id, o.side === 'sell' ? ch.id : o.by, o.item, qty, total, shop ? overCounter(s, o, shop, keeper, total) : {});
   },
 };
 
@@ -171,7 +178,7 @@ export const trade: ActionKind<'trade'> = {
       const p = own(s.proposals, a.accept);
       if (!p || p.to !== ch.id || agreed(p) || (p.kind === 'work' && (hired(s, p.from) || own(s.characters, p.from)?.lodged))) return 'bad_target';
       if (p.place) return !stands(s, p) ? 'bad_target' : atWork(s, s.buildings[p.place]!) ? 'busy' : null;
-      return has(s, ch, p.want);
+      return p.kind === 'work' && p.job && !canStart(s, p) ? 'bad_target' : has(s, ch, p.want);
     }
     if ('buildingId' in a) {
       const b = own(s.buildings, a.buildingId), owner = own(s.characters, b?.ownerId ?? null);
@@ -217,6 +224,8 @@ export const trade: ActionKind<'trade'> = {
     }
     const p = met ?? s.proposals['accept' in a ? a.accept : '']!, from = s.characters[p.from]!, held = { kind: 'proposal' as const, id: p.id };
     if (p.kind === 'work') {
+      // What it takes is put aside at once, so that it is there when the work is done, and nothing else gets made of it.
+      if (p.job?.recipe) for (const [item, n] of Object.entries(own(s.rules.recipes, p.job.recipe)!.in)) moveItem(s, holderOf(ch), held, item, n * batches(s, ch.id, p.job.recipe));
       moveCoins(s, holderOf(ch), held, p.want.coins);
       const job = { type: 'work_for' as const, employerId: ch.id, wage: p.want.coins }, now = from.current?.action;
       p.expiresTick = s.tick + workTicks(s, from.id, job) + WORK_GRACE;
@@ -266,8 +275,9 @@ function workTicks(s: WorldState, actorId: Id, a: { employerId: Id; wage: number
   } catch (e) { if (e instanceof WorkLimit) return 1; throw e; }
 }
 
+type Work = { node: ResourceNode } | { building: Building; /** Null if there is nothing to make, only to sell. */ recipe: string | null };
 /** Where hired help is useful: a field with something left, or a workshop with ingredients to hand. Whoever is at one already stays there. */
-export function workplace(s: WorldState, employerId: Id, at: Pos, /** They have been taken on, and stay even if everything is sold. */ taken = false): { node: ResourceNode } | { building: Building; /** Null if there is nothing to make, only to sell. */ recipe: string | null } | null {
+export function workplace(s: WorldState, employerId: Id, at: Pos): Work | null {
   const here = (r: Rect): number => (distance(at, r) <= 1 ? 1 : 0);
   const node = Object.values(s.nodes).filter(n => n.ownerId === employerId && n.amount > 0).sort((a, b) => here(tile(b.pos)) - here(tile(a.pos)) || b.amount - a.amount)[0];
   // Whoever has work in their workshop did not hire anybody to cut their grain.
@@ -277,23 +287,40 @@ export function workplace(s: WorldState, employerId: Id, at: Pos, /** They have 
     const recipe = Object.keys(s.rules.recipes).find(r => canMake(s, employerId, building.kind, r));
     if (recipe) return { building, recipe };
   }
-  // A shop with goods in it and nobody to sell them. Whoever is in there for that stays, even once all is sold.
+  // A shop with goods in it and nobody to sell them.
   const boss = isNewLand(s) ? own(s.characters, employerId) : undefined, shop = boss && shopFor(s, boss);
   if (boss && shop && shop.ownerId === employerId && usable(s, shop)) {
     const wares = Object.values(s.offers).filter(o => o.by === employerId && o.side === 'sell' && shopOf(s, o, boss) === shop);
-    if (taken ? wares.length > 0 || !node || here(footprint(s.rules, shop)) : wares.some(o => !sellerOf(s, o, boss))) return { building: shop, recipe: null };
+    if (wares.some(o => !sellerOf(s, o, boss))) return { building: shop, recipe: null };
   }
   return node ? { node } : null;
+}
+/** What was agreed on stays as it was, whatever comes in or goes out in the meantime. Only a field that is bare is changed for another. */
+function agreedWork(s: WorldState, p: Proposal, at: Pos): Work | null {
+  const j = p.job; if (!j) return workplace(s, p.to, at);
+  if (j.recipe === undefined) { const mine = Object.values(s.nodes).filter(n => n.ownerId === p.to && n.amount > 0), node = mine.find(n => n.id === j.at) ?? mine.sort((a, b) => b.amount - a.amount)[0]; return node ? { node } : null; }
+  const building = own(s.buildings, j.at); return building && building.ownerId === p.to && usable(s, building) ? { building, recipe: j.recipe } : null;
+}
+const jobOf = (w: Work): NonNullable<Proposal['job']> => ('node' in w ? { at: w.node.id } : { at: w.building.id, recipe: w.recipe });
+/** Whether what they asked for is still the work there is. */
+export function sameWork(s: WorldState, p: Proposal, at: Pos): boolean { const w = p.job && workplace(s, p.to, at), j = w && jobOf(w); return !p.job || (!!j && j.at === p.job.at && j.recipe === p.job.recipe); }
+/** How many times over somebody hired could make this with what its owner has. */
+function batches(s: WorldState, id: Id, recipe: string): number {
+  const r = own(s.rules.recipes, recipe); return r ? Math.min(HIRED_YIELD, ...Object.entries(r.in).map(([i, n]) => Math.floor(countItem(s, { kind: 'character', id }, i) / n))) : 0;
+}
+function canStart(s: WorldState, p: Proposal): boolean {
+  const w = agreedWork(s, p, own(s.characters, p.from)?.pos ?? { x: 0, y: 0 }); if (!w || 'node' in w) return !!w;
+  return w.recipe !== null ? batches(s, p.to, w.recipe) > 0 : Object.values(s.offers).some(o => o.by === p.to && o.side === 'sell' && shopOf(s, o, s.characters[p.to]!) === w.building);
 }
 /** Whether what was offered for a place can still be accepted: it is theirs, and one that can be sold. */
 const stands = (s: WorldState, p: Proposal): boolean => { const b = own(s.buildings, p.place ?? null); return !!b && b.ownerId === p.to && canBeSold(s, b); };
 /** Whether somebody is making something in there, for themselves or for its owner, or has been taken on to. */
 export const atWork = (s: WorldState, b: Building): boolean => Object.values(s.characters).some(c => c.current?.phase === 'doing' && c.current.action.type === 'craft' && c.current.action.targetId === b.id)
-  || Object.values(s.proposals).some(p => { if (!agreed(p) || p.to !== b.ownerId) return false; const w = own(s.characters, p.from) && workplace(s, p.to, s.characters[p.from]!.pos, true); return !!w && 'building' in w && w.building === b; });
+  || Object.values(s.proposals).some(p => { if (!agreed(p) || p.to !== b.ownerId) return false; const w = own(s.characters, p.from) && agreedWork(s, p, s.characters[p.from]!.pos); return !!w && 'building' in w && w.building === b; });
 /** What somebody has up for sale of this. */
 export const listedBy = (s: WorldState, id: Id, item: string): number => Object.values(s.offers).reduce((n, o) => (o.side === 'sell' && o.by === id && o.item === item ? n + o.qty : n), 0);
 /** Where someone hired works, once they have been taken on. */
-export const jobSite = (s: WorldState, ch: Character, employerId: Id): ReturnType<typeof workplace> => (agreement(s, ch.id, employerId) ? workplace(s, employerId, ch.pos, true) : null);
+export const jobSite = (s: WorldState, ch: Character, employerId: Id): Work | null => { const p = agreement(s, ch.id, employerId); return p ? agreedWork(s, p, ch.pos) : null; };
 export const holdsJobAt = (s: WorldState, ch: Character, b: Building): boolean => { const w = b.ownerId ? jobSite(s, ch, b.ownerId) : null; return !!w && 'building' in w && w.building === b; };
 function canMake(s: WorldState, id: Id, building: string, recipe: string): boolean {
   const r = s.rules.recipes[recipe]!;
@@ -308,7 +335,7 @@ export const workFor: ActionKind<'work_for'> = {
   reach: (s, ch, a) => {
     if (a.employerId === 'treasury') return frontReach(s, worstPublicBuilding(s)?.id ?? null);
     if (!agreement(s, ch.id, a.employerId)) return personReach(s, a.employerId, 3);
-    const w = workplace(s, a.employerId, ch.pos, true);
+    const w = jobSite(s, ch, a.employerId);
     return !w ? null : 'node' in w ? { rect: tile(w.node.pos), range: 1 } : buildingReach(s, w.building.id);
   },
   check: (s, ch, a) => {
@@ -316,7 +343,7 @@ export const workFor: ActionKind<'work_for'> = {
       if (!worstPublicBuilding(s)) return 'bad_target';
       return s.treasury >= fee(s) ? null : 'no_coins';
     }
-    if (!own(s.characters, a.employerId) || a.employerId === ch.id || !workplace(s, a.employerId, ch.pos, !!agreement(s, ch.id, a.employerId))) return 'bad_target';
+    if (!own(s.characters, a.employerId) || a.employerId === ch.id || !(agreement(s, ch.id, a.employerId) ? jobSite(s, ch, a.employerId) : workplace(s, a.employerId, ch.pos))) return 'bad_target';
     return isWhole(a.wage) ? null : 'invalid';
   },
   baseTicks: (s, ch, a) => (a.employerId === 'treasury' || agreement(s, ch.id, a.employerId) ? WORK_TICKS : 10),
@@ -332,24 +359,25 @@ export const workFor: ActionKind<'work_for'> = {
     if (!p) {
       if (ch.driver === 'routine') ch.avoid[avoidKey(a)] = s.tick + TICKS_PER_DAY;
       const none = { item: null, qty: 0, coins: 0 };
-      const id = propose(s, 'work', ch.id, a.employerId, none, { ...none, coins: a.wage });
+      const id = propose(s, 'work', ch.id, a.employerId, none, { ...none, coins: a.wage }); if (isNewLand(s)) s.proposals[id]!.job = jobOf(workplace(s, a.employerId, ch.pos)!);
       return note({ ...c, targetId: a.employerId }, 'work_proposed', { proposal: id, wage: a.wage });
     }
-    const w = workplace(s, a.employerId, ch.pos, true)!, boss = { kind: 'character' as const, id: a.employerId };
+    const w = agreedWork(s, p, ch.pos)!, boss = { kind: 'character' as const, id: a.employerId };
     if ('node' in w) {
       const item = own(s.rules.nodes, w.node.kind)?.item, qty = Math.min(HIRED_YIELD, w.node.amount);
       w.node.amount -= qty;
       if (item) createItem(s, boss, item, qty);
     } else if (w.recipe !== null) {
-      const r = s.rules.recipes[w.recipe]!;
-      for (let i = 0; i < HIRED_YIELD && canMake(s, a.employerId, w.building.kind, w.recipe); i++) {
-        for (const [item, n] of Object.entries(r.in)) destroyItem(s, boss, item, n);
+      const r = own(s.rules.recipes, w.recipe), from: Holder = p.job ? { kind: 'proposal', id: p.id } : boss;
+      for (let i = 0; r && i < HIRED_YIELD && r.building === w.building.kind && Object.entries(r.in).every(([item, n]) => countItem(s, from, item) >= n); i++) {
+        for (const [item, n] of Object.entries(r.in)) destroyItem(s, from, item, n);
         createItem(s, boss, r.out, r.qty); if (isNewLand(s)) w.building.used = s.tick;
       }
     }
     const wage = p.coins;
     moveCoins(s, { kind: 'proposal', id: p.id }, holderOf(ch), wage);
-    delete s.proposals[p.id];
+    // What was put aside and not needed goes back.
+    closeProposal(s, p);
     note({ ...c, targetId: a.employerId }, 'worked', { wage });
   },
 };

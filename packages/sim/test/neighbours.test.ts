@@ -21,7 +21,7 @@ test('a baker buys only for the pies there is still room for, and stops where he
 test('the town gives the poor something that feeds them, whatever the laws have made of it', () => {
   const given = (feeds: number, holds: boolean, bread = 30): string[] => { const t = town(), poor = t.of('miner'), c = t.of('baker'); t.s.tick = 72_000 + 9 * 3000 - 1; for (const x of Object.values(t.s.characters)) t.purse(x, 50); t.purse(poor, 0); t.s.ledger.coins += 400 - t.s.treasury; t.s.treasury = 400; t.s.rules = { ...t.s.rules, items: { ...t.s.rules.items, pie: { ...t.s.rules.items.pie!, feeds }, bread: { ...t.s.rules.items.bread!, feeds: bread } } };
     for (const [item, unitPrice] of [['pie', 5], ['bread', 8]] as const) { const id = `o${900 + t.s.nextId++}`; t.s.offers[id] = { id, by: c.id, side: 'sell', item, qty: 5, unitPrice, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(t.s, { kind: 'offer', id }, item, 5); } if (holds) createItem(t.s, { kind: 'character', id: poor.id }, 'pie', 1);
-    return applyTick(t.s, []).filter(e => e.type === 'town_bought' && e.targetId === poor.id).map(e => String(e.data.item)); };
+    atStall(t.s, t.of('miller').id); return applyTick(t.s, []).filter(e => e.type === 'town_bought' && e.targetId === poor.id).map(e => String(e.data.item)); };
   expect(given(40, false)).toEqual(['pie']); expect(given(40, true)).toEqual([]); expect(given(0, false)).toEqual(['bread']); expect(given(0, true)).toEqual(['bread']); expect(given(0, false, 0)).toEqual([]);
 });
 // People walked over to each other in broad daylight and stood there in silence.

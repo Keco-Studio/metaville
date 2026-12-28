@@ -4,7 +4,7 @@ import { aim } from './may';
 import { countItem } from './inventory';
 import { holderOf } from './kinds';
 import { fee } from './sites';
-import { shareOf } from './shops';
+import { shareOf, shopOf } from './shops';
 import { JOBS, askingPrice } from './stock';
 
 // Whoever has plenty can have some of their work done by somebody who has next to nothing. Both gain by it, or neither says yes.
@@ -19,8 +19,8 @@ const WORTH_IT = 2;
  */
 export function wageFor(s: WorldState, boss: Character, at: Pos): number | null {
   const w = workplace(s, boss.id, at); if (!w || !('building' in w)) return null;
-  // To sell what lies there: the same part of it as at the market.
-  if (w.recipe === null) { const wage = shareOf(Object.values(s.offers).reduce((n, o) => (o.by === boss.id && o.side === 'sell' ? n + o.qty * o.unitPrice : n), 0)); return wage >= 2 ? wage : null; }
+  // To sell what lies in that shop: the same part of it as at the market.
+  if (w.recipe === null) { const wage = shareOf(Object.values(s.offers).reduce((n, o) => (o.by === boss.id && o.side === 'sell' && shopOf(s, o, boss) === w.building ? n + o.qty * o.unitPrice : n), 0)); return wage >= 2 ? wage : null; }
   if (!(own(JOBS, boss.job)?.craft ?? []).includes(w.recipe)) return null;
   const r = s.rules.recipes[w.recipe]!, has = (i: string): number => countItem(s, holderOf(boss), i), room = Math.ceil((aim(s, boss, r.out) - has(r.out) - listedBy(s, boss.id, r.out)) / r.qty);
   // What they are at themselves is as good as done.

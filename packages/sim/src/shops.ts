@@ -12,7 +12,7 @@ export const shareOf = (total: number): number => Math.max(total >= 5 ? 1 : 0, M
 const LIVED_IN = new Set(['house', 'hut', 'inn', 'well', 'market']);
 /** A place of somebody's own to sell in. */
 const isOwnShop = (s: WorldState, b: Building): boolean => b.ownerId !== null && !LIVED_IN.has(b.kind) && usable(s, b);
-const marketOf = (s: WorldState, ch: Character): Building | undefined => Object.values(s.buildings).filter(b => b.kind === 'market' && !b.site).sort((a, b) => distance(ch.pos, footprint(s.rules, a)) - distance(ch.pos, footprint(s.rules, b)))[0];
+const marketOf = (s: WorldState, ch: Character): Building | undefined => Object.values(s.buildings).filter(b => b.kind === 'market' && (isNewLand(s) ? usable(s, b) : !b.site)).sort((a, b) => distance(ch.pos, footprint(s.rules, a)) - distance(ch.pos, footprint(s.rules, b)))[0];
 /** Where this person puts up what they sell: at their own place, or else at the market. */
 export const shopFor = (s: WorldState, ch: Character): Building | undefined => (isNewLand(s) ? Object.values(s.buildings).find(b => b.ownerId === ch.id && isOwnShop(s, b)) : undefined) ?? marketOf(s, ch);
 /** Where an offer is. Orders hang at the market, and so does whatever was in a shop that is no more. */
@@ -30,7 +30,7 @@ export function keeperOf(s: WorldState, b: Building): Character | undefined { fo
 export function sellerOf(s: WorldState, o: Offer, buyer: Character): Character | undefined {
   const b = shopOf(s, o, buyer); if (!b) return undefined; const by = own(s.characters, o.by); return by && isThere(s, by, b) ? by : keeperOf(s, b);
 }
-export const isOpen = (s: WorldState, o: Offer, buyer: Character): boolean => !isNewLand(s) || o.side === 'buy' || o.by === buyer.id || sellerOf(s, o, buyer) !== undefined;
+export const isOpen = (s: WorldState, o: Offer, buyer: Character): boolean => !isNewLand(s) || o.by === buyer.id || (o.side === 'buy' ? shopOf(s, o, buyer) : sellerOf(s, o, buyer)) !== undefined;
 /** For a town in which everybody else stands still: those who keep a shop go on doing so, and the rest stop. */
 export function holdStill(s: WorldState, c: Character): void {
   if (c.current?.phase === 'doing' && isNewLand(s) && Object.values(s.buildings).some(b => keeps(s, c, b))) c.current.ticksLeft = 1e6; else c.current = null;
@@ -43,9 +43,9 @@ export function unkept(s: WorldState, ch: Character): Building | undefined {
   const b = isNewLand(s) && isTrading(s) ? marketOf(s, ch) : undefined; if (!b || !usable(s, b) || !Object.values(s.offers).some(o => o.side === 'sell' && shopOf(s, o, ch) === b)) return undefined;
   return Object.values(s.characters).some(c => c !== ch && [c.current?.action, ...c.plan].some(a => a?.type === 'wait' && a.shopId === b.id)) ? undefined : b;
 }
-/** What is on show in each shop, and whether it is open: for those who watch. */
+/** What is on show in each shop, first of all what can be bought there now: for those who watch. */
 export function shopFronts(s: WorldState): Record<string, { wares: string; open: boolean }> {
   const all: Record<string, { wares: string; open: boolean }> = {}; if (!isNewLand(s)) return all;
-  for (const o of Object.values(s.offers)) { const by = own(s.characters, o.by), b = by && o.side === 'sell' ? shopOf(s, o, by) : undefined; if (b && !own(all, b.id)) all[b.id] = { wares: o.item, open: keeperOf(s, b) !== undefined || Object.values(s.offers).some(x => x.side === 'sell' && s.characters[x.by] && shopOf(s, x, by!) === b && isThere(s, s.characters[x.by]!, b)) }; }
+  for (const o of Object.values(s.offers)) { const by = own(s.characters, o.by), b = by && o.side === 'sell' ? shopOf(s, o, by) : undefined; if (!b || own(all, b.id)?.open) continue; const open = sellerOf(s, o, by!) !== undefined; if (open || !own(all, b.id)) all[b.id] = { wares: o.item, open }; }
   return all;
 }
