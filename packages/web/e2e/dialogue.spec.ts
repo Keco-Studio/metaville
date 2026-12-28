@@ -4,7 +4,7 @@ import type { ServerMessage } from '@metaville/shared';
 const TEXT = `<i>Four</i> a sack? ${'Never in my life. '.repeat(20)}`.slice(0, 200);
 async function open(page: Page) {
   let say: (m: ServerMessage) => void = () => {}; await page.routeWebSocket(/\/ws$/, ws => { ws.connectToServer(); say = m => ws.send(JSON.stringify(m)); });
-  await page.goto('/'); await expect(page.locator('body')).toHaveAttribute('data-following', /^c\d+$/); const ids = await page.locator('#people button').evaluateAll(all => all.map(b => [b.dataset.id!, b.textContent!] as const));
+  await page.goto('/'); await expect(page.locator('body')).toHaveAttribute('data-following', /^[cv]\d+$/); const ids = await page.locator('#people button').evaluateAll(all => all.map(b => [b.dataset.id!, b.textContent!] as const));
   const [me, name] = ids[0]!, far = ids[1]![0]; await page.evaluate(id => (document.querySelector(`#people button[data-id="${id}"]`) as HTMLElement).click(), me);
   const speak = async (text: string, who = me, to = far) => { const tick = Number(await page.locator('body').getAttribute('data-tick')); say({ t: 'events', events: [{ tick, type: 'talked', actorId: who, targetId: to, data: { text } }] }); };
   return { speak, name, shout: (text: string) => speak(text, far, me), line: page.locator('#line') };

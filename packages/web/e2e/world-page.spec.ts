@@ -4,7 +4,7 @@ test('however long the news, the people of the town are in sight, and the same o
   let line!: WebSocketRoute;
   await page.routeWebSocket(/\/ws$/, ws => { line = ws; const up = ws.connectToServer(); up.onMessage(m => ws.send(m)); });
   await page.setViewportSize({ width: 1300, height: 800 }); await page.goto('/');
-  const body = page.locator('body'); await expect(body).toHaveAttribute('data-following', /^c\d+$/);
+  const body = page.locator('body'); await expect(body).toHaveAttribute('data-following', /^[cv]\d+$/);
   await page.getByRole('button', { name: 'Whole town' }).click();
   const tick = Number(await body.getAttribute('data-tick')), say = (text: string) => ({ tick, type: 'talked', actorId: 'c1', targetId: 'c2', data: { text } });
   const offer = { tick, type: 'offer_posted', actorId: 'c1', data: { side: 'sell', item: 'grain', qty: 97, unitPrice: 2 } };

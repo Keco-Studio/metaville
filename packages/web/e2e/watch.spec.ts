@@ -14,7 +14,7 @@ test('opens on a live close-up', async ({ page }) => {
   await page.goto('/');
   await expect(body(page)).toHaveAttribute('data-status', 'live');
   await expect(body(page)).toHaveAttribute('data-view', 'close');
-  await expect(body(page)).toHaveAttribute('data-following', /^c\d+$/);
+  await expect(body(page)).toHaveAttribute('data-following', /^[cv]\d+$/);
   const t = await tick(page);
   expect(t).toBeGreaterThan(0);
   await expect.poll(() => tick(page)).toBeGreaterThan(t + 5);
