@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { densityFor, fitTown } from '../src/frame';
+import { Wheel, densityFor, fitTown, keepUnder, nextZoom, zoomLevels } from '../src/frame';
 
 const houses = [{ x: 480, y: 320, w: 192, h: 96 }, { x: 2400, y: 1500, w: 192, h: 96 }];
 test('the whole town is in view, in the middle, as large as it goes', () => {
@@ -46,4 +46,17 @@ test('a grown town stays in view when it is a little too tall for an even fracti
   expect(fitTown(town, 1110, 928)!.zoom).toBe(1 / 3); expect(fitTown(town, 1110, 927)!.zoom).toBeGreaterThan(0.33); expect(fitTown(town, 1110, 600)).toBeNull();
   // A phone still uses its finer dots rather than make everybody that small.
   expect(densityFor(town, 1110, 800, 2)).toBe(2);
+});
+test('scrolling goes from the whole town to a face in even steps, and back', () => {
+  expect(zoomLevels(1 / 3)).toEqual([1 / 3, 0.5, 1, 2, 3, 4]); expect(zoomLevels(0.45)).toEqual([0.45, 1, 2, 3, 4]); expect(zoomLevels(1)).toEqual([1, 2, 3, 4]);
+  let z = 1 / 3; const up: number[] = []; for (let i = 0; i < 8; i++) up.push(z = nextZoom(z, true, 1 / 3)); expect(up).toEqual([0.5, 1, 2, 3, 4, 4, 4, 4]); for (let i = 0; i < 8; i++) z = nextZoom(z, false, 1 / 3); expect(z).toBe(1 / 3);
+  // Halfway between two, after the window has changed.
+  expect(nextZoom(0.7, true, 0.4)).toBe(1); expect(nextZoom(0.7, false, 0.4)).toBe(0.5);
+});
+test('what is under the pointer stays under it', () => {
+  const eye = { x: 1000, y: 800 }, off = { x: 200, y: -90 }, at = (e: { x: number; y: number }, z: number) => [e.x + off.x / z, e.y + off.y / z], now = keepUnder(eye, off, 1, 3); expect(at(now, 3)[0]).toBeCloseTo(at(eye, 1)[0]!); expect(at(now, 3)[1]).toBeCloseTo(at(eye, 1)[1]!);
+});
+test('one notch of a wheel is one step, and a pad is not faster than the eye', () => {
+  const w = new Wheel(), e = (deltaY: number, more = {}) => ({ deltaY, deltaMode: 0, ctrlKey: false, ...more }); expect(w.turn(e(-100), 0)).toBe(1); expect(w.turn(e(100), 300)).toBe(-1); expect(w.turn(e(3, { deltaMode: 1 }), 900)).toBe(-1);
+  const pad = new Wheel(); let steps = 0; for (let ms = 0; ms < 1000; ms += 16) steps += pad.turn(e(-20), 5000 + ms); expect(steps).toBeGreaterThan(3); expect(steps).toBeLessThanOrEqual(8); expect(new Wheel().turn(e(-4), 0)).toBe(0); expect(new Wheel().turn(e(-12, { ctrlKey: true }), 0)).toBe(1);
 });

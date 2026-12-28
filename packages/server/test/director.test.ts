@@ -30,7 +30,7 @@ test('does not show the same person again within 3 minutes when others are nearl
   t.secs(25, ...says('c1', 3), ...says('c3', 2)); expect(t.now().id).toBe('c3');
 });
 test('a conversation beats a walk, and a collapse beats a conversation', () => {
-  const t = stage(); t.secs(1, ev('talked', 'c3', 'c4'), ev('building_built', 'c1')); expect(['c3', 'c4']).toContain(t.now().id); expect(t.now().caption).toMatch(/^c[34] is talking to c[34]$/);
+  const t = stage(); t.s.characters.c3!.pos = { x: 9, y: 8 }; t.secs(1, ev('talked', 'c3', 'c4'), ev('building_built', 'c1')); expect(['c3', 'c4']).toContain(t.now().id); expect(t.now().caption).toMatch(/^c[34] is talking to c[34]$/);
   const u = stage(); u.s.characters.c2!.status = 'collapsed'; u.secs(1, ev('talked', 'c3', 'c4'), ev('character_collapsed', 'c2')); expect(u.now().id).toBe('c2');
 });
 test('a law about grain sends the camera to someone who grows it', () => {
@@ -52,4 +52,15 @@ test('every caption is short, has no gaps and no "undefined"; and in a normal ho
   for (const c of captions) { expect(c.length, c).toBeLessThanOrEqual(90); expect(c.length).toBeGreaterThan(8); expect(c).not.toMatch(/undefined|null|NaN|  |_/); }
   expect(hours[0]!.size).toBeGreaterThanOrEqual(5); expect(hours[1]!.size).toBeGreaterThanOrEqual(5); expect(Math.min(...stays)).toBeGreaterThanOrEqual(25);
   expect([...captions].some(c => c.includes('wants to'))).toBe(true); expect([...captions].some(c => c.includes(' sold '))).toBe(true);
+});
+// The news went on saying "Mira is talking to Sela" for half a minute, with Sela on the other side of the town by then.
+test('the news says that two are talking only while they are, beside each other', () => {
+  const t = stage(), at = (id: Id, x: number, y: number) => { t.s.characters[id]!.pos = { x, y }; }; at('c1', 8, 8); at('c2', 9, 8); t.secs(1, ev('talked', 'c1', 'c2')); expect(t.now().caption).toMatch(/^c[12] is talking to c[12]/);
+  const u = stage(); u.s.characters.c1!.pos = { x: 8, y: 8 }; u.s.characters.c2!.pos = { x: 9, y: 8 }; u.secs(1, ev('talked', 'c1', 'c2')); u.s.characters[u.now().id === 'c1' ? 'c2' : 'c1']!.pos = { x: 1, y: 1 }; u.secs(1); expect(u.now().caption).not.toContain('talking');
+  t.secs(12); expect(t.now().caption).not.toContain('talking');
+});
+test('the news says who was at the market and who had only left things there', () => {
+  const t = stage(), stall = Object.values(t.s.buildings).find(b => b.kind === 'market')!; for (const id of ['c1', 'c2', 'c3', 'c4']) t.s.characters[id]!.pos = { x: stall.pos.x > 15 ? 1 : 28, y: 1 }; t.s.characters.c2!.pos = { x: stall.pos.x, y: stall.pos.y + 2 };
+  t.secs(1, ev('item_sold', 'c1', 'c2', { item: 'bread', qty: 2, total: 8 })); expect(t.now().caption).toBe("c2 bought 2 bread of c1's at the market for 8 coins");
+  const u = stage(); for (const id of ['c1', 'c2', 'c3', 'c4']) u.s.characters[id]!.pos = { x: stall.pos.x > 15 ? 1 : 28, y: 1 }; u.s.characters.c1!.pos = { x: stall.pos.x, y: stall.pos.y + 2 }; u.secs(1, ev('item_sold', 'c1', 'c2', { item: 'bread', qty: 2, total: 8 })); expect(['c1 sold 2 bread at the market for 8 coins', 'c1 brought 2 bread that c2 had ordered']).toContain(u.now().caption);
 });

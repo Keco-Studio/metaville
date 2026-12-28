@@ -9,6 +9,7 @@ import { connect } from './net';
 import { $, addNews, dropNews, markPerson, showCaption, showClock, showComing, showDeciding, showDetail, showLine, showPeople } from './panel';
 import { tabs } from './tabs';
 import { passings } from './exchange';
+import { Wheel } from './frame';
 import { TownScene } from './TownScene';
 import { climateText } from './weather';
 
@@ -178,7 +179,7 @@ function receive(m: ServerMessage): void {
       addNews(m.events, name);
       for (const e of m.events) if (e.type === 'disaster_struck') scene.strike(e.data.disaster as Disaster['kind'], e.tick);
       for (const e of m.events) if (e.type === 'wounded' && e.actorId) scene.pounce(e.actorId, String(e.data.by));
-      for (const e of m.events) { const all = passings(e); if (all.length > 0) scene.pass(all); }
+      for (const e of m.events) { const all = passings(e); if (all.length > 0) scene.pass(all); if (['item_sold', 'traded', 'gave', 'place_sold', 'hired'].includes(e.type)) scene.deal(e.actorId, e.targetId); }
       for (const e of m.events) if (e.type === 'talked' && e.actorId && e.targetId) scene.talk(e.actorId, e.targetId);
       for (const e of m.events) if (e.type === 'talked' && e.actorId) dialogue.say({ who: e.actorId, ...(e.targetId ? { to: e.targetId } : {}), text: String(e.data.text), kind: 'speech', tick: e.tick });
       return caption();
@@ -193,7 +194,7 @@ function receive(m: ServerMessage): void {
 function caption(): void { showCaption(people.get(watching ?? ''), !pinned && onStage?.id === watching ? onStage.caption : null); }
 function think(c: CharacterView, tick: number): void { if (aloud(c)) dialogue.say({ who: c.id, text: c.thought, kind: 'thought', tick }); }
 /** Whether someone is close enough to the person on screen to be seen with them. */
-const nearby = (id: string): boolean => { const a = people.get(id)?.pos, b = people.get(watching ?? '')?.pos; return !!a && !!b && Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) <= 5; };
+const nearby = (id: string): boolean => { const a = people.get(id)?.pos, b = people.get(watching ?? '')?.pos; return !!a && !!b && Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) <= 3; };
 let spoken: Line | null = null;
 /** The line being reported. It stays that one, even if the next is being said by now. */
 const report: { asking: { line: Line; until: number } | null } = { asking: null };
@@ -205,6 +206,8 @@ let thanks = 0;
   if (report.asking && now > report.asking.until) report.asking = null;
   const b = $('report'), text = now < thanks ? b.textContent! : report.asking ? `Report ${name(report.asking.line.who)}?` : 'Report';
   if (b.textContent !== text) b.textContent = text;
+  const back = $('back'), away = scene.started && scene.adrift && !controlled && (pinned !== null || page.view === 'close') ? `Follow ${name(watching ?? undefined)}` : '';
+  if (back.textContent !== away) back.textContent = away; back.hidden = !away;
   b.classList.toggle('sure', report.asking !== null); b.hidden = !spoken && !report.asking && now >= thanks;
   requestAnimationFrame(draw);
 })();
@@ -221,24 +224,24 @@ $('caption').onclick = () => dialogue.tap(performance.now());
 function setTick(t: number): void { page.tick = String(t); showClock(t); if (coming) { showDeciding(coming, t, name); showComing(coming, t, name); } scene.setTime(t); }
 function drawDetail(): void { showDetail(detail, detail ? people.get(detail.character.id)?.doing ?? '' : '', name, () => pin(null)); }
 
-function watch(id: Id | null): void {
+function watch(id: Id | null, wanted = false): void {
   if (id !== watching) { dialogue.follow(id); const c = people.get(id ?? ''); if (c) think(c, Number(page.tick)); }
   watching = id; page.following = id ?? '';
-  scene.follow(id); markPerson(pinned); caption();
+  scene.follow(id, wanted); markPerson(pinned); caption();
 }
 
 function pin(id: Id | null): void {
   pinned = controlled ?? id;
   id = pinned; detail = null; drawDetail();
   net?.send({ t: 'follow', id });
-  watch(id ?? onStage?.id ?? watching);
+  watch(id ?? onStage?.id ?? watching, true);
   layout();
 }
 
 function layout(): void {
   document.body.classList.toggle('with-panel', page.view === 'town' || pinned !== null);
   $('caption').hidden = page.view === 'town';
-  $('view').textContent = page.view === 'town' ? 'Close up' : 'Whole town';
+  $('view').textContent = page.view === 'town' ? 'Hide panel' : 'Whole town';
 }
 // The picture always fills its space, whatever changes that space: the panel, the window or the phone turning.
 // The first word of it may come before the scene has started.
@@ -246,10 +249,23 @@ new ResizeObserver(([e]) => { if (e && e.contentRect.width > 0 && e.contentRect.
 
 $('view').onclick = () => {
   page.view = page.view === 'town' ? 'close' : 'town';
-  layout(); scene.setClose(page.view === 'close');
+  layout(); if (page.view === 'town') scene.setClose(false);
 };
+$('back').onclick = () => { page.view = 'close'; layout(); scene.setClose(true); };
+// Scrolling, or two fingers, brings the picture nearer or farther, wherever it is.
+const wheel = new Wheel(), onPicture = (e: Event): boolean => !(e.target as HTMLElement).closest('#control-menu, #away, #caption');
+$('stage').addEventListener('wheel', e => { if (!onPicture(e)) return; e.preventDefault(); const step = wheel.turn(e, performance.now()); if (step) scene.zoom(step > 0, e); }, { passive: false });
+let apart = 0;
+const fingers = (e: TouchEvent): { far: number; x: number; y: number } => { const [a, b] = e.touches; return { far: Math.hypot(a!.clientX - b!.clientX, a!.clientY - b!.clientY), x: (a!.clientX + b!.clientX) / 2, y: (a!.clientY + b!.clientY) / 2 }; };
+$('game').addEventListener('touchstart', e => { if (e.touches.length === 2) { apart = fingers(e).far; scene.pinching = true; } }, { passive: true });
+$('game').addEventListener('touchmove', e => {
+  if (e.touches.length !== 2 || !apart) return; const now = fingers(e), by = now.far / apart;
+  if (by > 1.35 || by < 0.74) { apart = now.far; scene.zoom(by > 1, now); }
+}, { passive: true });
+for (const end of ['touchend', 'touchcancel'] as const) $('game').addEventListener(end, e => { if (e.touches.length === 0) { apart = 0; scene.pinching = false; } }, { passive: true });
 addEventListener('keyup', e => { if (controlled && drive.key(e.code, false)) e.preventDefault(); });
 addEventListener('keydown', e => {
+  if (['+', '=', '-'].includes(e.key) && !e.ctrlKey && !e.metaKey && !(e.target as HTMLElement).closest('input, select, textarea') && !$('control-menu').matches(':modal')) return scene.zoom(e.key !== '-');
   if (controlled) {
     const target = e.target as HTMLElement;
     if (target.closest('input, select, textarea, [contenteditable]') || $('control-menu').matches(':modal')) return;

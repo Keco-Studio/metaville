@@ -27,6 +27,7 @@
   #control-menu textarea { min-height: 60px; font: inherit; }
   #stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
   #game { position: absolute; inset: 0; }
+  #game { touch-action: none; }
   #game canvas { display: block; }
   .box { background: var(--paper); border: 4px solid var(--edge); border-radius: 8px; box-shadow: inset 0 0 0 2px var(--inner), 0 3px 0 #2b1f3355; padding: 9px 12px; }
   #top { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; gap: 8px; justify-content: space-between; align-items: flex-start; pointer-events: none; }
@@ -91,7 +92,7 @@
     <div id="game"></div>
     <div id="top">
       <div class="box"><div id="clock">Metaville</div><div id="climate"></div><a id="guide" href="/system.html">How it works</a></div>
-      <div id="doors"><a id="join" class="box" href="/join.html" hidden>Join in</a><button id="take" class="box" type="button" hidden>Take control</button><button id="view" class="box" type="button">Whole town</button></div>
+      <div id="doors"><a id="join" class="box" href="/join.html" hidden>Join in</a><button id="take" class="box" type="button" hidden>Take control</button><button id="back" class="box" type="button" hidden></button><button id="view" class="box" type="button">Whole town</button></div>
     </div>
     <section id="control-bar" class="box" aria-label="Your character" hidden><p></p><small></small><button class="box" id="actions" type="button" disabled>Actions</button> <span id="control-idle"></span></section>
     <div id="pad" aria-label="Movement" hidden>

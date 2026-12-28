@@ -238,7 +238,8 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     },
   },
   talk: {
-    reach: (s, _ch, a) => personReach(s, a.targetId, 3),
+    // Beside each other, unless they are under one roof already.
+    reach: (s, ch, a) => { const other = own(s.characters, a.targetId), roof = other && isNewLand(s) ? shelterOf(s, ch) : undefined; return personReach(s, a.targetId, isNewLand(s) && !(roof && shelterOf(s, other!) === roof) ? 1 : 3); },
     check: (s, ch, a) => { const other = own(s.characters, a.targetId); return !other || other === ch ? 'bad_target' : other.status === 'asleep' ? 'asleep' : null; },
     finish: (c, ch, a) => {
       const other = c.state.characters[a.targetId]!, idle = isSmall(a);

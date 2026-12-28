@@ -29,5 +29,5 @@ test('the picture survives new land and new creatures arriving while watching', 
   const terrain = Array.from({ length: wide * w.height }, (_, i) => (i % wide < w.width ? w.terrain[Math.floor(i / wide) * w.width + (i % wide)]! : 'tall_grass' as const)), at = (n: number) => ({ x: me.pos.x + n, y: me.pos.y });
   say({ ...w, width: wide, terrain, looks: { nodes: { glowcap: { shape: 'mushroom', colour: '#d04a3c', accent: '#ffe08a' } }, species: { drake: { shape: 'winged', colour: '#2c8288', accent: '#f1ab38' } } }, nodes: [...w.nodes, { id: 'n9001', kind: 'glowcap', pos: at(1), amount: 5, ownerId: null }], creatures: [{ id: 'a9001', species: 'drake', pos: at(-1), ownerId: null }, { id: 'a9002', species: 'nobody_knows', pos: at(2), ownerId: null }] });
   const t = Number(await page.locator('body').getAttribute('data-tick')); await expect.poll(async () => Number(await page.locator('body').getAttribute('data-tick'))).toBeGreaterThan(t + 5);
-  await page.getByRole('button', { name: 'Close up' }).click(); await expect(page.locator('#game canvas')).toBeVisible(); expect(errors).toEqual([]);
+  await page.getByRole('button', { name: /^Follow / }).or(page.getByRole('button', { name: 'Hide panel' })).first().click(); await expect(page.locator('#game canvas')).toBeVisible(); expect(errors).toEqual([]);
 });

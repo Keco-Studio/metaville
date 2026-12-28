@@ -7,7 +7,9 @@ The camera opens close to someone in town. It can follow a resident on the way t
 1. Choose **Whole town** to see the map and the town panel. On a phone the panel sits below the map.
 2. Open **World** and select a name in **People**. Look at what the person is doing and what they plan to do. A name marked **visiting** belongs to a temporary traveller.
 3. Open **Prices** to check the market. Look in **Laws** for rules that may explain the price or a decision. **History** shows what changed over time.
-4. Choose **Close up** to return to the action.
+4. Scroll to zoom in and out, or use two fingers on a phone. Drag to look around. Choose **Follow** and a name to return to somebody, and **Hide panel** to see more of the town.
+
+A speech bubble shows who is talking. A bubble with a coin shows who is trading. Goods are left at the market and bought there, so the seller may be somewhere else.
 
 For a small investigation, follow someone gathering wood. See whether they keep it for heat, take it to a building site, work it into planks or offer it at market. A posted offer can sit unsold.
 

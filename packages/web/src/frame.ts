@@ -25,3 +25,23 @@ export function fitTown(buildings: Box[], width: number, height: number, fields:
 /** How many dots to paint for each point of the page. A phone has room for the whole town only if every dot of its screen counts. */
 export const densityFor = (buildings: Box[], width: number, height: number, dots: number): number =>
   (dots <= 1 || (fitTown(buildings, width, height)?.zoom ?? 0) >= STEPS.at(-1)! || !fitTown(buildings, width * dots, height * dots, [], true) ? 1 : dots);
+
+/** How large the picture may be, from `least`, at which the whole town fits, up. Whole numbers and a half keep the pixels even. */
+export const zoomLevels = (least: number): number[] => [least, ...[0.5, 1, 2, 3, 4].filter(z => z > least * 1.15)];
+/** The next size up or down from here. */
+export function nextZoom(now: number, up: boolean, least: number): number {
+  const all = zoomLevels(least), more = all.filter(z => z > now * 1.02), less = all.filter(z => z < now * 0.98); return up ? more[0] ?? Math.max(now, all.at(-1)!) : less.at(-1) ?? Math.min(now, least);
+}
+/** Where to look so that what is under this point stays there. `off` is how far the point is from the middle of the picture. */
+export const keepUnder = (eye: { x: number; y: number }, off: { x: number; y: number }, was: number, is: number): { x: number; y: number } => ({ x: eye.x + off.x / was - off.x / is, y: eye.y + off.y / was - off.y / is });
+
+/** Turns the small moves of a wheel, or of two fingers on a pad, into single steps. Up is nearer. */
+export class Wheel {
+  private sum = 0; private last = -Infinity; private stepped = -Infinity;
+  turn(e: { deltaY: number; deltaMode: number; ctrlKey: boolean }, ms: number): -1 | 0 | 1 {
+    if (ms - this.last > 250 || Math.sign(e.deltaY) !== Math.sign(this.sum)) this.sum = 0;
+    this.last = ms; this.sum += e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1) * (e.ctrlKey ? 6 : 1);
+    if (Math.abs(this.sum) < 60 || ms - this.stepped < 140) return 0;
+    const up = this.sum < 0; this.sum = 0; this.stepped = ms; return up ? 1 : -1;
+  }
+}

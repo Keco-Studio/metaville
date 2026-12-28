@@ -2,7 +2,8 @@ import { Footways } from './art/footways';
 import { AREA_NAMES, type AreaView } from '@metaville/shared';
 import { TICKS_PER_DAY, own, piecesOf, sizeOf, type CharacterView, type Creature, type Disaster, type Id, type Look, type Pile, type Pos, type Season, type ServerMessage, type Weather } from '@metaville/shared';
 import Phaser from 'phaser';
-import { densityFor, fitTown } from './frame';
+import { densityFor, fitTown, keepUnder, nextZoom } from './frame';
+import type { Sign } from './art/signs';
 import { leap, roost } from './pets';
 import { TH, TW, inFront, spot } from './art/angle';
 import { CHUNK, Land, groundJobs } from './art/ground';
@@ -29,6 +30,8 @@ type Mover = { /** A blow given or taken: since when, how far off the other is, 
   inside?: { id: Id; until: number; making?: CharacterView['making'] };
   /** Whom they look at while they talk. */
   gaze?: { id: Id; until: number };
+  /** What they are at with somebody, the sign over their head for it, and which one is up now. */
+  sign?: { kind: 'talk'; with: Id; until: number } | { kind: 'trade'; until: number }; bubble?: Image; shown?: Sign;
   /** Where they were drawn last, and where they step from when they go in or out. */
   drawn?: [number, number]; from2?: { x: number; y: number; at: number }; in?: boolean };
 /** A building with its roof off. `of` is the picture it stands in for. */
@@ -61,7 +64,7 @@ const TOOLS: Record<string, Tool> = { wood: 'axe', stone: 'pick', ore: 'pick', f
 /** What people hold while they make things, by what comes of it. */
 const CRAFTS: Record<string, Tool> = { meal: 'spoon', medicine: 'spoon', bread: 'peel', pie: 'peel', plank: 'saw', tool: 'hammer' };
 /** How long people stay inside after they stop, so that nobody pops in and out between two loaves. */
-const LINGER = 1600, GAZE = 6000, STEP_IN = 380;
+const LINGER = 1600, GAZE = 6000, STEP_IN = 380, GLIDE = 150, SHAKEN = 4500;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 export class TownScene extends Phaser.Scene {
@@ -99,6 +102,13 @@ export class TownScene extends Phaser.Scene {
   private wind = 0;
   private followed: Id | null = null;
   private close = true;
+  /** The size chosen by the viewer. Until then it is the usual one. */
+  private level: number | null = null;
+  /** What is in the middle, once they have moved the picture themselves. */
+  private eye: Pos | null = null;
+  private glide: { from: number; to: number; at: number; eye: Pos; off: Pos } | null = null;
+  /** Two fingers are on the picture. */
+  pinching = false;
   private dragged = false;
   /** Dots of the picture for each point of the page. More than one only where the whole town would not fit otherwise. */
   private density = 1;
@@ -110,10 +120,10 @@ export class TownScene extends Phaser.Scene {
   create(): void {
     this.pics = new Pictures(this.textures);
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
-      if (this.close || !p.isDown || p.getDistance() < DRAG * this.density) return;
+      if (this.controlled || this.pinching || !p.isDown || p.getDistance() < DRAG * this.density) return;
       const cam = this.cameras.main;
-      this.dragged = true;
-      cam.scrollX -= (p.x - p.prevPosition.x) / cam.zoom; cam.scrollY -= (p.y - p.prevPosition.y) / cam.zoom;
+      this.dragged = true; this.glide = null;
+      cam.scrollX -= (p.x - p.prevPosition.x) / cam.zoom; cam.scrollY -= (p.y - p.prevPosition.y) / cam.zoom; this.eye = this.looksAt();
     });
     this.input.on('pointerup', (p: Phaser.Input.Pointer, over: unknown[]) => {
       if (!this.controlled || over.length || p.getDistance() >= DRAG) return;
@@ -421,11 +431,10 @@ export class TownScene extends Phaser.Scene {
   remove(id: Id): void {
     const m = this.movers.get(id);
     if (!m) return;
-    m.sprite.destroy(); m.shade.destroy(); m.label?.destroy(); m.feather?.destroy(); m.food?.destroy();
+    m.sprite.destroy(); m.shade.destroy(); m.label?.destroy(); m.feather?.destroy(); m.bubble?.destroy(); m.food?.destroy();
     this.movers.delete(id);
   }
 
-  /** Turns two people to each other for a moment. */
   /** The nearest beast of that kind leaps at whoever it has wounded. */
   pounce(who: Id, species: string): void {
     const m = this.movers.get(who); let beast: Mover | undefined, near = 5;
@@ -435,10 +444,52 @@ export class TownScene extends Phaser.Scene {
     m.struck = { at, x: 0, y: 0, away };
     if (beast) { const [bx, by] = spot(beast.at.x, beast.at.y), [mx, my] = spot(m.at.x, m.at.y); beast.struck = { at, x: mx - bx, y: my - by, away }; }
   }
-  talk(a: Id, b: Id): void { for (const [who, to] of [[a, b], [b, a]] as const) { const m = this.movers.get(who); if (m) m.gaze = { id: to, until: this.time.now + GAZE }; } }
+  /** Turns two people to each other for a moment. */
+  talk(a: Id, b: Id): void { for (const [who, to] of [[a, b], [b, a]] as const) { const m = this.movers.get(who); if (m) { m.gaze = { id: to, until: this.time.now + GAZE }; m.sign = { kind: 'talk', with: to, until: this.time.now + GAZE }; } } }
+  /** A sign over those who made a deal, but only where they are really at it: beside each other, or at the market. */
+  deal(a: Id | undefined, b: Id | undefined): void {
+    const stalls = (this.last ?? this.world)?.buildings.filter(x => x.kind === 'market' && !x.site) ?? [], at = (m: Mover): boolean => stalls.some(x => { const d = sizeOf(this.world!.sizes, x); return m.to.x >= x.pos.x - 2 && m.to.y >= x.pos.y - 2 && m.to.x < x.pos.x + d.w + 2 && m.to.y < x.pos.y + d.h + 2; });
+    for (const [who, to] of [[a, b], [b, a]] as const) { const m = who ? this.movers.get(who) : undefined; if (m && (at(m) || this.beside(m, to))) m.sign = { kind: 'trade', until: this.time.now + SHAKEN }; }
+  }
+  private beside(m: Mover, id: Id | undefined): boolean { const o = id ? this.movers.get(id) : undefined; return !!o && Math.max(Math.abs(o.to.x - m.to.x), Math.abs(o.to.y - m.to.y)) <= 3; }
+  private overheads = '';
+  private drawSign(m: Mover, v: CharacterView, x: number, y: number, now: number, zoom: number): void {
+    // While they are still at it, and for a moment after. Whoever walks off has stopped talking.
+    const said = /^(?:talking|listening) to /.test(v.doing), kind: Sign | null = v.status !== 'awake' || !m.sprite.visible ? null : m.sign && now < m.sign.until && (m.sign.kind === 'trade' || this.beside(m, m.sign.with)) ? m.sign.kind : said ? 'talk' : null;
+    if (m.sign && now >= m.sign.until) delete m.sign;
+    if (!kind) { m.bubble?.destroy(); delete m.bubble; delete m.shown; return; }
+    m.bubble ??= this.add.image(0, 0, this.pics.sign(kind, 0)).setOrigin(0.5, 1).setDepth(DEPTH.label + 1); m.shown = kind;
+    m.bubble.setTexture(this.pics.sign(kind, calm.matches || kind === 'trade' ? 0 : Math.floor(now / 260) % 4)).setPosition(Math.round(x), Math.round(y - 2 / zoom)).setScale((zoom >= 1 ? 3 : 2) / zoom);
+  }
 
-  follow(id: Id | null): void { this.followed = id; this.dragged = false; }
-  setClose(close: boolean): void { this.close = close; this.dragged = false; this.fit(); }
+  /** Whoever has moved the picture is left where they are, until they ask for somebody. */
+  follow(id: Id | null, asked = false): void { this.followed = id; if (asked || this.controlled) this.dragged = false; }
+  setClose(close: boolean): void { this.close = close; this.dragged = false; this.level = null; this.eye = null; this.glide = null; this.fit(); }
+  /** Whether the picture is somewhere else than on the person followed. */
+  get adrift(): boolean { return !!this.followed && (this.dragged || this.whole || this.size < 1); }
+  /** How large things are drawn, in points of the page. */
+  private get size(): number { return (this.glide?.to ?? this.cameras.main.zoom) / this.density; }
+  private looksAt(): Pos { const c = this.cameras.main; return { x: c.scrollX + c.width / 2, y: c.scrollY + c.height / 2 }; }
+  /** One step nearer or farther, with what is under this point of the page staying there. */
+  zoom(up: boolean, at?: Pos): void {
+    if (!this.world || !this.started) return;
+    const box = this.game.canvas.getBoundingClientRect(), wide = box.width, high = box.height, dots = densityFor(this.houses(this.world), wide, high, devicePixelRatio);
+    const all = fitTown(this.houses(this.world), wide * dots, high * dots, [], dots > 1), least = this.controlled ? 1 : all ? Math.min(1, all.zoom / dots) : 0.5, was = this.size, is = nextZoom(was, up, least);
+    if (Math.abs(is - was) < 0.01) return;
+    if (!up && !this.controlled && all && is === least) { this.close = false; this.dragged = false; this.level = null; this.eye = null; this.glide = null; return this.fit(); }
+    // Whoever is followed stays in the middle. Coming down from above, one goes where one points.
+    const held = !!this.followed && !this.dragged && !this.whole, off = held || !at ? { x: 0, y: 0 } : { x: at.x - box.x - wide / 2, y: at.y - box.y - high / 2 }, eye = this.looksAt(), dense = this.density;
+    if (!held) this.dragged = true;
+    this.close = true; this.level = is; this.eye = held ? null : keepUnder(eye, off, was, is);
+    if (dense !== 1) return this.fit();
+    this.frameUp(); if (calm.matches) return;
+    this.glide = { from: was, to: is, at: this.time.now, eye, off }; this.gliding(this.time.now);
+  }
+  private gliding(now: number): void {
+    const g = this.glide; if (!g) return; const k = Math.min(1, (now - g.at) / GLIDE), z = g.from * (g.to / g.from) ** k, cam = this.cameras.main; cam.setZoom(z);
+    if (this.dragged) { const eye = keepUnder(g.eye, g.off, g.from, z); cam.centerOn(eye.x, eye.y); }
+    if (k >= 1) { this.glide = null; if (this.dragged && this.eye) cam.centerOn(Math.round(this.eye.x), Math.round(this.eye.y)); }
+  }
   get started(): boolean { return !!this.pics; }
   /** Fills this much of the page with the picture. */
   fit(width = this.scale.width / this.density, height = this.scale.height / this.density): void {
@@ -460,8 +511,9 @@ export class TownScene extends Phaser.Scene {
     const { width, height } = this.scale, cam = this.cameras.main;
     const close = Math.max(1, Math.round(Math.max(width, height * 0.8) / (TILES_ACROSS * TW)));
     const w = this.world, all = this.close || !w ? null : fitTown(this.houses(w), width, height, (this.last ?? w).nodes.filter(n => n.kind === 'field').map(n => ({ x: (n.pos.x - 2) * TW, y: n.pos.y * TH, w: 5 * TW, h: 2 * TH })), this.density > 1, this.covers());
-    this.whole = !!all; document.body.toggleAttribute('data-whole', this.whole); cam.setZoom(this.close ? close : all ? all.zoom : width >= 900 ? 1 : 0.5);
+    this.whole = !!all; document.body.toggleAttribute('data-whole', this.whole); cam.setZoom(this.close ? this.level ?? close : all ? all.zoom : width >= 900 ? 1 : 0.5); document.body.dataset.zoom = String(Math.round((cam.zoom / this.density) * 100) / 100);
     if (all) cam.centerOn(Math.round(all.x), Math.round(all.y));
+    else if (this.dragged && this.eye) cam.centerOn(Math.round(this.eye.x), Math.round(this.eye.y));
     else if (!this.followed && this.world) cam.centerOn(...spot(this.world.width / 2, this.world.height / 2));
   }
 
@@ -494,11 +546,13 @@ export class TownScene extends Phaser.Scene {
   }
 
   override update(now: number, delta: number): void {
+    this.gliding(now);
     const cam = this.cameras.main, zoom = cam.zoom / this.density, still = calm.matches;
     this.openRooms(now, still);
     const out = [...this.movers].flatMap(([id, m]) => (m.view && !m.inside ? [{ id, x: m.to.x, y: m.to.y }] : [])), places = spread(out), ease = still ? 1 : Math.min(1, delta / 160);
     for (const [id, m] of this.movers) { const want = places.get(id) ?? 0, a = m.aside ?? want; m.aside = Math.abs(want - a) < 0.5 ? want : a + (want - a) * ease; this.drawMover(m, now, zoom); }
     this.clearNames(now, zoom, ease);
+    const up = [...this.movers].flatMap(([id, m]) => (m.shown ? [`${m.shown}:${id}`] : [])).join(' '); if (up !== this.overheads) document.body.dataset.over = this.overheads = up;
     const target = this.followed && !this.dragged ? this.movers.get(this.followed)?.sprite : undefined, seen = target?.visible ? target : undefined;
     // With the whole town in view there is no need to move for anyone.
     if (target && !this.whole) cam.centerOn(Math.round(target.x), Math.round(target.y - 30));
@@ -662,7 +716,7 @@ export class TownScene extends Phaser.Scene {
     const shown = [...this.movers].flatMap(([id, m]) => (m.label?.visible ? [{ id, m, l: m.label }] : []));
     // Whoever walks by is soon gone: a name does not make way for them.
     const faces = shown.length === 0 ? [] : [...this.movers].flatMap(([id, m]) => (m.view?.status === 'awake' && m.sprite.visible && time >= m.start + m.ms + 400 ? [{ id, x: m.sprite.x, y: m.sprite.y - (FOOT.y - CHIN), w: FACE.w, h: FACE.h }] : []));
-    const up = stackNames(shown.map(({ id, m, l }) => ({ id, x: l.x, y: l.y + (m.lift ?? 0), w: l.displayWidth + 2 / zoom, h: l.displayHeight + (m.feather ? 26 : 2) / zoom, walks: time < m.start + m.ms + 400 })), faces, FURTHEST / zoom);
+    const up = stackNames(shown.map(({ id, m, l }) => ({ id, x: l.x, y: l.y + (m.lift ?? 0), w: l.displayWidth + 2 / zoom, h: l.displayHeight + ((m.feather ? 26 : 2) + (m.shown ? (zoom >= 1 ? 41 : 28) : 0)) / zoom, walks: time < m.start + m.ms + 400 })), faces, FURTHEST / zoom);
     for (const { id, m, l } of shown) {
       const was = m.lift ?? 0, want = up.get(id)!;
       // Up at once, so that it is never over the other. Down again gently.
@@ -731,7 +785,8 @@ export class TownScene extends Phaser.Scene {
     const text = v.status === 'asleep' ? `${v.name} z z` : v.name;
     if (m.label.text !== text) m.label.setText(text);
     // Names stay the same size on screen at any zoom.
-    m.label.setPosition(lx, ly - 72 + (low ? LOW * 1.5 : 0) - (m.lift ?? 0)).setScale(1 / zoom).setVisible(!(inside && v.status === 'awake') && (this.close || v.id === this.followed));
+    m.label.setPosition(lx, ly - 72 + (low ? LOW * 1.5 : 0) - (m.lift ?? 0)).setScale(1 / zoom).setVisible(!(inside && v.status === 'awake') && ((this.close && zoom >= 1) || v.id === this.followed));
+    this.drawSign(m, v, lx, ly - 72 + (low ? LOW * 1.5 : 0) - (m.lift ?? 0) - (m.label.displayHeight || 0) - (m.feather ? 22 / zoom : 0), now, zoom);
   }
 
   private pose(v: CharacterView, moving: boolean, t: number, making?: CharacterView['making']): Pose {

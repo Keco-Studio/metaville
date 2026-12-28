@@ -1,4 +1,5 @@
 import { AREA_NAMES, type AreaUse, TICKS_PER_HOUR, TICKS_PER_SECOND, dayOf, hourOf, isNight, own, type Character, type Id, type Law, type Scene, type WorldEvent, type WorldState } from '@metaville/shared';
+import { distance, footprint, tile } from '@metaville/sim';
 import { doing } from './view';
 
 const seconds = (n: number): number => n * TICKS_PER_SECOND;
@@ -86,9 +87,18 @@ export class Director {
         if (l) for (const c of touchedBy(s, l)) this.add(s, c.id, 40, () => (own(s.laws, l.id) ? `${c.name} is ${doing(s, c)}. Coming ${inTime(l.effectTick - s.tick)}: "${l.title}"` : ''), true);
         return;
       }
-      case 'talked': this.add(s, a, 30, () => `${name(a)} is talking to ${name(b)}`); return this.add(s, b, 30, () => `${name(b)} is talking to ${name(a)}`);
+      case 'talked': {
+        // Only for as long as it is so: a word said half a minute ago, to somebody who is across the field by now, is no talk.
+        const until = s.tick + A_WORD, still = (x: Id | undefined, y: Id | undefined) => (): string => (s.tick < until && together(s, x, y) ? `${name(x)} is talking to ${name(y)}` : '');
+        this.add(s, a, 30, still(a, b)); return this.add(s, b, 30, still(b, a));
+      }
       case 'hired': return both(25, `${name(a)} hired ${name(b)} for ${coins(d.wage)}`);
-      case 'item_sold': return both(15 + Math.min(20, Math.floor(Number(d.total) / 5)), `${name(a)} sold ${d.qty} ${thing('items', d.item)} to ${name(b)} for ${coins(d.total)}`);
+      case 'item_sold': {
+        // One of them left it at the market, or an order for it, and need not be there.
+        const n = 15 + Math.min(20, Math.floor(Number(d.total) / 5)), what = `${d.qty} ${thing('items', d.item)}`, paid = `at the market for ${coins(d.total)}`, there = [a, b].map(id => atMarket(s, id));
+        this.add(s, a, n, () => (there[0] ? `${name(a)} sold ${what} ${paid}` : `${name(b)} bought ${what} of ${name(a)}'s ${paid}`));
+        return this.add(s, b, n, () => (there[1] ? `${name(b)} bought ${what} of ${name(a)}'s ${paid}` : `${name(a)} brought ${what} that ${name(b)} had ordered`));
+      }
       case 'traded': return both(15, d.got === 'nothing' ? `${name(a)} gave ${name(b)} ${d.gave}` : `${name(a)} and ${name(b)} made a swap`);
       case 'gave': return both(15, `${name(a)} gave ${name(b)} ${d.qty} ${thing('items', d.item)}`);
       case 'site_marked': return this.add(s, a, 25, () => `${name(a)} is starting a ${thing('buildings', d.kind)}${d.why ? `: ${d.why}` : ''}`);
@@ -126,6 +136,12 @@ export class Director {
   }
 }
 
+/** How long after a word it is still a talk, and how near each other they are for it. */
+const A_WORD = seconds(8), BESIDE = 3;
+function together(s: WorldState, a: Id | undefined, b: Id | undefined): boolean {
+  const x = own(s.characters, a), y = own(s.characters, b); return !!x && !!y && x.status === 'awake' && y.status === 'awake' && distance(x.pos, tile(y.pos)) <= BESIDE;
+}
+function atMarket(s: WorldState, id: Id | undefined): boolean { const c = own(s.characters, id); return !!c && Object.values(s.buildings).some(b => b.kind === 'market' && distance(c.pos, footprint(s.rules, b)) <= 2); }
 const coins = (n: unknown): string => `${Math.round(Number(n))} ${Math.round(Number(n)) === 1 ? 'coin' : 'coins'}`;
 const count = (n: number, what: string): string => `${n} ${what}${n === 1 ? '' : 's'}`;
 function asleep(tick: number): string {

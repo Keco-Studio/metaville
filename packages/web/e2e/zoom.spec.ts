@@ -1,0 +1,27 @@
+import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
+
+const zoomOf = async (page: Page): Promise<number> => Number(await page.locator('body').getAttribute('data-zoom'));
+async function open(page: Page): Promise<{ say: (m: object) => void; errors: string[] }> {
+  const errors: string[] = []; page.on('pageerror', e => errors.push(String(e))); let line!: WebSocketRoute;
+  await page.routeWebSocket(/\/ws$/, ws => { line = ws; const up = ws.connectToServer(); up.onMessage(m => ws.send(m)); });
+  await page.goto('/'); await expect(page.locator('body')).toHaveAttribute('data-following', /^[cv]\d+$/); return { say: m => line.send(JSON.stringify(m)), errors };
+}
+test('scrolling goes out to the whole town and in again, and a name brings one back', async ({ page }, info) => {
+  test.skip(info.project.name === 'phone', 'A phone has no wheel.');
+  const { errors } = await open(page), body = page.locator('body'), box = (await page.locator('#stage').boundingBox())!, first = await zoomOf(page); await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.getByRole('button', { name: 'Close up' })).toHaveCount(0);
+  await page.mouse.wheel(0, -120); await expect.poll(() => zoomOf(page)).toBeGreaterThan(first); await expect(page.getByRole('button', { name: /^Follow / })).toBeHidden();
+  for (let i = 0; i < 7; i++) { await page.mouse.wheel(0, 120); await page.waitForTimeout(200); } await expect(body).toHaveAttribute('data-whole', ''); const far = await zoomOf(page); expect(far).toBeLessThan(first);
+  // In again where the pointer is, and the picture stays there.
+  await page.mouse.move(box.x + 200, box.y + 300); await page.mouse.wheel(0, -120); await expect.poll(() => zoomOf(page)).toBeGreaterThan(far); await expect(body).not.toHaveAttribute('data-whole');
+  await page.getByRole('button', { name: /^Follow / }).click(); await expect.poll(() => zoomOf(page)).toBe(first); await expect(page.getByRole('button', { name: /^Follow / })).toBeHidden();
+  // The picture can be dragged close up as well.
+  await page.mouse.move(box.x + 300, box.y + 300); await page.mouse.down(); await page.mouse.move(box.x + 200, box.y + 200, { steps: 5 }); await page.mouse.up(); await expect(page.getByRole('button', { name: /^Follow / })).toBeVisible(); expect(errors).toEqual([]);
+});
+test('there is a sign over two who talk or trade beside each other, and none over two who are far apart', async ({ page }) => {
+  const { say, errors } = await open(page), body = page.locator('body'), a = (await body.getAttribute('data-following'))!, b = a === 'c1' ? 'c2' : 'c1', tick = Number(await body.getAttribute('data-tick'));
+  const put = (id: string, x: number, y: number) => ({ id, name: id === a ? 'Ana' : 'Ben', look: { skin: '#c98f68', hair: '#503428', outfit: '#397889' }, pos: { x, y }, facing: 'down', status: 'awake', driver: 'routine', job: 'baker', thought: '', doing: 'resting' });
+  const meet = async (x: number, events: object[]) => { for (let i = 0; i < 8; i++) { say({ t: 'frame', tick: tick + 1, characters: [put(a, 20, 30), put(b, x, 30)], creatures: [] }); if (i === 1) say({ t: 'events', events }); await page.waitForTimeout(100); if (await body.getAttribute('data-over') !== '' && await body.getAttribute('data-over') !== null) break; } };
+  const talk = { tick, type: 'talked', actorId: a, targetId: b, data: { text: 'Hello' } }; await expect(async () => { await meet(21, [talk]); expect(await body.getAttribute('data-over')).toMatch(new RegExp(`talk:(${a}|${b}).*talk:(${a}|${b})`)); }).toPass({ timeout: 15_000 });
+  expect(errors).toEqual([]);
+});

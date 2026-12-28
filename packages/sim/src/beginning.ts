@@ -7,5 +7,7 @@ export function createWorld(...of: Parameters<typeof layOut>): WorldState {
   if (of[2] !== 'wild') return s;
   s.rules.items.pie = { ...s.rules.items.bread!, name: 'Pie', feeds: 40 };
   s.rules.recipes.pie = { in: { flour: 1, berries: 2 }, out: 'pie', qty: 2, building: 'bakery', ticks: 400, skill: 'baking' };
+  // A word takes five seconds, so that whoever watches can see it.
+  s.rules.actions.talk = { ...s.rules.actions.talk, ticks: 25 };
   return s;
 }
