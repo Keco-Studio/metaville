@@ -22,7 +22,7 @@ import { FURNISH_PLANKS, PLENTY, wantsPiece } from './furnish';
 import { coinsAfter, gainAt, gainFrom } from './foresee';
 import { FUEL, lacksFuel } from './hearth';
 import { HANDY, mendsWith, needsRemedy } from './trades';
-import { A_PILE, ENOUGH_STOCK, FIRST_PRICE, JOBS, OWN_FOOD, SLOW, SPARE_TO_SELL, askingPrice, reserve, type Job } from './stock';
+import { A_PILE, ENOUGH_STOCK, FIRST_PRICE, JOBS, OWN_FOOD, SLOW, SPARE_TO_SELL, askingPrice, enough, reserve, type Job } from './stock';
 export { A_PILE, FIRST_PRICE, JOBS, SLOW, askingPrice } from './stock';
 
 // Plain habits, used when no AI is driving. It looks after a character and does its job,
@@ -599,7 +599,44 @@ function sideline(s: WorldState, ch: Character): Action[] | null {
     const n = hands < ENOUGH_HANDS ? open(s, ch, x => own(s.rules.nodes, x.kind)?.item === item && x.amount >= SPARED && !spokenFor(s, ch, x)) : undefined;
     if (n) return gatherAt(n, 4);
   }
-  return handwork(s, ch);
+  return handwork(s, ch) ?? workshop(s, ch);
+}
+
+/** With almost nothing, a spare pair of hands can also use a public workshop.
+ * Recent sales must cover materials and fees, even after undercutting the cheapest offer. */
+const WORTH_IT = 4;
+function workshop(s: WorldState, ch: Character): Action[] | null {
+  if (ch.coins >= BROKE || !s.rules.actions.post_offer.enabled || !s.sales.length) return null;
+  const usual = products(s, ch);
+  const pays = Object.entries(s.rules.recipes).flatMap(([recipe, r]) => {
+    if (!r.building || usual.includes(r.out)) return [];
+    const last = recentPrice(s, r.out); if (!last) return [];
+    const offers = forSale(s, r.out);
+    if (offers.some(o => o.by === ch.id) || offers.reduce((n, o) => n + o.qty, 0) >= enough(s, r.out) * 2) return [];
+    const unitPrice = Math.floor(Math.min(last, ...offers.map(o => o.unitPrice))) - 1;
+    const cost = Object.entries(r.in).reduce((n, [i, k]) => n + k * (recentPrice(s, i) ?? own(FIRST_PRICE, i) ?? 5), 0);
+    const gain = unitPrice * r.qty - cost;
+    return gain >= WORTH_IT ? [{ recipe, r, unitPrice, gain }] : [];
+  }).sort((a, b) => b.gain - a.gain);
+  for (const { recipe, r, unitPrice, gain } of pays) {
+    const batch = own(SLOW, r.out) ? 2 : SPARE_TO_SELL + 1, spare = spareOf(s, ch, r.out);
+    const post = { type: 'post_offer', side: 'sell', item: r.out, qty: Math.max(spare, batch), unitPrice } as const;
+    if (spare >= batch) {
+      const lot = lotOf(s, ch, post);
+      if (lot && affords(s, ch, lot)) return [lot];
+      continue;
+    }
+    const place = nearest(ch, Object.values(s.buildings).filter(b => b.kind === r.building && usable(s, b) && mayUse(s, ch.id, b.id)));
+    if (!place) continue;
+    const make: Action = { type: 'craft', recipe, targetId: place.id };
+    if (!willing(s, ch, make)) continue;
+    const left = purseAfter(s, ch, [make, post]); if (left === null || gain - (ch.coins - left) < WORTH_IT) continue;
+    const lacks = Object.entries(r.in).find(([i, n]) => toUse(s, ch, i) < n);
+    if (!lacks) return [make];
+    const node = open(s, ch, x => { const rule = own(s.rules.nodes, x.kind); return rule?.item === lacks[0] && (!rule.tool || holds(s, ch, rule.tool) > 0); });
+    if (node && affords(s, ch, { type: 'gather', targetId: node.id })) return gatherAt(node, 4);
+  }
+  return null;
 }
 
 /** What is wanted on the board, in towns that begin with nothing: in the others the habits of old are kept. The best paid comes first. */

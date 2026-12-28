@@ -20,7 +20,7 @@ test('a hunt still to come is dropped too, with the way there and what was to fo
     s.rng.s = seed * 7919; s.terrain = s.terrain.map(() => 'forest'); s.nodes = {}; for (const b of Object.values(s.buildings)) b.pos = { x: 2, y: 2 }; const y = 60; k.pos = { x: 40, y }; k.driver = driver; k.needs = { fed: 100, energy: 100, health }; createItem(s, { kind: 'character', id: k.id }, 'tool', 2);
     s.creatures = { a900: { id: 'a900', species: 'tusker', pos: { x: 90, y }, ownerId: null }, ...Object.fromEntries(Array.from({ length: 240 }, (_, n) => [`a${n}`, { id: `a${n}`, species: 'tusker', pos: { x: 32 + (n % 60), y: y + [1, -1, 2, -2][Math.floor(n / 60)]! }, ownerId: null }])) };
     // Just before the beasts move, with no travellers to attract them instead.
-    s.travel = false; s.tick += 249;
+    delete s.travel; s.tick += 249;
     k.plan = [...plan]; let struck = false, fled = false; for (let i = 0; i < 6000 && !struck && !fled; i++) for (const e of applyTick(s, [])) if (e.actorId === k.id) { struck ||= e.type === 'wounded' && e.data.hunting === 0; fled ||= e.type === 'backed_off'; } if (!struck || fled) continue; return [k.current?.action, ...k.plan].flatMap(a => (a ? [a.type] : []));
    } return ['never struck'];
   };
