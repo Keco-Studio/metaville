@@ -1,5 +1,5 @@
 import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Building, type Character, type Id, type Law, type Offer, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { stepTicks, beastBy, SITE_STEPS, has, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
+import { stepTicks, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
 
 export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[]; /** Coins and goods handed over for nothing back, within a day. */ paid?: string[] };
@@ -135,7 +135,7 @@ function building(s: WorldState, me: Character): string {
   if (!s.rules.actions.build.enabled) return '';
   const lines: string[] = [], wage = fee(s), write = (a: object): string => JSON.stringify({ type: 'build', ...a });
   const reason = siteOf(s, me) ? null : reasonToBuild(s, me), at = reason && placeFor(s, me, reason.kind);
-  if (reason && at) lines.push(`You have a reason to build a ${kindName(reason.kind)}: ${reason.why}. It takes ${list(Object.entries(s.rules.buildings[reason.kind]!.cost))}, which can come later. Mark out the ground: ${write({ kind: reason.kind, at, why: reason.why })}`);
+  if (reason && at) lines.push(`You have a reason to build ${aKind(reason.kind)}: ${reason.why}. It takes ${list(Object.entries(s.rules.buildings[reason.kind]!.cost))}, which can come later. Mark out the ground: ${write({ kind: reason.kind, at, why: reason.why })}`);
   const sites = Object.values(s.buildings).filter(b => b.site && (b.ownerId === me.id || forAll(b) || b.site.builder === me.id)).slice(0, SITES);
   for (const b of sites) {
     const { step, builder } = b.site!, lacks = missing(s, b), no = siteRefusal(s, b, me), guest = own(s.characters, builder ?? null), its = b.ownerId === me.id ? `Your ${kindName(b.kind)}` : forAll(b) || !b.ownerId ? `The ${kindName(b.kind)}` : `${nameOf(s, b.ownerId)}'s ${kindName(b.kind)}`;
@@ -185,13 +185,23 @@ function useful(s: WorldState, me: Character, item: string): boolean {
   if (Object.values(s.rules.buildings).some(b => Object.hasOwn(b.cost, item))) return true;
   return Object.values(s.rules.recipes).some(r => Object.hasOwn(r.in, item) && (!r.building || Object.values(s.buildings).some(b => b.kind === r.building && usable(s, b) && !barred(s, me, b))));
 }
+/** The kind of workshop a recipe takes when none stands and it cannot be made by hand either. Halden meant to brew medicine for a whole day in a town without a healing house. */
+export function nowhereToMake(s: WorldState, recipe: string): string | null {
+  const r = own(s.rules.recipes, recipe);
+  return !r?.building || Object.values(s.buildings).some(b => b.kind === r.building && usable(s, b)) ? null : r.building;
+}
+function noWorkshop(s: WorldState, me: Character, recipe: string): string[] {
+  const kind = nowhereToMake(s, recipe), out = own(s.rules.recipes, recipe)?.out; if (!kind || Object.values(s.rules.recipes).some(r => r.out === out && !r.building)) return [];
+  const all = Object.values(s.buildings).filter(b => b.kind === kind), next = all.some(b => b.site) ? ' One is being built.' : all.length > 0 ? ' It has to be repaired first.' : isNewLand(s) && reasonToBuild(s, me)?.kind !== kind ? ' Who goes without is noted at the end of each day, and that is the reason to build one.' : '';
+  return [`You cannot make ${recipe} now: that takes ${aKind(kind)}, and ${all.some(b => !b.site) ? 'the one here is falling down' : 'none stands here'}.${next}`];
+}
 /** What their own trade lacks right now, and what they could make it from. Bakers planned to bake for hours without any flour. */
 function lacking(s: WorldState, me: Character): string[] {
   const have = (i: string): number => countItem(s, holderOf(me), i);
   return (own(TRADES, me.job) ?? []).flatMap(name => {
     if (plenty(s, me, own(s.rules.recipes, name)?.out ?? name)) return [];
     const short = Object.entries(own(s.rules.recipes, name)?.in ?? {}).filter(([i, n]) => have(i) < n);
-    if (short.length === 0) return [];
+    const no = noWorkshop(s, me, name); if (short.length === 0) return no;
     const first = short.flatMap(([i]) => Object.entries(s.rules.recipes).filter(([, r]) => r.out === i && Object.entries(r.in).every(([x, n]) => have(x) >= n)).flatMap(([k, r]) => {
       const all = Object.values(s.buildings).filter(b => b.kind === r.building && usable(s, b)), shut = all.filter(b => barred(s, me, b));
       if (all.length > 0 && shut.length === all.length) return [` Only ${nameOf(s, all[0]!.ownerId!)} may make ${i} at ${placeName(s, all[0]!.id, me.id)}: buy it, or swap your ${Object.keys(r.in).join(' and ')} for it.`];
@@ -199,7 +209,7 @@ function lacking(s: WorldState, me: Character): string[] {
       return r.building && !at ? [] : [` Make ${i} first, from the ${Object.keys(r.in).join(' and ')} you carry: ${JSON.stringify({ type: 'craft', recipe: k, targetId: at ? at.id : null })}`];
     }).slice(0, 1));
     const wild = short.map(([i]) => i).filter(i => Object.values(s.rules.nodes).some(n => n.item === i && !n.tool && n.skill === 'foraging'));
-    return [`You cannot make ${name} now: you are short of ${short.map(([i, n]) => `${n - have(i)} ${i}`).join(' and ')}.${first.join('')}${wild.length > 0 ? ` ${wild.join(' and ')} grow wild, free to gather.` : ''}`];
+    return [...no, `You cannot make ${name} now: you are short of ${short.map(([i, n]) => `${n - have(i)} ${i}`).join(' and ')}.${first.join('')}${wild.length > 0 ? ` ${wild.join(' and ')} grow wild, free to gather.` : ''}`];
   });
 }
 /** Who sells a cure they can pay for. */
@@ -308,6 +318,7 @@ function inNeed(s: WorldState, id: Id): string {
 }
 /** What a kind of building is called. The one named after its owner's trade would sound like a person. */
 export const kindName = (kind: string): string => (kind === 'healer' ? 'healing house' : kind.replaceAll('_', ' '));
+export const aKind = (kind: string): string => `${/^[aeiou]/.test(kindName(kind)) ? 'an' : 'a'} ${kindName(kind)}`;
 /** What people call a building. */
 export function placeName(s: WorldState, building: Id, by: Id): string {
   const b = own(s.buildings, building);
