@@ -1,6 +1,6 @@
 import { ACTION_NAMES, ActionSchema, MAX_PLAN, hourOf, own, type Action, type ActionName, type Building, type Character, type Id, type WorldState } from '@metaville/shared';
 import { distance, mayUse, tile, usable } from '@metaville/sim';
-import { aKind, barred, nowhereToMake, oneLine, placeName, plenty } from './observe';
+import { aKind, barred, nowhereToHave, nowhereToMake, oneLine, placeName, plenty } from './observe';
 import { feasible } from './feasible';
 import { MOST_PLANS } from './prompt';
 
@@ -66,7 +66,9 @@ function readPlan(s: WorldState, id: Id, json: Loose): Reply {
   const keptOut = (b: Building): Wrong => ({ ok: false, why: `Only ${own(s.characters, b.ownerId)?.name ?? 'its owner'} may use ${placeName(s, b.id, id)}. Buy what is made there, or do something else.` });
   if (possible.length === 0) return keptOut(shut(sensible[0]!)!);
   // Where there is no workshop nothing is made, and nothing can be done with it.
-  const { actions: real, never } = feasible(s, me, sensible, a => shut(a) !== undefined);
+  const { actions: able, never } = feasible(s, me, sensible, a => shut(a) !== undefined);
+  const vain = (a: Action): string | null => (a.type === 'trade' && 'want' in a && a.want.item !== null && nowhereToHave(s, a.want.item) ? a.want.item : null), real = able.filter(a => !vain(a));
+  if (real.length === 0 && able.length > 0) return { ok: false, why: `Nobody in town has ${vain(able[0]!)}, and nobody can make it now. Do something else than ask for it.` };
   if (real.length === 0 && never) {
     const b = shut(never); if (b) return keptOut(b);
     const name = out(never), kind = nowhereToMake(s, never.recipe)!, worn = Object.values(s.buildings).some(b => b.kind === kind && !b.site);

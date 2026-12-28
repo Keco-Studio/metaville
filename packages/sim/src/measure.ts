@@ -25,8 +25,9 @@ const round = (n: number): number => Math.round(n * 1000) / 1000;
 
 export const unwell = (c: Character): boolean => c.illUntil !== undefined || c.hurtUntil !== undefined;
 
-/** The medicine that can be had: for sale, or in the hands of somebody who is here and could give it. */
-export const doses = (s: WorldState): number => [...Object.values(s.characters).filter(c => !c.lodged && c.status !== 'collapsed'), ...Object.values(s.offers)].flatMap(h => h.items).reduce((n, i) => n + (i.item === 'medicine' ? i.qty : 0), 0);
+/** How much of something can be had: for sale, or in the hands of somebody who is here and could give it. */
+export const inTown = (s: WorldState, item: string): number => [...Object.values(s.characters).filter(c => !c.lodged && c.status !== 'collapsed'), ...Object.values(s.offers)].flatMap(h => h.items).reduce((n, i) => n + (i.item === item ? i.qty : 0), 0);
+export const doses = (s: WorldState): number => inTown(s, 'medicine');
 
 export function measure(s: WorldState): Measures {
   // Whoever is lodged cannot go hungry, and would make the town look better or worse off than it is.

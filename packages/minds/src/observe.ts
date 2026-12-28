@@ -1,5 +1,5 @@
 import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Action, type Building, type Character, type Id, type Law, type Offer, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { stepTicks, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
+import { stepTicks, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
 
 export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[]; /** Coins and goods handed over for nothing back, within a day. */ paid?: string[] };
@@ -204,6 +204,11 @@ export function nowhereToMake(s: WorldState, recipe: string): string | null {
   const r = own(s.rules.recipes, recipe);
   return !r?.building || Object.values(s.buildings).some(b => b.kind === r.building && usable(s, b)) ? null : r.building;
 }
+/** What nobody has, and nobody can gather, hunt or make as things are. A third of all proposals asked for medicine in a town without any. */
+export function nowhereToHave(s: WorldState, item: string): boolean {
+  if (inTown(s, item) > 0 || Object.values(s.rules.nodes).some(n => n.item === item) || Object.values(s.rules.species).some(k => k.drops === item)) return false;
+  return Object.keys(s.rules.recipes).every(r => s.rules.recipes[r]!.out !== item || nowhereToMake(s, r) !== null);
+}
 function noWorkshop(s: WorldState, me: Character, recipe: string): string[] {
   const kind = nowhereToMake(s, recipe), out = own(s.rules.recipes, recipe)?.out; if (!kind || Object.values(s.rules.recipes).some(r => r.out === out && !r.building)) return [];
   const all = Object.values(s.buildings).filter(b => b.kind === kind), next = all.some(b => b.site) ? ' One is being built.' : all.length > 0 ? ' It has to be repaired first.' : isNewLand(s) && reasonToBuild(s, me)?.kind !== kind ? ' Who goes without is noted at the end of each day, and that is the reason to build one.' : '';
@@ -228,6 +233,7 @@ function lacking(s: WorldState, me: Character): string[] {
 }
 /** Who sells a cure they can pay for. */
 function remedy(s: WorldState, me: Character): string {
+  if (nowhereToHave(s, 'medicine')) { const kind = Object.keys(s.rules.recipes).filter(r => s.rules.recipes[r]!.out === 'medicine').map(r => nowhereToMake(s, r))[0]; return ` Nobody in town has any medicine now${kind ? `, and it cannot be made before ${aKind(kind)} stands` : ''}: do not ask for it.`; }
   if (!s.rules.actions.take_offer.enabled) return '';
   const o = Object.values(s.offers).filter(x => x.side === 'sell' && x.item === 'medicine' && x.by !== me.id && x.unitPrice <= me.coins).sort((a, b) => a.unitPrice - b.unitPrice)[0];
   return o ? ` ${nameOf(s, o.by)} sells some for ${o.unitPrice}: {"type":"take_offer","offerId":"${o.id}","qty":1}` : '';
