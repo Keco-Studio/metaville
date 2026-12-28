@@ -1,7 +1,7 @@
 import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Action, type Building, type Character, type Id, type Law, type Offer, type Proposal, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
 import { stepTicks, builderOf, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
-import { goesWell } from './rehearse';
+import { tried } from './sense';
 
 export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[]; /** Coins and goods handed over for nothing back, within a day. */ paid?: string[] };
 
@@ -238,16 +238,17 @@ function lacking(s: WorldState, me: Character): string[] {
 const TRIES = 3;
 /** Who sells a cure they can pay for. */
 function remedy(s: WorldState, me: Character): string {
-  // Only what they could go and have, by every rule and fee.
-  const cures = (a: Action): boolean => goesWell(s, me.id, [a, { type: 'eat', item: 'medicine' }]);
+  // Only what they could go and have, by every rule and fee, and would not be told to leave alone.
+  const cures = (a: Action): boolean => { const t = tried(s, me.id, [a, { type: 'eat', item: 'medicine' }]); return t.real.length === 2 && !t.over; }, sales = Object.values(s.offers).filter(x => x.side === 'sell' && x.item === 'medicine').sort((a, b) => a.unitPrice - b.unitPrice), take = (o: Offer): Action => ({ type: 'take_offer', offerId: o.id, qty: 1 });
+  const mine = sales.find(o => o.by === me.id && cures(take(o))); if (mine) return ` You have some up for sale: ${JSON.stringify(take(mine))}`;
   const held = heldOut(s, me, 'medicine').slice(0, TRIES).find(p => cures({ type: 'trade', accept: p.id })); if (held) return ` ${nameOf(s, held.from)} offers you some: ${JSON.stringify({ type: 'trade', accept: held.id })}`;
   const lies = Object.values(s.piles).filter(p => p.items.some(i => i.item === 'medicine')).sort((a, b) => distance(me.pos, tile(a.pos)) - distance(me.pos, tile(b.pos))).slice(0, TRIES).map((p): Action => ({ type: 'gather', targetId: p.id })).find(cures);
   if (lies) return ` Some lies on the ground: ${JSON.stringify(lies)}`;
   if (nowhereToHave(s, 'medicine', me)) { const kind = Object.keys(s.rules.recipes).filter(r => s.rules.recipes[r]!.out === 'medicine').map(r => nowhereToMake(s, r))[0]; return ` Nobody in town can sell you any medicine now${kind ? `, and it cannot be made before ${aKind(kind)} stands` : ''}: do not ask for it.`; }
   if (!s.rules.actions.take_offer.enabled) return '';
-  const o = Object.values(s.offers).filter(x => x.side === 'sell' && x.item === 'medicine' && x.by !== me.id).sort((a, b) => a.unitPrice - b.unitPrice)[0]; if (!o) return '';
-  const buy: Action = { type: 'take_offer', offerId: o.id, qty: 1 }, says = ` ${nameOf(s, o.by)} sells some for ${o.unitPrice}`;
-  return mostOf(s, me, 1, () => buy) > 0 ? `${says}: ${JSON.stringify(buy)}` : me.coins < o.unitPrice ? `${says}, more than you have.` : `${says}, more than you can pay with the way there and the fees.`;
+  const theirs = sales.filter(o => o.by !== me.id), good = theirs.slice(0, TRIES).find(o => cures(take(o))), o = good ?? theirs[0]; if (!o) return '';
+  const says = ` ${nameOf(s, o.by)} sells some for ${o.unitPrice}`;
+  return good ? `${says}: ${JSON.stringify(take(good))}` : me.coins < o.unitPrice ? `${says}, more than you have.` : mostOf(s, me, 1, () => take(o)) === 0 ? `${says}, more than you can pay with the way there and the fees.` : '';
 }
 /** Said beside what they can make but others make better. */
 function slower(s: WorldState, me: Character, recipe: string): string {

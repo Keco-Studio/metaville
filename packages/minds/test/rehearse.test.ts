@@ -52,3 +52,42 @@ test('nothing is repaired or built with what has not come yet, nor given away on
 test('a plan of which nothing can be done is sent back with the reason', () => {
   const t = town('settled'), me = t.of('miller'), o = t.of('baker'); me.items = []; expect(t.read(me, { type: 'give', targetId: o.id, item: 'stone', qty: 3 }, { type: 'talk', targetId: o.id, text: 'Here are your stones.' })).toMatchObject({ ok: false, why: expect.stringContaining('You do not have') });
 });
+test('work that cannot be broken off is finished first, and what it takes and brings is counted', () => {
+  const scene = () => { const t = town('settled'), o = t.of('baker'), other = t.of('miller'), oven = Object.values(t.s.buildings).find(b => b.kind === 'bakery')!; o.items = []; t.give(o, 'bread', 2); t.give(o, 'flour', 1); applyTick(t.s, [{ kind: 'plan', characterId: o.id, actions: [{ type: 'craft', recipe: 'bread', targetId: oven.id }] }]); return { t, o, gift: (item: string, qty: number) => ({ type: 'give', targetId: other.id, item, qty }) }; };
+  const busy = scene(); while (busy.o.current?.phase !== 'doing') applyTick(busy.t.s, []); for (let i = 0; i < 20; i++) applyTick(busy.t.s, []);
+  expect(busy.t.read(busy.o, busy.gift('flour', 1)).ok).toBe(false); expect(busy.t.good(busy.o, busy.gift('bread', 4))).toHaveLength(1);
+  // On the way there it can still be broken off.
+  const going = scene(); expect(going.o.current?.phase).toBe('walking'); expect(going.t.good(going.o, going.gift('flour', 1))).toHaveLength(1);
+});
+test('nobody speaks of a deed that was taken out of their plan', () => {
+  const t = town('settled'), me = t.of('miller'), other = t.of('healer'); t.give(me, 'medicine', 4); t.post(me, 'sell', 'medicine', 4, 12); t.give(other, 'medicine', 1); const buy = { type: 'take_offer', offerId: t.post(other, 'sell', 'medicine', 1, 5), qty: 1 }, say = (text: string) => ({ type: 'talk', targetId: other.id, text });
+  expect(t.read(me, buy, say('I bought your medicine.'), say('Thank you.'), rest, say('Good day.'))).toMatchObject({ ok: true, actions: [rest, say('Good day.')] });
+});
+test('a step that is taken out takes no time either', () => {
+  const t = town('settled'), me = t.of('miller'); wound(t.s, me); t.give(me, 'medicine', 1); const back = { type: 'take_offer', offerId: t.post(me, 'sell', 'medicine', 1, 5), qty: 1 }, o = t.s.offers[back.offerId]!; me.pos = { ...t.of('hunter').pos }; o.expiresTick = t.s.tick + 5; t.s.nextId++;
+  expect(t.read(me, back, eat).ok).toBe(false); expect(t.good(me, back, rest, eat)).toEqual([rest, eat]); expect(me.hurtUntil).toBeUndefined();
+});
+test('the hurt are told of a sale only if they would get there in time, and of their own first', () => {
+  const t = town('settled'), kell = t.of('hunter'), a = t.of('miller'), b = t.of('healer'); wound(t.s, kell); t.give(a, 'medicine', 1); t.give(b, 'medicine', 1); const soon = t.post(a, 'sell', 'medicine', 1, 5), later = t.post(b, 'sell', 'medicine', 1, 6); t.s.offers[soon]!.expiresTick = t.s.tick + 5;
+  expect(advice(t.s, kell)).toContain(`"offerId":"${later}"`); expect(advice(t.s, kell)).not.toContain(soon);
+  t.give(kell, 'medicine', 4); const own = t.post(kell, 'sell', 'medicine', 4, 9); expect(advice(t.s, kell)).toContain(`You have some up for sale: {"type":"take_offer","offerId":"${own}","qty":1}`);
+});
+// Whatever is left of a plan really can be done, with everybody else standing still.
+test('plans of all kinds, thought of at any moment, go as they were rehearsed', () => {
+  let tried = 0, x = 7; const roll = (n: number): number => (x = (x * 48271) % 2147483647) % n, pick = <T>(xs: T[]): T => xs[roll(xs.length)]!;
+  for (const [seed, land] of [[7, 'settled'], [19, 'wild'], [4, 'wild']] as const) {
+    const s = createWorld(seed, 11, land); for (let i = 0; i < 90_000; i++) applyTick(s, []);
+    for (let round = 0; round < 25; round++) {
+      for (let i = 0; i < 97; i++) applyTick(s, []);
+      const me = pick(Object.values(s.characters).filter(c => c.status === 'awake')); if (!me) continue;
+      const o = pick(Object.values(s.characters).filter(c => c !== me)), items = Object.keys(s.rules.items), item = (): string => (me.items.length && roll(2) ? pick(me.items).item : pick(items)), n = (): number => 1 + roll(4), b = (): string => pick(Object.keys(s.buildings)), kinds: (() => object)[] = [
+        () => ({ type: 'gather', targetId: pick(Object.values(s.nodes).filter(k => Math.abs(k.pos.x - me.pos.x) + Math.abs(k.pos.y - me.pos.y) < 20).map(k => k.id).concat(Object.keys(s.nodes)[0]!)) }), () => ({ type: 'craft', recipe: pick(Object.keys(s.rules.recipes)) }), () => ({ type: 'eat', item: item() }), () => ({ type: 'give', targetId: o.id, item: item(), qty: n() }),
+        () => ({ type: 'trade', targetId: o.id, give: goods(item(), n()), want: cash(n()) }), () => ({ type: 'post_offer', side: pick(['buy', 'sell']), item: item(), qty: n(), unitPrice: n() }), () => ({ type: 'take_offer', offerId: pick(Object.keys(s.offers).concat('o1')), qty: n() }), () => ({ type: 'talk', targetId: o.id, text: 'Well then.' }), () => ({ type: 'build', repairId: b() }), () => ({ type: 'build', siteId: b() }), () => ({ type: 'wait', ticks: 1 + roll(60) })];
+      const actions = Array.from({ length: 5 }, () => pick(kinds)()), r = readReply(s, me.id, JSON.stringify({ thought: 'x', actions })); if (!r.ok) continue; tried++;
+      const w = structuredClone(s), c = w.characters[me.id]!, wrong: string[] = []; for (const k of Object.values(w.characters)) if (k.id !== me.id) { k.driver = 'human'; k.plan = []; if (k.status !== 'asleep') k.current = null; } c.driver = 'ai';
+      for (let i = 0; i < 2900 && (!i || c.current || c.plan.length) && c.status === 'awake'; i++) for (const e of applyTick(w, i ? [] : [{ kind: 'plan', characterId: c.id, actions: r.actions }])) if (e.type === 'action_failed' && e.actorId === c.id && !['asleep', 'busy'].includes(String(e.data.error))) wrong.push(JSON.stringify(e.data));
+      expect(wrong, `${seed} ${s.tick} ${me.name} ${JSON.stringify(r.actions)} of ${JSON.stringify(actions)}`).toEqual([]);
+    }
+  }
+  expect(tried).toBeGreaterThan(40);
+});

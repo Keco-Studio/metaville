@@ -7,6 +7,7 @@ import { plainSummary, recall, tellAll } from './memory';
 import { quoted } from './observe';
 import type { Message } from './prices';
 import { plansPrompt, summaryPrompt, thoughtPrompt } from './prompt';
+import { pointless } from './sense';
 import { readPlans, readReply, readSummary, type Plan } from './reply';
 
 const REFUSED_MS = 600_000;
@@ -119,7 +120,7 @@ export class Minds {
     }
     // Whoever has nothing to do and cannot think yet keeps at the work they chose, or else lives by habit, until they can.
     for (const c of idle) {
-      const m = this.mind(c), more = now - m.setOut < KEEP_MS ? keepOn(s, c.id, m.did) : null;
+      const m = this.mind(c), more = now - m.setOut < KEEP_MS ? this.goOn(s, c, m.did) : null;
       m.keeping = more !== null;
       if (more) this.submit(c.id, [{ kind: 'plan', characterId: c.id, actions: [more] }]);
       else if (!m.thinking) this.submit(c.id, [{ kind: 'set_driver', characterId: c.id, driver: 'routine' }]);
@@ -138,6 +139,8 @@ export class Minds {
     return m;
   }
 
+  /** More of the same work, unless they would be told that there is no sense in it. */
+  private goOn(s: WorldState, c: Character, did: readonly Action[]): Action | null { const a = keepOn(s, c.id, did); return a && !pointless(s, c, a) ? a : null; }
   /** Marks everyone to whom something important just happened. */
   private notice(s: WorldState, events: WorldEvent[]): void {
     const tell = (id: Id | undefined, why: string, urgent = false): void => {
