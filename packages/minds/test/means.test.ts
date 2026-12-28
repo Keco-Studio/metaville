@@ -64,5 +64,5 @@ test('whoever has plenty hears that their home could be nicer', () => {
   me.coins = 90; expect(see()).not.toContain('furnish'); me.coins = 200; s.offers.o6 = { id: 'o6', by: by('carpenter').id, side: 'sell', item: 'plank', qty: 9, unitPrice: 3, expiresTick: s.tick + 900 } as never;
   expect(see()).toContain(`You could furnish your home with 8 planks`); expect(see()).toContain('"offerId":"o6","qty":8'); createItem(s, { kind: 'character', id: me.id }, 'plank', 8);
   expect(see()).toContain(`{"type":"build","furnishId":"${me.homeId}"}`); s.buildings[me.homeId!]!.comfort = 3; expect(see()).not.toContain('You could furnish');
-  const read = readReply(s, me.id, JSON.stringify({ thought: 'x', actions: [{ type: 'build', furnishId: me.homeId }] })); expect(JSON.stringify(read)).toContain('furnishId');
+  delete s.buildings[me.homeId!]!.comfort; const read = readReply(s, me.id, JSON.stringify({ thought: 'x', actions: [{ type: 'build', furnishId: me.homeId }] })); expect(JSON.stringify(read)).toContain('furnishId');
 });

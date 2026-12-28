@@ -1,5 +1,5 @@
 import type { WorldState } from '@metaville/shared';
-import { createWorld } from '@metaville/sim';
+import { createWorld, placeFor } from '@metaville/sim';
 import { expect, test } from 'vitest';
 import { readReply, retell, thoughtPrompt } from '../src/index';
 import { give } from '../../sim/test/helpers';
@@ -50,5 +50,5 @@ test('what happens while building is remembered in words', () => {
 test('in a settled town a building goes up in steps too', () => {
   const { s, by } = town('settled'), c = by('carpenter'), rules = thoughtPrompt(s, c.id, { days: [], notes: [], recent: [] }, 'x')[0]!.content;
   expect(rules).toMatch(/5 steps/); expect(rules).toContain('"siteId"'); expect(rules).toContain('"inviteId"');
-  expect(reply(s, c.id, { type: 'build', kind: 'house', at: { x: 3, y: 3 }, why: 'c1 needs room' })).toMatchObject({ ok: true });
+  expect(reply(s, c.id, { type: 'build', kind: 'house', at: placeFor(s, c, 'house')!, why: 'c1 needs room' })).toMatchObject({ ok: true });
 });

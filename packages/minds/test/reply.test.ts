@@ -10,6 +10,7 @@ function world(): WorldState {
   s.nodes.n1 = field('n1', 2, 5, 5);
   s.buildings.b2 = { id: 'b2', kind: 'bakery', pos: { x: 1, y: 8 }, ownerId: 'c2', condition: 100 };
   s.buildings.b3 = { id: 'b3', kind: 'bakery', pos: { x: 6, y: 9 }, ownerId: 'c1', condition: 100 };
+  for (const item of ['bread', 'flour']) createItem(s, { kind: 'character', id: 'c1' }, item, 5);
   return s;
 }
 const read = (x: unknown, s = world()) => readReply(s, 'c1', typeof x === 'string' ? x : JSON.stringify(x));
@@ -108,7 +109,7 @@ test('nobody plans to work in a workshop that is not theirs to use', () => {
   s.tick = 30_000; s.characters.c1!.items = []; expect(read({ thought: 'x', actions: [bake, eat] }, s)).toMatchObject({ ok: false, why: expect.stringContaining(`Only ${name} may use`) });
   createItem(s, { kind: 'character', id: 'c1' }, 'bread', 1); expect(read({ thought: 'x', actions: [bake, eat] }, s)).toMatchObject({ ok: true, actions: [eat] });
   expect(read({ thought: 'x', actions: [bake] }, s)).toMatchObject({ ok: false, why: expect.stringContaining(`Only ${name} may use`) });
-  expect(read({ thought: 'x', actions: [{ ...bake, targetId: 'b3' }] }, s)).toMatchObject({ ok: true });
+  createItem(s, { kind: 'character', id: 'c1' }, 'flour', 5); expect(read({ thought: 'x', actions: [{ ...bake, targetId: 'b3' }] }, s)).toMatchObject({ ok: true });
 });
 test('nobody plans to hand over coins they do not have, or to say they did', () => {
   const s = world(), pay = { type: 'trade', targetId: 'c2', give: { item: null, qty: 0, coins: 5 }, want: { item: null, qty: 0, coins: 0 } }, say = { type: 'talk', targetId: 'c2', text: 'Five coins, as promised.' };

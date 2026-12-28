@@ -1,7 +1,7 @@
-import { ACTION_NAMES, ActionSchema, MAX_PLAN, hourOf, own, type Action, type ActionName, type Building, type Character, type Id, type WorldState } from '@metaville/shared';
-import { distance, mayUse, tile, usable } from '@metaville/sim';
-import { aKind, barred, enough, nowhereToMake, oneLine, placeName, plenty } from './observe';
-import { feasible } from './feasible';
+import { ACTION_NAMES, ActionSchema, MAX_PLAN, hourOf, own, type Action, type ActionError, type ActionName, type Building, type Character, type Id, type WorldState } from '@metaville/shared';
+import { countItem, distance, explain, holderOf, mayUse, tile, usable } from '@metaville/sim';
+import { aKind, barred, enough, nowhereToHave, oneLine, placeName, plenty } from './observe';
+import { Rehearsal } from './rehearse';
 import { MOST_PLANS } from './prompt';
 
 export type Plan = { thought: string; actions: Action[] };
@@ -60,28 +60,61 @@ function readPlan(s: WorldState, id: Id, json: Loose): Reply {
   }
   const me = s.characters[id]!, awake = bedtime(s, me) ? actions : actions.filter(a => a.type !== 'sleep');
   if (awake.length === 0) return { ok: false, why: `It is only ${hourOf(s.tick)}:00 and you are not tired. Do something else than sleep.` };
-  const out = (a: Action): string => (a.type === 'craft' ? own(s.rules.recipes, a.recipe)?.out ?? '' : ''), fresh = awake.filter(a => !plenty(s, me, out(a)));
-  if (fresh.length === 0) return { ok: false, why: `You have ${plenty(s, me, out(awake[0]!))} ${out(awake[0]!)} unsold. Do something else than make more of it.` };
-  const more = (a: Action): string => paidFor(s, me, a) || gathered(s, a), sensible = fresh.filter(a => !enough(s, me, more(a)));
-  if (sensible.length === 0) { const item = more(fresh[0]!); return { ok: false, why: `You have ${enough(s, me, item)} ${item} already. Do something else than ${paidFor(s, me, fresh[0]!) ? 'buy' : 'get'} more.` }; }
-  const shut = (a: Action): Building | undefined => { const b = a.type === 'craft' ? own(s.buildings, a.targetId) : undefined; return b && barred(s, me, b) ? b : undefined; }, possible = sensible.filter(a => !shut(a));
-  const keptOut = (b: Building): Wrong => ({ ok: false, why: `Only ${own(s.characters, b.ownerId)?.name ?? 'its owner'} may use ${placeName(s, b.id, id)}. Buy what is made there, or do something else.` });
-  if (possible.length === 0) return keptOut(shut(sensible[0]!)!);
-  // Where there is no workshop nothing is made, and nothing can be done with it.
-  const { actions: real, never } = feasible(s, me, sensible, a => shut(a) !== undefined);
-  if (real.length === 0 && never?.type === 'trade' && 'want' in never) return { ok: false, why: `Nobody in town can sell you ${never.want.item}, and nobody can make it now. Do something else than ask for it.` };
-  if (real.length === 0 && never?.type === 'craft') {
-    const b = shut(never); if (b) return keptOut(b);
-    const kind = nowhereToMake(s, never.recipe), theirs = Object.values(s.buildings).find(x => x.kind === s.rules.recipes[never.recipe]!.building && usable(s, x)); if (!kind) return keptOut(theirs!);
-    const name = out(never), worn = Object.values(s.buildings).some(b => b.kind === kind && !b.site);
-    return { ok: false, why: `${name[0]!.toUpperCase()}${name.slice(1)} takes ${aKind(kind)}, and ${worn ? 'the one here has to be repaired first' : 'none stands here. Nobody can make it now'}. Do something else.` };
-  }
+  const { real, unpaid, why } = tried(s, id, awake);
   // Coins that come in on the way are not foreseen. Tobin said "five coins, as promised" with three in the purse.
   let left = me.coins;
-  for (const a of real) if (a.type === 'trade' && 'give' in a && a.give.coins > 0 && (left -= a.give.coins) < 0)
+  for (const a of awake) if ((real.includes(a) || unpaid.includes(a)) && a.type === 'trade' && 'give' in a && a.give.coins > 0 && (left -= a.give.coins) < 0)
     return { ok: false, why: `You have ${me.coins} coins and cannot give ${s.characters[a.targetId]!.name} ${me.coins - left}. Offer what you have, or say that you cannot pay yet.` };
+  if (real.length === 0) return { ok: false, why };
   return { ok: true, thought: plainWords(s, id, line(json.thought, 200)), actions: real };
 }
+/** What may be otherwise by the time they get there. */
+const PASSING = new Set<ActionError>(['asleep', 'busy']);
+/** The part of a plan that can be done and makes sense, gone through step by step as it would go; and why the first of the others cannot be. */
+function tried(s: WorldState, id: Id, plan: Action[]): { real: Action[]; unpaid: Action[]; why: string } {
+  const r = new Rehearsal(s, id), real: Action[] = [], unpaid: Action[] = []; let why = '', lost = false;
+  for (const asked of plan) {
+    // Words planned for right after a deed are about it.
+    if (lost && asked.type === 'talk') continue;
+    lost = false;
+    const a = placed(r.s, r.me, asked), senseless = pointless(r.s, r.me, a);
+    if (senseless) { why ||= senseless; continue; }
+    const error = r.do(a);
+    if (!error || PASSING.has(error)) { real.push(a); continue; }
+    if (error === 'no_coins') unpaid.push(asked);
+    why ||= `${a.type === 'post_offer' && error === 'bad_target' ? 'There is no market here yet.' : explain(error, a)} (${a.type}) Do something that you can do now.`; lost = a.type !== 'talk';
+  }
+  return { real, unpaid, why };
+}
+/** Where no workshop is named, or one that is no use, the nearest they may work in will do. */
+function placed(s: WorldState, me: Character, a: Action): Action {
+  if (a.type !== 'craft' || !own(s.rules.recipes, a.recipe)?.building) return a;
+  const to = own(s.buildings, a.targetId), kind = s.rules.recipes[a.recipe]!.building;
+  if (to && (barred(s, me, to) || (to.kind === kind && usable(s, to)))) return a;
+  const other = workshop(s, me.id, a.recipe); return other ? { ...a, targetId: other } : a;
+}
+/** Why there is no sense in it, though the rules might let them. */
+function pointless(s: WorldState, me: Character, a: Action): string | null {
+  if (a.type === 'craft') {
+    const r = own(s.rules.recipes, a.recipe), out = r?.out ?? '', n = plenty(s, me, out), at = own(s.buildings, a.targetId), kind = r?.building;
+    if (n > 0) return `You have ${n} ${out} unsold. Do something else than make more of it.`;
+    if (at && barred(s, me, at)) return keptOut(s, me, at);
+    if (kind && !(at?.kind === kind && usable(s, at))) {
+      const all = Object.values(s.buildings).filter(b => b.kind === kind), theirs = all.find(b => usable(s, b)); if (theirs) return keptOut(s, me, theirs);
+      return `${out[0]!.toUpperCase()}${out.slice(1)} takes ${aKind(kind)}, and ${all.some(b => !b.site) ? 'the one here has to be repaired first' : 'none stands here. Nobody can make it now'}. Do something else.`;
+    }
+  }
+  if (a.type === 'trade' && 'want' in a && a.want.item !== null && nowhereToHave(s, a.want.item, me)) return `Nobody in town can sell you ${a.want.item}, and nobody can make it now. Do something else than ask for it.`;
+  const paid = paidFor(s, me, a), item = paid || gathered(s, a), n = item ? enough(s, me, item, paid ? onTheWay(s, me, item, a) : 0) : 0;
+  if (n === 0) return null;
+  const mine = countItem(s, holderOf(me), item) === 0 && Object.values(s.offers).find(o => o.by === me.id && o.side === 'sell' && o.item === item);
+  return mine ? `You have ${n} ${item} up for sale already. If you need it, take some back: ${JSON.stringify({ type: 'take_offer', offerId: mine.id, qty: 1 })}.` : `You have ${n} ${item} already${paid && countItem(s, holderOf(me), item) < n ? ', or on the way' : ''}. Do something else than ${paid ? 'buy' : 'get'} more.`;
+}
+const keptOut = (s: WorldState, me: Character, b: Building): string => `Only ${own(s.characters, b.ownerId)?.name ?? 'its owner'} may use ${placeName(s, b.id, me.id)}. Buy what is made there, or do something else.`;
+/** What they have ordered or asked for against coins and may still get. Asking the same person again takes the place of asking before. */
+const onTheWay = (s: WorldState, me: Character, item: string, a: Action): number =>
+  Object.values(s.offers).reduce((n, o) => n + (o.by === me.id && o.side === 'buy' && o.item === item ? o.qty : 0), 0)
+  + Object.values(s.proposals).reduce((n, p) => n + (p.kind === 'trade' && p.from === me.id && p.want.item === item && p.give.coins > 0 && !(a.type === 'trade' && 'want' in a && a.targetId === p.to) ? p.want.qty : 0), 0);
 /** What they would get by gathering. Digging and sowing bring nothing yet. */
 function gathered(s: WorldState, a: Action): string { const n = a.type === 'gather' ? own(s.nodes, a.targetId) : undefined; return n && !n.tilled ? own(s.rules.nodes, n.kind)?.item ?? '' : ''; }
 /** What they would pay coins for by this, or nothing. */

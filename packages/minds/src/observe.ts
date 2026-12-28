@@ -1,6 +1,7 @@
 import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Action, type Building, type Character, type Id, type Law, type Offer, type Proposal, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { stepTicks, pathTo, builderOf, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
+import { stepTicks, builderOf, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
+import { goesWell } from './rehearse';
 
 export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[]; /** Coins and goods handed over for nothing back, within a day. */ paid?: string[] };
 
@@ -206,11 +207,11 @@ export function nowhereToMake(s: WorldState, recipe: string): string | null {
 }
 /** What nobody has, and nobody can gather, hunt or make as things are. A third of all proposals asked for medicine in a town without any. */
 export function nowhereToHave(s: WorldState, item: string, me: Character): boolean {
-  if (inTown(s, item) > 0 || heldOut(s, me, item) || Object.values(s.rules.nodes).some(n => n.item === item) || Object.values(s.rules.species).some(k => k.drops === item)) return false;
+  if (inTown(s, item) > 0 || heldOut(s, me, item).length > 0 || Object.values(s.rules.nodes).some(n => n.item === item) || Object.values(s.rules.species).some(k => k.drops === item)) return false;
   return Object.keys(s.rules.recipes).every(r => s.rules.recipes[r]!.out !== item || nowhereToMake(s, r) !== null);
 }
 /** Something another person holds out to them right now. What is held out to somebody else is between those two. */
-const heldOut = (s: WorldState, me: Character, item: string): Proposal | undefined => Object.values(s.proposals).find(p => p.kind === 'trade' && p.to === me.id && p.give.item === item && p.expiresTick > s.tick);
+const heldOut = (s: WorldState, me: Character, item: string): Proposal[] => Object.values(s.proposals).filter(p => p.kind === 'trade' && p.to === me.id && p.give.item === item && p.expiresTick > s.tick);
 function noWorkshop(s: WorldState, me: Character, recipe: string): string[] {
   const kind = nowhereToMake(s, recipe), out = own(s.rules.recipes, recipe)?.out; if (!kind || Object.values(s.rules.recipes).some(r => r.out === out && !r.building)) return [];
   const all = Object.values(s.buildings).filter(b => b.kind === kind), next = all.some(b => b.site) ? ' One is being built.' : all.length > 0 ? ' It has to be repaired first.' : isNewLand(s) && reasonToBuild(s, me)?.kind !== kind ? ' Who goes without is noted at the end of each day, and that is the reason to build one.' : '';
@@ -233,10 +234,14 @@ function lacking(s: WorldState, me: Character): string[] {
     return [...no, `You cannot make ${name} now: you are short of ${short.map(([i, n]) => `${n - have(i)} ${i}`).join(' and ')}.${first.join('')}${wild.length > 0 ? ` ${wild.join(' and ')} grow wild, free to gather.` : ''}`];
   });
 }
+/** How many ways to a cure are tried out for them. */
+const TRIES = 3;
 /** Who sells a cure they can pay for. */
 function remedy(s: WorldState, me: Character): string {
-  const held = heldOut(s, me, 'medicine'); if (held && held.want.coins <= me.coins) return ` ${nameOf(s, held.from)} offers you some: ${JSON.stringify({ type: 'trade', accept: held.id })}`;
-  const lies = Object.values(s.piles).filter(p => p.items.some(i => i.item === 'medicine') && pathTo(s, me.pos, { ...tile(p.pos) }, 1)).map((p): Action => ({ type: 'gather', targetId: p.id })).find(a => actionError(s, me.id, a) === null);
+  // Only what they could go and have, by every rule and fee.
+  const cures = (a: Action): boolean => goesWell(s, me.id, [a, { type: 'eat', item: 'medicine' }]);
+  const held = heldOut(s, me, 'medicine').slice(0, TRIES).find(p => cures({ type: 'trade', accept: p.id })); if (held) return ` ${nameOf(s, held.from)} offers you some: ${JSON.stringify({ type: 'trade', accept: held.id })}`;
+  const lies = Object.values(s.piles).filter(p => p.items.some(i => i.item === 'medicine')).sort((a, b) => distance(me.pos, tile(a.pos)) - distance(me.pos, tile(b.pos))).slice(0, TRIES).map((p): Action => ({ type: 'gather', targetId: p.id })).find(cures);
   if (lies) return ` Some lies on the ground: ${JSON.stringify(lies)}`;
   if (nowhereToHave(s, 'medicine', me)) { const kind = Object.keys(s.rules.recipes).filter(r => s.rules.recipes[r]!.out === 'medicine').map(r => nowhereToMake(s, r))[0]; return ` Nobody in town can sell you any medicine now${kind ? `, and it cannot be made before ${aKind(kind)} stands` : ''}: do not ask for it.`; }
   if (!s.rules.actions.take_offer.enabled) return '';
@@ -262,8 +267,8 @@ const HEAP = 40;
 const UNSOLD_HEAP = 20;
 const heapOf = (s: WorldState): number => (has(s, 'market') ? HEAP : UNSOLD_HEAP);
 /** How much they have of what they need no more of, or 0: neither to sell, nor for their trade, nor for what they are building. */
-export function enough(s: WorldState, me: Character, item: string): number {
-  const n = stockOf(s, me, item), uses = (own(TRADES, me.job) ?? []).map(name => own(s.rules.recipes, name)).filter(r => r && own(r.in, item));
+export function enough(s: WorldState, me: Character, item: string, coming = 0): number {
+  const n = stockOf(s, me, item) + coming, uses = (own(TRADES, me.job) ?? []).map(name => own(s.rules.recipes, name)).filter(r => r && own(r.in, item));
   const wanted = Object.values(s.buildings).filter(b => b.site && (b.ownerId === me.id || forAll(b))).flatMap(b => missing(s, b)).reduce((t, [i, q]) => t + (i === item ? q : 0), 0);
   const most = uses.length > 0 ? Math.max(...uses.map(r => Math.ceil(pileOf(s, r!.out) / r!.qty) * r!.in[item]!)) : Object.values(s.rules.recipes).some(r => r.out === item) ? pileOf(s, item) : heapOf(s);
   return n >= most + wanted ? n : 0;

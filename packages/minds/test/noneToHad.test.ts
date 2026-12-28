@@ -17,7 +17,7 @@ test('nobody proposes a swap for what is nowhere to be had', () => {
   const { s, me, other } = hurt(), ask = { type: 'trade', targetId: other.id, give: { item: null, qty: 0, coins: 10 }, want: { item: 'medicine', qty: 1, coins: 0 } }, rest = { type: 'wait', ticks: 300 };
   expect(plan(s, me.id, ask)).toEqual({ ok: false, why: 'Nobody in town can sell you medicine, and nobody can make it now. Do something else than ask for it.' }); expect(plan(s, me.id, ask, rest)).toMatchObject({ ok: true, actions: [rest] });
   // An order on the board may wait for it, and what somebody has, or could make, may be asked for.
-  expect(plan(s, me.id, { type: 'post_offer', side: 'buy', item: 'medicine', qty: 1, unitPrice: 8 }).ok).toBe(true); expect(plan(s, me.id, { ...ask, want: { item: 'plank', qty: 1, coins: 0 } }).ok).toBe(true);
+  s.buildings.b950 = { ...Object.values(s.buildings)[0]!, id: 'b950', kind: 'market', ownerId: null }; expect(plan(s, me.id, { type: 'post_offer', side: 'buy', item: 'medicine', qty: 1, unitPrice: 8 }).ok).toBe(true); expect(plan(s, me.id, { ...ask, want: { item: 'plank', qty: 1, coins: 0 } }).ok).toBe(true);
   createItem(s, { kind: 'character', id: other.id }, 'medicine', 1); expect(plan(s, me.id, ask)).toMatchObject({ ok: true, actions: [ask] });
   const t = hurt(), any = Object.values(t.s.buildings)[0]!; t.s.buildings.b900 = { ...any, id: 'b900', kind: 'healer', ownerId: other.id }; expect(plan(t.s, t.me.id, ask).ok).toBe(true);
 });
