@@ -66,3 +66,8 @@ test('digging and sowing a plot are not called gathering', () => {
   const { s, c, rest } = idle(); rest(c, { x: 5, y: 5 }); const at = (tilled?: 'grass' | 'dug', plan = 0): string[] => { s.nodes = { n900: { id: 'n900', kind: 'field', pos: { x: 5, y: 6 }, amount: 3, ownerId: c.id, ...(tilled ? { tilled } : {}) } as never }; const a = { type: 'gather' as const, targetId: 'n900' }; c.current = { ...c.current!, action: a }; c.plan = Array.from({ length: plan }, () => a); return [characterView(s, c).doing, ...detailOf(s, c, { days: () => [], eventsAbout: () => [] } as never).plan]; };
   expect(at('grass')[0]).toBe('digging over their plot'); expect(at('dug')[0]).toBe('sowing grain'); expect(at()[0]).toBe('gathering grain'); expect(at('grass', 2).join('; ')).toBe('digging over their plot; sow grain; gather grain');
 });
+
+test('whoever watches a craft being done is said to, and looks that way', () => {
+  const { s, c, other, rest } = idle(); s.buildings = {}; s.terrain = s.terrain.map(() => 'grass'); s.rules.buildings.hut = { ...s.rules.buildings.house! }; c.job = 'fisher'; other.job = 'baker'; rest(c, { x: 5, y: 5 }); rest(other, { x: 7, y: 5 });
+  other.current = { ...other.current!, action: { type: 'craft', recipe: 'bread', targetId: 'b1' } }; expect(seen(s, c)).toEqual([`watching how ${other.name} works`, 'right']); c.skills.baking = 5; expect(seen(s, c)[0]).toBe('resting');
+});

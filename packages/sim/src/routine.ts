@@ -21,7 +21,7 @@ import { beside } from './upkeep';
 import { FURNISH_PLANKS, PLENTY, wantsPiece } from './furnish';
 import { coinsAfter, gainAt, gainFrom } from './foresee';
 import { FUEL, lacksFuel } from './hearth';
-import { HANDY, mendsWith, needsRemedy } from './trades';
+import { HANDY, mendsWith, needsRemedy, toWatch } from './trades';
 import { A_PILE, ENOUGH_STOCK, FIRST_PRICE, JOBS, OWN_FOOD, SLOW, SPARE_TO_SELL, askingPrice, enough, reserve, type Job } from './stock';
 export { A_PILE, FIRST_PRICE, JOBS, SLOW, askingPrice } from './stock';
 
@@ -46,7 +46,7 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!;
-  for (const habit of [heal, feed, rest, letGo, takeOn, equip, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, work, prepare, layRoad, helpTown, askWork, oddJob, errand, sideline, stay, shelter, evening, visit, shore, improve, stroll]) {
+  for (const habit of [heal, feed, rest, letGo, takeOn, equip, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, work, prepare, layRoad, helpTown, askWork, oddJob, errand, sideline, stay, shelter, evening, watch, visit, shore, improve, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
   }
@@ -746,6 +746,12 @@ const pause = (s: WorldState): Action => ({ type: 'wait', ticks: int(s.rng, 30, 
 const stay = (s: WorldState, ch: Character): Action[] | null =>
   Object.values(s.proposals).some(p => p.from === ch.id || p.to === ch.id) ? [pause(s)] : null;
 const NEIGHBOURLY = 25;
+/** Every so often a free hour goes into learning a trade, by watching somebody who knows it. */
+const LESSON = 400;
+function watch(s: WorldState, ch: Character): Action[] | null {
+  if (!isNewLand(s) || (ch.illUntil ?? ch.hurtUntil) !== undefined) return null;
+  const w = toWatch(s, ch, NEIGHBOURLY); return w && int(s.rng, 0, 1) === 0 ? [{ type: 'move', to: w.at }, { type: 'wait', ticks: LESSON }] : null;
+}
 /** Now and then, over to somebody who is up and about, to stand beside them for a while. */
 function visit(s: WorldState, ch: Character): Action[] | null {
   const word = isNewLand(s) && !isWet(s) ? greet(s, ch) : null; if (word) return [word, pause(s)];

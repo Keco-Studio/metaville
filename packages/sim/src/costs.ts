@@ -2,7 +2,7 @@ import { own, type Action, type ActionName, type Character, type Cond, type Expr
 import { takesCoins } from './effects';
 import { RULE_WORK, WorkLimit, evalCond, evalExpr, whoCharacter, type RuleContext } from './expr';
 import { STEP_TICKS } from './principles';
-import { trained, UNTRAINED } from './trades';
+import { knack, trained, UNTRAINED } from './trades';
 
 /** A requirement or price that runs out of work counts as refused or zero. */
 function guarded<T>(fallback: T, fn: () => T): T {
@@ -25,7 +25,7 @@ export function mayChat(s: WorldState, ch: Character, a: Talk): boolean {
 /** In towns that begin with nothing, making takes this many times as long as the rules say. */
 const MAKING = 2;
 /** The time a piece of work takes before any law changes it: what the laws call `base_ticks`. */
-export const makingTicks = (s: WorldState, ch: Character, recipe: string): number => (own(s.rules.recipes, recipe)?.ticks ?? 1) * (own(s.rules.buildings, 'hut') ? MAKING : 1) * (trained(s, ch, recipe) ? 1 : UNTRAINED);
+export const makingTicks = (s: WorldState, ch: Character, recipe: string): number => (own(s.rules.recipes, recipe)?.ticks ?? 1) * (own(s.rules.buildings, 'hut') ? MAKING * knack(ch, recipe) : 1) * (trained(s, ch, recipe) ? 1 : UNTRAINED);
 export const MARK_TICKS = 200, INVITE_TICKS = 20;
 
 /** Something a law asks about that can still change: the coins, the state or the goods of one person, or the coins of the town. */

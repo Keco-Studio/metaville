@@ -20,6 +20,7 @@ export function retell(s: WorldState, e: WorldEvent, id: Id): string | null {
     case 'place_sold': return mine ? `You sold your ${kindName(String(d.kind))} to ${them} for ${d.coins} coins.` : `You bought the ${kindName(String(d.kind))} of ${them} for ${d.coins} coins.`;
     case 'trade_proposed': if (d.kind) return mine ? `You offered ${them} ${d.coins} coins for their ${kindName(String(d.kind))}.` : `${them} offered you ${d.coins} coins for your ${kindName(String(d.kind))}.`; return mine ? 'You proposed a trade.' : `${them} proposed a trade to you.`;
     case 'builder_invited': return mine ? `You asked ${them} to come and build the ${kindName(String(d.kind))}.` : `${them} asked you to come and build their ${kindName(String(d.kind))}.`;
+    case 'learned_trade': return mine ? `You learned ${d.skill} by watching ${them} work.` : `${them} learned ${d.skill} by watching you work.`;
     case 'learned_building': return mine ? `You learned to build from ${them}.` : `${them} learned to build from you.`;
     case 'work_proposed': return mine ? `You asked ${them} for work at ${d.wage} coins.` : `${them} asked you for work at ${d.wage} coins.`;
     case 'hired': return mine ? `You hired ${them} for ${d.wage} coins.` : `${them} hired you for ${d.wage} coins.`;

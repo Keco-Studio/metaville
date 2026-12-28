@@ -5,7 +5,7 @@ import { befriend, helpFactor } from './creatures';
 import { inSickbed, poorly, sickbedFor } from './sickbed';
 import { answer, shelterOf, spokenLately, stillSo } from './shelter';
 import { FURNISH_PLANKS, PIECES, nextPiece, plainHome, setPiece, sleepShare, usefulIn } from './furnish';
-import { CURES, HANDIER, HANDY, learnFarm, trained, UNTRAINED, learn, mendsWith } from './trades';
+import { CURES, HANDIER, HANDY, teach, learnFarm, trained, UNTRAINED, learn, mendsWith } from './trades';
 import { clampNeed, emit, limitNote, note, onlyTaught, relate, runEffects } from './effects';
 import { RULE_WORK, WorkLimit, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, wearTool } from './inventory';
@@ -116,6 +116,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       for (const [i, n] of Object.entries(r.in)) destroyItem(c.state, holderOf(ch), i, n);
       if (a.recipe.endsWith('_by_hand')) feel(ch, a.recipe);
       createItem(c.state, holderOf(ch), r.out, r.qty);
+      for (const t of teach(c.state, { ...ch, current: { action: a, path: [], phase: 'doing', ticksLeft: 0, repaths: 0 } })) note({ ...c, actorId: t.id, targetId: ch.id }, 'learned_trade', { skill: t.skill });
       if (!onlyTaught(c.state, r.skill)) learn(ch, r.skill);
       const room = r.building && isNewLand(c.state) ? own(c.state.buildings, a.targetId) : undefined; if (room) room.used = c.state.tick;
       c.args = { item: r.out, qty: r.qty, recipe: a.recipe };
