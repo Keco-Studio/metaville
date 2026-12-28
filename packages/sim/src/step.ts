@@ -1,4 +1,4 @@
-import { ActionSchema, MAX_PLAN, TICKS_PER_DAY, own, parseRules, type Action, type Character, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
+import { ActionSchema, MAX_PLAN, TICKS_PER_DAY, TICKS_PER_HOUR, own, parseRules, type Action, type Character, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
 import { advance, fail, interrupt } from './actions';
 import { runBeasts } from './beasts';
 import { runCreatures } from './creatures';
@@ -9,7 +9,7 @@ import { applyNature, runNature } from './nature';
 import { arrive, edit, leave, lodge } from './newcomers';
 import { isWalkable } from './path';
 import { routinePlan } from './routine';
-import { ageABit, collapse, runUpkeep } from './upkeep';
+import { ageABit, collapse, onTheHour, runUpkeep } from './upkeep';
 
 const ROUTINE_EVERY = 25;
 
@@ -110,7 +110,7 @@ function setRules(s: WorldState, events: WorldEvent[], json: unknown): void {
   events.push({ tick: s.tick, type: 'rules_changed', data: { version: s.ruleVersion } });
 }
 
-/** For a copy of the town in which a plan is tried out: the rest of a sleep, for the sleeper alone. They wake as hungry as they will be, and what a law asks for the night is taken as it will be. The clock is put back. */
+/** For a copy of the town in which a plan is tried out: the rest of a sleep, for the sleeper alone, but for what comes with the hour and at dawn. They wake as hungry as they will be, and what the laws ask by then is taken. The clock is put back. */
 export function sleepThrough(s: WorldState, id: string): void {
-  const ch = s.characters[id]!, at = s.tick; while (ch.status === 'asleep' && s.tick < at + TICKS_PER_DAY) { s.tick++; advance(s, [], ch); ageABit(s, ch); } s.tick = at;
+  const ch = s.characters[id]!, at = s.tick; while (ch.status === 'asleep' && s.tick < at + TICKS_PER_DAY) { s.tick++; advance(s, [], ch); ageABit(s, ch); if (s.tick % TICKS_PER_HOUR === 0) onTheHour(s, []); } s.tick = at;
 }

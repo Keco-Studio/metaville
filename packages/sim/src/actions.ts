@@ -17,7 +17,7 @@ import { moveOn } from './residents';
 import { STAKES, markRefusal, meantFor, setAside } from './plan';
 import { STEP_TICKS, leastTicks } from './principles';
 import { agreement, closeProposal, postOffer, takeOffer, trade, workFor } from './market';
-import { cutsOff, distance, footprint, isRoad, isWalkable, pathTo, paved, stepTicks, tile, wayOff, type Rect } from './path';
+import { besideField, cutsOff, distance, footprint, inField, isRoad, mayDetour, isWalkable, pathTo, paved, stepTicks, tile, wayOff, type Rect } from './path';
 import { PAVE_TICKS, beginRoad, counts, nextTile, pave, paveRefusal, remember, roadComing, roadRefusal, tread } from './roads';
 
 // Every action goes: check it, walk into reach, do it for a while, check again, finish.
@@ -96,7 +96,8 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     },
   },
   craft: {
-    reach: (s, _ch, a) => buildingReach(s, a.targetId),
+    // By hand anywhere, but not in the middle of somebody's crop.
+    reach: (s, ch, a) => { const p = a.targetId === null && inField(s, ch.pos) ? besideField(s, ch.pos) : null; return p ? { rect: tile(p), range: 0 } : buildingReach(s, a.targetId); },
     check: (s, ch, a) => {
       const r = own(s.rules.recipes, a.recipe);
       if (!r) return 'invalid';
@@ -286,7 +287,7 @@ function leftAfter(s: WorldState, ch: Character, steps: number): number {
 export function pursesThere(s: WorldState, ch: Character, a: Action): number[] {
   if (s.rules.actions.move.coins === 0) return [ch.coins];
   const reach = kindOf(a).reach?.(s, ch, a); if (!reach || inPlace(ch, a, reach)) return [ch.coins];
-  const steps = (direct: boolean): number => pathTo(s, ch.pos, reach.rect, reach.range, direct)?.length ?? 0, direct = steps(true), quick = paved(s) ? steps(false) : direct;
+  const steps = (direct: boolean): number => pathTo(s, ch.pos, reach.rect, reach.range, direct)?.length ?? 0, direct = steps(true), quick = mayDetour(s) ? steps(false) : direct;
   return (quick === direct ? [direct] : [quick, direct]).map(n => leftAfter(s, ch, n));
 }
 /** The most of something they can pay for once they are there; 0 if not even one. */
@@ -295,13 +296,21 @@ export function mostOf(s: WorldState, ch: Character, want: number, some: (qty: n
 }
 /** Whether they can pay for it once they are there with this much. */
 const canPayFor = (s: WorldState, ch: Character, a: Action, left: number): boolean => left >= 0 && withPurse(ch, left, () => left >= due(context(s, [], ch, a), ch, a));
-/** What would be left in the purse after all of this, with the way to where the first of it is done, or null if a law forbids any of it or it cannot be paid for. Whether the goods are there is not asked. */
+/** What would be left in the purse after all of this, with the way to where the first of it is done, or null if a law forbids any of it or it cannot be paid for. Each step is asked about with the coins and goods they will have by then. Whether the goods are there is not asked. */
 export function purseAfter(s: WorldState, ch: Character, list: Action[]): number | null {
   const far = list.find(a => kindOf(a).reach?.(s, ch, a)); let left = far ? Math.max(...pursesThere(s, ch, far)) : ch.coins;
-  for (const a of list) {
-    if (left < 0) return null;
-    const rest = left; left = withPurse(ch, rest, () => { const c = context(s, [], ch, a), rule = s.rules.actions[a.type]; return rule.enabled && allowed(c, rule.requires) ? rest - due(c, ch, a) : -1; });
-  }
+  const bag = ch.items, change = (item: string, n: number): void => {
+    const now = ch.items.filter(k => k.item === item).reduce((t, k) => t + k.qty, 0) + n; ch.items = [...ch.items.filter(k => k.item !== item), ...(now > 0 ? [{ item, qty: now, bornDay: 0, wear: 0 }] : [])];
+  };
+  try {
+    for (const a of list) {
+      if (left < 0) return null;
+      const rest = left; left = withPurse(ch, rest, () => { const c = context(s, [], ch, a), rule = s.rules.actions[a.type]; return rule.enabled && allowed(c, rule.requires) ? rest - due(c, ch, a) : -1; });
+      const o = a.type === 'take_offer' ? own(s.offers, a.offerId) : undefined, r = a.type === 'craft' ? own(s.rules.recipes, a.recipe) : undefined;
+      if (o && a.type === 'take_offer') change(o.item, o.side === 'sell' || o.by === ch.id ? a.qty : -a.qty);
+      if (r) { for (const [i, n] of Object.entries(r.in)) change(i, -n); change(r.out, r.qty); }
+    }
+  } finally { ch.items = bag; }
   return left < 0 ? null : left;
 }
 export function actionError(s: WorldState, id: string, a: Action): ActionError | null {
@@ -460,8 +469,8 @@ function approach(s: WorldState, events: WorldEvent[], ch: Character): void {
   if (!reach || inPlace(ch, a, reach)) return begin(s, events, ch, a);
   if (cur.repaths++ >= MAX_REPATHS) return a.type === 'sleep' ? begin(s, events, ch, a) : fail(s, events, ch, 'unreachable', a);
   let path = needsRoom(a) && d === 0 ? wayOff(s, ch.pos, reach.rect) : pathTo(s, ch.pos, reach.rect, reach.range);
-  // A road may be quicker and yet longer. Where each step is paid for, whoever would have too little left for what they go there to do goes straight there.
-  if (path && paved(s) && s.rules.actions.move.coins !== 0 && !(needsRoom(a) && d === 0) && !canPayFor(s, ch, a, leftAfter(s, ch, path.length))) { const direct = pathTo(s, ch.pos, reach.rect, reach.range, true); if (direct && direct.length < path.length) path = direct; }
+  // A road may be quicker and yet longer, and so is the way round a field. Where each step is paid for, whoever would have too little left for what they go there to do goes straight there.
+  if (path && mayDetour(s) && s.rules.actions.move.coins !== 0 && !(needsRoom(a) && d === 0) && !canPayFor(s, ch, a, leftAfter(s, ch, path.length))) { const direct = pathTo(s, ch.pos, reach.rect, reach.range, true); if (direct && direct.length < path.length) path = direct; }
   // Whoever cannot get to a bed lies down where they are.
   if (!path && a.type === 'sleep') return begin(s, events, ch, a);
   if (!path) return fail(s, events, ch, 'unreachable', a);

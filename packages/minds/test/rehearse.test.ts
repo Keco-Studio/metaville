@@ -164,3 +164,10 @@ test('what a night costs is reckoned as they will be when they wake', () => {
   const plan = (n: number) => [{ type: 'sleep' }, { type: 'talk', targetId: oren.id, text: `${n} coins, as promised.` }, { type: 'trade', targetId: oren.id, give: cash(n), want: cash(0) }], ok = (n: number): boolean => { const r = t.read(kell, ...plan(n)) as { ok: boolean; actions?: object[] }; return r.ok && r.actions!.length === 3; };
   const w = structuredClone(t.s), k = w.characters[kell.id]!; applyTick(w, [{ kind: 'plan', characterId: k.id, actions: [{ type: 'sleep' }] }]); for (let i = 0; i < 60_000 && (k.current || k.plan.length); i++) applyTick(w, []); expect(k.coins).toBeLessThan(97); expect([ok(k.coins), ok(k.coins + 1)]).toEqual([true, false]);
 });
+// Every morning a law took one coin of each who had thirty. Kell promised a hundred for after the night, and had ninety-nine.
+test('what is due at dawn is gone before they wake', () => {
+  const t = town('settled'), kell = t.of('hunter'), oren = t.of('baker'), home = t.s.buildings[kell.homeId!]!; for (const c of Object.values(t.s.characters)) c.current = null; t.s.tick = 22 * 3000;
+  t.s.rules = { ...t.s.rules, triggers: [...t.s.rules.triggers, { id: 'levy', on: 'character_day', when: { cmp: '>=', a: { stat: 'coins', of: 'actor' }, b: 30 }, effects: [{ do: 'transfer_coins', from: 'actor', to: 'treasury', amount: 1 }] } as never] }; kell.pos = { x: home.pos.x, y: home.pos.y + 3 }; oren.pos = { x: home.pos.x + 1, y: home.pos.y + 3 }; kell.needs = { fed: 100, energy: 27, health: 100 }; t.s.ledger.coins += 100 - kell.coins; kell.coins = 100;
+  const ok = (n: number): boolean => { const r = t.read(kell, { type: 'sleep' }, { type: 'talk', targetId: oren.id, text: `${n} coins, as promised.` }, { type: 'trade', targetId: oren.id, give: cash(n), want: cash(0) }) as { ok: boolean; actions?: object[] }; return r.ok && r.actions!.length === 3; };
+  expect([ok(99), ok(100)]).toEqual([true, false]);
+});

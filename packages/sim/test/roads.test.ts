@@ -72,6 +72,12 @@ test('the morning checks would find a road laid from nothing', () => {
   const only = EXPERIMENTS.filter(e => e.id === 'pave_with_nothing'), s = createWorld(1, 11, 'wild'), real = actions.actionError; expect(probe(s, only)).toEqual({ tried: 1, skipped: [], findings: [] });
   vi.spyOn(actions, 'actionError').mockImplementation((w, id, a) => { const e = real(w, id, a); return e === 'no_item' ? null : e; }); expect(probe(s, only).findings.map(f => f.id)).toEqual(['pave_with_nothing']);
 });
+// Ten of eleven stones lay before the healer's door, and for want of eight coins above the reserve the last never came.
+test('the last stones of a road already begun are paid for out of what the town keeps back', () => {
+  const at = (left: number, bank: number): string | null => { const { s, ids } = begun(); createItem(s, { kind: 'character', id: ids[1]! }, 'stone', 4); const g = s.roads!.going!; g.tiles = g.tiles.slice(0, left); s.ledger.coins += bank - s.treasury; s.treasury = bank; return actionError(s, ids[1]!, { type: 'build', pave: true }); };
+  expect(at(3, 60)).toBeNull(); expect(at(4, 60)).toBe('no_coins'); expect(at(4, 200)).toBeNull(); expect(at(1, 2)).toBe('no_coins');
+  const { s, ids } = town(), c = s.characters[ids[1]!]!; s.roads = { laid: [], worn: [c.pos.y * s.width + c.pos.x + 1] }; createItem(s, { kind: 'character', id: c.id }, 'stone', 1); s.ledger.coins += 60 - s.treasury; s.treasury = 60; expect(actionError(s, c.id, { type: 'build', pave: true })).toBe('no_coins');
+});
 test('a free town that lets somebody plan lays a road by itself, and pays for no more than lies there', () => {
   // Which day it is depends on how the town gets on. In some the last stones wait until there is money for them.
   const s = createWorld(4, 11, 'wild'), told: string[] = []; for (let i = 0; i < 72_000 * 7 && !told.includes('road_finished'); i++) told.push(...applyTick(s, i === 3000 ? [{ kind: 'set_rules', rules: { ...s.rules, offices: OFFICE } }] : []).filter(e => e.type.startsWith('road_')).map(e => e.type));

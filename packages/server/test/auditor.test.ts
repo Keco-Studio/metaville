@@ -29,3 +29,15 @@ test('checks that broke down are written down as that, and checks that were call
   for (const day of [0, 1]) { s.tick = 18_000 + day * 72_000; a.onTick(s); await settle(); }
   expect(history.audits(10)).toEqual([{ tick: 18_000, tried: 0, skipped: 0, findings: [], failed: true }]);
 });
+// Two people sold one stone to each other five times running, and none of what was tried in a copy could show it.
+test('goods that only go to and fro between two people are noticed, and honest dealing is not', async () => {
+  const look = async (list: [at: number, type: string, by: string, to: string | null, data: object][]) => { const { history } = open(), s = createWorld(1, 11), a = new Auditor({ history, probe: async () => ({ tried: 3, skipped: [], findings: [] }) });
+    const [x, y] = Object.keys(s.characters) as [string, string], who = (k: string | null) => (k === 'x' ? x : k === 'y' ? y : null);
+    s.tick = 17_999; for (const [at, type, by, to, data] of list) a.onTick(s, [{ id: at, tick: at, type, actorId: who(by), targetId: who(to), data } as never]); s.tick = 18_000; a.onTick(s, []); await settle(); return history.audits(1)[0]!.findings; };
+  const sale = (at: number, by: string, unitPrice = 3, item = 'stone'): [number, string, string, string, object] => [at, 'item_sold', by, by === 'x' ? 'y' : 'x', { item, qty: 1, unitPrice, total: unitPrice }], loop = [sale(100, 'x'), sale(300, 'y'), sale(500, 'x'), sale(700, 'y')];
+  const found = await look(loop); expect(found).toEqual([expect.objectContaining({ id: 'to_and_fro', principle: 'causality' })]); expect(found[0]!.evidence).toMatch(/stone.*4 times/);
+  expect(await look(loop.slice(0, 3))).toEqual([]); expect(await look([sale(100, 'x'), sale(300, 'x'), sale(500, 'x'), sale(700, 'x')])).toEqual([]);
+  // Something was made in between, the price had changed, or much time had gone by.
+  expect(await look([...loop.slice(0, 2), [400, 'item_crafted', 'x', null, { item: 'tool', qty: 1 }], ...loop.slice(2)])).toEqual([]); expect(await look([sale(100, 'x'), sale(300, 'y'), sale(500, 'x', 5), sale(700, 'y', 5)])).toEqual([]);
+  expect(await look([sale(100, 'x'), sale(300, 'y'), sale(9000, 'x'), sale(9200, 'y')])).toEqual([]);
+});

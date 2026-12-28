@@ -56,3 +56,7 @@ test('nothing is got or made that the laws forbid or make dearer than it sells f
   expect(at({})).toBe(true); expect(at({}, {}, 6)).toBe(true); for (const grain of [0, 6]) { expect(at({ enabled: false }, {}, grain)).toBe(false); expect(at({ requires: false }, {}, grain)).toBe(false); expect(at({ coins: 90 }, {}, grain)).toBe(false); expect(at({ coins: 10 }, {}, grain)).toBe(false); expect(at({ coins: 1 }, {}, grain)).toBe(true); }
   expect(at({}, { coins: 30 })).toBe(false);
 });
+test('a charge that goes by what they carry is reckoned with the goods they will have by then', () => {
+  const at = (coins: number | object) => { const t = loaves(12, 60, 1); t.s.rules = { ...t.s.rules, actions: { ...t.s.rules.actions, craft: { ...t.s.rules.actions.craft, coins: coins as never } } }; const items = structuredClone(t.c.items), a = t.first() as { offerId?: string }; expect(t.c.items).toEqual(items); return a.offerId === 'o902'; };
+  expect(at(0)).toBe(true); expect(at({ op: 'min', a: 10, b: { op: '*', a: 5, b: { count: 'grain', of: 'actor' } } })).toBe(false); expect(at({ op: 'min', a: 1, b: { count: 'grain', of: 'actor' } })).toBe(true);
+});

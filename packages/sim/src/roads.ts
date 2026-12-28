@@ -110,7 +110,9 @@ function stoneWorth(s: WorldState): number {
 }
 /** What the town pays for one tile: the stone, and the time it takes at the wage for town work. */
 export const tilePay = (s: WorldState): number => stoneWorth(s) + Math.max(1, Math.ceil((fee(s) * PAVE_TICKS) / 500));
-export const canPay = (s: WorldState): boolean => s.treasury >= tilePay(s) + RESERVE;
+/** A road was only begun if there was money for all of it. Should some have gone elsewhere since, this many last stones may be paid for out of the reserve. */
+const LAST = 3;
+export const canPay = (s: WorldState): boolean => { const left = toLay(s).length; return s.treasury >= tilePay(s) + (left > 0 && left <= LAST && !s.roads?.worn?.length ? 0 : RESERVE); };
 /** Whether a stone can go here now. What has since been built or dug there is passed over. */
 const free = (s: WorldState, p: Pos): boolean => isWalkable(s, p) && s.terrain[p.y * s.width + p.x] !== 'soil' && !isLaid(s, p);
 /** What of the road under way may still be laid. Round the market that is only what lies in the square, for as long as there is one. */

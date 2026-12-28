@@ -31,12 +31,16 @@ const context = (s: WorldState, events: WorldEvent[], actorId?: string): RuleCon
 export function runUpkeep(s: WorldState, events: WorldEvent[]): void {
   if (s.tick % NEEDS_EVERY === 0) for (const ch of Object.values(s.characters)) tireAndHunger(s, events, ch);
   if (s.tick % TICKS_PER_HOUR !== 0) return;
+  onTheHour(s, events);
+  if (hourOf(s.tick) === TOWN_SHOPS) townBuys(context(s, events));
+}
+/** What the clock brings, but for what the town buys: nobody can count on that. */
+export function onTheHour(s: WorldState, events: WorldEvent[]): void {
   emit(context(s, events), 'hour_start', { hour: hourOf(s.tick) });
   runOffices(s, events);
   runPlan(s, events);
   runRoads(s, events);
   if (hourOf(s.tick) === DAWN) dawn(s, events);
-  if (hourOf(s.tick) === TOWN_SHOPS) townBuys(context(s, events));
 }
 
 /** Whatever goes on in somebody who only lies there. */
