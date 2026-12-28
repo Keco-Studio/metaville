@@ -40,3 +40,10 @@ test('the daily check finds out when fires burn without wood', () => { const onl
   // As it was when a fire took nothing.
   const real = inventory.destroyItem; vi.spyOn(inventory, 'destroyItem').mockImplementation((w, h, item, n) => item === 'wood' || real(w, h, item, n)); try { expect(probe(s, only).findings).toHaveLength(1); } finally { vi.restoreAllMocks(); }
   expect(probe(createWorld(7, 11, 'settled'), only)).toMatchObject({ findings: [], skipped: [] }); });
+// Fenn had two logs and 264 coins, made a plank of them at nine in the evening, and slept in the cold.
+test('late in the day nobody makes a plank of the log for tonight; earlier there is time for another', () => {
+  const at = (hour: number, wood: number) => { const s = createWorld(7, 11, 'wild'), all = Object.values(s.characters), c = all.find(x => x.job === 'fisher')!, rich = all.find(x => x.job === 'healer')!; s.creatures = {}; for (const x of all) { x.items = []; x.driver = 'human'; x.plan = []; x.current = null; x.needs = { fed: 100, energy: 100, health: 100 }; } for (const id in s.offers) delete s.offers[id];
+    const b = Object.values(s.buildings)[0]!; s.buildings.b900 = { ...b, id: 'b900', kind: 'market', ownerId: null, pos: { x: 47, y: 47 }, condition: 100 }; for (const x of Object.values(s.buildings)) x.condition = 100; for (const id in s.nodes) if (s.nodes[id]!.ownerId === c.id) delete s.nodes[id];
+    for (const [i, n] of [['tool', 1], ['wood', wood]] as const) createItem(s, { kind: 'character', id: c.id }, i, n); c.job = 'idler'; s.tick = hour * 3000; s.offers.o900 = { id: 'o900', by: rich.id, side: 'buy', item: 'plank', qty: 1, unitPrice: 7, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; return routinePlan(s, c.id)[0]!; };
+  const plank = { type: 'craft', recipe: 'plank_by_hand' }; expect(at(9, 2)).toMatchObject(plank); expect(at(18, 2)).not.toMatchObject(plank); expect(at(18, 3)).toMatchObject(plank);
+});

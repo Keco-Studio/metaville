@@ -125,3 +125,13 @@ test('the hurt are only told to take what they still have once they can, and wha
   const me = other.characters[kell.id]!; applyTick(other, [{ kind: 'plan', characterId: me.id, actions: [eat] as never }]); while (me.current?.phase !== 'doing') applyTick(other, []); expect(advice(other, me)).not.toContain('"type"');
   me.current = null; me.items = []; createItem(other, { kind: 'character', id: me.id }, 'herbs', 1); other.rules = { ...other.rules, items: { ...other.rules.items, herbs: { ...other.rules.items.herbs!, heals: 25 } } }; expect(advice(other, me)).toContain('{"type":"eat","item":"herbs"}'); expect(advice(other, me)).not.toContain(sale);
 });
+// The purse was not followed beyond the look-ahead: what they bought, ordered or were charged by then was forgotten.
+test('beyond what can be looked ahead at, purchases, orders and fees still count, and so does what they earn', () => {
+  const t = town('settled'), kell = t.of('hunter'), oren = t.of('baker'), purse = (n: number): void => { t.s.ledger.coins += n - kell.coins; kell.coins = n; }, say = { type: 'talk', targetId: oren.id, text: 'Five coins, as promised.' }, pay = { type: 'trade', targetId: oren.id, give: cash(5), want: cash(0) }, wait = (ticks: number) => ({ type: 'wait', ticks });
+  t.give(t.of('healer'), 'medicine', 1); const buy = { type: 'take_offer', offerId: t.post(t.of('healer'), 'sell', 'medicine', 1, 6), qty: 1 }, order = { type: 'post_offer', side: 'buy', item: 'flour', qty: 1, unitPrice: 6 }, no = { ok: false, why: expect.stringContaining('cannot give Oren 5') };
+  for (const n of [2900, 2960, 3000]) for (const a of [buy, order]) { purse(10); expect(t.read(kell, wait(n), a, say, pay), `${n} ${a.type}`).toMatchObject(no); purse(11); expect(t.read(kell, wait(n), a, say, pay), `${n} ${a.type}`).toMatchObject({ ok: true, actions: [wait(n), a, say, pay] }); }
+  purse(9); expect(t.read(kell, wait(3000), pay, say, pay)).toMatchObject(no); purse(10); expect(t.read(kell, wait(3000), pay, say, pay).ok).toBe(true);
+  // Somebody buys what they carry: with that they can pay.
+  t.give(kell, 'fish', 1); const sell = { type: 'take_offer', offerId: t.post(t.of('miller'), 'buy', 'fish', 1, 4), qty: 1 }; purse(1); expect(t.read(kell, wait(3000), sell, say, pay).ok).toBe(true); expect(t.read(kell, wait(3000), say, pay)).toMatchObject(no);
+  t.s.rules = { ...t.s.rules, actions: { ...t.s.rules.actions, trade: { ...t.s.rules.actions.trade, coins: 1 } } }; purse(5); expect(t.read(kell, wait(3000), say, pay)).toMatchObject({ ok: false, why: expect.stringContaining('costs 1 more') }); purse(6); expect(t.read(kell, wait(3000), say, pay).ok).toBe(true);
+});

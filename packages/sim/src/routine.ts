@@ -339,8 +339,8 @@ function fetch(s: WorldState, ch: Character, lacks: [string, number][], where: (
   /** Made if they have what it takes by the laws in force, or else the first thing it lacks is fetched. */
   const make = (recipe: string, targetId: Id | null, times: number): Action[] | null => {
     const r = own(s.rules.recipes, recipe); if (!r) return null;
-    const short = Object.entries(r.in).find(([i, n]) => holds(s, ch, i) < n);
-    return short ? seek(short[0], times === 1 ? short[1] - holds(s, ch, short[0]) : times) : [{ type: 'craft', recipe, targetId }];
+    const short = Object.entries(r.in).find(([i, n]) => toUse(s, ch, i) < n);
+    return short ? seek(short[0], times === 1 ? short[1] - toUse(s, ch, short[0]) : times) : [{ type: 'craft', recipe, targetId }];
   };
   const seek = (item: string, times: number): Action[] | null => { const n = open(s, ch, x => own(s.rules.nodes, x.kind)?.item === item && where(x) && !spokenFor(s, ch, x)); return n ? gatherAt(n, times) : null; };
   // First a tool: one piece of wood, one stone, and patience.
@@ -354,7 +354,12 @@ function fetch(s: WorldState, ch: Character, lacks: [string, number][], where: (
 }
 
 /** Wood for the fire at home, seen to in good time: bought if it is cheap, or else fetched, though not from among the beasts. */
-const NOON = 12, LOGS = 3, /** What a warm night is worth: this much to anybody, and more to those with a full purse. */ LOG_WORTH = 6, OF_PURSE = 0.1;
+const NOON = 12, LATE = 17, LOGS = 3, /** What a warm night is worth: this much to anybody, and more to those with a full purse. */ LOG_WORTH = 6, OF_PURSE = 0.1;
+/** What of this may go into something else: late in the day the last log is for tonight, as there is no time to get another. */
+const toUse = (s: WorldState, ch: Character, item: string): number => {
+  const h = hourOf(s.tick), n = holds(s, ch, item);
+  return item === FUEL && isNewLand(s) && ch.homeId !== null && (h >= LATE || h < 5) ? Math.max(0, n - 1) : n;
+};
 function firewood(s: WorldState, ch: Character): Action[] | null {
   const h = hourOf(s.tick); if (h < NOON || h >= 21 || !lacksFuel(s, ch)) return null;
   const o = ch.coins >= BROKE ? cheapest(s, ch, FUEL) : undefined; if (o && o.unitPrice <= Math.max(LOG_WORTH, ch.coins * OF_PURSE)) return buy(s, ch, o, o.unitPrice <= LOG_WORTH ? LOGS : 1);
@@ -414,7 +419,7 @@ function work(s: WorldState, ch: Character): Action[] | null {
   for (const name of order) {
     const r = own(s.rules.recipes, name);
     if (!name || !r || holds(s, ch, r.out) + listed(s, ch, r.out) >= enough(r.out)) continue;
-    if (!Object.entries(r.in).every(([i, n]) => holds(s, ch, i) >= n)) continue;
+    if (!Object.entries(r.in).every(([i, n]) => toUse(s, ch, i) >= n)) continue;
     const place = r.building === null ? null : nearest(ch, Object.values(s.buildings).filter(b => b.kind === r.building && usable(s, b) && mayUse(s, ch.id, b.id)));
     if (place !== undefined) return [{ type: 'craft', recipe: name, targetId: place?.id ?? null }];
   }

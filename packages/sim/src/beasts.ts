@@ -1,4 +1,4 @@
-import { TICKS_PER_DAY, TICKS_PER_HOUR, own, type Character, type Creature, type Id, type Pos, type WorldEvent, type WorldState } from '@metaville/shared';
+import { TICKS_PER_DAY, TICKS_PER_HOUR, own, type Action, type Character, type Creature, type Id, type Pos, type WorldEvent, type WorldState } from '@metaville/shared';
 import { clampNeed, note } from './effects';
 import { RULE_WORK, type RuleContext } from './expr';
 import { countItem, createItem, newId, wearTool } from './inventory';
@@ -98,7 +98,16 @@ function wound(c: RuleContext, ch: Character, a: Creature, hunting: boolean): vo
   ch.hurtUntil = c.state.tick + WOUND_DAYS * TICKS_PER_DAY;
   note(c, 'wounded', { by: a.species, hunting: hunting ? 1 : 0 });
   // Struck on the way to another beast they turn back, if the next wound could lay them low. Whoever is played by a person decides that alone.
-  if (!hunting && ch.driver !== 'human' && ch.current?.action.type === 'hunt' && huntsForLife(c.state, ch)) { ch.current = null; ch.plan = []; }
+  if (ch.driver !== 'human' && huntsForLife(c.state, ch)) dropHunt(ch, hunting);
+}
+const LEADS_THERE = new Set<Action['type']>(['move', 'wait', 'hunt']);
+/** Gives up the first hunt still to come, with what was to follow it and the way or the wait that led only to it. What they do before that goes on. */
+function dropHunt(ch: Character, fighting: boolean): void {
+  // A fight that has just been fought is over by itself.
+  const all = ch.current && !fighting ? [ch.current.action, ...ch.plan] : [...ch.plan]; let n = all.findIndex(a => a.type === 'hunt'); if (n < 0) return;
+  while (n > 0 && LEADS_THERE.has(all[n - 1]!.type)) n--;
+  if (ch.current && !fighting) { if (n === 0) ch.current = null; else n--; }
+  ch.plan.length = n;
 }
 
 /** Each dawn one more of every kind that has grown scarce, and two where few are left. One hunter emptied the woods in a morning and had no living the day after. */
