@@ -253,6 +253,13 @@ const stockOf = (s: WorldState, me: Character, item: string): number =>
 export const plenty = (s: WorldState, me: Character, item: string): number => { const n = stockOf(s, me, item); return n >= pileOf(s, item) ? n : 0; };
 /** A dozen gathered things are a morning's work; this many are more than anybody is buying. */
 const HEAP = 40;
+/** How much they have of what they need no more of, or 0: neither to sell, nor for their trade, nor for what they are building. */
+export function enough(s: WorldState, me: Character, item: string): number {
+  const n = stockOf(s, me, item), uses = (own(TRADES, me.job) ?? []).map(name => own(s.rules.recipes, name)).filter(r => r && own(r.in, item));
+  const wanted = Object.values(s.buildings).filter(b => b.site && (b.ownerId === me.id || forAll(b))).flatMap(b => missing(s, b)).reduce((t, [i, q]) => t + (i === item ? q : 0), 0);
+  const most = uses.length > 0 ? Math.max(...uses.map(r => Math.ceil(pileOf(s, r!.out) / r!.qty) * r!.in[item]!)) : Object.values(s.rules.recipes).some(r => r.out === item) ? pileOf(s, item) : HEAP;
+  return n >= most + wanted ? n : 0;
+}
 const PILE = 12, HUNGRY_ENOUGH = 70, WELL_OFF = 30;
 /** What is bought one at a time and seldom. A healer brewed on to ten unsold while nobody was ill, and the price fell from twenty to six. */
 const SELDOM = new Set(['medicine', HANDY]);
@@ -280,7 +287,7 @@ function heaped(s: WorldState, me: Character): string | false {
     const asks = Object.values(s.offers).filter(o => o.by === me.id && o.side === 'sell' && o.item === item).map(o => o.unitPrice);
     return `You have ${n} ${item} unsold${asks.length > 0 ? `, and ask ${Math.min(...asks)} each` : ''}.`;
   }).join(' ');
-  return heaps.length > 0 && `${text} Gather no more of it for now: ask less, so that more is bought, or earn in another way.`;
+  return heaps.length > 0 && `${text} Get no more of it for now: ask less, so that more is bought, or earn in another way.`;
 }
 /** The best food for sale, for those who can well afford it and have nothing as good with them. */
 function properFood(s: WorldState, me: Character): string | false {
@@ -383,7 +390,7 @@ function market(s: WorldState, me: Character): string {
   const prices = Object.keys(s.rules.items).flatMap(i => { const p = recentPrice(s, i); return p === null ? [] : [`${i} ${Math.round(p * 10) / 10}`]; });
   const own = all.filter(o => o.by === me.id), sound = me.illUntil === undefined && me.hurtUntil === undefined;
   return section('Market', [
-    ...best(others.filter(o => o.side === 'sell'), 1).slice(0, SELL).map(o => { const n = Math.floor(me.coins / o.unitPrice); return `For sale, ${line(o)}${!useful(s, me, o.item) ? ', no use to you' : o.item === 'medicine' && sound && countItem(s, holderOf(me), o.item) > 0 ? ', you carry some already' : n >= o.qty ? '' : n > 0 ? `, you can pay for ${n}` : ', too dear'}`; }),
+    ...best(others.filter(o => o.side === 'sell'), 1).slice(0, SELL).map(o => { const n = Math.floor(me.coins / o.unitPrice); return `For sale, ${line(o)}${!useful(s, me, o.item) ? ', no use to you' : enough(s, me, o.item) ? ', you have plenty' : o.item === 'medicine' && sound && countItem(s, holderOf(me), o.item) > 0 ? ', you carry some already' : n >= o.qty ? '' : n > 0 ? `, you can pay for ${n}` : ', too dear'}`; }),
     ...best(others.filter(o => o.side === 'buy'), -1).slice(0, BUY).map(o => `Wanted, ${line(o)}`),
     own.length > 0 && `Yours: ${own.slice(0, 6).map(o => `${o.id} ${o.side === 'sell' ? 'selling' : 'buying'} ${o.qty} ${o.item} at ${o.unitPrice}`).join(', ')}. Post again at a new price, or take_offer to take it back.`,
     prices.length > 0 && `Sold lately for: ${prices.join(', ')}`,

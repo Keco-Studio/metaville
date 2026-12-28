@@ -1,6 +1,6 @@
 import { ACTION_NAMES, ActionSchema, MAX_PLAN, hourOf, own, type Action, type ActionName, type Building, type Character, type Id, type WorldState } from '@metaville/shared';
 import { distance, mayUse, tile, usable } from '@metaville/sim';
-import { aKind, barred, nowhereToHave, nowhereToMake, oneLine, placeName, plenty } from './observe';
+import { aKind, barred, enough, nowhereToHave, nowhereToMake, oneLine, placeName, plenty } from './observe';
 import { feasible } from './feasible';
 import { MOST_PLANS } from './prompt';
 
@@ -60,8 +60,10 @@ function readPlan(s: WorldState, id: Id, json: Loose): Reply {
   }
   const me = s.characters[id]!, awake = bedtime(s, me) ? actions : actions.filter(a => a.type !== 'sleep');
   if (awake.length === 0) return { ok: false, why: `It is only ${hourOf(s.tick)}:00 and you are not tired. Do something else than sleep.` };
-  const out = (a: Action): string => (a.type === 'craft' ? own(s.rules.recipes, a.recipe)?.out ?? '' : ''), sensible = awake.filter(a => !plenty(s, me, out(a)));
-  if (sensible.length === 0) return { ok: false, why: `You have ${plenty(s, me, out(awake[0]!))} ${out(awake[0]!)} unsold. Do something else than make more of it.` };
+  const out = (a: Action): string => (a.type === 'craft' ? own(s.rules.recipes, a.recipe)?.out ?? '' : ''), fresh = awake.filter(a => !plenty(s, me, out(a)));
+  if (fresh.length === 0) return { ok: false, why: `You have ${plenty(s, me, out(awake[0]!))} ${out(awake[0]!)} unsold. Do something else than make more of it.` };
+  const sensible = fresh.filter(a => !enough(s, me, paidFor(s, me, a)));
+  if (sensible.length === 0) { const item = paidFor(s, me, fresh[0]!); return { ok: false, why: `You have ${enough(s, me, item)} ${item} already. Do something else than buy more.` }; }
   const shut = (a: Action): Building | undefined => { const b = a.type === 'craft' ? own(s.buildings, a.targetId) : undefined; return b && barred(s, me, b) ? b : undefined; }, possible = sensible.filter(a => !shut(a));
   const keptOut = (b: Building): Wrong => ({ ok: false, why: `Only ${own(s.characters, b.ownerId)?.name ?? 'its owner'} may use ${placeName(s, b.id, id)}. Buy what is made there, or do something else.` });
   if (possible.length === 0) return keptOut(shut(sensible[0]!)!);
@@ -80,6 +82,15 @@ function readPlan(s: WorldState, id: Id, json: Loose): Reply {
   for (const a of real) if (a.type === 'trade' && 'give' in a && a.give.coins > 0 && (left -= a.give.coins) < 0)
     return { ok: false, why: `You have ${me.coins} coins and cannot give ${s.characters[a.targetId]!.name} ${me.coins - left}. Offer what you have, or say that you cannot pay yet.` };
   return { ok: true, thought: plainWords(s, id, line(json.thought, 200)), actions: real };
+}
+/** What they would pay coins for by this, or nothing. */
+function paidFor(s: WorldState, me: Character, a: Action): string {
+  if (a.type === 'post_offer') return a.side === 'buy' ? a.item : '';
+  if (a.type === 'take_offer') { const o = own(s.offers, a.offerId); return o && o.side === 'sell' && o.by !== me.id ? o.item : ''; }
+  if (a.type !== 'trade') return '';
+  if ('want' in a) return a.give.coins > 0 ? a.want.item ?? '' : '';
+  const p = own(s.proposals, a.accept);
+  return p?.kind === 'trade' && p.want.coins > 0 ? p.give.item ?? '' : '';
 }
 /** A plan lasts about an hour, so one made at eight may end in bed. Whole evenings were slept away before. */
 const bedtime = (s: WorldState, c: Character): boolean => hourOf(s.tick) >= 20 || hourOf(s.tick) < 5 || c.needs.energy < 30 || (c.illUntil ?? c.hurtUntil) !== undefined;
