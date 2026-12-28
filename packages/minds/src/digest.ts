@@ -1,5 +1,5 @@
 import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, own, type Law, type RuleChange, type WorldState } from '@metaville/shared';
-import { againstRoad, areasOf, opposed, doses, has, lacks, townSite, unwell, type Measures } from '@metaville/sim';
+import { RESERVE, againstRoad, areasOf, opposed, doses, has, lacks, townSite, unwell, type Measures } from '@metaville/sim';
 import { kindName, oneLine, quoted } from './observe';
 
 export type PastLaw = {
@@ -27,7 +27,15 @@ function part(title: string, lines: string[], room: number, none = 'None.'): str
 const latest = <T>(xs: T[]): T[] => [...xs].reverse();
 const span = (ticks: number): string => (ticks >= TICKS_PER_DAY ? `${Math.round(ticks / TICKS_PER_DAY)} days` : `${Math.max(1, Math.round(ticks / TICKS_PER_HOUR))} hours`);
 
-function numbers(d: Digest): string[] {
+/** From this share of all coins on, what lies in the town's purse is worth a word. */
+const HOARD = 0.15;
+/** Coins that the town takes in and does not spend. What to do about it, if anything, is for the world mind to think of. */
+function hoard(s: WorldState, { now, threeDaysAgo: was }: Digest): string[] {
+  if (!was || now.treasury <= was.treasury || now.treasury < now.coins * HOARD) return [];
+  const { 'tax.sale_percent': tax, 'town.spend_percent': spends } = s.rules.values, known = [...(typeof tax === 'number' ? [`The tax on sales is ${tax}%`] : []), ...(typeof spends === 'number' ? [`each morning it spends up to ${spends}% of what it has over ${RESERVE}, if there is a need`] : [])].join('; ');
+  return [`The town holds ${now.treasury} of all ${now.coins} coins, ${now.treasury - was.treasury} more than three days ago, and nobody can use those while it does.${known ? ` ${known[0]!.toUpperCase()}${known.slice(1)}.` : ''}`];
+}
+function numbers(s: WorldState, d: Digest): string[] {
   const { now, dayAgo, threeDaysAgo } = d;
   const line = (what: string, of: (m: Measures) => number | undefined): string => {
     const was = [[dayAgo, 'a day ago'], [threeDaysAgo, 'three days ago']].flatMap(([m, when]) => { const n = m && of(m as Measures); return typeof n === 'number' ? [`${when as string} ${n}`] : []; });
@@ -37,8 +45,8 @@ function numbers(d: Digest): string[] {
   return [
     line('people: ', m => m.people), line('collapsed now: ', m => m.collapsed), line('ill or wounded now: ', m => m.unwell),
     line('average food, of 100: ', m => m.fed), line('average energy: ', m => m.energy), line('average health: ', m => m.health),
-    line('all coins: ', m => m.coins), line('coins in the treasury: ', m => m.treasury), line('inequality of coins, 0 to 1: ', m => m.gini),
-    line('sales in the last day: ', m => m.sales), `prices: ${table(m => m.prices)}`.slice(0, 1200), `owned by people: ${table(m => m.stocks)}`.slice(0, 1200),
+    line('all coins: ', m => m.coins), line('coins in the treasury: ', m => m.treasury), ...hoard(s, d), line('inequality of coins, 0 to 1: ', m => m.gini),
+    line('sales in the last day: ', m => m.sales), `prices: ${table(m => m.prices)}`.slice(0, 1050), `owned by people: ${table(m => m.stocks)}`.slice(0, 1050),
   ];
 }
 
@@ -139,7 +147,7 @@ export function digestText(s: WorldState, d: Digest): string {
     part('Past laws', latest(d.past.map(pastLine)), ROOM.past),
     part('Your last reviews', latest(d.lastReviews.map(r => `- ${oneLine(r, 300)}`)), ROOM.reviews),
     part('Now', [`Day ${dayOf(s.tick)}, ${hourOf(s.tick)}:00. It is ${s.season}, and the weather is ${s.weather.kind}.`, ...coming], 500),
-    part('The town in numbers', numbers(d), ROOM.numbers),
+    part('The town in numbers', numbers(s, d), ROOM.numbers),
     part('Land', land(s), ROOM.land),
     part('Who decides, and what people do without', deciding(s), ROOM.deciding),
     part('People', people, ROOM.people),
