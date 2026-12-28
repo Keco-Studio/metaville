@@ -29,7 +29,14 @@ export const SPEAR = 2;
 const AT_BAY = 6;
 
 export const fierceness = (s: WorldState, a: Creature): number => own(s.rules.species, a.species)?.fierce ?? 0;
-export const nearHouses = (s: WorldState, p: Pos): boolean => Object.values(s.buildings).some(b => distance(p, footprint(s.rules, b)) <= SHY);
+/** Asked for every beast and everybody about, over and over, so it makes nothing that has to be thrown away. */
+export function nearHouses(s: WorldState, p: Pos): boolean {
+  for (const id in s.buildings) {
+    const b = s.buildings[id]!, z = b.size ?? own(s.rules.buildings, b.kind), dx = p.x - b.pos.x, dy = p.y - b.pos.y;
+    if (Math.max(-dx, 0, dx - (z?.w ?? 1) + 1) + Math.max(-dy, 0, dy - (z?.h ?? 1) + 1) <= SHY) return true;
+  }
+  return false;
+}
 
 /** Beasts creep nearer while somebody walks by, so they are passed at more than a leap. */
 const BERTH = STRIKES_WITHIN + 2, WAYS_OUT = 48, STEPS = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;

@@ -68,7 +68,7 @@ export function routinePlan(s: WorldState, id: Id): Action[] {
 
 /** Allowed at all, and not something that just went wrong. */
 const willing = (s: WorldState, ch: Character, a: Action): boolean =>
-  s.rules.actions[a.type].enabled && ![avoidKey(a), ...(ON_THE_SPOT.has(a.type) ? [] : [WALKING])].some(k => (own(ch.avoid, k) ?? 0) > s.tick);
+  s.rules.actions[a.type].enabled && (own(ch.avoid, avoidKey(a)) ?? 0) <= s.tick && (ON_THE_SPOT.has(a.type) || (own(ch.avoid, WALKING) ?? 0) <= s.tick);
 
 const holds = (s: WorldState, ch: Character, item: string): number => countItem(s, holderOf(ch), item);
 const nearest = <T extends { pos: Pos }>(ch: Character, xs: T[]): T | undefined => {

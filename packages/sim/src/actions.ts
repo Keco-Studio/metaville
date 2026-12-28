@@ -364,10 +364,11 @@ const callers = new WeakMap<WorldState, { tick: number; who: Character[] }>();
 /** Someone close by who wants a word. Those who are after somebody themselves wait only for a lower id, so that no ring of people stands waiting. */
 function caller(s: WorldState, ch: Character): Character | undefined {
   let now = callers.get(s);
-  if (now?.tick !== s.tick) { const who: Character[] = []; for (const id in s.characters) { const c = s.characters[id]!; if (wanted(c) !== null) who.push(c); } callers.set(s, now = { tick: s.tick, who }); }
+  if (now?.tick !== s.tick) { const who: Character[] = []; for (const c of Object.values(s.characters)) if (wanted(c) !== null) who.push(c); callers.set(s, now = { tick: s.tick, who }); }
   if (now.who.length === 0 || ch.driver === 'human') return undefined;
   const a = ch.current?.action, busy = a?.type === 'talk' || a?.type === 'give' || a?.type === 'trade';
-  return now.who.find(c => c !== ch && wanted(c) === ch.id && distance(ch.pos, tile(c.pos)) <= EARSHOT && (!busy || c.id < ch.id));
+  for (const c of now.who) if (c !== ch && wanted(c) === ch.id && distance(ch.pos, tile(c.pos)) <= EARSHOT && (!busy || c.id < ch.id)) return c;
+  return undefined;
 }
 
 export function fail(s: WorldState, events: WorldEvent[], ch: Character, error: ActionError, a?: Action): void {

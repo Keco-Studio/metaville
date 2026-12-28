@@ -19,6 +19,7 @@ export function applyTick(s: WorldState, inputs: Input[]): WorldEvent[] {
   s.tick++;
   for (const input of inputs) applyInput(s, events, input);
   for (const ch of Object.values(s.characters)) {
+    if (goesOn(s, ch)) continue;
     if (ch.driver === 'routine' && isTurn(s, ch)) ch.plan = routinePlan(s, ch.id);
     fall(s, events, ch); advance(s, events, ch); fall(s, events, ch);
   }
@@ -29,6 +30,13 @@ export function applyTick(s: WorldState, inputs: Input[]): WorldEvent[] {
   runBeasts(s, events);
   for (const ch of Object.values(s.characters)) fall(s, events, ch);
   return events;
+}
+
+/** Most people, most of the time, are in the middle of something: one tick less to go, as `advance` would find. Says whether that was all. */
+function goesOn(s: WorldState, ch: Character): boolean {
+  const cur = ch.current;
+  if (cur === null || cur.ticksLeft <= 1 || ch.needs.health === 0 || ch.lodged || ch.status === 'collapsed' || !s.rules.actions[cur.action.type].enabled) return false;
+  cur.ticksLeft--; return true;
 }
 
 /** Whoever has lost the last of their health falls where they are, before they take another step. */

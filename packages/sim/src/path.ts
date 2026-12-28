@@ -7,7 +7,7 @@ export type Rect = { x: number; y: number; w: number; h: number };
 
 export const tile = (p: Pos): Rect => ({ x: p.x, y: p.y, w: 1, h: 1 });
 export function footprint(r: RuleSet, b: Pick<Building, 'kind' | 'pos' | 'size'>): Rect {
-  return { x: b.pos.x, y: b.pos.y, ...sizeOf(r.buildings, b) };
+  const z = b.size ?? own(r.buildings, b.kind); return { x: b.pos.x, y: b.pos.y, w: z?.w ?? 1, h: z?.h ?? 1 };
 }
 /** Steps between a tile and the nearest tile of a block; 0 inside it. */
 export const distance = (p: Pos, r: Rect): number =>
@@ -92,9 +92,10 @@ function scratch(size: number): typeof marks {
   return marks;
 }
 
+const whole = (x: number): number => Math.max(1, Math.round(x));
 /** How long a step takes on stones that people laid, and off them. Walking, the search for a way and the plans for roads all go by this. */
 export function stepTicks(s: WorldState, slower = walkFactor(s)): { on: number; off: number } {
-  const n = num(s.rules, 'move.ticks_per_tile') * slower, whole = (x: number): number => Math.max(1, Math.round(x));
+  const n = num(s.rules, 'move.ticks_per_tile') * slower;
   return { on: whole(n / 2), off: whole(n) };
 }
 /** Of two ways that take as long, the one with fewer steps: each may cost something. A step weighs this much less than a tick. */
