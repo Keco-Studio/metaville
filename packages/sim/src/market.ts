@@ -5,6 +5,7 @@ import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, type Ho
 import { avoidKey, buildingReach, frontReach, holderOf, isWhole, personReach, usable, type ActionKind, type Reach } from './kinds';
 import { distance, footprint, tile, type Rect } from './path';
 import { isNewLand } from './needs';
+import { moveOn } from './residents';
 import { fee, isWorkplace } from './sites';
 
 // Goods and coins promised in an offer or proposal are moved into it at once, so nobody can
@@ -210,7 +211,7 @@ export const trade: ActionKind<'trade'> = {
       return note({ ...c, targetId: from.id }, 'hired', { wage: p.want.coins });
     }
     if (p.place) {
-      const b = s.buildings[p.place]!, paid = p.give.coins; hand(s, held, holderOf(ch), p.give); delete s.proposals[p.id]; b.ownerId = from.id; if (isNewLand(s)) b.used = s.tick;
+      const b = s.buildings[p.place]!, paid = p.give.coins; hand(s, held, holderOf(ch), p.give); delete s.proposals[p.id]; b.ownerId = from.id; if (isNewLand(s)) { b.used = s.tick; moveOn([from], b.kind, from.id); }
       // It is not theirs to sell any more, whoever else has asked.
       for (const x of Object.values(s.proposals)) if (x.place === b.id) closeProposal(s, x);
       if (isNewLand(s)) regulars(s, ch, from, 2); else likeOld(s, ch, from); return note({ ...c, targetId: from.id }, 'place_sold', { kind: b.kind, coins: paid });

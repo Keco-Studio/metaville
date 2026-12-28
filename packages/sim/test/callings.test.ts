@@ -4,6 +4,7 @@ import { applyTick, audit, actionError, canFarm, causeFor, createItem, createWor
 import * as callings from '../src/callings';
 import * as costs from '../src/costs';
 import { maySell } from '../src/may';
+import { moveOn, newWishes } from '../src/residents';
 import { enough, loads } from '../src/stock';
 
 /** Five farmers whose grain nobody buys, and one healer who asks what they like. */
@@ -172,4 +173,24 @@ test('the daily check holds a new trade against what the law in force really let
     expect(probe(town(), look)).toMatchObject({ findings: [], skipped: [] });
     for (const [what, requires] of [['craft', arg('base_ticks', '<=', 700)], ['craft', herbs('<', 2)], ['craft', { cmp: '>=', a: { op: '+', a: { stat: 'coins', of: 'actor' }, b: { stat: 'coins', of: 'treasury' } }, b: 900_000_000 }], ['post_offer', arg('qty', '<', 1)]] as const) expect(probe(town(what, requires), look).findings.map(f => f.id), JSON.stringify(requires)).toEqual(['trade_in_vain']);
   } finally { spy.mockRestore(); }
+});
+
+// Corin made planks all day and still wanted to sell more grain than Mira.
+test('whoever gives up a trade gives up what they wanted from it, and nothing else', () => {
+  const after = (goals: string[], change: (s: WorldState, p: Character) => void = () => {}): { s: WorldState; p: Character } => { const { s, farmers } = crowded(), p = farmers[2]!; p.goals = goals; change(s, p); expect(turns(s)).toHaveLength(1); return { s, p }; };
+  expect(after(['Do as little farming as possible', 'Sell more grain than Mira all the same']).p.goals).toEqual(['Do as little farming as possible', "Open a healer's house"]);
+  expect(after(['Buy low before others notice', 'Be asked for advice by everyone']).p.goals).toEqual(['Buy low before others notice', 'Be asked for advice by everyone']);
+  // What the second of them speaks of goes with the first.
+  const [one, two, ...none] = after(['Own more fields than anyone', 'Have others work them for a wage']).p.goals; expect(one).toBe("Open a healer's house"); expect(two).not.toMatch(/them|field/); expect(two).toBeTruthy(); expect(none).toEqual([]);
+  // Somebody who was sent here wants what whoever sent them wrote down.
+  expect(after(['Sell more grain than Mira'], (_s, p) => { p.joined = true; }).p.goals).toEqual(['Sell more grain than Mira']);
+  const shared = after(['Sell more grain than Mira', 'Make one true friend'], s => { s.buildings.b901!.ownerId = null; }).p; expect(shared.goals[0]).not.toMatch(/grain|Open/); expect(shared.goals[1]).toBe('Make one true friend');
+});
+test('once they have the place they want to do well in it, however they came by it, and a second change of trade is no different', () => {
+  const start = (): { s: WorldState; p: Character; healer: Character } => { const { s, farmers, healer } = crowded(), p = farmers[2]!; p.goals = ['Get a fair price for grain', 'Make one true friend']; turns(s); expect(p.goals[0]).toBe("Open a healer's house"); return { s, p, healer }; };
+  const built = start(); moveOn(Object.values(built.s.characters), 'mill', built.p.id); expect(built.p.goals[0]).toBe("Open a healer's house"); moveOn(Object.values(built.s.characters), 'healer', built.healer.id); expect(built.p.goals[0]).toBe("Open a healer's house"); moveOn(Object.values(built.s.characters), 'healer', built.p.id); const well = built.p.goals[0]; expect(well).not.toMatch(/Open|grain/);
+  const { s, p, healer } = start(); for (const c of [p, healer]) { c.driver = 'human'; c.needs = { fed: 90, energy: 90, health: 90 }; } s.treasury -= 10; p.coins += 10; p.pos = { x: 14, y: 9 }; healer.pos = { x: 15, y: 9 };
+  const does = (c: Character, action: object): void => { applyTick(s, [{ kind: 'plan', characterId: c.id, actions: [action as never] }]); for (let i = 0; i < 400 && (c.current || c.plan.length > 0); i++) applyTick(s, []); };
+  does(p, { type: 'trade', buildingId: 'b901', coins: 5 }); does(healer, { type: 'trade', accept: Object.keys(s.proposals)[0] }); expect(s.buildings.b901!.ownerId).toBe(p.id); expect(p.goals).toEqual([well, 'Make one true friend']);
+  const again = { goals: [well!, 'Make one true friend'] }; newWishes(again, 'healer', 'miller', false); expect(again.goals).toEqual(['Open a mill', 'Make one true friend']); newWishes(again, 'miller', 'cook', false); expect(again.goals).toEqual(['Open an inn', 'Make one true friend']);
 });

@@ -5,6 +5,7 @@ import { densityFor, fitTown } from './frame';
 import { leap, roost } from './pets';
 import { TH, TW, inFront, spot } from './art/angle';
 import { CHUNK, Land, groundJobs } from './art/ground';
+import { covers, type Pane } from './cover';
 import { keepPlaces, spread, stackNames } from './crowd';
 import { eaten, sitsDown, CHIN, FOOT, LOW, SEAT, toward, turned, type Pose, type Tool } from './art/people';
 import { stocked, type Room } from './art/rooms';
@@ -507,9 +508,9 @@ export class TownScene extends Phaser.Scene {
     for (const o of this.things.values()) {
       const i = o.image, near = i.x + i.width > v.x && i.x - i.width < v.right && i.y > v.y && i.y - i.height < v.bottom;
       if (gust && o.moves && near) i.setTexture(o.draw(wind));
-      // Whoever is being followed can always be seen, even behind a tree.
+      // Whoever is being followed can always be seen, even behind a tree, and so can a room that is open.
       if (!o.tall) continue;
-      i.setAlpha(near && seen && i.visible && i.depth > seen.depth && this.hides(i, seen) ? 0.42 : 1);
+      i.setAlpha(near && i.visible && ((seen && i.depth > seen.depth && this.hides(i, seen)) || this.inTheWay(i)) ? 0.42 : 1);
       o.glow?.setAlpha(i.alpha * this.light.lamps * 0.95);
     }
     for (const o of this.opened.values()) o.image.setAlpha(seen && o.image.depth > seen.depth && this.hides(o.image, seen) ? 0.42 : 1);
@@ -524,6 +525,17 @@ export class TownScene extends Phaser.Scene {
   }
 
   /** Whether a picture really covers a good part of someone, and is not only beside them. */
+  /** Whether it stands in front of a room that is open. Neither of them moves, so each pair of pictures is looked at once. */
+  private inTheWay(i: Image): boolean {
+    for (const { image: room } of this.opened.values()) {
+      if (i.depth <= room.depth) continue;
+      const key = `${i.x} ${i.y} ${i.texture.key} ${room.x} ${room.y} ${room.texture.key}`, old = i.getData('covers') as { key: string; is: boolean } | undefined;
+      if (old?.key !== key) i.setData('covers', { key, is: covers(this.pane(i), this.pane(room)) });
+      if ((i.getData('covers') as { is: boolean }).is) return true;
+    }
+    return false;
+  }
+  private pane(i: Image): Pane { return { x: i.x - i.width * i.originX, y: i.y - i.height * i.originY, w: i.width, h: i.height, solid: (x, y) => !!this.textures.getPixelAlpha(Math.floor(x), Math.floor(y), i.texture.key) }; }
   private hides(i: Image, who: Image): boolean {
     const x = Math.round(who.x - i.x + i.width * i.originX), y = Math.round(who.y - i.y + i.height * i.originY);
     if (x < -14 || y < 0 || x > i.width + 14 || y - 60 > i.height) return false;

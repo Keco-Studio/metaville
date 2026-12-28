@@ -3,6 +3,7 @@ import { note } from './effects';
 import { mayUse, RULE_WORK } from './expr';
 import { maySell, placeFor } from './may';
 import { has, isNewLand } from './needs';
+import { newWishes } from './residents';
 import { FIRST_PRICE, JOBS, SLOW } from './routine';
 import { isBuilder, LESSONS } from './sites';
 import { keepWhatTheyKnow } from './trades';
@@ -47,7 +48,7 @@ export function runCallings(s: WorldState, events: WorldEvent[]): void {
 }
 function takeUp(s: WorldState, events: WorldEvent[], ch: Character, to: string, item: string): void {
   const from = ch.job; keepWhatTheyKnow(ch); if (isBuilder(ch)) ch.skills.building = Math.max(own(ch.skills, 'building') ?? 0, LESSONS);
-  ch.job = to; ch.late = { at: s.tick, for: item };
+  ch.job = to; ch.late = { at: s.tick, for: item }; if (!ch.joined) newWishes(ch, from, to, settled(s, ch));
   note({ state: s, events, actorId: ch.id, args: {}, work: { left: RULE_WORK }, depth: 0 }, 'new_trade', { from, to });
 }
 /** Whether they have a place to work by now, where the trade takes one. */
