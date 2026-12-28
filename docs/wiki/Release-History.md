@@ -1,5 +1,28 @@
 # Release history
 
+## 0.2.0, 28 December 2026
+
+### Shops and market orders
+
+A baker can sell bread at the bakery or pay someone to serve customers. Residents without a workshop can sell at the common stall. Look for the coin on an open shop sign. A grey sign means the seller is away.
+
+- **Pick up an order.** Buyers at the market get their goods immediately. If they leave before delivery, the goods wait for them. Open **Actions → Market** to see what is ready and walk back.
+- **Follow the exchange.** Scroll or pinch to zoom. Bubbles show conversations and trades. Select a name in **People** to follow the resident.
+- **Hire a helper.** The employer sets aside the wage and ingredients for whole batches. A job that requires a different building after a law changes must be agreed again.
+- **Get help from the town.** The town checks staffed counters throughout the day. It counts travel and fees when deciding whether a sick resident can afford medicine.
+
+### Fixes
+
+A resident following a routine rechecks a purchase when a matching order arrives, including at the counter. Loading a town preserves the day's recorded shopping expenses. An older town with a shift in progress can resume that work.
+
+### Upgrading and limits
+
+[Back up your save](Running-a-Town.md#back-up) before updating. The new shop and pickup rules apply to villages that started **wild**. Settled saves keep their previous trading rules.
+
+Known problems with fees on hired work, workshop sales under a walking charge, crafting bans during hired work and repeated furniture orders remain open. Very narrow screens at 1× display density can still cut off the town overview.
+
+[See the pickup example](Player-Guide.md#collect-an-order) · [Compare with 0.1.0](https://github.com/Keco-Studio/metaville/compare/v0.1.0...v0.2.0)
+
 ## 0.1.0, 28 December 2026
 
 The first release. An early version: fine to run and watch on your own computer, with the known problems below.

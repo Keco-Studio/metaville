@@ -19,6 +19,22 @@ In villages that began wild, someone with free time can watch a skilled neighbou
 
 Residents short of coins can look for paid work and take up a second trade. For example, if medicine has been selling well and a healer's workshop is available, a fisher with no fishing to do might gather herbs, make medicine and offer it below the recent price. Buyers still have to want it and be able to pay.
 
+## Who can sell
+
+In villages that started **wild**, a workshop owner can sell there or hire a helper. A worker making goods on site can also serve customers. Residents without a shop use the market stall. A seller who leaves the counter needs someone else there to keep it open.
+
+When a keeper sells someone else's goods at the common stall, the keeper's share comes out of the seller's proceeds. The share is a tenth rounded down, with a minimum of one coin on sales of five coins or more. On a six-coin sale the seller gets five and the keeper gets one, before any fees.
+
+A buyer can also post an order. The seller gets paid on delivery. If the buyer is away, the goods wait at the market for that buyer. [Learn how to collect an order](Player-Guide.md#collect-an-order).
+
+### What the town buys
+
+In a wild village, the town checks staffed counters on the hour from 09:00 through 19:00. It looks first for medicine for sick or injured residents who cannot afford it, counting the cost of travel and action fees. It can also buy food for the poor and materials for public repairs. A closed counter, a high asking price or an exhausted budget can delay help.
+
+### What a worker needs
+
+A baker hiring someone to make bread needs a suitable bakery, flour and the wage. The employer sets aside ingredients for whole batches. If a law moves baking to a different building before the employer agrees, the old job can no longer be accepted. Once someone has been hired, a later change can reduce output while the worker still earns the agreed wage.
+
 ## Read the landscape
 
 | What you see | What it means |

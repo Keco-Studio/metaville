@@ -19,6 +19,10 @@ You can start a town without an account or an AI key. Leave the server running a
 | Set spending limits, back up a town or recover a save | [Running a town](Running-a-Town.md) |
 | See what changed and what still needs work | [Release history](Release-History.md) |
 
+## Follow an order
+
+In a village that started **wild**, look for a shop sign with a coin. Follow a buyer to the counter, then check their bag. If they placed an order and left before it arrived, their panel shows what is waiting at the market. The [player guide](Player-Guide.md#collect-an-order) shows where to find it.
+
 ## A first experiment
 
 Start a wild village. Choose **Whole town**, pick the carpenter in **People** and watch for a building site. Look for deliveries, work on the structure and payment. Compare the same seed in a fresh **settled** village, where workshops are ready at the start. The comparison is easiest with two different save filenames.

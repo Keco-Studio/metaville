@@ -7,9 +7,9 @@ The camera opens close to someone in town. It can follow a resident on the way t
 1. Choose **Whole town** to see the map and the town panel. On a phone the panel sits below the map.
 2. Open **World** and select a name in **People**. Look at what the person is doing and what they plan to do. A name marked **visiting** belongs to a temporary traveller.
 3. Open **Prices** to check the market. Look in **Laws** for rules that may explain the price or a decision. **History** shows what changed over time.
-4. Scroll to zoom in and out, or use two fingers on a phone. Drag to look around. Choose **Follow** and a name to return to somebody, and **Hide panel** to see more of the town.
+4. Scroll, press **+** or **−**, or pinch with two fingers to zoom. Drag to look around. After panning away, choose the **Follow** button with the resident's name to find them again. **Hide panel** gives the map more room.
 
-A speech bubble shows who is talking. A bubble with a coin shows who is trading. People with a workshop sell in it, and the others at the market stall. Somebody has to be there to sell: the owner, a hired seller, or whoever keeps the stall for a tenth of each sale. Goods that somebody ordered wait at the market until they come for them. A sign shows what is for sale. It is grey while the shop is closed.
+A bubble with dots marks a conversation. A coin in the bubble marks a trade. In a wild village, a coin on a **shop sign** means someone is there to sell. A grey sign means the counter is closed.
 
 For a small investigation, follow someone gathering wood. See whether they keep it for heat, take it to a building site, work it into planks or offer it at market. A posted offer can sit unsold.
 
@@ -36,6 +36,24 @@ Choose **Take control** on **Yours** or on the town screen when signed in with a
 | Let the character decide again | Choose **Return control** |
 
 Walking stops when the connection drops. The server returns control after 15 seconds disconnected or five minutes without input. Your character keeps the consequences of the actions you took. AI decisions resume when a working key and budget are available.
+
+## Buy or sell at a counter
+
+In a village that started **wild**, walk up to a workshop with a shop sign or visit the shared market stall. Open **Actions → Market**. Choose **Buy** for an item and check its price and the quantity left. If the seller has gone, check back later.
+
+To sell your own goods, go to your workshop or use the common stall if you have no shop. Choose **Offer to sell**, then set the quantity and price. You can keep a counter open yourself for four minutes. At the common stall, selling goods for other people can earn you a share of the sale.
+
+## Collect an order
+
+1. At the market, open **Actions → Market** and choose **Offer to buy**. Set the quantity and price. The order sets aside those coins.
+2. In a wild village, stay nearby to receive the goods directly or leave and do something else. If a seller delivers while you are away, the character panel lists the goods waiting for you.
+3. Choose **Actions → Market → Walk to the market**. When you arrive, reopen **Market** and choose the line for your order, such as [**Take the 1 Wood you ordered**](images/market-pickup.png). Check your bag. The goods are already paid for, though local laws may charge a fee for an action.
+
+![Robin Dale has 47 coins, bread and a tool in the bag, and one wood waiting at the market.](images/market-order.png)
+
+Robin offered three coins for one wood. The news shows the sale, and the panel shows the wood waiting at the market. With the default rules, Robin has 47 coins both before and after pickup.
+
+In a village that started **settled**, filled orders go straight into the buyer's bag. See [Village life](Village-Life.md#who-can-sell) for the rules behind the counter.
 
 ## If something seems wrong
 

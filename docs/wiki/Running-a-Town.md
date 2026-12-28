@@ -29,6 +29,12 @@ npm run backup
 
 This copies the world and the spending record into `data/backups`, and the town may keep running. Copies older than 14 days are removed. Send them to another machine if the town matters to you. In a town with accounts they hold email addresses and private wishes, so keep them private.
 
+## Update an existing town
+
+Make a [backup](#back-up) and stop the server. For a clean checkout on `main`, run `git pull --ff-only` and `npm ci`. If you serve the built web app, rebuild it with `npm run build -w @metaville/web`. Restart with the same database settings and check the game day, the people and any outstanding orders.
+
+The shop and pickup rules apply to villages that began wild. Opening a settled save keeps its trading rules. To try a wild village alongside it, use a [different save file](Getting-Started.md#pick-a-starting-world).
+
 ## If the town goes wrong
 
 | What happened | What to do |

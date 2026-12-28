@@ -15,6 +15,12 @@ residents, players, world mind  →  request  →  the rules decide  →  the wo
 
 The same rules hold for everyone. Neither DeepSeek nor a player can simply write goods or coins into the world.
 
+## Follow a market order
+
+When someone places a buy order, the town sets aside coins. Delivery pays the seller. In a wild village the goods go into the buyer's bag if they are at the market, or wait at the stall until pickup. That is why a sale can appear in **News** before the buyer carries the item.
+
+A resident following a routine checks again when an order arrives during another purchase. They may still need more of the same item. A player can deliberately buy another one. See the [pickup example](Player-Guide.md#collect-an-order).
+
 ## Time
 
 An hour in town takes 10 minutes and a day takes four hours, while the server runs and keeps pace.

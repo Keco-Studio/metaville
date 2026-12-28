@@ -6,6 +6,8 @@ eat and sleep under rules stored as data, so the rules themselves can change whi
 The residents think with DeepSeek if you give it a key, and live by habit if you do not. The design is in
 `docs/superpowers/specs` and the build plans, one for each of six parts, in `docs/superpowers/plans`.
 
+[Wiki](https://github.com/Keco-Studio/metaville/wiki) · [Player guide](docs/wiki/Player-Guide.md) · [Release history](docs/wiki/Release-History.md)
+
 ## Run it
 
 You need Node 22.12 or newer.
