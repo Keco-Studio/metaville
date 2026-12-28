@@ -1,5 +1,5 @@
 import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Action, type Building, type Character, type Id, type Law, type Offer, type Proposal, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { stepTicks, builderOf, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
+import { CURES, stepTicks, builderOf, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
 import { tried } from './sense';
 
@@ -48,8 +48,8 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
       ...Object.values(s.disasters).map(d => `A ${d.kind} is coming ${inTime(d.strikesTick - s.tick)}.`),
       `Food ${level(me.needs.fed, 'very hungry', 'hungry')}, energy ${level(me.needs.energy, 'exhausted', 'tired')}, health ${level(me.needs.health, 'in danger', 'unwell')}.`,
       `You have ${me.coins} coins and carry ${items || 'nothing'}.`,
-      me.illUntil !== undefined && `You have a cold, which will pass ${inTime(me.illUntil - s.tick)}. Medicine cures it at once.${remedy(s, me)}`,
-      me.hurtUntil !== undefined && `A beast wounded you. The wound will close ${inTime(me.hurtUntil - s.tick)}. Medicine heals it at once.${remedy(s, me)}`,
+      me.illUntil !== undefined && `You have a cold, which will pass ${inTime(me.illUntil - s.tick)}.${curable(s) ? ` Medicine cures it at once.${remedy(s, me)}` : ''}`,
+      me.hurtUntil !== undefined && `A beast wounded you. The wound will close ${inTime(me.hurtUntil - s.tick)}.${curable(s) ? ` Medicine heals it at once.${me.illUntil === undefined ? remedy(s, me) : ''}` : ''}`,
       getClear(s, me),
       me.job === 'hunter' && s.rules.actions.hunt.enabled && huntsForLife(s, me) && 'Hunting is dangerous now: another wound could make you collapse. Heal first.',
       me.job === 'hunter' && s.rules.actions.hunt.enabled && !Object.values(s.creatures).some(a => a.ownerId === null && fierceness(s, a) > 0) && 'No beast is left in the wild. A few come back each dawn: do something else until then.',
@@ -234,12 +234,16 @@ function lacking(s: WorldState, me: Character): string[] {
     return [...no, `You cannot make ${name} now: you are short of ${short.map(([i, n]) => `${n - have(i)} ${i}`).join(' and ')}.${first.join('')}${wild.length > 0 ? ` ${wild.join(' and ')} grow wild, free to gather.` : ''}`];
   });
 }
+/** A law may make it stronger or weaker. */
+const curable = (s: WorldState): boolean => (own(s.rules.items, 'medicine')?.heals ?? 0) >= CURES;
 /** How many ways to a cure are tried out for them. */
 const TRIES = 3;
 /** Who sells a cure they can pay for. */
 function remedy(s: WorldState, me: Character): string {
+  if (countItem(s, holderOf(me), 'medicine') > 0) return ' You carry some: {"type":"eat","item":"medicine"}';
+  const until = Math.max(me.illUntil ?? 0, me.hurtUntil ?? 0);
   // Only what they could go and have, by every rule and fee, and would not be told to leave alone.
-  const cures = (a: Action): boolean => { const t = tried(s, me.id, [a, { type: 'eat', item: 'medicine' }]); return t.real.length === 2 && !t.over; }, sales = Object.values(s.offers).filter(x => x.side === 'sell' && x.item === 'medicine').sort((a, b) => a.unitPrice - b.unitPrice), take = (o: Offer): Action => ({ type: 'take_offer', offerId: o.id, qty: 1 });
+  const cures = (a: Action): boolean => { const t = tried(s, me.id, [a, { type: 'eat', item: 'medicine' }]); return t.real.length === 2 && !t.over && t.end < until; }, sales = Object.values(s.offers).filter(x => x.side === 'sell' && x.item === 'medicine').sort((a, b) => a.unitPrice - b.unitPrice), take = (o: Offer): Action => ({ type: 'take_offer', offerId: o.id, qty: 1 });
   const mine = sales.find(o => o.by === me.id && cures(take(o))); if (mine) return ` You have some up for sale: ${JSON.stringify(take(mine))}`;
   const held = heldOut(s, me, 'medicine').slice(0, TRIES).find(p => cures({ type: 'trade', accept: p.id })); if (held) return ` ${nameOf(s, held.from)} offers you some: ${JSON.stringify({ type: 'trade', accept: held.id })}`;
   const lies = Object.values(s.piles).filter(p => p.items.some(i => i.item === 'medicine')).sort((a, b) => distance(me.pos, tile(a.pos)) - distance(me.pos, tile(b.pos))).slice(0, TRIES).map((p): Action => ({ type: 'gather', targetId: p.id })).find(cures);

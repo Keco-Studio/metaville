@@ -18,6 +18,12 @@ export const learn = (ch: Character, skill: string): void => {
 
 /** How strong a remedy has to be to end a cold or close a wound. Raw herbs only ease it. */
 export const CURES = 20;
+/** How much a remedy has to heal to be of use to them now, or null where none is. While nothing there is could cure them, a weak one still helps whoever is in danger. */
+export function needsRemedy(s: WorldState, ch: Character): number | null {
+  const sick = (ch.illUntil ?? ch.hurtUntil) !== undefined;
+  if (sick && Object.values(s.rules.items).some(i => i.heals >= CURES)) return CURES;
+  return ch.needs.health < 40 ? 1 : null;
+}
 
 /** What makes gathering faster even where it can be done by hand, and how much of the time is left. */
 export const HANDY = 'tool', HANDIER = 0.6;

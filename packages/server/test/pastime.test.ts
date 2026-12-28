@@ -52,8 +52,8 @@ test('whoever walks somewhere is said to walk to what is there', () => {
   c.plan = [{ type: 'wait', ticks: 90 }]; expect(going({ x: 1, y: 40 })).toBe('out for a walk'); expect(going(by(mill))).toBe('walking to the mill'); c.plan = [];
   theirs.kind = 'hut'; expect(going(by(theirs))).toBe(`walking to ${other.name}'s home`);
   s.terrain[40 * s.width] = 'water'; expect(going({ x: 1, y: 40 })).toBe('walking to the water');
-  // Somebody who stands there comes before what is behind them; somebody who only passes does not.
-  rest(other, { x: 2, y: 40 }); expect(going({ x: 1, y: 40 })).toBe(`walking over to ${other.name}`); other.current!.phase = 'walking'; expect(going({ x: 1, y: 40 })).toBe('walking to the water');
+  // Whoever happens to stand there does not change where they said they were going.
+  rest(other, { x: 2, y: 40 }); expect(going({ x: 1, y: 40 })).toBe('walking to the water');
   // Said of what comes next as well; and whoever is steered by a person goes where that person likes.
   c.plan = [{ type: 'move', to: by(mill) }]; expect(detailOf(s, c, { feelings: () => [], days: () => [], eventsAbout: () => [] } as never).plan).toContain('walk to the mill'); c.driver = 'human'; expect(going(by(mill))).toBe('walking');
 });

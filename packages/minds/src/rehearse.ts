@@ -33,8 +33,8 @@ export class Rehearsal {
   do(a: Action): ActionError | null {
     if (this.over) return null;
     this.before = { s: cloneState(this.s), left: this.left };
-    // How long they sleep, and whether somebody has work for them, is not for them to say.
-    if (a.type === 'sleep' || (a.type === 'work_for' && a.employerId !== 'treasury')) { const no = actionError(this.s, this.id, a); this.over = no === null; return no; }
+    // How long they sleep is not for them to say.
+    if (a.type === 'sleep') { const no = actionError(this.s, this.id, a); this.over = no === null; return no; }
     const prey = a.type === 'hunt' ? own(this.s.rules.species, own(this.s.creatures, a.targetId)?.species) : undefined; let caught = false;
     this.me.lastError = null;
     for (let first = true; first || this.me.current || this.me.plan.length > 0; first = false) {

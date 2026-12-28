@@ -15,7 +15,7 @@ import { int, pick } from './rng';
 import { atInn, evening, shelter } from './shelter';
 import { beside } from './upkeep';
 import { FURNISH_PLANKS, PLENTY, plainHome } from './furnish';
-import { CURES, HANDY, mendsWith } from './trades';
+import { HANDY, mendsWith, needsRemedy } from './trades';
 
 // Plain habits, used when no AI is driving. It looks after a character and does its job,
 // reading the rules as they are now rather than assuming the ones the world began with.
@@ -99,11 +99,10 @@ function buy(s: WorldState, ch: Character, o: Offer, want: number): Action[] {
 }
 
 function heal(s: WorldState, ch: Character): Action[] | null {
-  const sick = (ch.illUntil ?? ch.hurtUntil) !== undefined;
-  if (ch.needs.health >= 40 && !sick) return null;
-  const best = Object.entries(s.rules.items).filter(([i, d]) => d.heals >= (sick ? CURES : 1) && holds(s, ch, i) > 0).sort((a, b) => b[1].heals - a[1].heals)[0];
+  const need = needsRemedy(s, ch); if (need === null) return null;
+  const best = Object.entries(s.rules.items).filter(([i, d]) => d.heals >= need && holds(s, ch, i) > 0).sort((a, b) => b[1].heals - a[1].heals)[0];
   if (best) return [{ type: 'eat', item: best[0] }];
-  const o = own(s.rules.items, 'medicine') && cheapest(s, ch, 'medicine');
+  const o = (own(s.rules.items, 'medicine')?.heals ?? 0) >= need && cheapest(s, ch, 'medicine');
   return o ? buy(s, ch, o, 1) : null;
 }
 

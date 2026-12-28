@@ -91,3 +91,23 @@ test('plans of all kinds, thought of at any moment, go as they were rehearsed', 
   }
   expect(tried).toBeGreaterThan(40);
 });
+const law = (s: WorldState, heals: number): void => { s.rules = { ...s.rules, items: { ...s.rules.items, medicine: { ...s.rules.items.medicine!, heals } } }; };
+test('asking for work is no pay yet, and what follows is judged by the purse they have', () => {
+  const t = town('settled'), kell = t.of('hunter'), mira = t.of('farmer'); wound(t.s, kell); t.give(t.of('healer'), 'medicine', 1); const buy = { type: 'take_offer', offerId: t.post(t.of('healer'), 'sell', 'medicine', 1, 6), qty: 1 }, ask = { type: 'work_for', employerId: mira.id, wage: 6 };
+  const purse = (n: number): void => { t.s.ledger.coins += n - kell.coins; kell.coins = n; }; purse(1); expect(t.read(kell, ask, buy, eat)).toMatchObject({ ok: true, actions: [ask] }); purse(7); expect(t.good(kell, ask, buy, eat)).toEqual([ask, buy, eat]); expect(kell.hurtUntil).toBeUndefined();
+});
+test('coins that come in on the way may be paid out again, and no others', () => {
+  const t = town('settled'), me = t.of('miller'), other = t.of('healer'), oren = t.of('baker'), purse = (n: number): void => { t.s.ledger.coins += n - me.coins; me.coins = n; }, pay = (coins: number) => ({ type: 'trade', targetId: oren.id, give: cash(coins), want: cash(0) });
+  me.items = []; t.give(me, 'bread', 1); purse(1); const fill = { type: 'take_offer', offerId: t.post(other, 'buy', 'bread', 1, 8), qty: 1 }; expect(t.read(me, pay(5)).ok).toBe(false); expect(t.read(me, fill, pay(5), pay(5)).ok).toBe(false); expect(t.good(me, fill, pay(5))).toEqual([fill, pay(5)]); expect(me.coins).toBe(4);
+});
+test('a sleep that is taken out is not spoken of', () => {
+  const t = town('settled'), me = t.of('hunter'), say = (text: string) => ({ type: 'talk', targetId: t.of('miller').id, text }), bed = { type: 'sleep' }; t.s.tick = 30_000; me.needs.energy = 99;
+  expect(t.read(me, bed, say('I just slept.'), say('So well.')).ok).toBe(false); expect(t.read(me, bed, say('I just slept.'), rest, say('Good day.'))).toMatchObject({ ok: true, actions: [rest, say('Good day.')] });
+});
+test('the hurt are told of what they carry first, only once, and of no medicine that would not cure them', () => {
+  const t = town('settled'), kell = t.of('hunter'), see = (): string => observe(t.s, kell.id, { days: [], notes: [], recent: [] }); wound(t.s, kell); t.give(t.of('healer'), 'medicine', 1); const id = t.post(t.of('healer'), 'sell', 'medicine', 1, 6), sale = `sells some for 6: {"type":"take_offer","offerId":"${id}"`;
+  kell.illUntil = t.s.tick + 90_000; expect(see().split(sale)).toHaveLength(2); t.give(kell, 'medicine', 1); expect(see()).toContain('You carry some: {"type":"eat","item":"medicine"}'); expect(see()).not.toContain(sale); kell.items = [];
+  law(t.s, 19); expect(see()).not.toContain('heals it at once'); expect(see()).not.toContain('cures it at once'); expect(see()).not.toContain(sale); law(t.s, 20); expect(see()).toContain(sale);
+  // What closes by itself before they are there needs no medicine.
+  delete kell.illUntil; kell.hurtUntil = t.s.tick + 20; expect(see()).not.toContain(sale);
+});

@@ -58,13 +58,14 @@ function readPlan(s: WorldState, id: Id, json: Loose): Reply {
     if ('missing' in got) return { ok: false, why: `actions.${i} (${type}): there is no "${got.missing}".`, missing: got.missing };
     actions.push(got);
   }
-  const me = s.characters[id]!, awake = bedtime(s, me) ? actions : actions.filter(a => a.type !== 'sleep');
+  const me = s.characters[id]!, bed = bedtime(s, me), awake: Action[] = []; let lost = false;
+  // What they say right after a sleep is about it.
+  for (const a of actions) { if (a.type === 'sleep' && !bed) lost = true; else if (!lost || a.type !== 'talk') { lost = false; awake.push(a); } }
   if (awake.length === 0) return { ok: false, why: `It is only ${hourOf(s.tick)}:00 and you are not tired. Do something else than sleep.` };
-  const { real, unpaid, why } = tried(s, id, awake);
-  // Coins that come in on the way are not foreseen. Tobin said "five coins, as promised" with three in the purse.
-  let left = me.coins;
-  for (const a of awake) if ((real.includes(a) || unpaid.includes(a)) && a.type === 'trade' && 'give' in a && a.give.coins > 0 && (left -= a.give.coins) < 0)
-    return { ok: false, why: `You have ${me.coins} coins and cannot give ${s.characters[a.targetId]!.name} ${me.coins - left}. Offer what you have, or say that you cannot pay yet.` };
+  const { real, broke, why } = tried(s, id, awake);
+  // Tobin said "five coins, as promised" with three in the purse.
+  if (broke?.a.type === 'trade' && 'give' in broke.a && broke.a.give.coins > 0)
+    return { ok: false, why: `You ${broke.coins === me.coins ? 'have' : 'would have'} ${broke.coins} coins${broke.coins === me.coins ? '' : ' by then'} and cannot give ${s.characters[broke.a.targetId]!.name} ${broke.a.give.coins}. Offer what you have, or say that you cannot pay yet.` };
   if (real.length === 0) return { ok: false, why };
   return { ok: true, thought: plainWords(s, id, line(json.thought, 200)), actions: real };
 }
