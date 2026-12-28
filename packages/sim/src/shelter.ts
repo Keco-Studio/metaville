@@ -49,7 +49,7 @@ export const spokenLately = (s: WorldState, a: Character, b: Character): boolean
 const small = (s: WorldState, ch: Character, a: Talk): Talk | null => (mayChat(s, ch, a) ? { ...a, small: true } : null);
 /** Whoever is asked that at the inn, and lives by habit, turns round and says how it is. */
 export function answer(s: WorldState, by: Character, asked: Character, text: string): void {
-  if (by.driver !== 'routine' || asked.driver !== 'routine' || !text.startsWith(ASKING) || asked.current?.action.type !== 'wait' || (shelterOf(s, asked)?.kind !== 'inn' && !isNewLand(s))) return;
+  if (asked.driver !== 'routine' || !text.startsWith(ASKING) || asked.current?.action.type !== 'wait' || (shelterOf(s, asked)?.kind !== 'inn' && !isNewLand(s))) return;
   const how = asked.hurtUntil !== undefined ? 'Not so well. I have a wound that will not close.' : asked.illUntil !== undefined ? 'I have been better. It is this cold.' : asked.needs.fed < 40 ? 'I could do with a meal, to be honest.'
     : asked.coins < 10 ? 'I have hardly a coin left, to be honest.' : asked.needs.energy < 40 ? 'Tired, but well.' : asked.coins >= 150 ? 'Very well. I cannot complain about business.' : 'Well enough, thank you.';
   const reply = small(s, asked, { type: 'talk', targetId: by.id, text: how }); if (!reply) return;

@@ -32,13 +32,18 @@ export const HANDY = 'tool', HANDIER = 0.6;
 /** Whether they make this as fast as it can be made: by trade, by practice, or because it is nobody's trade. */
 export function trained(s: WorldState, ch: Character, recipe: string): boolean {
   const skill = own(s.rules.recipes, recipe)?.skill;
-  return !skill || !Object.values(TRADES).includes(skill) || own(TRADES, ch.job) === skill || (own(ch.skills, skill) ?? 0) >= PRACTISED;
+  return !skill || !Object.values(TRADES).includes(skill) || (own(TRADES, ch.job) === skill && !ch.late) || (own(ch.skills, skill) ?? 0) >= PRACTISED;
 }
 /** Someone in town whose trade it is. */
 export const makerOf = (s: WorldState, recipe: string): Character | undefined => Object.values(s.characters).find(c => !c.lodged && own(TRADES, c.job) === own(s.rules.recipes, recipe)?.skill);
 
+/** Whoever gives up a trade does not forget it. */
+export function keepWhatTheyKnow(ch: Character): void {
+  const skill = ch.job === 'farmer' ? 'farming' : own(TRADES, ch.job); if (skill && !ch.late) ch.skills[skill] = Math.max(own(ch.skills, skill) ?? 0, PRACTISED);
+}
+
 /** Farming is learned beside a farmer. Until then their own field grows only a third as well as it might. */
-export const canFarm = (ch: Character): boolean => ch.job === 'farmer' || (own(ch.skills, 'farming') ?? 0) >= PRACTISED;
+export const canFarm = (ch: Character): boolean => (ch.job === 'farmer' && !ch.late) || (own(ch.skills, 'farming') ?? 0) >= PRACTISED;
 /** What working a field teaches: on their own they get no further than this, unless somebody who can farm is close by. */
 const ALONE = 4, BESIDE = 5;
 export function learnFarm(s: WorldState, ch: Character): void {

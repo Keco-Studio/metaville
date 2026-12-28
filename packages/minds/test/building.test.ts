@@ -42,6 +42,7 @@ test('what happens while building is remembered in words', () => {
   const { s, by } = town(), miner = by('miner'), carpenter = by('carpenter'); s.buildings.b900 = { id: 'b900', kind: 'house', pos: { x: 48, y: 47 }, ownerId: miner.id, condition: 100, site: { step: 0, has: {} } };
   const e = (type: string, a: string, b: string | undefined, data: object) => ({ tick: s.tick, type, actorId: a, ...(b ? { targetId: b } : {}), data }) as never;
   expect(retell(s, e('builder_invited', miner.id, carpenter.id, { kind: 'house' }), carpenter.id)).toBe(`${miner.name} asked you to come and build their house.`);
+  expect(retell(s, { type: 'new_trade', tick: 1, actorId: miner.id, data: { from: 'miner', to: 'healer' } } as never, miner.id)).toBe('You gave up being a miner and took up the trade of a healer.'); expect(retell(s, { type: 'new_trade', tick: 1, actorId: miner.id, data: { from: 'miner', to: 'healer' } } as never, carpenter.id)).toBeNull();
   expect(retell(s, e('learned_building', miner.id, carpenter.id, {}), miner.id)).toBe(`You learned to build from ${carpenter.name}.`);
   expect(retell(s, e('site_marked', miner.id, 'b900', { kind: 'house', why: '3 bad nights in a hut' }), miner.id)).toBe('You marked out ground for a house: 3 bad nights in a hut.');
   expect(retell(s, e('site_worked', miner.id, 'b900', { kind: 'house', step: 1, brought: 5, stepped: 0 }), miner.id)).toBe('You brought 5 things for the house.');

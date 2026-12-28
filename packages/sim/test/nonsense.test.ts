@@ -114,3 +114,8 @@ test('the town notices if somebody starves with food at hand', () => {
   for (const wrong of [(w: WorldState, id: string): Action[] => (w.characters[id]!.items.length > 0 ? real(w, id) : [{ type: 'wait', ticks: 600 }]), by((w, n) => !beastBy(w, n.pos, 16), 3), by((w, n) => nearHouses(w, n.pos), 1)]) { const spy = vi.spyOn(routine, 'routinePlan').mockImplementation(wrong); try { expect(probe(s, look).findings.map(f => f.id)).toEqual(['starve_beside_food']); } finally { spy.mockRestore(); } }
   for (const seed of [1, 7, 19, 43]) expect(probe(createWorld(seed, 11, 'wild'), look).findings, String(seed)).toEqual([]);
 });
+
+test('the town notices if somebody starves with food in their bag', () => {
+  const s = createWorld(7, 11, 'wild'), look = EXPERIMENTS.filter(e => e.id === 'starve_with_food'); expect(look).toHaveLength(1); expect(probe(s, look)).toMatchObject({ findings: [], skipped: [] });
+  const real = routine.routinePlan, spy = vi.spyOn(routine, 'routinePlan').mockImplementation((w, id) => { const o = Object.values(w.offers).find(x => x.side === 'sell' && x.item === 'medicine'); return o && w.characters[id]!.needs.fed === 0 && w.characters[id]!.coins >= o.unitPrice ? [{ type: 'take_offer', offerId: o.id, qty: 1 }] : real(w, id); }); try { expect(probe(s, look).findings.map(f => f.id)).toEqual(['starve_with_food']); } finally { spy.mockRestore(); }
+});

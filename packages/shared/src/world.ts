@@ -22,6 +22,7 @@ export type Character = {
   /** What they last said to themselves, for everyone to read. Empty if nothing yet. */
   thought: string;
   job: string;
+  /** They took up this trade later in life: the name alone proves nothing, and they have to learn it. */ late?: true;
   homeId: Id | null;
   pos: Pos;
   facing: 'up' | 'down' | 'left' | 'right';

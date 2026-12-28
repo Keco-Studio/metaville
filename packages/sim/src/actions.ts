@@ -238,12 +238,12 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     reach: (s, _ch, a) => personReach(s, a.targetId, 3),
     check: (s, ch, a) => { const other = own(s.characters, a.targetId); return !other || other === ch ? 'bad_target' : other.status === 'asleep' ? 'asleep' : null; },
     finish: (c, ch, a) => {
-      const other = c.state.characters[a.targetId]!, idle = isSmall(a) || ch.driver === 'routine';
+      const other = c.state.characters[a.targetId]!, idle = isSmall(a);
       // A passing word by habit makes nobody a friend. An evening together at the inn does, once and not with every sentence, and so do words of their own.
       const habit = idle && isNewLand(c.state), before = spokenLately(c.state, ch, other), text = habit ? stillSo(c.state, ch, other, a.text) : a.text;
       if (!habit || (!before && (shelterOf(c.state, other)?.kind === 'inn' || shelterOf(c.state, ch)?.kind === 'inn'))) { for (const [x, y] of [[other, ch], [ch, other]] as const) { const by = habit ? Math.min(AN_EVENING, ACQUAINTED - (own(x.relationships, y.id) ?? 0)) : 1; if (by > 0) relate(x.relationships, y.id, by); } }
       if (habit) { (ch.spoke ??= {})[other.id] = c.state.tick; (other.spoke ??= {})[ch.id] = c.state.tick; }
-      answer(c.state, ch, other, text);
+      if (idle) answer(c.state, ch, other, text);
       // Said by habit: seen and heard, but no news to anyone.
       c.args = { text, ...(idle ? { smalltalk: 1 } : {}) };
     },

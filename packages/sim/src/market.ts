@@ -35,13 +35,15 @@ function recordSale(c: RuleContext, sellerId: Id, buyerId: Id, item: string, qty
   s.sales.push({ tick: s.tick, item, qty, unitPrice });
   if (s.sales.length > MAX_SALES) s.sales.shift();
   emit({ ...c, actorId: sellerId, targetId: buyerId }, 'item_sold', { item, qty, unitPrice, total });
-  if (isNewLand(s)) regulars(s, own(s.characters, sellerId), own(s.characters, buyerId));
+  if (isNewLand(s)) regulars(s, own(s.characters, sellerId), own(s.characters, buyerId), 1);
 }
 /** Whoever deals with somebody day after day gets to like them. Once a day, however many things change hands. */
-function regulars(s: WorldState, a: Character | undefined, b: Character | undefined): void {
+function regulars(s: WorldState, a: Character | undefined, b: Character | undefined, by: number): void {
   const today = dayOf(s.tick); if (!a || !b || a === b || own(a.dealt, b.id) === today) return;
-  (a.dealt ??= {})[b.id] = today; (b.dealt ??= {})[a.id] = today; relate(a.relationships, b.id, 1); relate(b.relationships, a.id, 1);
+  (a.dealt ??= {})[b.id] = today; (b.dealt ??= {})[a.id] = today; relate(a.relationships, b.id, by); relate(b.relationships, a.id, by);
 }
+/** In towns of old every deal from hand to hand counts. */
+function likeOld(s: WorldState, a: Character, b: Character): void { if (!isNewLand(s)) { relate(a.relationships, b.id, 2); relate(b.relationships, a.id, 2); } }
 
 /** The part of an offer that has to sell for its price to stand, and to rise. */
 const SOLD_WELL = 0.25, SOUGHT = 0.35;
@@ -197,11 +199,10 @@ export const trade: ActionKind<'trade'> = {
     delete s.proposals[p.id];
     for (const x of Object.values(s.proposals)) if (x.kind === 'trade' && x.from === ch.id && x.to === from.id && mirrors(x, p.give, p.want)) closeProposal(s, x);
     settleBill(s, from.id, ch.id, p.give, p.want); settleBill(s, ch.id, from.id, p.want, p.give);
-    relate(ch.relationships, from.id, 2); relate(from.relationships, ch.id, 2);
     const goods = (b: Bundle): boolean => b.item !== null && b.coins === 0, money = (b: Bundle): boolean => b.item === null && b.coins > 0;
-    if (goods(p.give) && money(p.want)) recordSale(c, from.id, ch.id, p.give.item!, p.give.qty, p.want.coins);
-    else if (money(p.give) && goods(p.want)) recordSale(c, ch.id, from.id, p.want.item!, p.want.qty, p.give.coins);
-    else note({ ...c, targetId: from.id }, 'traded', { got: goodsText(p.give), gave: goodsText(p.want) });
+    if (goods(p.give) && money(p.want)) { likeOld(s, ch, from); recordSale(c, from.id, ch.id, p.give.item!, p.give.qty, p.want.coins); }
+    else if (money(p.give) && goods(p.want)) { likeOld(s, ch, from); recordSale(c, ch.id, from.id, p.want.item!, p.want.qty, p.give.coins); }
+    else { likeOld(s, ch, from); if (isNewLand(s)) regulars(s, ch, from, 2); note({ ...c, targetId: from.id }, 'traded', { got: goodsText(p.give), gave: goodsText(p.want) }); }
   },
 };
 

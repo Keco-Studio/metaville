@@ -91,6 +91,7 @@ export class Director {
       case 'traded': return both(15, d.got === 'nothing' ? `${name(a)} gave ${name(b)} ${d.gave}` : `${name(a)} and ${name(b)} made a swap`);
       case 'gave': return both(15, `${name(a)} gave ${name(b)} ${d.qty} ${thing('items', d.item)}`);
       case 'site_marked': return this.add(s, a, 25, () => `${name(a)} is starting a ${thing('buildings', d.kind)}${d.why ? `: ${d.why}` : ''}`);
+      case 'new_trade': return this.add(s, a, 25, () => `${name(a)} was a ${d.from} and is a ${d.to} from today`);
       case 'learned_building': return this.add(s, a, 25, () => `${name(a)} has learned how to build from ${name(b)}`);
       case 'building_built': return this.add(s, a, 15, () => `${name(a)} has built a ${thing('buildings', d.kind)}`);
       case 'furniture_broke': return this.add(s, a, 12, () => `${d.thing} in ${name(a)}'s home has fallen to pieces`);

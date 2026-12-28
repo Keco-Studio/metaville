@@ -23,7 +23,7 @@ import { HANDY, mendsWith, needsRemedy } from './trades';
 // reading the rules as they are now rather than assuming the ones the world began with.
 
 type Job = { gather?: string[]; craft?: string[]; hunt?: true };
-const JOBS: Record<string, Job> = {
+export const JOBS: Record<string, Job> = {
   farmer: { gather: ['field'] }, miller: { craft: ['flour'] }, baker: { craft: ['bread', 'pie'] },
   fisher: { gather: ['fishing_spot'] }, woodcutter: { gather: ['tree'] }, miner: { gather: ['ore_vein', 'rock'] },
   carpenter: { craft: ['tool', 'plank'] }, cook: { craft: ['stew', 'meal'] }, healer: { gather: ['herb_patch'], craft: ['medicine'] },
@@ -59,7 +59,7 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!;
-  for (const habit of [heal, feed, rest, equip, deliver, sell, undercut, tend, choose, lead, raise, cashIn, restock, repair, order, firewood, furnish, work, prepare, layRoad, helpTown, oddJob, errand, sideline, stay, shelter, evening, visit, shore, improve, stroll]) {
+  for (const habit of [heal, feed, rest, equip, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, work, prepare, layRoad, helpTown, oddJob, errand, sideline, stay, shelter, evening, visit, shore, improve, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
   }
@@ -125,10 +125,13 @@ function within(s: WorldState, ch: Character, want: number, some: (qty: number) 
   return Math.max(0, qty);
 }
 
+const inBag = (s: WorldState, ch: Character): boolean => ch.items.some(i => (own(s.rules.items, i.item)?.feeds ?? 0) > 0);
 function heal(s: WorldState, ch: Character): Action[] | null {
   const need = needsRemedy(s, ch); if (need === null) return null;
   const best = Object.entries(s.rules.items).filter(([i, d]) => d.heals >= need && holds(s, ch, i) > 0).sort((a, b) => b[1].heals - a[1].heals)[0];
   if (best) return [{ type: 'eat', item: best[0] }];
+  // With an empty stomach and something in the bag there is no going anywhere first.
+  if (starving(s, ch) && inBag(s, ch)) return null;
   const o = (own(s.rules.items, 'medicine')?.heals ?? 0) >= need && cheapest(s, ch, 'medicine');
   return o ? buy(s, ch, o, 1) : null;
 }
@@ -140,7 +143,7 @@ function feed(s: WorldState, ch: Character): Action[] | null {
   const plenty = isNewLand(s) && ch.coins >= PLENTY, change = ([i, d]: typeof foods[number]): boolean => i !== ch.ate && d.feeds >= (plenty ? BEST : PROPER);
   foods.sort((a, b) => Number(change(b)) - Number(change(a)) || b[1].feeds - a[1].feeds);
   const carried = foods.find(([i]) => holds(s, ch, i) > 0);
-  if (carried && ch.ate && change(carried)) return [{ type: 'eat', item: carried[0] }];
+  if (carried && (starving(s, ch) || (ch.ate && change(carried)))) return [{ type: 'eat', item: carried[0] }];
   // People with money to spare would rather buy a proper meal than live on what they gather.
   const fair = (o: Offer | undefined): boolean => !!o && o.unitPrice <= FAIR_FOOD * (own(s.rules.items, o.item)?.feeds ?? 0);
   const treat = ch.coins - owed(s, ch) >= COMFORTABLE && foods.filter(f => (f[1].feeds > (carried?.[1].feeds ?? 0) || change(f)) && !products(s, ch).includes(f[0]))
@@ -217,6 +220,19 @@ type Recipe = WorldState['rules']['recipes'][string];
 const pays = (s: WorldState, ch: Character, r: Recipe): boolean => Object.entries(r.in).reduce((sum, [item, n]) => sum + n * (cheapest(s, ch, item)?.unitPrice ?? own(FIRST_PRICE, item) ?? 0), 0) * MARGIN <= askingPrice(ch, r.out) * r.qty;
 /** Whether the same goods make something better, which they could do right now. Flour bought for pies went into bread that sold for less than the flour. */
 const spoils = (s: WorldState, ch: Character, r: Recipe): boolean => isNewLand(s) && !pays(s, ch, r) && (jobOf(ch).craft ?? []).some(k => { const x = own(s.rules.recipes, k); return !!x && x !== r && Object.keys(x.in).some(i => own(r.in, i)) && holds(s, ch, x.out) + listed(s, ch, x.out) < enough(s, x.out) && Object.entries(x.in).every(([i, n]) => toUse(s, ch, i) >= n) && pays(s, ch, x); });
+
+/** With an empty purse nobody buys what goes into their work. What grows, swims or lies about they fetch, for the next few pieces. */
+function supply(s: WorldState, ch: Character): Action[] | null {
+  if (!isNewLand(s) || ch.coins >= COMFORTABLE || (ch.illUntil ?? ch.hurtUntil) !== undefined) return null;
+  for (const name of jobOf(ch).craft ?? []) {
+    const r = own(s.rules.recipes, name); if (!r || (r.building && !Object.values(s.buildings).some(b => b.kind === r.building && usable(s, b) && mayUse(s, ch.id, b.id))) || holds(s, ch, r.out) + listed(s, ch, r.out) >= enough(s, r.out)) continue;
+    // What can only be bought has to be there first, or the rest is fetched for nothing.
+    const grows = (i: string): boolean => Object.values(s.rules.nodes).some(n => n.item === i && (n.tool === null || holds(s, ch, n.tool) > 0)), lacks = Object.entries(r.in).filter(([i, n]) => toUse(s, ch, i) < n);
+    if (lacks.length === 0 || lacks.some(([i, n]) => !grows(i) && (cheapest(s, ch, i)?.unitPrice ?? Infinity) * n > ch.coins)) continue;
+    for (const [i, n] of lacks) { const at = grows(i) ? open(s, ch, x => own(s.rules.nodes, x.kind)?.item === i && x.amount >= SPARED && !spokenFor(s, ch, x)) : undefined; if (at) return gatherAt(at, Math.min(4, n * 2)); }
+  }
+  return null;
+}
 
 function restock(s: WorldState, ch: Character): Action[] | null {
   for (const name of jobOf(ch).craft ?? []) {

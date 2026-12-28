@@ -29,6 +29,7 @@ export function retell(s: WorldState, e: WorldEvent, id: Id): string | null {
   if (!mine) return null;
   switch (e.type) {
     case 'public_work': return `You repaired the ${kindName(String(d.kind))} for the town and were paid ${d.wage} coins.`;
+    case 'new_trade': return `You gave up being a ${quoted(String(d.from), 30)} and took up the trade of a ${quoted(String(d.to), 30)}.`;
     case 'item_gathered': return `You gathered ${thing}.`;
     case 'item_crafted': return `You made ${thing}.`;
     case 'item_eaten': return `You ate ${d.item}.`;

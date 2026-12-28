@@ -31,7 +31,7 @@ test('by day two people with nothing to do have a word when they meet, and are a
 // With a word at every meeting all of them were the best of friends by day twelve, and whom they liked no longer decided any vote.
 test('a passing word by day makes nobody a friend; an evening at the inn, or words of their own, do', () => {
   const after = (driver: 'routine' | 'human', inn: boolean): number => { const t = town(), a = t.of('miner'), b = t.of('fisher'); a.pos = { x: 50, y: 66 }; b.pos = { x: 51, y: 66 }; a.driver = driver; if (inn) t.s.tick = 18 * 3000; if (inn) t.s.buildings.b902 = { ...t.s.buildings.b900!, id: 'b902', kind: 'inn', pos: { x: 49, y: 63 } }; const had = b.relationships[a.id] ?? 0;
-    a.current = null; a.plan = [{ type: 'talk', targetId: b.id, text: 'It is a fine day.' }]; let said = 0; for (let i = 0; i < 300 && !said; i++) said = applyTick(t.s, []).filter(e => e.type === 'talked').length; expect(said).toBe(1); return (b.relationships[a.id] ?? 0) - had; };
+    a.current = null; a.plan = [{ type: 'talk', targetId: b.id, text: 'It is a fine day.', ...(driver === 'routine' ? { small: true } : {}) }]; let said = 0; for (let i = 0; i < 300 && !said; i++) said = applyTick(t.s, []).filter(e => e.type === 'talked').length; expect(said).toBe(1); return (b.relationships[a.id] ?? 0) - had; };
   expect([after('routine', false), after('routine', true), after('human', false)]).toEqual([0, 2, 1]);
 });
 // A law made a word cost a coin, and in eight days nine of eleven people had talked themselves out of their last one.
@@ -54,7 +54,7 @@ test('nobody speaks of an oven, a mill or a sickbed that is not there, wishes a 
   const texts = (job: string, kind: string | null, hour = 9): Set<string> => { const t = town(), a = t.of(job), b = t.of('fisher'); for (const id in t.s.buildings) if (t.s.buildings[id]!.kind !== 'market') delete t.s.buildings[id]; if (kind) t.s.buildings.b903 = { ...t.s.buildings.b900!, id: 'b903', kind, ownerId: a.id, pos: { x: 70, y: 60 } }; t.s.tick = hour * 3000; a.pos = { x: 50, y: 66 }; b.pos = { x: 51, y: 66 }; b.driver = 'routine'; b.current = { action: { type: 'wait', ticks: 900 }, path: [], phase: 'doing', ticksLeft: 900, repaths: 0 }; const out = new Set<string>(); for (let k = 0; k < 400; k++) { t.s.rng.s = k * 7919; const g = greet(t.s, a); if (g?.type === 'talk') out.add(g.text); } return out; };
   for (const [job, kind, word] of [['baker', 'bakery', 'oven'], ['miller', 'mill', 'millstones'], ['healer', 'healer', 'sickbed']] as const) { expect([...texts(job, null)].join(), job).not.toContain(word); expect([...texts(job, kind)].join(), job).toContain(word); }
   expect(texts('miner', null, 4).size).toBe(0); expect(texts('miner', null, 9).size).toBeGreaterThan(3);
-  const t = town(), a = t.of('cook'), b = t.of('fisher'); a.driver = 'routine'; a.pos = { x: 50, y: 66 }; b.pos = { x: 51, y: 66 }; a.plan = [{ type: 'talk', targetId: b.id, text: 'I am selling hot meals at the market, 19 coins apiece.' }]; let said = ''; for (let i = 0; i < 300 && !said; i++) for (const e of applyTick(t.s, [])) if (e.type === 'talked') said = String(e.data.text); expect(said).toBe('Good day, Sela.');
+  const t = town(), a = t.of('cook'), b = t.of('fisher'); a.driver = 'routine'; a.pos = { x: 50, y: 66 }; b.pos = { x: 51, y: 66 }; a.plan = [{ type: 'talk', targetId: b.id, text: 'I am selling hot meals at the market, 19 coins apiece.', small: true } as never]; let said = ''; for (let i = 0; i < 300 && !said; i++) for (const e of applyTick(t.s, [])) if (e.type === 'talked') said = String(e.data.text); expect(said).toBe('Good day, Sela.');
 });
 // Nine of ten who were struck in a town of twenty-five had just fled from one beast, and gone to work near another.
 test('nobody looks for work in sight of a beast', () => {
@@ -99,7 +99,7 @@ test('an answer given by habit costs nothing when a person takes over in the mid
 });
 test('small talk makes acquaintances: it takes more than evenings at the inn to be friends', () => {
   const t = town(), a = t.of('miner'), b = t.of('fisher'); t.s.tick = 18 * 3000; t.s.buildings.b904 = { ...t.s.buildings.b900!, id: 'b904', kind: 'inn', ownerId: null, pos: { x: 52, y: 66 } }; for (const c of [a, b]) { c.driver = 'routine'; c.pos = { x: 51, y: 66 }; }
-  const next = (had: number): number => { const s = structuredClone(t.s), x = s.characters[a.id]!, y = s.characters[b.id]!; x.relationships[y.id] = had; y.relationships[x.id] = had; y.current = { action: { type: 'wait', ticks: 900 }, path: [], phase: 'doing', ticksLeft: 900, repaths: 0 }; x.plan = [{ type: 'talk', targetId: y.id, text: 'Good evening.' }]; for (let i = 0, said = 0; i < 60 && !said; i++) said = applyTick(s, []).filter(e => e.type === 'talked').length; return x.relationships[y.id]! - had; };
+  const next = (had: number): number => { const s = structuredClone(t.s), x = s.characters[a.id]!, y = s.characters[b.id]!; x.relationships[y.id] = had; y.relationships[x.id] = had; y.current = { action: { type: 'wait', ticks: 900 }, path: [], phase: 'doing', ticksLeft: 900, repaths: 0 }; x.plan = [{ type: 'talk', targetId: y.id, text: 'Good evening.', small: true } as never]; for (let i = 0, said = 0; i < 60 && !said; i++) said = applyTick(s, []).filter(e => e.type === 'talked').length; return x.relationships[y.id]! - had; };
   expect([next(0), next(10), next(19), next(20), next(40)]).toEqual([2, 2, 1, 0, 0]);
 });
 
@@ -107,4 +107,35 @@ test('whoever deals with somebody day after day gets to like them, once a day an
   const t = town(), a = t.of('miner'), b = t.of('fisher'); for (const c of [a, b]) { c.driver = 'human'; t.purse(c, 60); c.pos = { x: 50, y: 66 }; }
   const buy = (n: number): number[] => { for (let k = 0; k < n; k++) { const id = `o${t.s.nextId++}`; t.s.offers[id] = { id, by: a.id, side: 'sell', item: 'stone', qty: 1, unitPrice: 1, items: [], coins: 0, postedTick: t.s.tick, expiresTick: t.s.tick + 9000 }; createItem(t.s, { kind: 'offer', id }, 'stone', 1); b.plan.push({ type: 'take_offer', offerId: id, qty: 1 }); } let sold = 0; for (let i = 0; i < 3000 && sold < n; i++) sold += applyTick(t.s, []).filter(e => e.type === 'item_sold' && e.targetId === b.id).length; expect(sold).toBe(n); return [a.relationships[b.id] ?? 0, b.relationships[a.id] ?? 0]; };
   expect(buy(3)).toEqual([1, 1]); t.s.tick += 72_000; expect(buy(2)).toEqual([2, 2]);
+});
+
+// "I am selling my old tools tomorrow." A player typed it, gave the reins back, and paid a coin for "Good day, Mira."
+test('what a person or an AI began to say is said in their own words, whoever has the reins when it is out', () => {
+  for (const [from, to] of [['human', 'routine'], ['ai', 'routine'], ['human', 'ai'], ['human', 'human']] as const) for (const text of ['I am selling my old tools tomorrow.', 'I hope we can meet tomorrow.', 'How are things with you, Sela?']) {
+    const t = town(), a = t.of('miner'), b = t.of('fisher'); t.purse(a, 5); a.driver = from; b.driver = 'human'; a.pos = { x: 50, y: 66 }; b.pos = { x: 51, y: 66 }; t.s.rules = { ...t.s.rules, actions: { ...t.s.rules.actions, talk: { ...t.s.rules.actions.talk, coins: 1 } } }; const had = a.relationships[b.id] ?? 0;
+    applyTick(t.s, [{ kind: 'plan', characterId: a.id, actions: [{ type: 'talk', targetId: b.id, text }] }]); for (let i = 0; i < 50 && a.current?.phase !== 'doing'; i++) applyTick(t.s, []); if (to !== from) applyTick(t.s, [{ kind: 'set_driver', characterId: a.id, driver: to }]);
+    const said: unknown[] = []; for (let i = 0; i < 60 && !said.length; i++) for (const e of applyTick(t.s, [])) if (e.type === 'talked' && e.actorId === a.id) said.push([e.data.text, e.data.smalltalk]); expect(said, `${from} ${to}`).toEqual([[text, undefined]]); expect(a.coins).toBe(4); expect((a.relationships[b.id] ?? 0) - had).toBe(1);
+  }
+});
+test('small talk under way in a town saved by the version before is still small talk', () => {
+  const load = (driver: 'routine' | 'human', chat: string) => { const t = town(), a = t.of('miner'), b = t.of('fisher'); a.driver = driver; Object.assign(a, { chat }); a.current = { action: { type: 'talk', targetId: b.id, text: 'It is a fine day.' }, path: [], phase: 'doing', ticksLeft: 5, repaths: 0 }; const c = deserialize(serialize(t.s)).characters[a.id]!; expect(c).not.toHaveProperty('chat'); return (c.current!.action as { small?: true }).small; };
+  expect(load('routine', 'It is a fine day.')).toBe(true); expect(load('routine', 'Something else.')).toBeUndefined(); expect(load('human', 'It is a fine day.')).toBeUndefined();
+});
+test('a loaf passed back and forth makes no friends: what two people trade counts once a day, at the market or from hand to hand', () => {
+  for (const goods of [false, true]) { const t = town(), a = t.of('miner'), b = t.of('fisher'); for (const c of [a, b]) { c.driver = 'human'; t.purse(c, 20); c.pos = { x: 50, y: 66 }; createItem(t.s, { kind: 'character', id: c.id }, 'bread', 5); createItem(t.s, { kind: 'character', id: c.id }, 'stone', 5); }
+    const swap = (x: Character, y: Character): void => { x.plan = [{ type: 'trade', targetId: y.id, give: { item: 'bread', qty: 1, coins: 0 }, want: goods ? { item: 'stone', qty: 1, coins: 0 } : { item: null, qty: 0, coins: 1 } }]; let id: string | undefined; for (let i = 0; i < 300 && !id; i++) { applyTick(t.s, []); id = Object.values(t.s.proposals).find(p => p.from === x.id)?.id; } y.plan = [{ type: 'trade', accept: id! }]; for (let i = 0; i < 300 && t.s.proposals[id!]; i++) applyTick(t.s, []); expect(t.s.proposals[id!]).toBeUndefined(); };
+    const had = [a.relationships[b.id] ?? 0, b.relationships[a.id] ?? 0]; for (let k = 0; k < 6; k++) swap(k % 2 ? a : b, k % 2 ? b : a); const by = goods ? 2 : 1; expect([a.relationships[b.id], b.relationships[a.id]]).toEqual([had[0]! + by, had[1]! + by]); }
+});
+// She had bread and berries in her bag, went for a remedy thirty-seven steps away, and fell down on the way.
+test('whoever is starving eats what they carry before they go for anything better', () => {
+  const t = town(), c = t.of('miner'), b = t.of('cook'); c.driver = 'routine'; t.purse(c, 90); c.pos = { x: 10, y: 10 }; c.needs = { fed: 0, energy: 90, health: 0.15 }; c.items = []; const me = { kind: 'character' as const, id: c.id };
+  for (const [item, unitPrice] of [['medicine', 10], ['meal', 12]] as const) { const id = `o${t.s.nextId++}`; t.s.offers[id] = { id, by: b.id, side: 'sell', item, qty: 3, unitPrice, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(t.s, { kind: 'offer', id }, item, 3); }
+  createItem(t.s, me, 'bread', 1); c.ate = 'bread'; expect(routinePlan(t.s, c.id)).toEqual([{ type: 'eat', item: 'bread' }]); createItem(t.s, me, 'medicine', 1); expect(routinePlan(t.s, c.id)[0]!.type).toBe('eat');
+  c.items = c.items.filter(i => i.item === 'bread'); c.needs = { fed: 45, energy: 90, health: 30 }; expect(routinePlan(t.s, c.id)[0]!.type).toBe('take_offer');
+});
+// The town's only cook had not a coin, so he bought no fish, and waited; the lake was full of them.
+test('whoever makes things and cannot pay for what goes into them fetches it', () => {
+  const t = town(), c = t.of('cook'); c.driver = 'routine'; c.items = []; t.s.buildings.b905 = { ...t.s.buildings.b900!, id: 'b905', kind: 'inn', ownerId: c.id, pos: { x: 70, y: 66 } }; t.s.offers = {}; t.s.creatures = {}; c.needs = { fed: 90, energy: 90, health: 100 }; for (const [id, kind, x] of [['n901', 'fishing_spot', 74], ['n902', 'berry_bush', 78]] as const) t.s.nodes[id] = { id, kind, pos: { x, y: 70 }, amount: 10 } as never;
+  const kind = (coins: number, has: string[]): string | undefined => { t.purse(c, coins); c.items = []; for (const i of has) createItem(t.s, { kind: 'character', id: c.id }, i, 4); const a = routinePlan(t.s, c.id)[0]!; return a.type === 'gather' ? t.s.nodes[a.targetId]!.kind : a.type; };
+  expect(kind(0, ['berries'])).toBe('fishing_spot'); expect(kind(0, ['fish'])).toBe('berry_bush'); expect(kind(0, ['fish', 'berries'])).toBe('craft'); expect(kind(300, ['berries'])).not.toBe('fishing_spot');
 });

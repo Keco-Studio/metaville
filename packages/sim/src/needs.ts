@@ -36,6 +36,14 @@ function called(s: WorldState, kind: string): string | null {
   return null;
 }
 
+/** Whoever takes up a trade that has its place needs one: another's is not theirs to work in. */
+function apart(s: WorldState, ch: Character, kind: string): string | null {
+  if (!ch.late) return null; const there = Object.values(s.buildings).filter(b => b.kind === kind); if (there.length === 0 || there.some(b => b.ownerId === null || b.ownerId === ch.id || b.forTown)) return null;
+  const made = new Set(Object.values(s.rules.recipes).flatMap(r => (r.building === kind ? [r.out] : []))), dear = Object.values(s.offers).filter(o => o.side === 'sell' && made.has(o.item)).sort((a, b) => b.unitPrice - a.unitPrice)[0];
+  const who = own(s.characters, there[0]!.ownerId)?.name ?? 'somebody else', name = (own(s.rules.buildings, kind)?.name ?? kind).toLowerCase(), place = kind === 'healer' ? "a healer's house" : /^[aeiou]/.test(name) ? `an ${name}` : `a ${name}`;
+  return `${there.length === 1 ? `${who} is the only one with ${place}` : `the others have ${place} each`}${dear ? `, and ${(own(s.rules.items, dear.item)?.name ?? dear.item).toLowerCase()} costs ${dear.unitPrice}` : ''}`;
+}
+
 const badNights = (nights: number, wet: number): string => `${nights} bad nights in a hut${wet ? `, ${wet} of them with the rain coming in` : ''}`;
 const noMarket = (stuck: number): string => `${stuck} people have goods and nowhere to sell them`;
 
@@ -60,7 +68,7 @@ export function reasonToBuild(s: WorldState, ch: Character): Reason | null {
   if (nights + wet >= patience(ch) && own(s.buildings, ch.homeId)?.kind === 'hut') return { kind: 'house', why: badNights(nights, wet) };
   if (own(s.buildings, ch.homeId)?.ownerId !== ch.id) return { kind: 'house', why: HOMELESS };
   const t = own(TRADES, ch.job);
-  const why = t ? called(s, t[0]) : null;
+  const why = t ? called(s, t[0]) ?? apart(s, ch, t[0]) : null;
   return t && why ? { kind: t[0], why } : null;
 }
 /**
@@ -76,7 +84,7 @@ export function causeFor(s: WorldState, ch: Character, kind: string): string | n
     return kind === 'house' && home.kind === 'hut' && nights + wet >= NIGHTS ? badNights(nights, wet) : null;
   }
   if (kind === 'market') { const stuck = people(s, 'unsold'); return stuck >= STUCK && !begun(s, kind) ? noMarket(stuck) : null; }
-  return GROUNDS.some(x => x[0] === kind) ? called(s, kind) : undefined;
+  return GROUNDS.some(x => x[0] === kind) ? called(s, kind) ?? (own(TRADES, ch.job)?.[0] === kind ? apart(s, ch, kind) : null) : undefined;
 }
 /** What someone is in the middle of building, or is needed for: their own site, or a market when they have goods to sell. */
 export function siteOf(s: WorldState, ch: Character): Building | undefined {
