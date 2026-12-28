@@ -5,9 +5,11 @@ import { Rehearsal } from './rehearse';
 
 /** What may be otherwise by the time they get there. */
 const PASSING = new Set<ActionError>(['asleep', 'busy']);
+/** Coins this would hand over to somebody. */
+const pays = (a: Action): number => (a.type === 'trade' && 'give' in a ? a.give.coins : 0);
 /** The part of a plan that can be done and makes sense, gone through step by step as it would go; and why the first of the others cannot be. */
-export function tried(s: WorldState, id: Id, plan: readonly Action[]): { real: Action[]; /** Coins they meant to hand over and would not have by then. */ broke: { a: Action; coins: number } | null; why: string; /** When it would all be done. */ end: number; /** It takes longer than can be looked ahead. */ over: boolean } {
-  const r = new Rehearsal(s, id), real: Action[] = []; let why = '', lost = false, broke: { a: Action; coins: number } | null = null;
+export function tried(s: WorldState, id: Id, plan: readonly Action[]): { real: Action[]; /** Coins they meant to hand over and would not have by then. */ broke: { a: Action; coins: number } | null; why: string; /** When it would all be done, and how they would be then. */ end: number; me: Character; /** It takes longer than can be looked ahead. */ over: boolean } {
+  const r = new Rehearsal(s, id), real: Action[] = []; let why = '', lost = false, late = 0, broke: { a: Action; coins: number } | null = null;
   for (const asked of plan) {
     // Words planned for right after a deed are about it.
     if (lost && asked.type === 'talk') continue;
@@ -15,12 +17,16 @@ export function tried(s: WorldState, id: Id, plan: readonly Action[]): { real: A
     const a = placed(r.s, r.me, asked), senseless = pointless(r.s, r.me, a);
     if (senseless) { why ||= senseless; lost = a.type !== 'talk'; continue; }
     const error = r.do(a);
+    if (r.over) {
+      // What comes so late cannot be tried out, but the purse as it is then has to be enough for all that they mean to hand over.
+      late += pays(a); if (pays(a) && late > r.me.coins) broke ??= { a, coins: r.me.coins };
+    }
     if (!error || PASSING.has(error)) { real.push(a); continue; }
     r.undo();
-    if (error === 'no_coins') broke ??= { a: asked, coins: r.me.coins };
+    if (error === 'no_coins' && pays(asked)) broke ??= { a: asked, coins: r.me.coins };
     why ||= `${a.type === 'post_offer' && error === 'bad_target' ? 'There is no market here yet.' : explain(error, a)} (${a.type}) Do something that you can do now.`; lost = a.type !== 'talk';
   }
-  return { real, broke, why, over: r.over, end: r.s.tick };
+  return { real, broke, why, over: r.over, end: r.s.tick, me: r.me };
 }
 /** Where no workshop is named, or one that is no use, the nearest they may work in will do. */
 function placed(s: WorldState, me: Character, a: Action): Action {

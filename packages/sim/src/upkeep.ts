@@ -4,6 +4,7 @@ import { RULE_WORK, num, type RuleContext } from './expr';
 import { countItem, destroyItem, moveItem, newId, type Holder } from './inventory';
 import { closeOffer, closeProposal } from './market';
 import { homeCold } from './furnish';
+import { burnOut, chill, stoke } from './hearth';
 import { breed } from './beasts';
 import { growthFactor } from './nature';
 import { distance, footprint, isWalkable, type Rect } from './path';
@@ -44,6 +45,7 @@ function tireAndHunger(s: WorldState, events: WorldEvent[], ch: Character): void
   // Checked before a good meal can heal it away.
   if (n.health === 0) return collapse(s, events, ch);
   n.fed = clampNeed(n.fed - num(s.rules, 'needs.fed_per_day') * part);
+  stoke(s, ch);
   if (ch.status !== 'asleep') n.energy = clampNeed(n.energy - num(s.rules, 'needs.energy_per_day') * part);
   mend(s, ch, NEEDS_EVERY);
   if (ch.illUntil !== undefined && s.tick >= ch.illUntil) { delete ch.illUntil; note(context(s, events, ch.id), 'got_well'); }
@@ -80,6 +82,7 @@ function dawn(s: WorldState, events: WorldEvent[]): void {
   for (const ch of Object.values(s.characters)) if (ch.status === 'collapsed') revive(s, events, ch);
   if (isNewLand(s)) remember(s);
   catchColds(s, events);
+  burnOut(s);
   emit(context(s, events), 'day_start', { day: dayOf(s.tick) });
   for (const ch of Object.values(s.characters)) emit(context(s, events, ch.id), 'character_day');
 }
@@ -105,7 +108,7 @@ function catchColds(s: WorldState, events: WorldEvent[]): void {
   for (const ch of Object.values(s.characters)) {
     if (ch.lodged || ch.illUntil !== undefined) continue;
     const home = own(s.buildings, ch.homeId), rough = ch.status === 'asleep' && !(home && distance(ch.pos, footprint(s.rules, home)) <= 1);
-    if (next(s.rng) * 100 >= percent * (rough ? 1 : home?.kind === 'hut' ? HUT_COLD : homeCold(home?.comfort)) * (wet ? 2 : 1)) continue;
+    if (next(s.rng) * 100 >= percent * (rough ? 1 : (home?.kind === 'hut' ? HUT_COLD : homeCold(home?.comfort)) * chill(s, ch)) * (wet ? 2 : 1)) continue;
     ch.illUntil = s.tick + COLD_DAYS * TICKS_PER_DAY;
     note(context(s, events, ch.id), 'fell_ill', { rough: rough ? 1 : 0 });
   }

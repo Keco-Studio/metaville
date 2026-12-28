@@ -64,7 +64,7 @@ function readPlan(s: WorldState, id: Id, json: Loose): Reply {
   if (awake.length === 0) return { ok: false, why: `It is only ${hourOf(s.tick)}:00 and you are not tired. Do something else than sleep.` };
   const { real, broke, why } = tried(s, id, awake);
   // Tobin said "five coins, as promised" with three in the purse.
-  if (broke?.a.type === 'trade' && 'give' in broke.a && broke.a.give.coins > 0)
+  if (broke?.a.type === 'trade' && 'give' in broke.a)
     return { ok: false, why: `You ${broke.coins === me.coins ? 'have' : 'would have'} ${broke.coins} coins${broke.coins === me.coins ? '' : ' by then'} and cannot give ${s.characters[broke.a.targetId]!.name} ${broke.a.give.coins}. Offer what you have, or say that you cannot pay yet.` };
   if (real.length === 0) return { ok: false, why };
   return { ok: true, thought: plainWords(s, id, line(json.thought, 200)), actions: real };

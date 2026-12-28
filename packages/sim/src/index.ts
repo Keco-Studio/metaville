@@ -17,6 +17,7 @@ export * from './newcomers';
 export * from './furnish';
 export * from './town';
 export * from './trades';
+export { FUEL, lacksFuel } from './hearth';
 export * from './upkeep';
 export * from './creatures';
 export * from './beasts';

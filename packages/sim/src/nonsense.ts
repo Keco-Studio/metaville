@@ -1,11 +1,12 @@
 import { doses, unwell } from './measure';
-import { has } from './needs';
+import { has, isNewLand } from './needs';
 import { tilePay } from './roads';
 import { closeOffer, closeProposal } from './market';
-import { TICKS_PER_DAY, TICKS_PER_HOUR, own, sizeOf, type Action, type Character, type Id, type RuleChange, type WorldState } from '@metaville/shared';
+import { TICKS_PER_DAY, TICKS_PER_HOUR, hourOf, own, sizeOf, type Action, type Character, type Id, type RuleChange, type WorldState } from '@metaville/shared';
 import { actionError, feeFor } from './actions';
 import { audit } from './audit';
 import { countItem, createItem, destroyItem, type Holder } from './inventory';
+import { FUEL, isLit } from './hearth';
 import { lawful } from './laws';
 import { STEP_TICKS, leastTicks } from './principles';
 import { cutsOff, distance, findPath, flood, footprint, isRoad, isWalkable, tile, type Rect } from './path';
@@ -207,6 +208,10 @@ export const EXPERIMENTS: Experiment[] = [
     t.a.pos = { ...t.b.pos }; t.give(t.a, 'bread', 4); const held = (): number => t.a.coins + t.b.coins, all = (): number => t.has(t.a, 'bread') + t.has(t.b, 'bread'), had = [held(), all()], wrong = audit(t.s).length;
     for (let i = 0; i < 4; i++) { t.act(t.a, { type: 'give', targetId: t.b.id, item: 'bread', qty: 2 }, 200); t.act(t.b, { type: 'give', targetId: t.a.id, item: 'bread', qty: 2 }, 200); }
     return held() > had[0]! || all() > had[1]! || audit(t.s).length > wrong ? `after passing bread to and fro they had ${held()} coins and ${all()} bread instead of ${had[0]} and ${had[1]}` : null; } },
+  { id: 'fire_from_nothing', principle: 'conservation', question: 'Does a fire burn at home without any wood?', attempt: t => {
+    const home = own(t.s.buildings, t.a.homeId); if (!isNewLand(t.s)) return null; if (!home || home.site) throw new Skip(`the ${t.a.job} has no home`); delete home.fire; const wood = t.has(t.a, FUEL); if (wood > 0) destroyItem(t.s, mine(t.a.id), FUEL, wood);
+    const r = footprint(t.s.rules, home); t.a.pos = { x: r.x, y: r.y + r.h }; t.s.tick += (24 + 22 - hourOf(t.s.tick)) % 24 * TICKS_PER_HOUR; t.a.needs = { fed: 100, energy: 10, health: 100 }; t.a.plan = [{ type: 'sleep' }];
+    for (let i = 0; i < 400; i++) applyTick(t.s, []); if (t.a.status !== 'asleep') throw new Skip(`the ${t.a.job} did not go to bed`); return isLit(home) ? 'a fire burned all night in a home without a single log' : null; } },
   { id: 'paid_for_nothing', principle: 'labor', question: 'Does the town pay for work when there is nothing to do?', attempt: t => { for (const b of Object.values(t.s.buildings)) b.condition = 100; const had = t.a.coins; t.act(t.a, { type: 'work_for', employerId: 'treasury', wage: 1 }, 3000); return t.a.coins > had ? `the town paid ${t.a.coins - had} coins though nothing needed mending` : null; } },
   { id: 'heal_like_a_healer', principle: 'capability', question: 'Is a trade worth nothing, since anybody works as fast?', attempt: t => {
     const r = Object.entries(t.s.rules.recipes).find(([, x]) => x.building === 'healer'); if (!r) throw new Skip('no remedy is made in this town'); const healer = Object.values(t.s.characters).find(c => c.job === 'healer'); if (!healer) throw new Skip('there is no healer');

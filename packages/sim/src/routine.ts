@@ -15,6 +15,7 @@ import { int, pick } from './rng';
 import { atInn, evening, shelter } from './shelter';
 import { beside } from './upkeep';
 import { FURNISH_PLANKS, PLENTY, plainHome } from './furnish';
+import { FUEL, lacksFuel } from './hearth';
 import { HANDY, mendsWith, needsRemedy } from './trades';
 
 // Plain habits, used when no AI is driving. It looks after a character and does its job,
@@ -53,7 +54,7 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!;
-  for (const habit of [heal, feed, rest, equip, sell, tend, choose, lead, raise, cashIn, restock, repair, furnish, work, prepare, layRoad, helpTown, oddJob, stay, shelter, evening, visit, shore, improve, stroll]) {
+  for (const habit of [heal, feed, rest, equip, sell, tend, choose, lead, raise, cashIn, restock, repair, firewood, furnish, work, prepare, layRoad, helpTown, oddJob, stay, shelter, evening, visit, shore, improve, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
   }
@@ -157,6 +158,7 @@ const products = (s: WorldState, ch: Character): string[] => {
 function keep(s: WorldState, ch: Character, item: string): number {
   if (item === jobTool(s, ch)) return 1;
   if ((own(s.rules.items, item)?.feeds ?? 0) > 0) return OWN_FOOD;
+  if (item === FUEL && isNewLand(s)) return 1;
   // Planks the carpenter still needs for tools.
   return (jobOf(ch).craft ?? []).some(r => own(own(s.rules.recipes, r)?.in ?? {}, item)) ? 2 : 0;
 }
@@ -222,7 +224,7 @@ function tend(s: WorldState, ch: Character): Action[] | null {
   }
   if (ripe && seed < RIPE && willing(s, ch, { type: 'gather', targetId: ripe.id })) return gatherAt(ripe, RIPE);
   // Bread over one's own fire, while nobody bakes.
-  return seed >= 3 && holds(s, ch, 'bread') < LOAVES && !cheapest(s, ch, 'bread') ? [{ type: 'craft', recipe: 'bread_by_hand', targetId: null }] : null;
+  return seed >= 3 && Object.entries(own(s.rules.recipes, 'bread_by_hand')?.in ?? {}).every(([i, n]) => holds(s, ch, i) >= n) && holds(s, ch, 'bread') < LOAVES && !cheapest(s, ch, 'bread') ? [{ type: 'craft', recipe: 'bread_by_hand', targetId: null }] : null;
 }
 
 /** Room around whatever is built, and how far from home people look for a place. */
@@ -326,26 +328,39 @@ function prepare(s: WorldState, ch: Character): Action[] | null {
   const b = isNewLand(s) ? siteOf(s, ch) : undefined;
   return b?.site ? fetch(s, ch, missing(s, b)) : null;
 }
+/** Others are on their way to take all that is left there. */
+const spokenFor = (s: WorldState, ch: Character, n: ResourceNode): boolean => {
+  let left = n.amount; const takes = (a: Action | undefined): void => { if (a?.type === 'gather' && a.targetId === n.id) left--; };
+  for (const id in s.characters) { const c = s.characters[id]!; if (c !== ch) { takes(c.current?.action); c.plan.forEach(takes); } }
+  return left <= 0;
+};
 /** One step towards having these: a tool first, then the wood or stone, then planks. */
 function fetch(s: WorldState, ch: Character, lacks: [string, number][], where: (n: ResourceNode) => boolean = () => true): Action[] | null {
-  if (holds(s, ch, HANDY) === 0) {
-    // First a tool: one piece of wood, one stone, and patience.
-    const short = ['wood', 'stone'].find(i => holds(s, ch, i) === 0);
-    if (!short) return [{ type: 'craft', recipe: 'tool_by_hand', targetId: null }];
-    const n = open(s, ch, x => own(s.rules.nodes, x.kind)?.item === short && where(x));
-    return n ? gatherAt(n, 1) : null;
-  }
+  /** Made if they have what it takes by the laws in force, or else the first thing it lacks is fetched. */
+  const make = (recipe: string, targetId: Id | null, times: number): Action[] | null => {
+    const r = own(s.rules.recipes, recipe); if (!r) return null;
+    const short = Object.entries(r.in).find(([i, n]) => holds(s, ch, i) < n);
+    return short ? seek(short[0], times === 1 ? short[1] - holds(s, ch, short[0]) : times) : [{ type: 'craft', recipe, targetId }];
+  };
+  const seek = (item: string, times: number): Action[] | null => { const n = open(s, ch, x => own(s.rules.nodes, x.kind)?.item === item && where(x) && !spokenFor(s, ch, x)); return n ? gatherAt(n, times) : null; };
+  // First a tool: one piece of wood, one stone, and patience.
+  if (holds(s, ch, HANDY) === 0) return make('tool_by_hand', null, 1);
   for (const [item] of lacks) {
-    if (item === 'plank' && holds(s, ch, 'wood') >= 2) {
-      const shop = Object.values(s.buildings).find(x => x.kind === 'workshop' && usable(s, x) && mayUse(s, ch.id, x.id));
-      return [shop ? { type: 'craft', recipe: 'plank', targetId: shop.id } : { type: 'craft', recipe: 'plank_by_hand', targetId: null }];
-    }
-    const from = item === 'plank' ? 'wood' : item, n = open(s, ch, x => own(s.rules.nodes, x.kind)?.item === from && where(x));
-    if (n) return gatherAt(n, 4);
+    const shop = item === 'plank' ? Object.values(s.buildings).find(x => x.kind === 'workshop' && usable(s, x) && mayUse(s, ch.id, x.id)) : undefined;
+    const next = item !== 'plank' ? seek(item, 4) : shop ? make('plank', shop.id, 4) : make('plank_by_hand', null, 4);
+    if (next) return next;
   }
   return null;
 }
 
+/** Wood for the fire at home, seen to in good time: bought if it is cheap, or else fetched, though not from among the beasts. */
+const NOON = 12, LOGS = 3, /** What a warm night is worth: this much to anybody, and more to those with a full purse. */ LOG_WORTH = 6, OF_PURSE = 0.1;
+function firewood(s: WorldState, ch: Character): Action[] | null {
+  const h = hourOf(s.tick); if (h < NOON || h >= 21 || !lacksFuel(s, ch)) return null;
+  const o = ch.coins >= BROKE ? cheapest(s, ch, FUEL) : undefined; if (o && o.unitPrice <= Math.max(LOG_WORTH, ch.coins * OF_PURSE)) return buy(s, ch, o, o.unitPrice <= LOG_WORTH ? LOGS : 1);
+  const n = (ch.illUntil ?? ch.hurtUntil) === undefined ? open(s, ch, x => own(s.rules.nodes, x.kind)?.item === FUEL && nearHouses(s, x.pos) && !spokenFor(s, ch, x)) : undefined;
+  return n ? gatherAt(n, LOGS) : null;
+}
 /** Whoever has plenty makes their home nicer, once their own work has its tools. */
 function furnish(s: WorldState, ch: Character): Action[] | null {
   const home = plainHome(s, ch), have = holds(s, ch, 'plank');
@@ -356,11 +371,11 @@ function furnish(s: WorldState, ch: Character): Action[] | null {
 }
 
 /** Whoever has the time but not the coins makes their home nicer with their own hands: a bare one is cold, and nobody sleeps well there. Not worth a walk among the beasts, though. */
-const DUSK = 18;
+const DUSK = 18, /** What is left of a tree by the houses is for the fires. */ SPARED = 4;
 function improve(s: WorldState, ch: Character): Action[] | null {
   const home = isNewLand(s) && !siteOf(s, ch) ? plainHome(s, ch) : undefined, h = hourOf(s.tick), have = holds(s, ch, 'plank');
   if (!home || h >= DUSK || h < 5 || (ch.illUntil ?? ch.hurtUntil) !== undefined) return null;
-  return have >= FURNISH_PLANKS ? [{ type: 'build', furnishId: home.id }] : fetch(s, ch, [['plank', FURNISH_PLANKS - have]], n => nearHouses(s, n.pos));
+  return have >= FURNISH_PLANKS ? [{ type: 'build', furnishId: home.id }] : fetch(s, ch, [['plank', FURNISH_PLANKS - have]], n => n.amount >= SPARED && nearHouses(s, n.pos));
 }
 
 /** The nearest one to gather from. How far it is comes first: that is quick to tell, and rules out most of them. */

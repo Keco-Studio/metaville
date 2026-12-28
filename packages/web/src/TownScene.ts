@@ -34,7 +34,7 @@ type Open = { of: Standing; image: Image; x: number; y: number; room: Omit<Room,
 /** The ground a building covers, and how near the viewer it counts as being. */
 type Block = { x: number; y: number; w: number; h: number; depth: number };
 /** Something that stands still. `draw` gives its picture for the wind of the moment. */
-type Standing = { glow?: Image; key: string; image: Image; parts: Phaser.GameObjects.GameObject[]; draw: (wind: number) => string; moves: boolean; bare: boolean; tall: boolean; /** What it looks like inside, if it has an inside. */ within?: (night: boolean) => { name: string; room: Omit<Room, 'sprite'> } };
+type Standing = { glow?: Image; key: string; image: Image; parts: Phaser.GameObjects.GameObject[]; draw: (wind: number) => string; moves: boolean; bare: boolean; tall: boolean; /** No fire burns at home. */ cold?: boolean; /** What it looks like inside, if it has an inside. */ within?: (night: boolean) => { name: string; room: Omit<Room, 'sprite'> } };
 /** An animal of no importance to the world, there to make it feel lived in. */
 type Pet = { sprite: Image; at: Pos; home: Pos; to: Pos; wait: number; /** The house a cat goes into when it is wet. */ house?: Id };
 
@@ -262,15 +262,17 @@ export class TownScene extends Phaser.Scene {
       const d = { ...sizeOf(w.sizes, b), look: own(w.sizes, b.kind)?.look }, id = `building-${b.id}`, broken = b.condition <= 0, block = this.blocks.find(k => k.x === b.pos.x && k.y === b.pos.y)!;
       seen.add(id);
       const trade = b.kind === 'house' ? w.characters.find(c => c.id === b.ownerId)?.job : undefined;
-      const step = b.site?.step, draw = (): string => step !== undefined ? this.pics.site(b.kind, d.w, d.h, step) : this.pics.building(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade), { base, smoke, sails, door } = (draw(), extraOf(draw()));
-      const o = this.stand(id, b.pos.x + d.w / 2, b.pos.y + d.h / 2, draw, { tall: true, note: `${broken} ${step}`, base, depth: block.depth });
+      // Where people begin with a hut, a fire at home burns only as long as there is a log on it.
+      const lit = !['house', 'hut'].includes(b.kind) || !own(w.sizes, 'hut') || b.fire !== undefined;
+      const step = b.site?.step, draw = (): string => step !== undefined ? this.pics.site(b.kind, d.w, d.h, step) : this.pics.building(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, lit), { base, smoke, sails, door } = (draw(), extraOf(draw()));
+      const o = this.stand(id, b.pos.x + d.w / 2, b.pos.y + d.h / 2, draw, { tall: true, note: `${broken} ${step} ${lit}`, base, depth: block.depth });
       if (!o) continue;
       if (step !== undefined) continue;
       if (broken) { this.shine(o.image, 0x8f86a0); continue; }
-      if (b.kind !== 'market' && b.kind !== 'well' && d.look?.shape !== 'stall') o.within = night => this.pics.room(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, night, b.comfort);
+      if (b.kind !== 'market' && b.kind !== 'well' && d.look?.shape !== 'stall') { o.within = night => this.pics.room(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, night, b.comfort, lit); o.cold = !lit; }
       const x = o.image.x - o.image.width / 2, y = o.image.y - o.image.height;
       if (sails) { const s = this.add.image(x + sails[0], y + sails[1], this.pics.sails(0)).setDepth(o.image.depth + 0.02); this.shine(s); this.turning.push(s); o.parts.push(s); }
-      if (smoke) for (let i = 0; i < 5; i++) { const s = this.add.image(0, 0, this.pics.puff()).setDepth(o.image.depth + 0.03); this.smoke.push({ image: s, x: x + smoke[0], y: y + smoke[1], at: i / 5 + hash(b.pos.x, i, 3) * 0.1 }); o.parts.push(s); }
+      if (smoke && lit) for (let i = 0; i < 5; i++) { const s = this.add.image(0, 0, this.pics.puff()).setDepth(o.image.depth + 0.03); this.smoke.push({ image: s, x: x + smoke[0], y: y + smoke[1], at: i / 5 + hash(b.pos.x, i, 3) * 0.1 }); o.parts.push(s); }
       if (!door) continue;
       const street = this.toStreet(Math.floor((x + door[0]) / TW), b.pos.y + d.h), long = Math.round((b.pos.y + d.h + street) * TH - y - door[1]);
       if (street && long > 8) { const p = this.add.image(x + door[0], y + door[1], this.pics.slabs(long)).setOrigin(0.5, 0).setDepth(DEPTH.shadow - 0.5).setData('stays', true); o.parts.push(p); }
@@ -616,7 +618,7 @@ export class TownScene extends Phaser.Scene {
     const put = (p: readonly [number, number], pic: string, up: number): Image => this.add.image(x + p[0], y + p[1], pic).setDepth(d + up);
     const o: Open = { of, x, y, room, until: now + LINGER, places: new Map(), image: this.add.image(x, y, name).setOrigin(0).setDepth(d), steam: [], stock: room.stock.map(p => put(p, this.pics.good(''), 0.003).setOrigin(0.5, 16 / 18).setVisible(false)), ware: put(room.work, this.pics.wares('', 0), 0.01) };
     if (room.stone) o.stone = put(room.stone, this.pics.millstone(0), 0.005).setOrigin(0.5, 13 / 28);
-    if (room.fire) { o.fire = put(room.fire, this.pics.flames(0), 0.006).setOrigin(0.5, 1); o.glow = put(room.fire, this.pics.glow(), 0).setDepth(DEPTH.glow).setBlendMode(Phaser.BlendModes.ADD).setScale(0.7); }
+    if (room.fire && !of.cold) { o.fire = put(room.fire, this.pics.flames(0), 0.006).setOrigin(0.5, 1); o.glow = put(room.fire, this.pics.glow(), 0).setDepth(DEPTH.glow).setBlendMode(Phaser.BlendModes.ADD).setScale(0.7); }
     if (room.steam) for (let n = 0; n < 4; n++) o.steam.push(put(room.steam, this.pics.puff(), 0.008));
     this.opened.set(id, o); this.noteRooms();
     i.setVisible(false); for (const p of of.parts) if (!p.getData('stays')) (p as Image).setVisible(false);

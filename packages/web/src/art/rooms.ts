@@ -75,14 +75,14 @@ function rug(s: Sprite, to: To, x: number, y: number, w: number, d: number, r: R
   for (let j = 0; j < d; j += 0.5) for (let i = 0; i < w; i += 0.5) { const edge = Math.min(i, j, w - i, d - j), [X, Y] = to(x + i, y + j, 0); s.px(X, Y, edge < 2 ? P.plaster[4]! : edge < 4 ? r[1]! : at(r, (fl(i / 6) + fl(j / 6)) & 1 ? 0.55 : 0.7)); }
 }
 /** A mouth of fire in the front of a stove, an oven or a hearth. */
-function mouth(s: Sprite, to: To, x: number, y: number, z: number, w: number, h: number): [number, number] {
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const arch = Math.hypot(i + 0.5 - w / 2, Math.max(0, j - h + w / 2)); if (arch > w / 2) continue; const [X, Y] = to(x + i, y, z + j); s.px(X, Y, arch > w / 2 - 1.5 ? P.slate[0]! : at(P.gold, cl(0.62 - (j / h) * 0.6))); }
+function mouth(s: Sprite, to: To, x: number, y: number, z: number, w: number, h: number, lit = true): [number, number] {
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const arch = Math.hypot(i + 0.5 - w / 2, Math.max(0, j - h + w / 2)); if (arch > w / 2) continue; const [X, Y] = to(x + i, y, z + j); s.px(X, Y, arch > w / 2 - 1.5 ? P.slate[0]! : lit ? at(P.gold, cl(0.62 - (j / h) * 0.6)) : at(P.slate, cl(0.24 - (j / h) * 0.2))); }
   return to(x + w / 2, y, z).map(fl) as [number, number];
 }
 
 /** The inside of a building. Kinds invented later get a room with a plain work table. */
-export function room(kind: string, w: number, h: number, seed: number, trade?: string, invented = false, night = false, comfort = 0): Room {
-  if (kind === 'hut') { const { sprite, base, bed, floor } = hut(w, h, seed, false, true); return { sprite, base, bed, spots: floor, work: floor[0]!, stock: [] }; }
+export function room(kind: string, w: number, h: number, seed: number, trade?: string, invented = false, night = false, comfort = 0, lit = true): Room {
+  if (kind === 'hut') { const { sprite, base, bed, floor, smoke } = hut(w, h, seed, false, true, lit); return { sprite, base, bed, fire: [Math.round(smoke![0]), Math.round(smoke![1]) + 11], spots: floor, work: floor[0]!, stock: [] }; }
   const { W, D } = insideOf(kind, w, h, seed, trade, invented), home = kind === 'house', look = own(WALLS, kind) ?? (home ? HOME[seed % HOME.length]! : { paint: P.plaster, low: P.wood, floor: P.wood });
   const cx = D + EDGE, cy = Math.ceil(W * RISE + D * FALL + HIGH + 12), s = new Sprite(W + D + EDGE * 2, cy + 16), to = place(cx, cy, D);
   const spotAt = (x: number, y: number): [number, number] => to(cl(x, 10, W - 8), cl(y, 8, D - 6), 0).map(Math.round) as [number, number];
@@ -102,7 +102,7 @@ export function room(kind: string, w: number, h: number, seed: number, trade?: s
   if (home && roomy) {
     rug(s, to, W * 0.3, D * 0.42, W * 0.42, D * 0.4, [P.red, P.teal, P.violet, P.blue][seed % 4]!);
     // The hearth, then the bed along the far end wall, then the table by the door.
-    slab(s, to, W * 0.42, 0, 0, 26, 12, 34, P.stone); slab(s, to, W * 0.42 - 2, 0, 34, 30, 14, 3, P.wood); out.fire = mouth(s, to, W * 0.42 + 6, 12, 2, 14, 18);
+    slab(s, to, W * 0.42, 0, 0, 26, 12, 34, P.stone); slab(s, to, W * 0.42 - 2, 0, 34, 30, 14, 3, P.wood); out.fire = mouth(s, to, W * 0.42 + 6, 12, 2, 14, 18, lit);
     jar(s, ...to(W * 0.42 + 6, 7, 37), seed); plate(s, ...to(W * 0.42 + 18, 7, 37), seed);
     const x0 = W - 33, y0 = 5; slab(s, to, x0, y0, 0, 30, 56, 9, P.wood); slab(s, to, x0 + 1, y0 + 1, 9, 28, 54, 5, P.plaster);
     slab(s, to, x0, y0 + 20, 11, 30, 35, 4, [P.blue, P.red, P.green, P.violet][(seed >> 2) % 4]!); slab(s, to, x0 + 5, y0 + 4, 14, 20, 11, 3, P.plaster); slab(s, to, x0, y0 - 3, 0, 30, 3, 27, P.wood);

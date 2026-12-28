@@ -97,6 +97,8 @@ function wound(c: RuleContext, ch: Character, a: Creature, hunting: boolean): vo
   const left = clampNeed(ch.needs.health - fierceness(c.state, a)); ch.needs.health = hunting ? left : Math.max(Math.min(ch.needs.health, WOUND_LEAVES), left);
   ch.hurtUntil = c.state.tick + WOUND_DAYS * TICKS_PER_DAY;
   note(c, 'wounded', { by: a.species, hunting: hunting ? 1 : 0 });
+  // Struck on the way to another beast they turn back, if the next wound could lay them low. Whoever is played by a person decides that alone.
+  if (!hunting && ch.driver !== 'human' && ch.current?.action.type === 'hunt' && huntsForLife(c.state, ch)) { ch.current = null; ch.plan = []; }
 }
 
 /** Each dawn one more of every kind that has grown scarce, and two where few are left. One hunter emptied the woods in a morning and had no living the day after. */

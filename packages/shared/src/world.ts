@@ -64,7 +64,7 @@ export type ActiveAction = { action: Action; path: Pos[]; phase: 'walking' | 'do
 };
 
 /** ownerId null means public. */
-export type Building = { id: Id; kind: string; pos: Pos; ownerId: Id | null; condition: number; /** Pieces of furniture beyond the plainest, in a home. */ comfort?: number;
+export type Building = { id: Id; kind: string; pos: Pos; ownerId: Id | null; condition: number; /** Pieces of furniture beyond the plainest, in a home. */ comfort?: number; /** A log burns here until this tick. */ fire?: number;
   /** Still being built: how many steps are done, and what has been brought. Gone once it is finished. */ site?: { step: number; has: Record<string, number>; /** The builder who was asked to raise it. */ builder?: Id; /** Who has brought something for it. */ hands?: Id[] };
   /** The ground it takes up, where the laws have since given its kind another size: what stands stays as it was built. */ size?: { w: number; h: number };
   /** What made somebody begin it. */ why?: string;

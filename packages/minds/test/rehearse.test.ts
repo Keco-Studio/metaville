@@ -111,3 +111,17 @@ test('the hurt are told of what they carry first, only once, and of no medicine 
   // What closes by itself before they are there needs no medicine.
   delete kell.illUntil; kell.hurtUntil = t.s.tick + 20; expect(see()).not.toContain(sale);
 });
+test('a payment they will not have the coins for is found, whatever else failed before and however late it comes', () => {
+  const t = town('settled'), kell = t.of('hunter'), oren = t.of('baker'), purse = (n: number): void => { t.s.ledger.coins += n - kell.coins; kell.coins = n; }, say = { type: 'talk', targetId: oren.id, text: 'Five coins, as promised.' }, pay = { type: 'trade', targetId: oren.id, give: cash(5), want: cash(0) }, wait = (ticks: number) => ({ type: 'wait', ticks });
+  t.give(t.of('healer'), 'medicine', 1); const buy = { type: 'take_offer', offerId: t.post(t.of('healer'), 'sell', 'medicine', 1, 6), qty: 1 };
+  purse(1); expect(t.read(kell, buy, rest, say, pay)).toMatchObject({ ok: false, why: expect.stringContaining('cannot give Oren 5') }); for (const n of [2000, 3000]) expect(t.read(kell, wait(n), say, pay), `${n}`).toMatchObject({ ok: false, why: expect.stringContaining('cannot give Oren 5') });
+  purse(5); expect(t.read(kell, wait(3000), say, pay)).toMatchObject({ ok: true, actions: [wait(3000), say, pay] }); expect(t.read(kell, wait(3000), pay, pay).ok).toBe(false); expect(t.good(kell, buy, rest, say, pay)).toEqual([rest, say, pay]); expect(kell.coins).toBe(0);
+});
+test('the hurt are only told to take what they still have once they can, and whatever they carry that cures', () => {
+  const t = town('settled'), kell = t.of('hunter'), oren = t.of('baker'); t.give(t.of('healer'), 'medicine', 1); const sale = t.post(t.of('healer'), 'sell', 'medicine', 1, 6); wound(t.s, kell); kell.items = []; t.give(kell, 'medicine', 1); expect(advice(t.s, kell)).toContain('You carry some');
+  const midway = (a: object): void => { applyTick(t.s, [{ kind: 'plan', characterId: kell.id, actions: [a] as never }]); while (kell.current?.phase !== 'doing') applyTick(t.s, []); };
+  const other = structuredClone(t.s); midway({ type: 'give', targetId: oren.id, item: 'medicine', qty: 1 }); expect(advice(t.s, kell)).not.toContain('You carry some'); expect(advice(t.s, kell)).toContain(sale);
+  // Already swallowing it.
+  const me = other.characters[kell.id]!; applyTick(other, [{ kind: 'plan', characterId: me.id, actions: [eat] as never }]); while (me.current?.phase !== 'doing') applyTick(other, []); expect(advice(other, me)).not.toContain('"type"');
+  me.current = null; me.items = []; createItem(other, { kind: 'character', id: me.id }, 'herbs', 1); other.rules = { ...other.rules, items: { ...other.rules.items, herbs: { ...other.rules.items.herbs!, heals: 25 } } }; expect(advice(other, me)).toContain('{"type":"eat","item":"herbs"}'); expect(advice(other, me)).not.toContain(sale);
+});

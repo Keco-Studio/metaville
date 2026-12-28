@@ -85,7 +85,7 @@ function walls(s: Sprite, to: To, W: number, D: number, eaves: number, ridge: nu
 }
 
 /** Sticks leaned together under a thick coat of straw: just room to lie down. */
-export function hut(w: number, h: number, seed: number, snow: boolean, open = false): Painted & { bed: [number, number]; floor: [number, number][] } {
+export function hut(w: number, h: number, seed: number, snow: boolean, open = false, lit = true): Painted & { bed: [number, number]; floor: [number, number][] } {
   const { front, side } = plan(w, h), W = fl(front * 0.6), D = fl(side * 0.78), high = 62, over = 6;
   const cx = D + EDGE, cy = Math.ceil(W * RISE + D * FALL + high + 22), s = new Sprite(W + D + EDGE * 2, cy + 26), to = place(cx, cy, D);
   earth(s, to, W, D, seed);
@@ -110,8 +110,8 @@ export function hut(w: number, h: number, seed: number, snow: boolean, open = fa
   for (const x of [W * 0.3, W * 0.66]) { pole(s, to, [x, D / 2, high + 4], [x, D + 2, 3], 2, P.wood, 0.1); }
   // A ring of stones with a small fire, and a little firewood.
   const [X, Y] = to(W * 0.36, D + 24, 0); for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; s.ball(X + Math.cos(a) * 11, Y + Math.sin(a) * 6, 3.4, 2.8, P.stone, 0.8); }
-  s.ball(X, Y, 6, 3, P.wood, 0.12); for (let i = -1; i < 2; i++) for (let j = 0; j < 9 - Math.abs(i) * 3; j++) s.rect(fl(X) + i * 3 - (j > 5 ? 0 : 1), fl(Y) - j, j > 5 ? 1 : 3, 1, j < 3 ? P.gold[4]! : P.red[3]!);
-  s.light(fl(X) - 6, fl(Y) - 8, 12, 10, '#ffb050');
+  s.ball(X, Y, 6, 3, P.wood, 0.12); if (lit) for (let i = -1; i < 2; i++) for (let j = 0; j < 9 - Math.abs(i) * 3; j++) s.rect(fl(X) + i * 3 - (j > 5 ? 0 : 1), fl(Y) - j, j > 5 ? 1 : 3, 1, j < 3 ? P.gold[4]! : P.red[3]!);
+  if (lit) s.light(fl(X) - 6, fl(Y) - 8, 12, 10, '#ffb050');
   for (let i = 0; i < 3; i++) { const [U, V] = to(W * 0.78 + i * 5, D + 14, 0); s.ball(U, V - 3, 4, 3.4, P.wood, 0.5); s.ball(U, V - 3, 2.6, 2.2, P.wood, 0.95); }
   return { sprite: s.outline(0.4), base: to(W / 2, D / 2, 0), shadow: new Sprite(s.w, s.h), door: to(0, D / 2, 0), smoke: [X, Y - 10],
     bed: to(bx + bw / 2, by + bd * 0.4, 9).map(Math.round) as [number, number], floor: [to(W * 0.24, D * 0.6, 0), to(W * 0.2, D * 0.86, 0)].map(p => p.map(Math.round) as [number, number]) };

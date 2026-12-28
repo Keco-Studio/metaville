@@ -77,7 +77,8 @@ test('who has no coins and no trade to live by yet fetches what the others buy, 
   // Nobody has bought anything yet: there is nothing to earn by it.
   expect(odd()).not.toContainEqual(expect.objectContaining({ type: 'gather' }));
   s.sales.push({ tick: s.tick, item: 'wood', qty: 3, unitPrice: 4 } as never); const [first] = odd(); expect(first).toMatchObject({ type: 'gather' }); expect(s.nodes[(first as { targetId: string }).targetId]!.kind).toBe('tree');
-  createItem(s, C(c.id), 'wood', 6); expect(odd()).toEqual([{ type: 'post_offer', side: 'sell', item: 'wood', qty: 6, unitPrice: 4 }]);
+  // One log stays for the fire at night.
+  createItem(s, C(c.id), 'wood', 6); expect(odd()).toEqual([{ type: 'post_offer', side: 'sell', item: 'wood', qty: 5, unitPrice: 4 }]);
   s.treasury -= 80; c.coins = 80; expect(odd()).not.toContainEqual(expect.objectContaining({ item: 'wood' }));
 });
 test('goods are not carried to a market that is not there', () => {
