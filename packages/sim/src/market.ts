@@ -111,10 +111,14 @@ export function overCounter(s: WorldState, o: Offer, shop: Building, keeper: Cha
 }
 /** So long nobody touches what waits for somebody. */
 const KEPT_DAYS = 30;
+/** They were just about to buy this from somebody else. By habit they look again at what they still need. */
+function thinkAgain(s: WorldState, c: Character, item: string): void {
+  const a = c.driver === 'routine' ? c.current?.action : undefined, o = a?.type === 'take_offer' ? own(s.offers, a.offerId) : undefined; if (o?.side === 'sell' && o.by !== c.id && o.item === item) { c.current = null; c.plan = []; }
+}
 /** Where goods go that somebody ordered: into their hands if they stand there, or else they are put by for them. */
 const isAtMarket = (s: WorldState, c: Character): boolean => { const at = marketReach(s, c); return !!at && c.status === 'awake' && distance(c.pos, at.rect) <= at.range; };
 function orderedBy(s: WorldState, o: Offer, qty: number): Holder {
-  const buyer = s.characters[o.by]!; if (isAtMarket(s, buyer)) return holderOf(buyer);
+  const buyer = s.characters[o.by]!; if (isAtMarket(s, buyer)) { thinkAgain(s, buyer, o.item); return holderOf(buyer); }
   let kept = Object.values(s.offers).find(x => x.by === o.by && x.side === 'kept' && x.item === o.item);
   if (kept) kept.qty += qty; else { const id = newId(s, 'o'); kept = s.offers[id] = { id, by: o.by, side: 'kept', item: o.item, qty, unitPrice: o.unitPrice, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + KEPT_DAYS * TICKS_PER_DAY }; }
   return { kind: 'offer', id: kept.id };

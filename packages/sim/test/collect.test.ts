@@ -47,3 +47,12 @@ test('when what they ordered comes while they are on the way to buy another, by 
   };
   expect(go('routine', 3)).toEqual([95, 1]); expect(go('human', 3)).toEqual([86, 1]);
 });
+test('whoever gets what they ordered into their hands does not go on to pay another seller for it', () => {
+  const go = (driver: 'routine' | 'human', other = false) => {
+    const s = marketWorld(); s.rules.buildings.hut = { ...s.rules.buildings.house! }; s.tick = 36_000; s.weather = { kind: 'clear', untilTick: 1e9 }; const c = s.characters.c1!; give(s, 'c2', 'tool', 1); give(s, 'c3', 'tool', 1); give(s, 'c3', 'stone', 1);
+    act(s, 'c1', { type: 'post_offer', side: 'buy', item: 'tool', qty: 1, unitPrice: 5 }); const order = Object.keys(s.offers)[0]!; for (const item of ['tool', 'stone']) act(s, 'c3', { type: 'post_offer', side: 'sell', item, qty: 1, unitPrice: 9 }); act(s, 'c2', { type: 'move', to: { x: 6, y: 5 } });
+    c.job = 'woodcutter'; const sale = Object.values(s.offers).find(o => o.side === 'sell' && o.item === (other ? 'stone' : 'tool'))!.id; applyTick(s, [plan('c2', { type: 'take_offer', offerId: order, qty: 1 })]); run(s, 4); applyTick(s, [plan('c1', { type: 'take_offer', offerId: sale, qty: 1 })]); c.driver = driver; expect(c.current).toMatchObject({ phase: 'doing' });
+    const before = c.coins, e = run(s, 40); expect(e.find(x => x.type === 'item_sold' && x.actorId === 'c2')).toBeDefined(); expect(e.some(x => x.type === 'action_failed' && x.actorId === 'c1')).toBe(false); expect(audit(s)).toEqual([]); return [before - c.coins, countItem(s, C('c1'), 'tool')];
+  };
+  expect(go('routine')).toEqual([0, 1]); expect(go('routine', true)).toEqual([9, 1]); expect(go('human')).toEqual([9, 2]);
+});

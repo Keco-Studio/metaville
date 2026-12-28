@@ -1,14 +1,17 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test as base, type Page } from '@playwright/test';
 
+/** One that nobody has. With fixed numbers, two runs at once visited each other's towns. */
+const freePort = (): Promise<number> => new Promise((done, no) => { const s = createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address() as AddressInfo; s.close(() => done(port)); }); });
 export type Town = { at: string; link(email: string): string };
 export const test = base.extend<{ town: Town; /** Neighbours, a bush and a market with offers wait for whoever arrives. */ busy: boolean }>({
   busy: [false, { option: true }],
-  town: async ({ busy }, use, info) => {
-    const port = 8850 + info.parallelIndex, dir = mkdtempSync(join(tmpdir(), 'metaville-join-')), mails = join(dir, 'mails'), at = `http://127.0.0.1:${port}`;
+  town: async ({ busy }, use) => {
+    const port = await freePort(), dir = mkdtempSync(join(tmpdir(), 'metaville-join-')), mails = join(dir, 'mails'), at = `http://127.0.0.1:${port}`;
     const server = spawn(process.execPath, ['--import', 'tsx', 'packages/web/e2e/town-to-join.ts'], { stdio: 'ignore', env: { ...process.env, METAVILLE_PORT: String(port), METAVILLE_DB: join(dir, 'world.db'), METAVILLE_BILLING_DB: join(dir, 'billing.db'), MAILS: mails, BUSY: busy ? '1' : '' } });
     await expect(async () => { expect((await fetch(at)).status).toBe(200); }).toPass({ timeout: 20_000 });
     await use({ at, link: email => /http\S+/.exec(readFileSync(mails, 'utf8').trim().split('\n').map(l => JSON.parse(l) as { to: string; text: string }).findLast(m => m.to === email)!.text)![0] });
