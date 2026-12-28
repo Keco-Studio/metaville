@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { AdminSettings } from './admin';
@@ -25,7 +26,7 @@ if (alone()) process.exit(1);
 const server = await startServer({
   port,
   dbPath,
-  seed: Number(env.METAVILLE_SEED ?? 1),
+  seed: env.METAVILLE_SEED ? Number(env.METAVILLE_SEED) : randomInt(1, 0x80000000),
   land,
   residents: env.METAVILLE_RESIDENTS === '25' ? 25 : 11,
   ...(minds ? { minds } : {}),

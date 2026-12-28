@@ -48,8 +48,9 @@ export class Director {
     }
     if (present && stay < STAY) return present;
     let best: Character | undefined, most = -Infinity;
-    for (const c of people) if (c !== present) { const n = this.score(s, c, people); if (n > most) { most = n; best = c; } }
-    if (!present || !best) return best ?? present;
+    // Don't cut to someone already on their way out of the valley.
+    for (const c of people) if (c !== present && (!c.visit || c.visit.until - s.tick >= STAY)) { const n = this.score(s, c, people); if (n > most) { most = n; best = c; } }
+    if (!present || !best) return best ?? present ?? people[0];
     const mine = this.score(s, present, people);
     return most > (stay >= LONG ? mine : Math.max(mine, mine * CLEARLY)) ? best : present;
   }
@@ -105,6 +106,7 @@ export class Director {
       isNight(s.tick) && Object.values(s.characters).every(x => x.status === 'asleep') ? asleep(s.tick) : '',
       c.status === 'collapsed' ? `${c.name} has collapsed` : '',
       n?.law ? fresh : '',
+      c.visit && c.visit.until <= s.tick ? `${c.name} is heading back to the pass` : '',
       c.needs.health < WEAK ? `${c.name} is very weak` : '',
       c.needs.fed < HUNGRY ? `${c.name} is hungry and has ${coins(c.coins)}` : '',
       fresh,

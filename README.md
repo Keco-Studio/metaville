@@ -17,16 +17,22 @@ npm run dev
 
 Open http://127.0.0.1:5173. Ctrl+C saves the world and stops it; the next start carries on from there.
 
-To start a fresh world, stop the server and delete the `data` folder.
+To try a new village without changing a saved town, stop the server and use a new database filename.
+For example, run `METAVILLE_DB=data/brook.db npm run dev`. The server prints the seed it chose.
+The same seed, starting population and land setting reproduce the same founding households and landscape.
+
+Travellers come through the passes in daylight, seek out locals and leave on foot. A working inn
+draws later visitors. They appear as visiting in the People list and use no separate AI calls.
+The dirt trails between huts are trampled grass. They grant no movement benefits or construction rights.
 
 If the server says the world has stopped and it happens again after a restart, `npm run recover` takes the
 world back to just before the last rule change. A full copy of the broken world is kept beside it.
 
 | Setting | Default | |
 |---|---|---|
-| `METAVILLE_RESIDENTS` | 10 | 10 or 25, for a new world |
+| `METAVILLE_RESIDENTS` | 11 | 11 or 25, for a new world |
 | `METAVILLE_LAND` | `wild` | How a new world begins. `wild`: everyone has a hut and a plot, and builds the rest. `settled`: the town is there already |
-| `METAVILLE_SEED` | 1 | A different number gives a different map |
+| `METAVILLE_SEED` | random | Set a number for a repeatable new town. Seed 1 keeps the original cast |
 | `METAVILLE_PORT` | 8797 | The world server |
 | `METAVILLE_DB` | `data/world.db` | Where the world is saved |
 

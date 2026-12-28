@@ -1,6 +1,6 @@
 import { FALL, RISE, plan } from './angle';
 import { EDGE, masonry, place, shape, slab, type Painted, type To } from './buildings';
-import { P, Sprite, at, cl, fl, hash, noise, type Ramp } from './pixels';
+import { P, Sprite, at, cl, fl, hash, noise, ramp, type Ramp } from './pixels';
 
 // What stands on a piece of ground while somebody is building there: marked out, then a foundation,
 // the frame, the walls, and the roof. And the hut of sticks and straw that everyone begins with.
@@ -83,13 +83,21 @@ function walls(s: Sprite, to: To, W: number, D: number, eaves: number, ridge: nu
   }
 }
 
+const THATCH = [
+  P.hay, ramp('#633828', '#975235', '#c6783f', '#df9554', '#f3bd71', '#ffdfa6'),
+  ramp('#513a2e', '#806136', '#ab8945', '#ceb35c', '#ebcf84', '#fff2ba'),
+  ramp('#543934', '#884f38', '#ae7450', '#d9a375', '#edc98c', '#fff2ba'),
+];
+
 /** Sticks leaned together under a thick coat of straw: just room to lie down. */
 export function hut(w: number, h: number, seed: number, snow: boolean, open = false): Painted & { bed: [number, number]; floor: [number, number][] } {
-  const { front, side } = plan(w, h), W = fl(front * 0.6), D = fl(side * 0.78), high = 62, over = 6;
+  const roof = THATCH[fl(hash(seed, 7, 1) * THATCH.length)]!, cloth = [P.red, P.blue, P.teal, P.violet][fl(hash(seed, 4, 33) * 4)]!;
+  const { front, side } = plan(w, h), W = fl(front * (0.6 + hash(seed, 1) * 0.18)), D = fl(side * 0.8);
+  const eaves = 10 + fl(hash(seed, 2) * 17), high = 56 + fl(hash(seed, 3) * 14) + eaves, over = 6;
   const cx = D + EDGE, cy = Math.ceil(W * RISE + D * FALL + high + 22), s = new Sprite(W + D + EDGE * 2, cy + 26), to = place(cx, cy, D);
   earth(s, to, W, D, seed);
-  const straw = (x: number, y: number, dim: number): number[] => { const v = Math.abs(y - D / 2) + hash(fl(x / 2), 1, seed) * 4 + noise(x / 9, 2, seed) * 4, k = v % 11, c = at(P.hay, cl(0.72 - dim + (hash(fl(x), fl(v / 4), seed) - 0.5) * 0.34 - (k > 8.6 ? 0.26 : 0))); return snow && noise(x / 8, y / 6, seed) > 0.32 ? at(P.plaster, cl(0.95 - dim * 0.6)) : c; };
-  const up = (y: number): number => high * (1 - Math.abs(y - D / 2) / (D / 2 + 3));
+  const straw = (x: number, y: number, dim: number): number[] => { const v = Math.abs(y - D / 2) + hash(fl(x / 2), 1, seed) * 4 + noise(x / 9, 2, seed) * 4, k = v % 11, c = at(roof, cl(0.72 - dim + (hash(fl(x), fl(v / 4), seed) - 0.5) * 0.34 - (k > 8.6 ? 0.26 : 0))); return snow && noise(x / 8, y / 6, seed) > 0.32 ? at(P.plaster, cl(0.95 - dim * 0.6)) : c; };
+  const up = (y: number): number => eaves + (high - eaves) * (1 - Math.abs(y - D / 2) / (D / 2 + 3));
   const bx = fl(W * 0.42), bw = 30, bd = Math.max(20, fl(D * 0.7)), by = fl((D - bd) / 2);
   if (open) {
     // Seen with the near side lifted off: the far end closed with straw, trodden earth, and a bed of straw with a blanket.
@@ -103,10 +111,32 @@ export function hut(w: number, h: number, seed: number, snow: boolean, open = fa
   if (open) {
     for (let y = 0; y < bd; y += 0.5) for (let x = -3; x < bw + 3; x += 0.5) for (const z of [0, 2, 4]) { if (noise(x / 3, y / 3, seed + z) < 0.24 && (x < 2 || y < 2 || x > bw - 2 || y > bd - 2)) continue; const [X, Y] = to(bx + x, by + y, z); s.px(fl(X), fl(Y), at(P.hay, cl(0.5 + z * 0.06 + (hash(fl(x), fl(y / 3), seed) - 0.5) * 0.4))); }
     slab(s, to, bx, by + fl(bd * 0.34), 4, bw, fl(bd * 0.6), 5, P.wood); slab(s, to, bx + 4, by + 2, 4, 22, 9, 5, P.hay);
-  } else slope(() => false);
-  for (const y of [-2, D + 2]) pole(s, to, [-over, D / 2, high + 7], [-over, y, 0], 4);
+  } else {
+    // Woven panels around the entrance and a lintel under the peak.
+    const left = fl(D / 2) - 11, right = left + 22;
+    for (let y = 0; y < D; y += 0.5) for (let z = 0; z < up(y); z++) {
+      if (y > left && y < right && z < 42) continue;
+      const [x0, y0] = to(0, y, z);
+      s.px(fl(x0), fl(y0), at(roof, cl(0.46 - (z % 5 === 0 ? 0.2 : 0) + (hash(fl(y / 3), z, seed) - 0.5) * 0.24)));
+    }
+    for (const y of [left, right]) pole(s, to, [0, y, 0], [0, y, 44], 3, P.wood, 0.18);
+    pole(s, to, [0, left - 2, 42], [0, right + 3, 42], 4);
+    for (let y = left; y <= right; y += 0.5) for (let z = 33 + Math.abs(0.5 * (y - D / 2)); z <= 42; z++) {
+      const [x0, y0] = to(-1, y, z);
+      s.px(fl(x0), fl(y0), at(cloth, cl(0.56 + Math.sin(y) * 0.18)));
+    }
+    // Wattle wall, lashed supports, and a shutter under the eaves.
+    for (let x = 0; x < W; x++) for (let z = 0; z <= eaves + 6; z++) {
+      const [x0, y0] = to(x, D, z);
+      s.px(fl(x0), fl(y0), at(P.wood, cl(0.48 - (z % 4 === 0 ? 0.19 : 0) + hash(fl(x / 5), z, seed) * 0.2)));
+    }
+    for (const x of [0, W * 0.4, W * 0.75, W - 3]) pole(s, to, [x, D, 0], [x, D, eaves + 3], 4);
+    if (eaves >= 16) for (let i = 0; i < 18; i++) pole(s, to, [W * 0.5 + i, D, 6], [W * 0.5 + i, D, eaves - 3], 1, cloth, i % 5 ? 0.24 : 0.47);
+    slope(() => false);
+  }
+  for (const y of [-2, D + 2]) pole(s, to, [-over, D / 2, high + 7], [-over, y, eaves], 4);
   pole(s, to, [-over - 5, D / 2, high + 2], [W + over + 4, D / 2, high + 2], 4);
-  for (const x of [W * 0.3, W * 0.66]) { pole(s, to, [x, D / 2, high + 4], [x, D + 2, 3], 2, P.wood, 0.1); }
+  for (const x of [W * 0.3, W * 0.66]) { pole(s, to, [x, D / 2, high + 4], [x, D + 2, eaves], 2, P.wood, 0.1); }
   // A ring of stones with a small fire, and a little firewood.
   const [X, Y] = to(W * 0.36, D + 24, 0); for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; s.ball(X + Math.cos(a) * 11, Y + Math.sin(a) * 6, 3.4, 2.8, P.stone, 0.8); }
   s.ball(X, Y, 6, 3, P.wood, 0.12); for (let i = -1; i < 2; i++) for (let j = 0; j < 9 - Math.abs(i) * 3; j++) s.rect(fl(X) + i * 3 - (j > 5 ? 0 : 1), fl(Y) - j, j > 5 ? 1 : 3, 1, j < 3 ? P.gold[4]! : P.red[3]!);
@@ -119,7 +149,10 @@ export function hut(w: number, h: number, seed: number, snow: boolean, open = fa
 /** Pegs and a string around a plot nobody has dug yet: `i` counts across and `j` down. */
 export function pegged(i: number, j: number): Sprite {
   const s = new Sprite(56, 64), y = j === 0 ? 34 : 60, peg = (x: number): void => { s.rect(x, y - 12, 3, 13, P.wood[3]!); s.rect(x, y - 12, 1, 13, P.wood[5]!); s.rect(x, y - 13, 3, 2, P.red[3]!); };
-  s.rect(4, y - 9, 48, 1, P.plaster[3]!);
+  for (let k = 0; k < 48; k++) {
+    const sag = Math.round(Math.sin(((i + 2) * 48 + k) / 240 * Math.PI) * 5);
+    s.px(4 + k, y - 10 + sag, P.hay[4]!); s.px(4 + k, y - 9 + sag, P.wood[3]!);
+  }
   if (i === -2) peg(4); if (i === 2) peg(49);
   return s;
 }

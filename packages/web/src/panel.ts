@@ -46,7 +46,7 @@ export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): s
     case 'repaired': return `${a} repaired a ${pretty(d.kind)}`;
     case 'befriended': return `${a} made friends with a ${pretty(d.species)}`;
     case 'character_collapsed': return `${a} collapsed`;
-    case 'arrived': return `${d.name} has come to live in town`;
+    case 'arrived': return d.visiting ? `${d.name}, a visiting ${d.visiting}, has arrived` : `${d.name} has come to live in town`;
     case 'left': return `${d.name} has left town`;
     case 'lodged': return `${a} has gone to rest at the inn`;
     case 'woke_up': return `${a} is up and about again`;
@@ -138,7 +138,7 @@ export function showDeciding(m: Extract<ServerMessage, { t: 'laws' }>, tick: num
 
 export function showPeople(people: CharacterView[], pick: (id: Id) => void): void {
   $('people').replaceChildren(...people.map(p => {
-    const li = el('li'), b = el('button', p.name) as HTMLButtonElement;
+    const li = el('li'), b = el('button', p.visiting ? `${p.name} · visiting` : p.name) as HTMLButtonElement;
     b.type = 'button'; b.dataset.id = p.id; b.onclick = () => pick(p.id);
     li.append(b);
     return li;

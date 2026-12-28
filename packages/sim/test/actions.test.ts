@@ -222,11 +222,12 @@ test('when walking is forbidden, people stop where they are', () => {
   const rules = structuredClone(s.rules); rules.actions.move.enabled = false; applyTick(s, [{ kind: 'set_rules', rules }]); const at = { ...s.characters.c1!.pos }; run(s, 30);
   expect(s.characters.c1!.pos).toEqual(at); expect(s.characters.c1!.lastError).toBe('not_enabled');
 });
-test('with walking free, as today, a week of routine is unchanged', () => {
+test('a week of free walking in the seeded valley, including visitors, replays exactly', () => {
   const s = createWorld(1, 10); for (let i = 0; i < 7 * TICKS_PER_DAY; i++) applyTick(s, []);
   const { weather, season, disasters, lastDisaster, ...rest } = s; void [weather, season, disasters, lastDisaster];
   for (const c of Object.values(s.characters) as Partial<Character>[]) { delete c.lodged; delete c.joined; }
-  expect(hashState(rest as typeof s)).toBe('133e3fedf2123f');
+  // Baseline includes the new coastline, home placements and daylight travel schedule.
+  expect(hashState(rest as typeof s)).toBe('e2a35c4c55690');
 });
 test('a walk to a building ends beside it, not in a failure', () => {
   const s = createWorld(1, 10), c = Object.values(s.characters)[0]!;

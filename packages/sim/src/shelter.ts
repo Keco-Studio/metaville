@@ -18,8 +18,14 @@ const at = (s: WorldState, p: Pos, b: Building): boolean => distance(p, footprin
 /** Whether an inn is full without them, counting whoever is on the way there and not whoever is on the way out. A home always has room. */
 function full(s: WorldState, ch: Character, b: Building): boolean {
   if (b.kind !== 'inn') return false;
-  const bound = (c: Character): Pos => [c.current?.action, ...c.plan].reduce<Pos>((p, a) => (a?.type === 'move' ? a.to : p), c.pos);
-  return Object.values(s.characters).filter(c => c.id !== ch.id && c.status === 'awake' && at(s, bound(c), b)).length >= PLACES;
+  let seats = PLACES;
+  for (const c of Object.values(s.characters)) {
+    if (c.id === ch.id || c.status !== 'awake') continue;
+    let to = c.current?.action.type === 'move' ? c.current.action.to : c.pos;
+    for (const a of c.plan) if (a.type === 'move') to = a.to;
+    if (at(s, to, b) && --seats === 0) return true;
+  }
+  return false;
 }
 
 /** Whoever stands there of an evening is in the inn, so nobody goes there only for a stroll. */

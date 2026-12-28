@@ -300,9 +300,9 @@ function wanted(c: Character): Id | null {
 /** Those calling after somebody, looked up once a tick: mostly there are none. */
 const callers = new WeakMap<WorldState, { tick: number; who: Character[] }>();
 /** Someone close by who wants a word. Those who are after somebody themselves wait only for a lower id, so that no ring of people stands waiting. */
-function caller(s: WorldState, ch: Character): Character | undefined {
+function caller(s: WorldState, ch: Character, people: Character[]): Character | undefined {
   let now = callers.get(s);
-  if (now?.tick !== s.tick) { const who: Character[] = []; for (const id in s.characters) { const c = s.characters[id]!; if (wanted(c) !== null) who.push(c); } callers.set(s, now = { tick: s.tick, who }); }
+  if (now?.tick !== s.tick) { const who: Character[] = []; for (const c of people) if (wanted(c) !== null) who.push(c); callers.set(s, now = { tick: s.tick, who }); }
   if (now.who.length === 0 || ch.driver === 'human') return undefined;
   const a = ch.current?.action, busy = a?.type === 'talk' || a?.type === 'give' || a?.type === 'trade';
   return now.who.find(c => c !== ch && wanted(c) === ch.id && distance(ch.pos, tile(c.pos)) <= EARSHOT && (!busy || c.id < ch.id));
@@ -337,7 +337,7 @@ export function interrupt(ch: Character): void {
   if (ch.status === 'asleep') ch.status = 'awake';
 }
 
-export function advance(s: WorldState, events: WorldEvent[], ch: Character): void {
+export function advance(s: WorldState, events: WorldEvent[], ch: Character, people: Character[]): void {
   if (ch.status === 'collapsed' || ch.lodged) return;
   if (!ch.current) {
     const action = ch.plan.shift();
@@ -351,7 +351,7 @@ export function advance(s: WorldState, events: WorldEvent[], ch: Character): voi
   if (!s.rules.actions[cur.action.type].enabled) return fail(s, events, ch, 'not_enabled', cur.action);
   if (--cur.ticksLeft > 0) return;
   if (cur.phase === 'doing') return complete(s, events, ch, cur.action);
-  const calling = caller(s, ch);
+  const calling = caller(s, ch, people);
   if (calling) { lookAt(ch, tile(calling.pos)); cur.ticksLeft = 1; return; }
   const next = cur.path[0];
   if (!next || !isWalkable(s, next)) return approach(s, events, ch);

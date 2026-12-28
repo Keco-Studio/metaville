@@ -10,7 +10,7 @@ export function characterView(s: WorldState, c: Character): CharacterView {
     spot = site && 'node' in site ? site.node : a?.type === 'gather' ? own(s.nodes, a.targetId) : undefined,
     place = home ?? shelterOf(s, c) ?? shop?.building ?? (recipe?.building && a?.type === 'craft' ? own(s.buildings, a.targetId) : a?.type === 'eat' ? Object.values(s.buildings).find(b => b.kind === 'inn' && distance(c.pos, footprint(s.rules, b)) <= 1) : undefined);
   const idle = pastime(s, c);
-  return { id: c.id, name: c.name, look: c.look, pos: c.pos,
+  return { id: c.id, name: c.name, look: c.look, pos: c.pos, ...(c.visit ? { visiting: true as const } : {}),
     // Right on top of it they turn to whoever is watching, or their back would hide the work.
     facing: spot && distance(c.pos, tile(spot.pos)) === 0 ? 'down' : idle?.facing ?? c.facing, status: c.status, driver: c.driver, job: c.job, thought: c.thought, doing: (c.current && idle?.doing) || doing(s, c),
     ...(place && distance(c.pos, footprint(s.rules, place)) <= 1 ? { indoors: place.id } : {}),

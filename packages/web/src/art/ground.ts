@@ -1,5 +1,6 @@
 import { TERRAINS, type Season, type Terrain } from '@metaville/shared';
 import { TH, TW } from './angle';
+import { rim, type Footways } from './footways';
 import { blossom } from './nature';
 import { P, at, blend, cells, cl, fl, hash, noise, rgb, type RGB, type Ramp } from './pixels';
 import { GREENS, SNOW } from './season';
@@ -84,8 +85,8 @@ const shove = (): Int8Array => wobble ??= Int8Array.from({ length: N * N * 2 }, 
 export class Land {
   private readonly ids: Uint8Array;
   private readonly plain: Uint8Array;
-  constructor(terrain: Terrain[], readonly w: number, readonly h: number) {
-    this.ids = Uint8Array.from(terrain, t => ID[t]);
+  constructor(terrain: Terrain[], readonly w: number, readonly h: number, private readonly wear?: Footways) {
+    this.ids = Uint8Array.from(terrain, (t, k) => ID[t === 'wall' ? rim(terrain, w, h, k % w, fl(k / w)) : t]);
     this.plain = Uint8Array.from(terrain, (_, k) => {
       const x = k % w, y = fl(k / w);
       for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) if (this.tile(x + i, y + j) !== this.ids[k]) return 0;
@@ -133,6 +134,14 @@ export class Land {
       let c: RGB = [d[m], d[m + 1], d[m + 2]];
       const broad = noise(wx / 150, wy / 120, 61) + (hash(wx, wy, 62) - 0.5) * 0.08;
       if (broad < 0.36) c = blend(c, violet, 0.1); else if (broad > 0.66) c = blend(c, glare, 0.1);
+      if (this.wear && (id === ID.grass || id === ID.tall_grass)) {
+        const offset = ((wy & 255) * N + (wx & 255)) * 2;
+        const worn = this.wear.at((wx + push[offset] * 0.7) / TW, (wy + push[offset + 1] * 0.7) / TH);
+        if (worn > 0) {
+          const fleck = hash(wx, wy, 201), dust = at(P.dirt, cl(0.51 + (broad - 0.5) * 0.36 + (fleck - 0.5) * 0.46));
+          c = blend(c, season === 'winter' ? blend(dust, SNOW, 0.68) : dust, cl(worn * 1.16 - (fleck < 0.08 ? 0.34 : 0.06)));
+        }
+      }
       const above = kinds[q - 4 * SIZE], below = kinds[q + 2 * SIZE];
       if (!LUSH.has(id)) { if (LUSH.has(above)) c = blend(c, violet, LUSH.has(kinds[q - 2 * SIZE]) ? 0.42 : 0.24); }
       else if (!LUSH.has(below)) c = leaf[LUSH.has(kinds[q + SIZE]!) ? 2 : 1]!;
@@ -152,6 +161,7 @@ export class Land {
       const drift = noise(i / 4.2, j / 3.6, 71), n = season === 'winter' ? 0 : id === ID.forest || id === ID.wall ? 1 : id === ID.hill ? 1 : drift > 0.6 - more ? 6 : drift > 0.5 - more ? 2 : 0;
       for (let k = 0; k < n; k++) {
         const x = i * T + hash(i * 31 + k, j, 72) * T, y = j * T + hash(i * 31 + k, j, 73) * T, f = petals[fl(noise(i / 7, j / 6, 74) * 5 + hash(i, j * 9 + k, 75) * 1.5) % 5];
+        if (this.wear && this.wear.at(x / TW, y / TH) > 0.35) continue;
         if (season !== 'autumn') { px(x, y + 2, leaf[1]!); px(x, y + 3, leaf[1]!); px(x + 1, y + 3, leaf[1]!); }
         if (season !== 'autumn' && hash(i + k, j, 76) < 0.4) blossom({ px }, x, y, f); else { const c = rgb(f[0]); for (const [a, b] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) px(x + a, y + b, c); px(x, y, rgb(f[1])); }
       }

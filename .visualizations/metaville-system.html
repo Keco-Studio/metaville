@@ -1,0 +1,272 @@
+<section id="metaville-guide" aria-labelledby="mv-guide-title">
+  <svg class="mv-symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="mv-person" viewBox="0 0 32 32"><circle cx="16" cy="9" r="4"/><path d="M7 27v-3a9 9 0 0 1 18 0v3ZM4 16h4m16 0h4M6 14v4m20-4v4"/></symbol>
+    <symbol id="mv-law" viewBox="0 0 32 32"><path d="M7 4h13l5 5v19H7Zm13 0v6h5M11 14h10m-10 5h10m-10 5h6"/></symbol>
+    <symbol id="mv-control" viewBox="0 0 32 32"><path d="M10 11h12c3 0 5 3 6 6l1 5a3 3 0 0 1-5 3l-4-4h-8l-4 4a3 3 0 0 1-5-3l1-5c1-3 3-6 6-6Z M9 16h6m-3-3v6m9-3h1m3 2h1"/></symbol>
+    <symbol id="mv-tick" viewBox="0 0 32 32"><path d="M26 12a11 11 0 0 0-19-4L4 12m0-6v6h6m-4 8a11 11 0 0 0 19 4l3-4m0 6v-6h-6m-6-10v6l4 2"/></symbol>
+    <symbol id="mv-db" viewBox="0 0 32 32"><ellipse cx="16" cy="7" rx="10" ry="4"/><path d="M6 7v17c0 2 5 4 10 4s10-2 10-4V7M6 13c0 2 5 4 10 4s10-2 10-4M6 18c0 2 5 4 10 4s10-2 10-4"/></symbol>
+    <symbol id="mv-watch" viewBox="0 0 32 32"><rect x="3" y="5" width="26" height="20" rx="2"/><path d="M12 29h8m-4-4v4m-7-10 4-4 3 2 6-6m-4 0h4v4"/></symbol>
+    <symbol id="mv-coin" viewBox="0 0 32 32"><circle cx="16" cy="16" r="11"/><path d="M16 8v16m4-13h-6a3 3 0 0 0 0 6h4a3 3 0 0 1 0 6h-6"/></symbol>
+    <symbol id="mv-box" viewBox="0 0 32 32"><path d="m16 3 12 6v14l-12 6-12-6V9Zm0 13 12-7M4 9l12 7v13M10 6l12 7v5"/></symbol>
+    <symbol id="mv-clock" viewBox="0 0 32 32"><circle cx="16" cy="16" r="11"/><path d="M16 9v7l4 3"/></symbol>
+    <symbol id="mv-check" viewBox="0 0 32 32"><path d="M16 3 27 7v9c0 6-5 10-11 13-6-3-11-7-11-13V7Zm-5 13 4 4 6-8"/></symbol>
+    <symbol id="mv-link" viewBox="0 0 32 32"><path d="m11 18 10-10a5 5 0 0 1 7 7l-5 5a5 5 0 0 1-7 0m5-6L11 24a5 5 0 0 1-7-7l5-5a5 5 0 0 1 7 0"/></symbol>
+    <symbol id="mv-test" viewBox="0 0 32 32"><path d="M11 4h10m-8 0v9l-7 11a3 3 0 0 0 3 4h14a3 3 0 0 0 3-4l-7-11V4m-9 15h12m-8 4v1m5-1v1"/></symbol>
+    <symbol id="mv-arrow" viewBox="0 0 24 16"><path d="M1 8h20m-6-6 6 6-6 6"/></symbol>
+  </svg>
+
+  <header class="mv-header">
+    <p class="mv-eyebrow">Architecture</p>
+    <h2 id="mv-guide-title">How Metaville works</h2>
+  </header>
+
+  <figure class="mv-system" aria-label="Character minds, the world mind and players send inputs to the world loop. The loop applies shared simulation rules, saves to SQLite and publishes public updates to browsers.">
+    <div class="mv-drivers">
+      <div class="mv-node mv-character">
+        <svg class="mv-icon" aria-hidden="true"><use href="#mv-person"/></svg>
+        <div><strong>Character minds</strong><small>DeepSeek plans or routine behavior</small></div>
+      </div>
+      <div class="mv-node mv-world">
+        <svg class="mv-icon" aria-hidden="true"><use href="#mv-law"/></svg>
+        <div><strong>World mind</strong><small>DeepSeek proposals and law trials</small></div>
+      </div>
+      <div class="mv-node mv-player">
+        <svg class="mv-icon" aria-hidden="true"><use href="#mv-control"/></svg>
+        <div><strong>Players &amp; admin</strong><small>Session-checked commands</small></div>
+      </div>
+    </div>
+    <div class="mv-bus" aria-hidden="true">
+      <div class="mv-bus-legs"><i></i><i></i><i></i></div>
+      <div class="mv-bus-caption">Queued inputs</div>
+    </div>
+    <div class="mv-node mv-engine">
+      <svg class="mv-icon" aria-hidden="true"><use href="#mv-tick"/></svg>
+      <div><strong>World loop</strong><small>Applies shared rules and advances the town</small></div>
+      <span class="mv-rate">5 ticks / second</span>
+    </div>
+    <div class="mv-output" aria-hidden="true"><i></i><i></i></div>
+    <div class="mv-readers">
+      <div class="mv-node">
+        <svg class="mv-icon" aria-hidden="true"><use href="#mv-db"/></svg>
+        <div><strong>SQLite world store</strong><small>Snapshots, inputs, events and memories</small></div>
+      </div>
+      <div class="mv-node">
+        <svg class="mv-icon" aria-hidden="true"><use href="#mv-watch"/></svg>
+        <div><strong>Browser</strong><small>Live WebSocket updates and HTTP history</small></div>
+      </div>
+    </div>
+    <figcaption class="mv-note"><svg class="mv-icon" aria-hidden="true"><use href="#mv-coin"/></svg>AI reservations and usage are kept in a separate billing database.</figcaption>
+  </figure>
+
+  <div class="mv-explore">
+    <div class="mv-explore-header">
+      <label class="form-label">Follow a flow
+        <select class="form-select" id="mv-route">
+          <option value="trade">A character trades</option>
+          <option value="law">A law takes effect</option>
+          <option value="join">A player joins</option>
+          <option value="handover">A player takes control</option>
+          <option value="watch">A viewer catches up</option>
+          <option value="restore">The server recovers</option>
+        </select>
+      </label>
+    </div>
+    <div id="mv-journey" class="mv-character" aria-live="polite" aria-atomic="true">
+      <ol class="mv-flow" aria-label="A character trades">
+        <li><svg class="mv-icon" aria-hidden="true"><use href="#mv-person"/></svg><div><strong>Observe</strong><small>Needs, inventory, offers and memory</small></div></li>
+        <li><svg class="mv-icon" aria-hidden="true"><use href="#mv-coin"/></svg><div><strong>Request a plan</strong><small>Reserve the estimated maximum cost</small></div></li>
+        <li><svg class="mv-icon" aria-hidden="true"><use href="#mv-check"/></svg><div><strong>Check the offer</strong><small>The simulation applies market rules</small></div></li>
+        <li><svg class="mv-icon" aria-hidden="true"><use href="#mv-box"/></svg><div><strong>Move goods &amp; coins</strong><small>Record the sale and applicable tax</small></div></li>
+      </ol>
+      <div class="mv-detail"><strong>Live review example</strong><span>The agent bought flour for 2 coins. When the model is unavailable, routine behavior keeps the character moving.</span></div>
+    </div>
+  </div>
+
+  <style>
+    #metaville-guide {
+      --mv-character:var(--viz-series-1,var(--blue));
+      --mv-world:var(--viz-series-2,var(--orange));
+      --mv-player:var(--viz-series-3,var(--green));
+      --mv-neutral:var(--muted-foreground);
+      --mv-edge:color-mix(in srgb,var(--foreground) 20%,var(--background));
+      --mv-rule:color-mix(in srgb,var(--foreground) 38%,var(--background));
+      box-sizing:border-box; container-type:inline-size; width:100%; color:var(--foreground);
+      font-size:var(--font-size-base,14px); line-height:1.42;
+    }
+    #metaville-guide * {box-sizing:border-box}
+    #metaville-guide .mv-symbols {position:absolute;width:0;height:0;overflow:hidden}
+    #metaville-guide .mv-header {padding:0 96px 1.2em 0}
+    #metaville-guide .mv-eyebrow {margin:0 0 .32em;color:var(--muted-foreground);font-size:.84em}
+    #metaville-guide h2 {margin:0;line-height:1.12;font-size:1.65em;font-weight:650;letter-spacing:-.028em}
+    #metaville-guide .mv-system {margin:0}
+    #metaville-guide .mv-character {--mv-tone:var(--mv-character)}
+    #metaville-guide .mv-world {--mv-tone:var(--mv-world)}
+    #metaville-guide .mv-player {--mv-tone:var(--mv-player)}
+    #metaville-guide .mv-drivers,#metaville-guide .mv-readers {display:grid;gap:10px;grid-template-columns:repeat(3,minmax(0,1fr))}
+    #metaville-guide .mv-readers {grid-template-columns:repeat(2,minmax(0,1fr))}
+    #metaville-guide .mv-node {min-width:0;display:flex;align-items:center;gap:10px;padding:11px 10px;border:1px solid var(--mv-edge);border-radius:8px;background:color-mix(in srgb,var(--mv-tone,var(--mv-neutral)) 6%,var(--background))}
+    #metaville-guide .mv-icon {display:block;flex:none;width:25px;height:25px;color:color-mix(in srgb,var(--mv-tone,var(--foreground)) 64%,var(--foreground));stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;fill:none}
+    #metaville-guide strong {display:block;font-size:1em;font-weight:650;line-height:1.25}
+    #metaville-guide small {display:block;margin-top:4px;font-size:.88em;color:var(--muted-foreground)}
+    #metaville-guide .mv-bus {height:49px;position:relative;display:grid;justify-items:center}
+    #metaville-guide .mv-bus-legs {height:16px;position:absolute;left:16.67%;right:16.67%;display:flex;justify-content:space-between;border-bottom:1px solid var(--mv-rule)}
+    #metaville-guide .mv-bus-legs i {display:block;width:1px;height:100%;background:var(--mv-rule)}
+    #metaville-guide .mv-bus-caption {position:absolute;top:18px;padding:0 8px;background:var(--background);font-size:.81em;color:var(--muted-foreground)}
+    #metaville-guide .mv-bus::after {content:"";width:7px;height:7px;position:absolute;bottom:5px;border-right:1px solid var(--mv-rule);border-bottom:1px solid var(--mv-rule);transform:rotate(45deg)}
+    #metaville-guide .mv-engine {--mv-tone:var(--primary);padding:13px;gap:13px;width:100%;border-color:color-mix(in srgb,var(--foreground) 40%,var(--background));background:color-mix(in srgb,var(--primary) 9%,var(--background))}
+    #metaville-guide .mv-engine .mv-icon {width:30px;height:30px}
+    #metaville-guide .mv-engine strong {font-size:1.12em}
+    #metaville-guide .mv-rate {margin-left:auto;white-space:nowrap;color:var(--muted-foreground);font-size:.85em;font-variant-numeric:tabular-nums}
+    #metaville-guide .mv-output {height:30px;position:relative;display:flex;justify-content:space-between;padding-top:12px;margin:0 25%;background:linear-gradient(var(--mv-rule),var(--mv-rule)) center 0/1px 12px no-repeat}
+    #metaville-guide .mv-output::before {content:"";position:absolute;inset:12px .5px auto;border-top:1px solid var(--mv-rule)}
+    #metaville-guide .mv-output i {position:relative;background:var(--mv-rule);width:1px;height:12px}
+    #metaville-guide .mv-output i::after {content:"";position:absolute;left:-2.5px;bottom:0;width:6px;height:6px;border-right:1px solid var(--mv-rule);border-bottom:1px solid var(--mv-rule);transform:rotate(45deg)}
+    #metaville-guide .mv-note {display:flex;gap:7px;align-items:center;color:var(--muted-foreground);font-size:.85em;margin:10px 0 0}
+    #metaville-guide .mv-note .mv-icon {width:17px;height:17px}
+    #metaville-guide .mv-explore {margin-top:20px;padding-top:15px;border-top:1px solid var(--mv-edge)}
+    #metaville-guide .mv-explore-header {display:flex;margin-bottom:14px}
+    #metaville-guide .mv-flow {padding:0;margin:0;list-style:none;display:grid;grid-template-columns:repeat(var(--mv-count,4),minmax(0,1fr));gap:21px}
+    #metaville-guide .mv-flow li {position:relative;min-width:0;padding:11px 10px 10px;background:color-mix(in srgb,var(--mv-tone,var(--mv-neutral)) 7%,var(--background));border-radius:7px;border-top:2px solid color-mix(in srgb,var(--mv-tone,var(--mv-neutral)) 68%,var(--background))}
+    #metaville-guide .mv-flow li > .mv-icon {margin-bottom:10px}
+    #metaville-guide .mv-flow li:not(:last-child)::before {content:"";position:absolute;top:25px;left:calc(100% + 3px);width:14px;border-top:1px solid var(--mv-rule)}
+    #metaville-guide .mv-flow li:not(:last-child)::after {content:"";position:absolute;top:22px;left:calc(100% + 11px);width:6px;height:6px;border-top:1px solid var(--mv-rule);border-right:1px solid var(--mv-rule);transform:rotate(45deg)}
+    #metaville-guide .mv-detail {min-width:0;display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 9px;margin-top:13px;font-size:.88em;color:var(--muted-foreground)}
+    #metaville-guide .mv-detail strong {color:var(--foreground)}
+    @container (max-width:570px) {
+      #metaville-guide .mv-drivers .mv-node {display:grid;align-content:start}
+      #metaville-guide .mv-drivers .mv-node .mv-icon {width:21px;height:21px}
+      #metaville-guide .mv-drivers,#metaville-guide .mv-readers {gap:7px}
+      #metaville-guide .mv-node {padding:8px}
+      #metaville-guide .mv-flow {grid-template-columns:minmax(0,1fr);gap:14px}
+      #metaville-guide .mv-flow li {display:flex;align-items:center;gap:11px;border-top:0;border-left:2px solid color-mix(in srgb,var(--mv-tone,var(--mv-neutral)) 68%,var(--background))}
+      #metaville-guide .mv-flow li > .mv-icon {margin:0}
+      #metaville-guide .mv-flow li:not(:last-child)::before {top:100%;left:22px;width:0;height:11px;border-top:0;border-left:1px solid var(--mv-rule)}
+      #metaville-guide .mv-flow li:not(:last-child)::after {top:calc(100% + 5px);left:19.5px;border-top:0;border-right:1px solid var(--mv-rule);border-bottom:1px solid var(--mv-rule)}
+    }
+    @container (max-width:380px) {
+      #metaville-guide .mv-header {padding-right:92px}
+      #metaville-guide h2 {font-size:1.42em}
+      #metaville-guide .mv-drivers {grid-template-columns:minmax(0,1fr)}
+      #metaville-guide .mv-drivers .mv-node {display:flex}
+      #metaville-guide .mv-bus-legs {left:50%;right:auto;width:1px;border:0}
+      #metaville-guide .mv-bus-legs i:not(:first-child) {display:none}
+      #metaville-guide .mv-node > div {min-width:0}
+      #metaville-guide .mv-rate {white-space:normal;max-width:66px;text-align:right}
+      #metaville-guide .mv-readers .mv-node {display:grid;align-content:start}
+    }
+  </style>
+
+  <script>
+    (() => {
+      const root = document.getElementById('metaville-guide');
+      const selector = root.querySelector('#mv-route');
+      const panel = root.querySelector('#mv-journey');
+      const flow = panel.querySelector('.mv-flow');
+      const details = panel.querySelector('.mv-detail');
+      const namespace = 'http://www.w3.org/2000/svg';
+      const routes = {
+        trade: {
+          tone:'character',
+          nodes:[
+            ['person','Observe','Needs, inventory, offers and memory'],
+            ['coin','Request a plan','Reserve the estimated maximum cost'],
+            ['check','Check the offer','The simulation applies market rules'],
+            ['box','Move goods & coins','Record the sale and applicable tax']
+          ],
+          label:'Live review example', note:'The agent bought flour for 2 coins. When the model is unavailable, routine behavior keeps the character moving.'
+        },
+        law: {
+          tone:'world',
+          nodes:[
+            ['law','Propose','World digest informs a rule change'],
+            ['test','Compare','Worker runs two six-day simulations'],
+            ['clock','Announce','Residents can petition during notice'],
+            ['check','Decide & retest','Keep, soften or withdraw the proposal'],
+            ['tick','Apply','Enact with a passing final trial']
+          ],
+          label:'Notice', note:'Small laws get 4 real hours and major laws get 24. Weather can change immediately.'
+        },
+        join: {
+          tone:'player',
+          nodes:[
+            ['link','Sign in','Single-use email link'],
+            ['person','Create a character','Profile, goals and consent'],
+            ['coin','Set up DeepSeek','Verify the key, store it encrypted and set a cap'],
+            ['check','Enter town','Reserve an ID and admit on a world tick']
+          ],
+          label:'Owner-funded', note:'Joined characters use their own keys. Private instructions can choose among already checked public plans.'
+        },
+        handover: {
+          tone:'player',
+          nodes:[
+            ['control','Take control','One authorized session holds control'],
+            ['check','Discard old plans','Replies from before takeover are ignored'],
+            ['box','Play by hand','Same actions, costs and rules as AI'],
+            ['person','Return control','Save the player’s actions in character memory']
+          ],
+          label:'Live review example', note:'The player sold bread and made a promise. The next DeepSeek prompt included the promise.'
+        },
+        watch: {
+          tone:'character',
+          nodes:[
+            ['tick','Advance the town','The server runs its simulation ticks'],
+            ['watch','Stream the scene','The director chooses who to follow'],
+            ['person','Pin a character','Inspect inventory, plans and recent events'],
+            ['db','Catch up','Read price charts, laws and history']
+          ],
+          label:'Viewer access', note:'Watching requires no account and triggers no AI calls.'
+        },
+        restore: {
+          tone:'world',
+          nodes:[
+            ['db','Load a snapshot','Restore the most recent saved world'],
+            ['tick','Replay inputs','Rebuild the state from saved commands'],
+            ['check','Resume or rewind','Reconcile accounts and reset control sessions'],
+            ['coin','Keep billing','Spending survives rewinds']
+          ],
+          label:'Review finding', note:'A crash between saving inputs and events can leave a gap in the history even when state comes back.'
+        }
+      };
+
+      function render(key) {
+        if (!Object.hasOwn(routes,key)) return;
+        const route = routes[key];
+        selector.value = key;
+        panel.className = 'mv-' + route.tone;
+        flow.style.setProperty('--mv-count',route.nodes.length);
+        flow.setAttribute('aria-label',selector.selectedOptions[0].text);
+        flow.replaceChildren(...route.nodes.map(([icon,label,caption]) => {
+          const item = document.createElement('li');
+          const svg = document.createElementNS(namespace,'svg');
+          svg.setAttribute('class','mv-icon');
+          svg.setAttribute('aria-hidden','true');
+          const use = document.createElementNS(namespace,'use');
+          use.setAttribute('href','#mv-' + icon);
+          svg.append(use);
+          const body = document.createElement('div');
+          const name = document.createElement('strong');
+          const desc = document.createElement('small');
+          name.textContent = label;
+          desc.textContent = caption;
+          body.append(name,desc);
+          item.append(svg,body);
+          return item;
+        }));
+        details.querySelector('strong').textContent = route.label;
+        details.querySelector('span').textContent = route.note;
+      }
+
+      function load(state) {
+        const selected=state?.modelContent?.route;
+        if (selected && Object.hasOwn(routes,selected)) render(selected);
+      }
+      load(window.openai?.widgetState);
+      window.addEventListener('openai:set_globals',event => load(event.detail?.globals?.widgetState));
+      selector.addEventListener('change', () => {
+        const key = selector.value;
+        render(key);
+        window.openai?.setWidgetState?.({modelContent:{route:key},privateContent:null})?.catch(() => {});
+      });
+    })();
+  </script>
+</section>

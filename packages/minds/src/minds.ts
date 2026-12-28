@@ -78,7 +78,7 @@ export class Minds {
     const now = this.o.now(), past = Math.max(0, now - this.last), minds = new Map<Id, Mind | null>(), paces = new Map<Line, string>();
     this.last = now;
     for (const c of Object.values(s.characters)) {
-      const m = this.mind(c), mind = c.driver === 'human' || c.lodged ? null : this.o.mindOf(c.id), pace = mind && (paces.get(mind.line) ?? mind.line.pace());
+      const m = this.mind(c), mind = c.driver === 'human' || c.lodged || c.visit ? null : this.o.mindOf(c.id), pace = mind && (paces.get(mind.line) ?? mind.line.pace());
       minds.set(c.id, mind); if (mind) paces.set(mind.line, pace!);
       m.thoughts = Math.min(SAVED, m.thoughts + past / (pace === 'full' || !pace ? EARN_MS : 2 * EARN_MS));
     }

@@ -1,3 +1,4 @@
+import { Footways } from './art/footways';
 import { TICKS_PER_DAY, own, type CharacterView, type Creature, type Disaster, type Id, type Look, type Pile, type Pos, type Season, type ServerMessage, type Weather } from '@metaville/shared';
 import Phaser from 'phaser';
 import { densityFor, fitTown } from './frame';
@@ -129,11 +130,11 @@ export class TownScene extends Phaser.Scene {
     this.movers.clear(); this.things.clear(); this.chunks.clear(); this.shades.clear();
     this.opened.clear(); this.noteRooms(); this.passing = []; this.notePassing(); this.fires = [];
     this.lamps = []; this.turning = []; this.smoke = []; this.motes = []; this.pets = [];
-    const key = `${w.width} ${w.terrain.join()}`, W = w.width * TW, H = w.height * TH;
+    const key = `${w.width} ${w.terrain.join()} ${w.buildings.map(b => [b.kind, b.pos.x, b.pos.y, !!b.site]).join()}`, W = w.width * TW, H = w.height * TH;
     if (key !== this.landKey) {
       for (const k of this.painted) this.pics.drop(k);
       this.painted.clear();
-      this.land = new Land(w.terrain, w.width, w.height); this.landKey = key;
+      this.land = new Land(w.terrain, w.width, w.height, w.buildings.some(b => b.kind === 'hut') ? new Footways(w.terrain, w.width, w.height, w) : undefined); this.landKey = key;
     }
     this.waters = [false, true].map(top => this.add.tileSprite(0, 0, W, H, this.pics.water(top)).setOrigin(0).setDepth(DEPTH.water + (top ? 1 : 0)));
     this.sky = this.add.rectangle(-W, -H, W * 3, H * 3, 0xffffff).setOrigin(0).setDepth(DEPTH.sky).setBlendMode(Phaser.BlendModes.MULTIPLY);

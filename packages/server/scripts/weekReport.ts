@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { TICKS_PER_DAY, type WorldEvent } from '@metaville/shared';
-import { audit, deserialize } from '@metaville/sim';
+import { audit, deserialize, residentCount } from '@metaville/sim';
 import Database from 'better-sqlite3';
 import { billingPath, settings, type Manifest } from '../src/index';
 import { runDir } from './week';
@@ -36,7 +36,7 @@ export function readRun(dir: string, money: string): Run {
     const meta = (key: string): unknown => { const v = db.prepare('SELECT value FROM meta WHERE key = ?').pluck().get(key) as string | undefined; return v === undefined ? undefined : JSON.parse(v); }, whose = meta('run') as { run: string; phase: string } | undefined;
     if (whose?.run !== m.run || whose.phase !== m.phase) throw new Error(`The town in ${dir} belongs to another run, ${whose?.run ?? 'which it does not name'}`);
     const s = deserialize(db.prepare('SELECT body FROM snapshots ORDER BY tick DESC LIMIT 1').pluck().get() as string);
-    if (Object.keys(s.characters).length !== m.residents) throw new Error(`The town in ${dir} has ${Object.keys(s.characters).length} people instead of ${m.residents}`);
+    if (residentCount(s) !== m.residents) throw new Error(`The town in ${dir} has ${residentCount(s)} people instead of ${m.residents}`);
     const days = new Map<number, Day & { sold: Record<string, [coins: number, qty: number]>; earned: Record<string, number> }>();
     for (const { tick, body } of db.prepare(`SELECT tick, body FROM events WHERE type IN (${DONE.map(t => `'${t}'`).join()}) ORDER BY id`).iterate() as Iterable<{ tick: number; body: string }>) {
       const e = JSON.parse(body) as WorldEvent, n = Math.floor(tick / TICKS_PER_DAY) + 1; let d = days.get(n);

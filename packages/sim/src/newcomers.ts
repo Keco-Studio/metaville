@@ -6,6 +6,9 @@ import { closeOffer, closeProposal } from './market';
 import { footprint, isWalkable } from './path';
 import { beside } from './upkeep';
 
+/** The run supervisor counts permanent residents separately from visitors. */
+export const residentCount = (s: WorldState): number => Object.values(s.characters).filter(c => !c.visit).length;
+
 /** How many who were sent in can live here at once. */
 export const MOST_JOINED = 100;
 export const MOST_COINS = 50;
@@ -67,19 +70,23 @@ export function edit(ch: Character, { personality, goals }: Of<'edit_character'>
 
 /** Ends all that ties someone to the town, then takes them out of it. */
 export function leave(s: WorldState, events: WorldEvent[], ch: Character): void {
-  if (!ch.joined) return;
+  if (!ch.joined && !ch.visit) return;
   const { id } = ch, me = holderOf(ch);
   for (const o of Object.values(s.offers)) if (o.by === id) closeOffer(s, o);
   for (const p of Object.values(s.proposals)) if (p.from === id || p.to === id) closeProposal(s, p);
   if (ch.items.length > 0) {
     const pile = newId(s, 'g');
-    s.piles[pile] = { id: pile, pos: door(s), items: [], day: dayOf(s.tick) };
+    s.piles[pile] = { id: pile, pos: ch.visit ? { ...ch.pos } : door(s), items: [], day: dayOf(s.tick) };
     for (const item of new Set(ch.items.map(k => k.item))) moveItem(s, me, { kind: 'pile', id: pile }, item, countItem(s, me, item));
   }
   moveCoins(s, me, { kind: 'treasury' }, ch.coins);
   for (const x of [...Object.values(s.buildings), ...Object.values(s.nodes), ...Object.values(s.creatures)]) if (x.ownerId === id) x.ownerId = null;
   for (const l of Object.values(s.laws)) l.petitions = l.petitions.filter(p => p.by !== id);
-  delete s.characters[id];
+  // Keep a dense roster for the next day's ticks. Deleting a property in place
+  // makes enumeration costly for every subsequent action in a crowded town.
+  const { [id]: departed, ...here } = s.characters;
+  void departed;
+  s.characters = here;
   const about = (a: object): boolean => Object.values(a).includes(id);
   for (const c of Object.values(s.characters)) {
     delete c.relationships[id];

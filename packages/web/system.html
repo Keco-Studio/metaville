@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Follow an AI trade, a town law or a player handover through the Metaville simulation.">
+  <title>How Metaville Works</title>
+  <link rel="stylesheet" href="/src/system.css">
+  <script type="module" src="/src/system.ts"></script>
+</head>
+<body>
+  <svg class="icon-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="mv-person" viewBox="0 0 32 32"><circle cx="16" cy="9" r="4"/><path d="M7 27v-3a9 9 0 0 1 18 0v3ZM4 16h4m16 0h4M6 14v4m20-4v4"/></symbol>
+    <symbol id="mv-law" viewBox="0 0 32 32"><path d="M7 4h13l5 5v19H7Zm13 0v6h5M11 14h10m-10 5h10m-10 5h6"/></symbol>
+    <symbol id="mv-control" viewBox="0 0 32 32"><path d="M10 11h12c3 0 5 3 6 6l1 5a3 3 0 0 1-5 3l-4-4h-8l-4 4a3 3 0 0 1-5-3l1-5c1-3 3-6 6-6Z M9 16h6m-3-3v6m9-3h1m3 2h1"/></symbol>
+    <symbol id="mv-tick" viewBox="0 0 32 32"><path d="M26 12a11 11 0 0 0-19-4L4 12m0-6v6h6m-4 8a11 11 0 0 0 19 4l3-4m0 6v-6h-6m-6-10v6l4 2"/></symbol>
+    <symbol id="mv-db" viewBox="0 0 32 32"><ellipse cx="16" cy="7" rx="10" ry="4"/><path d="M6 7v17c0 2 5 4 10 4s10-2 10-4V7M6 13c0 2 5 4 10 4s10-2 10-4M6 18c0 2 5 4 10 4s10-2 10-4"/></symbol>
+    <symbol id="mv-watch" viewBox="0 0 32 32"><rect x="3" y="5" width="26" height="20" rx="2"/><path d="M12 29h8m-4-4v4m-7-10 4-4 3 2 6-6m-4 0h4v4"/></symbol>
+    <symbol id="mv-coin" viewBox="0 0 32 32"><circle cx="16" cy="16" r="11"/><path d="M16 8v16m4-13h-6a3 3 0 0 0 0 6h4a3 3 0 0 1 0 6h-6"/></symbol>
+    <symbol id="mv-box" viewBox="0 0 32 32"><path d="m16 3 12 6v14l-12 6-12-6V9Zm0 13 12-7M4 9l12 7v13M10 6l12 7v5"/></symbol>
+    <symbol id="mv-clock" viewBox="0 0 32 32"><circle cx="16" cy="16" r="11"/><path d="M16 9v7l4 3"/></symbol>
+    <symbol id="mv-check" viewBox="0 0 32 32"><path d="M16 3 27 7v9c0 6-5 10-11 13-6-3-11-7-11-13V7Zm-5 13 4 4 6-8"/></symbol>
+    <symbol id="mv-link" viewBox="0 0 32 32"><path d="m11 18 10-10a5 5 0 0 1 7 7l-5 5a5 5 0 0 1-7 0m5-6L11 24a5 5 0 0 1-7-7l5-5a5 5 0 0 1 7 0"/></symbol>
+    <symbol id="mv-test" viewBox="0 0 32 32"><path d="M11 4h10m-8 0v9l-7 11a3 3 0 0 0 3 4h14a3 3 0 0 0 3-4l-7-11V4m-9 15h12m-8 4v1m5-1v1"/></symbol>
+  </svg>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="/"><span aria-hidden="true">M</span> Metaville</a>
+      <nav aria-label="Page sections">
+        <a class="section-link" href="#architecture">Architecture</a>
+        <a class="section-link" href="#walkthrough">Walkthrough</a>
+        <a class="town-link" href="/">Enter town <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero wrap" aria-labelledby="page-title">
+      <div class="hero-copy">
+        <p class="eyebrow">The systems guide</p>
+        <h1 id="page-title">How Metaville works<span>.</span></h1>
+        <p class="intro">In this little town, AI residents buy, sell and make plans. Players can take over a character, and the world mind can propose new rules. Their decisions all go through the same simulation.</p>
+        <a class="button" href="#walkthrough">Follow a decision <span aria-hidden="true">↓</span></a>
+      </div>
+      <figure class="hero-picture">
+        <img src="/metaville-town.png" width="1120" height="740" alt="Mira and other residents standing between the colorful houses and shops of Metaville">
+        <figcaption><span class="caption-dot" aria-hidden="true"></span> Metaville town center</figcaption>
+      </figure>
+    </section>
+
+    <section class="architecture" id="architecture" aria-labelledby="architecture-title">
+      <div class="wrap">
+        <header class="section-heading">
+          <p class="eyebrow">Architecture</p>
+          <h2 id="architecture-title">One world, shared rules</h2>
+          <p>The server advances the town five ticks per second. It checks and applies each action against the world as it exists at that tick.</p>
+        </header>
+        <figure class="system-map" aria-labelledby="diagram-caption">
+          <div class="input-grid">
+            <article class="node character">
+              <svg class="icon" aria-hidden="true"><use href="#mv-person"/></svg>
+              <div><h3>Character minds</h3><p>DeepSeek plans or routine behavior</p></div>
+            </article>
+            <article class="node world">
+              <svg class="icon" aria-hidden="true"><use href="#mv-law"/></svg>
+              <div><h3>World mind</h3><p>Proposals and law trials</p></div>
+            </article>
+            <article class="node player">
+              <svg class="icon" aria-hidden="true"><use href="#mv-control"/></svg>
+              <div><h3>Players and admin</h3><p>Commands checked against the current session</p></div>
+            </article>
+          </div>
+          <div class="merge" aria-hidden="true"><div><i></i><i></i><i></i></div><span>Queued inputs</span></div>
+          <article class="node loop-node">
+            <svg class="icon" aria-hidden="true"><use href="#mv-tick"/></svg>
+            <div><h3>World loop</h3><p>Apply rules, move the town forward and emit events</p></div>
+            <strong class="tick-rate">5 ticks<span> per second</span></strong>
+          </article>
+          <div class="fork" aria-hidden="true"><i></i><i></i></div>
+          <div class="output-grid">
+            <article class="node">
+              <svg class="icon" aria-hidden="true"><use href="#mv-db"/></svg>
+              <div><h3>SQLite world store</h3><p>Snapshots, inputs, events and memories</p></div>
+            </article>
+            <article class="node">
+              <svg class="icon" aria-hidden="true"><use href="#mv-watch"/></svg>
+              <div><h3>Browser</h3><p>Live WebSocket updates and HTTP history</p></div>
+            </article>
+          </div>
+          <figcaption id="diagram-caption"><svg class="icon" aria-hidden="true"><use href="#mv-coin"/></svg> The server tracks AI reservations and usage in a separate billing database.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="walkthrough wrap" id="walkthrough" aria-labelledby="walkthrough-title">
+      <header class="section-heading">
+        <p class="eyebrow">Walkthrough</p>
+        <h2 id="walkthrough-title">Follow a decision</h2>
+        <p>Choose an example to see how it becomes part of the town.</p>
+      </header>
+      <div class="trace">
+        <div class="trace-choices" role="tablist" aria-label="Metaville workflows">
+          <button type="button" class="character" role="tab" id="tab-trade" aria-controls="trace-panel" aria-selected="true" data-flow="trade">
+            <svg class="icon" aria-hidden="true"><use href="#mv-box"/></svg> Trade
+          </button>
+          <button type="button" class="world" role="tab" id="tab-law" aria-controls="trace-panel" aria-selected="false" tabindex="-1" data-flow="law">
+            <svg class="icon" aria-hidden="true"><use href="#mv-law"/></svg> Pass a law
+          </button>
+          <button type="button" class="player" role="tab" id="tab-join" aria-controls="trace-panel" aria-selected="false" tabindex="-1" data-flow="join">
+            <svg class="icon" aria-hidden="true"><use href="#mv-link"/></svg> Join town
+          </button>
+          <button type="button" class="player" role="tab" id="tab-handover" aria-controls="trace-panel" aria-selected="false" tabindex="-1" data-flow="handover">
+            <svg class="icon" aria-hidden="true"><use href="#mv-control"/></svg> Take control
+          </button>
+          <button type="button" class="character" role="tab" id="tab-watch" aria-controls="trace-panel" aria-selected="false" tabindex="-1" data-flow="watch">
+            <svg class="icon" aria-hidden="true"><use href="#mv-watch"/></svg> Watch
+          </button>
+          <button type="button" class="world" role="tab" id="tab-recovery" aria-controls="trace-panel" aria-selected="false" tabindex="-1" data-flow="recovery">
+            <svg class="icon" aria-hidden="true"><use href="#mv-db"/></svg> Recover the world
+          </button>
+        </div>
+        <article class="trace-panel character" id="trace-panel" role="tabpanel" aria-labelledby="tab-trade" tabindex="0">
+          <h3 id="trace-title">A character buys flour</h3>
+          <p id="trace-intro">An agent can propose a trade. The simulation checks whether the trade can happen and records what changed hands.</p>
+          <ol id="trace-steps" class="trace-steps">
+            <li><svg class="icon" aria-hidden="true"><use href="#mv-person"/></svg><div><strong>Observe the town</strong><p>The character receives its goals, inventory, memory and market offers.</p></div></li>
+            <li><svg class="icon" aria-hidden="true"><use href="#mv-coin"/></svg><div><strong>Ask DeepSeek</strong><p>The server reserves money before requesting a plan.</p></div></li>
+            <li><svg class="icon" aria-hidden="true"><use href="#mv-check"/></svg><div><strong>Check the offer</strong><p>The simulation checks the offer, quantity and available coins when the action is applied.</p></div></li>
+            <li><svg class="icon" aria-hidden="true"><use href="#mv-box"/></svg><div><strong>Settle the sale</strong><p>Goods and coins move between characters. The sale updates history and prices.</p></div></li>
+          </ol>
+          <div class="trace-note"><strong id="trace-note-label">Live review example</strong><p id="trace-note">A newly joined agent bought flour for 2 coins. If DeepSeek is unavailable, the character can continue by routine.</p></div>
+          <noscript><p>Enable JavaScript to switch between workflows.</p></noscript>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap footer">
+    <a class="brand" href="/"><span aria-hidden="true">M</span> Metaville</a>
+    <a href="/">Back to town <span aria-hidden="true">↗</span></a>
+  </footer>
+</body>
+</html>

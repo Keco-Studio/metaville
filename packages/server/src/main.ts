@@ -6,7 +6,7 @@ import { dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import type { Input, WorldState } from '@metaville/shared';
-import { createWorld } from '@metaville/sim';
+import { createWorld, residentCount } from '@metaville/sim';
 import { Admissions } from './accounts/admissions';
 import { consoleMailer } from './accounts/mail';
 import { Mine } from './accounts/me';
@@ -64,8 +64,12 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   try {
     // Asked first, because even waking a world up can change it.
     if (o.expect) store.belongsTo(o.expect);
-    world = resume(store, history) ?? createWorld(o.seed, o.residents, o.land);
-    const people = Object.keys(world.characters).length;
+    const saved = resume(store, history);
+    if (!saved) o.say?.(`New ${o.land ?? 'settled'} village with seed ${o.seed}`);
+    world = saved ?? createWorld(o.seed, o.residents, o.land);
+    // Upgrade after replay. WorldLoop snapshots this state before it advances.
+    world.travel = true;
+    const people = residentCount(world);
     if (o.expect && people !== o.expect.residents) throw new WrongWorld(`This world has ${people} people instead of ${o.expect.residents}`);
   } catch (e) { store.close(); lock.release(); throw e; }
   const loop = new WorldLoop(world, store, o.speed);
@@ -119,7 +123,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     port: (http.address() as AddressInfo).port,
     tick: () => loop.state.tick,
     submit: input => loop.submit(input),
-    beat: () => { const m = thinking?.spending(); return { tick: loop.state.tick, people: Object.keys(loop.state.characters).length, behindMs: Math.round(loop.behindMs), memoryMb: Math.round(process.memoryUsage().rss / 1e6), spent: m?.run?.spent ?? m?.today ?? 0 }; },
+    beat: () => { const m = thinking?.spending(); return { tick: loop.state.tick, people: residentCount(loop.state), behindMs: Math.round(loop.behindMs), memoryMb: Math.round(process.memoryUsage().rss / 1e6), spent: m?.run?.spent ?? m?.today ?? 0 }; },
     close: async () => {
       loop.stop(); viewers.close(); keeper.stop(); auditor.reset(); stopTrials();
       await thinking?.close();

@@ -31,6 +31,8 @@
   .box { background: var(--paper); border: 4px solid var(--edge); border-radius: 8px; box-shadow: inset 0 0 0 2px var(--inner), 0 3px 0 #2b1f3355; padding: 9px 12px; }
   #top { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; gap: 8px; justify-content: space-between; align-items: flex-start; pointer-events: none; }
   #top > * { pointer-events: auto; }
+  #guide { display: block; color: var(--accent); font-size: 12px; padding-top: 1px; }
+  body[data-controlling] #guide { display: none; }
   #caption { position: absolute; left: 10px; right: 10px; bottom: 10px; max-width: 640px; margin: auto; min-height: 48px; }
   #caption p { margin: 2px 0 0; overflow-wrap: anywhere; }
   #plate { position: absolute; left: 12px; bottom: calc(100% - 8px); padding: 1px 12px; font-size: 15px; }
@@ -88,7 +90,7 @@
   <main id="stage" tabindex="-1">
     <div id="game"></div>
     <div id="top">
-      <div class="box"><div id="clock">Metaville</div><div id="climate"></div></div>
+      <div class="box"><div id="clock">Metaville</div><div id="climate"></div><a id="guide" href="/system.html">How it works</a></div>
       <div id="doors"><a id="join" class="box" href="/join.html" hidden>Join in</a><button id="take" class="box" type="button" hidden>Take control</button><button id="view" class="box" type="button">Whole town</button></div>
     </div>
     <section id="control-bar" class="box" aria-label="Your character" hidden><p></p><small></small><button class="box" id="actions" type="button" disabled>Actions</button> <span id="control-idle"></span></section>

@@ -46,6 +46,8 @@ export type Character = {
   lodged: boolean;
   /** Sent in by someone, rather than born here. */
   joined: boolean;
+  /** A traveller on a short visit, with no account or claim on a house. */
+  visit?: { until: number; gate: Pos; greeted: boolean };
   /** Has a cold until this tick, or until they take medicine. */
   illUntil?: number;
   /** Wounded by a beast until this tick, or until they take medicine. */
@@ -94,6 +96,8 @@ export type WorldState = {
   height: number;
   /** index = y * width + x */
   terrain: Terrain[];
+  /** Absent when replaying old saves from before travellers. */
+  travel?: true;
   characters: Record<Id, Character>;
   buildings: Record<Id, Building>;
   nodes: Record<Id, ResourceNode>;

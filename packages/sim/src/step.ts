@@ -9,6 +9,7 @@ import { applyNature, runNature } from './nature';
 import { arrive, edit, leave, lodge } from './newcomers';
 import { isWalkable } from './path';
 import { routinePlan } from './routine';
+import { travel, visitPlan } from './travel';
 import { runUpkeep } from './upkeep';
 
 const ROUTINE_EVERY = 25;
@@ -18,9 +19,12 @@ export function applyTick(s: WorldState, inputs: Input[]): WorldEvent[] {
   const events: WorldEvent[] = [];
   s.tick++;
   for (const input of inputs) applyInput(s, events, input);
-  for (const ch of Object.values(s.characters)) {
-    if (ch.driver === 'routine' && isTurn(s, ch)) ch.plan = routinePlan(s, ch.id);
-    advance(s, events, ch);
+  if (s.travel) travel(s, events);
+  const people = Object.values(s.characters);
+  for (const ch of people) {
+    if (ch.driver === 'routine' && isTurn(s, ch)) ch.plan = ch.visit ? visitPlan(s, ch, events) : routinePlan(s, ch.id);
+    if (ch.visit && !s.characters[ch.id]) continue;
+    advance(s, events, ch, people);
   }
   expireOffers(s, events);
   runNature(s, events);
@@ -46,7 +50,7 @@ function applyInput(s: WorldState, events: WorldEvent[], input: Input): void {
 
 function applyToCharacter(s: WorldState, events: WorldEvent[], input: Exclude<Extract<Input, { characterId: string }>, { kind: 'arrive' }>): void {
   const ch = own(s.characters, input.characterId);
-  if (!ch) return;
+  if (!ch || ch.visit) return;
   switch (input.kind) {
     case 'lodge': return lodge(s, events, ch, input.on);
     case 'edit_character': return edit(ch, input);

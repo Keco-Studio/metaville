@@ -312,12 +312,27 @@ function furnish(s: WorldState, ch: Character): Action[] | null {
   return o && o.unitPrice <= PLANK_WORTH ? buy(ch, o, FURNISH_PLANKS - have) : null;
 }
 
+// Keep live references in their original order, so equal distances still break the same way.
+// Like the walking grid, additions always allocate an id, and a restore replaces the table.
+const resources = new WeakMap<WorldState, { nodes: WorldState['nodes']; nextId: number; all: ResourceNode[]; kinds: Map<string, ResourceNode[]> }>();
+function candidates(s: WorldState, kind?: string): ResourceNode[] {
+  let now = resources.get(s);
+  if (!now || now.nodes !== s.nodes || now.nextId !== s.nextId) {
+    now = { nodes: s.nodes, nextId: s.nextId, all: Object.values(s.nodes), kinds: new Map() };
+    resources.set(s, now);
+  }
+  if (!kind) return now.all;
+  let found = now.kinds.get(kind);
+  if (!found) { found = now.all.filter(n => n.kind === kind); now.kinds.set(kind, found); }
+  return found;
+}
+
 /** The nearest one to gather from. How far it is comes first: that is quick to tell, and rules out most of them. */
-function open(s: WorldState, ch: Character, want: (n: ResourceNode) => boolean): ResourceNode | undefined {
+function open(s: WorldState, ch: Character, want: string | ((n: ResourceNode) => boolean)): ResourceNode | undefined {
   let best: ResourceNode | undefined, d = Infinity;
-  for (const n of Object.values(s.nodes)) {
+  for (const n of candidates(s, typeof want === 'string' ? want : undefined)) {
     const e = Math.abs(n.pos.x - ch.pos.x) + Math.abs(n.pos.y - ch.pos.y);
-    if (e < d && n.amount > 0 && want(n) && mayUse(s, ch.id, n.id) && willing(s, ch, { type: 'gather', targetId: n.id })) { best = n; d = e; }
+    if (e < d && n.amount > 0 && (typeof want === 'string' || want(n)) && mayUse(s, ch.id, n.id) && willing(s, ch, { type: 'gather', targetId: n.id })) { best = n; d = e; }
   }
   return best;
 }
@@ -341,7 +356,7 @@ function work(s: WorldState, ch: Character): Action[] | null {
     const uses = (jobOf(ch).craft ?? []).filter(r => own(own(s.rules.recipes, r)?.in ?? {}, item ?? ''));
     if (uses.length > 0 && (!nextRecipe(s, ch) || holds(s, ch, item!) >= s.rules.recipes[uses[0]!]!.in[item!]! * 2)) continue;
     if (!item || holds(s, ch, item) + listed(s, ch, item) >= ENOUGH_STOCK) continue;
-    const n = open(s, ch, x => x.kind === kind);
+    const n = open(s, ch, kind);
     if (n) return gatherAt(n, 4);
   }
   const recipe = nextRecipe(s, ch), order = [recipe, ...(jobOf(ch).craft ?? [])];
@@ -385,9 +400,9 @@ const NEIGHBOURLY = 25;
 /** Now and then, over to somebody who is up and about, to stand beside them for a while. */
 function visit(s: WorldState, ch: Character): Action[] | null {
   if (int(s.rng, 0, 2) > 0) return null;
-  const near = Object.values(s.characters).filter(c => c.id !== ch.id && c.status === 'awake' && !c.lodged && distance(ch.pos, tile(c.pos)) <= NEIGHBOURLY);
+  const people = Object.values(s.characters), near = people.filter(c => c.id !== ch.id && c.status === 'awake' && !c.lodged && distance(ch.pos, tile(c.pos)) <= NEIGHBOURLY);
   if (near.length === 0) return null;
-  const { x, y } = pick(s.rng, near).pos, beside = [{ x: x - 1, y }, { x: x + 1, y }, { x, y: y + 1 }].filter(p => isWalkable(s, p) && !atInn(s, p) && !isTucked(s, p) && !Object.values(s.characters).some(c => c.pos.x === p.x && c.pos.y === p.y));
+  const { x, y } = pick(s.rng, near).pos, beside = [{ x: x - 1, y }, { x: x + 1, y }, { x, y: y + 1 }].filter(p => isWalkable(s, p) && !atInn(s, p) && !isTucked(s, p) && !people.some(c => c.pos.x === p.x && c.pos.y === p.y));
   return beside.length > 0 ? [{ type: 'move', to: pick(s.rng, beside) }, pause(s)] : null;
 }
 /** Behind a building nobody can be seen or met, and against the side of one they would stand under its eaves. */
