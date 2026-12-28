@@ -523,7 +523,8 @@ function complete(s: WorldState, events: WorldEvent[], ch: Character, a: Action)
   // Work counts only toward the agreement it was begun under.
   if (bound && job?.id !== bound) return fail(s, events, ch, 'bad_target');
   if (job && !bound) return approach(s, events, ch);
-  const c = context(s, events, ch, a), kind = kindOf(a), error = refusal(c, ch, a);
+  // Asked once more before anything is paid: the order may have shrunk while they stood there.
+  const c = context(s, events, ch, a), kind = kindOf(a), error = tooLate(s, ch, a) ? 'bad_target' : refusal(c, ch, a);
   if (error) return fail(s, events, ch, error, a);
   const reach = a.type === 'sleep' ? null : kind.reach?.(s, ch, a);
   if (reach && !inPlace(ch, a, reach)) return approach(s, events, ch);

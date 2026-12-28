@@ -3,7 +3,7 @@ import { CATCH, actionError, applyTick, cloneState, countItem, createItem, feeFo
 
 /** How much of a plan is looked ahead at. They think again long before that. */
 const AHEAD = 3000;
-/** After that nobody can say what the town is like, but their own purse can still be followed: this many moments of deeds, without the waiting. */
+/** After that nobody can say what the town is like, but their own purse can still be followed: this many moments of walking, without the waiting and the work. */
 const LATER = 9000;
 
 /** A copy of the town in which a plan is tried out by the real rules: every fee, walk and material counts, as it will.
@@ -53,8 +53,8 @@ export class Rehearsal {
     for (let first = true; first || this.me.current || this.me.plan.length > 0; first = false) {
       const events = this.next(first ? [a] : undefined); if (this.lost) return null;
       if (this.me.lastError) return this.me.lastError;
-      // The waiting is cut short, but ends as it would have: a law may ask something for it.
-      if (this.over && this.me.current?.action.type === 'wait') this.me.current.ticksLeft = 1;
+      // Waiting and work are cut short, but end as they would have, with all that they use up and cost. Only the way there takes its time.
+      if (this.over && this.me.current?.phase === 'doing') this.me.current.ticksLeft = 1;
       caught ||= events.some(e => e.type === 'hunted' && e.actorId === this.id);
     }
     // Whether a hunt goes well is a matter of luck. They may count on it.

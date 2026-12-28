@@ -83,7 +83,7 @@ export const atBay = (s: WorldState): Id[] => Object.values(s.characters).flatMa
 });
 
 /** From this near a beast is seen by whoever is at work or resting, though not every time they might have looked up. */
-const LOOK_EVERY = 50, SEEN_WITHIN = 6, LOOKS_UP = 0.6;
+const HAUNT = 20, HAUNTED = TICKS_PER_HOUR, LOOK_EVERY = 50, SEEN_WITHIN = 6, LOOKS_UP = 0.6;
 /** Who sees a beast come leaves off and goes to where it does not follow. Hunters after one stand their ground, and whoever is played by a person decides alone. */
 function lookUp(s: WorldState, events: WorldEvent[]): void {
   if (s.tick % LOOK_EVERY !== 0 || !isNewLand(s) || !s.rules.actions.move.enabled) return;
@@ -93,8 +93,9 @@ function lookUp(s: WorldState, events: WorldEvent[]): void {
     for (const id in s.creatures) { const a = s.creatures[id]!, d = Math.abs(a.pos.x - c.pos.x) + Math.abs(a.pos.y - c.pos.y); if (d < near && a.ownerId === null && (a.calmUntil ?? 0) <= s.tick && fierceness(s, a) > 0) { by = a; near = d; } }
     if (!by || nearHouses(s, c.pos) || next(s.rng) >= LOOKS_UP) continue;
     const to = refuge(s, c.pos); if (!to) continue;
-    // Not straight back to the same patch.
+    // Not straight back to the same place: the beast would only come along again.
     if (at) c.avoid[avoidKey(at.action)] = s.tick + AVOID_TICKS;
+    for (const id in s.nodes) if (Math.abs(s.nodes[id]!.pos.x - by.pos.x) + Math.abs(s.nodes[id]!.pos.y - by.pos.y) <= HAUNT) c.avoid[`gather ${id}`] = s.tick + HAUNTED;
     c.current = null; c.plan = [{ type: 'move', to }];
     note({ state: s, events, actorId: c.id, args: {}, work: { left: RULE_WORK }, depth: 0 }, 'backed_off', { by: by.species });
   }

@@ -142,3 +142,8 @@ test('what a long wait or a night costs is counted before anything is promised',
   law('wait'); for (const n of [1200, 2998, 3000]) { purse(6); expect(t.read(kell, wait(n), again, say, pay).ok, `${n}`).toBe(false); purse(7); expect(t.read(kell, wait(n), again, say, pay).ok, `${n}`).toBe(true); }
   law('sleep'); kell.needs.energy = 20; purse(5); expect(t.read(kell, { type: 'sleep' }, rest, say, pay).ok).toBe(false); purse(6); expect(t.read(kell, { type: 'sleep' }, rest, say, pay).ok).toBe(true);
 });
+// Three veins of ore with bare hands and a wound took longer than any plan can be followed, and the promise after them was let through.
+test('a promise after work of many hours is let through only with the coins for it', () => {
+  const t = town('wild'), oren = t.of('baker'), mira = t.of('farmer'); wound(t.s, oren); oren.items = []; t.s.ledger.coins += 4 - oren.coins; oren.coins = 4; const vein = Object.values(t.s.nodes).find(n => n.kind === 'ore_vein')!, dig = { type: 'gather', targetId: vein.id }, say = { type: 'talk', targetId: mira.id, text: 'Five coins, as promised.' }, pay = { type: 'trade', targetId: mira.id, give: cash(5), want: cash(0) };
+  for (const n of [1, 2, 3]) { const digs = Array.from({ length: n }, () => dig); oren.coins = 4; expect(t.read(oren, ...digs, say, pay).ok, `${n}`).toBe(false); oren.coins = 5; expect(t.read(oren, ...digs, say, pay), `${n}`).toMatchObject({ ok: true, actions: [...digs, say, pay] }); }
+});

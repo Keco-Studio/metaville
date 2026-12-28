@@ -17,6 +17,8 @@ export function tried(s: WorldState, id: Id, plan: readonly Action[]): { real: A
     const a = placed(r.s, r.me, asked), senseless = pointless(r.s, r.me, a);
     if (senseless) { why ||= senseless; lost = a.type !== 'talk'; continue; }
     const error = r.do(a);
+    // It cannot be followed any further. What they would say and pay after that waits until they think again.
+    if (r.lost && r.me.status === 'awake') { if (pays(a)) while (real.at(-1)?.type === 'talk') real.pop(); else real.push(a); why ||= 'That is too much for one plan. Do the first part of it now.'; break; }
     if (!error || PASSING.has(error)) { real.push(a); continue; }
     r.undo();
     // So late anything else may have changed, but not that they cannot pay.

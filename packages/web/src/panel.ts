@@ -64,7 +64,7 @@ export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): s
     case 'fell_ill': return `${a} has caught a cold`;
     case 'got_well': return `${a} is well again`;
     case 'wounded': return `${a} was wounded by a ${pretty(d.by)}`;
-    case 'backed_off': return `${a} got out of the way of a ${pretty(d.by)}`;
+    case 'backed_off': return `${a} saw a ${pretty(d.by)} coming and left`;
     case 'healed': return d.by ? `${a}'s wound was healed by ${pretty(d.by)}` : `${a}'s wound has closed`;
     case 'hunted': return `${a} hunted down a ${pretty(d.species)}`;
     case 'hunt_failed': return `The ${pretty(d.species)} got away from ${a}`;
