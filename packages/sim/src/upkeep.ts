@@ -39,6 +39,8 @@ export function runUpkeep(s: WorldState, events: WorldEvent[]): void {
   if (hourOf(s.tick) === TOWN_SHOPS) townBuys(context(s, events));
 }
 
+/** Whatever goes on in somebody who only lies there. */
+export const ageABit = (s: WorldState, ch: Character): void => { if (s.tick % NEEDS_EVERY === 0) tireAndHunger(s, [], ch); };
 function tireAndHunger(s: WorldState, events: WorldEvent[], ch: Character): void {
   if (ch.status === 'collapsed' || ch.lodged) return;
   const part = NEEDS_EVERY / TICKS_PER_DAY, n = ch.needs;

@@ -295,6 +295,15 @@ export function mostOf(s: WorldState, ch: Character, want: number, some: (qty: n
 }
 /** Whether they can pay for it once they are there with this much. */
 const canPayFor = (s: WorldState, ch: Character, a: Action, left: number): boolean => left >= 0 && withPurse(ch, left, () => left >= due(context(s, [], ch, a), ch, a));
+/** What would be left in the purse after all of this, with the way to where the first of it is done, or null if a law forbids any of it or it cannot be paid for. Whether the goods are there is not asked. */
+export function purseAfter(s: WorldState, ch: Character, list: Action[]): number | null {
+  const far = list.find(a => kindOf(a).reach?.(s, ch, a)); let left = far ? Math.max(...pursesThere(s, ch, far)) : ch.coins;
+  for (const a of list) {
+    if (left < 0) return null;
+    const rest = left; left = withPurse(ch, rest, () => { const c = context(s, [], ch, a), rule = s.rules.actions[a.type]; return rule.enabled && allowed(c, rule.requires) ? rest - due(c, ch, a) : -1; });
+  }
+  return left < 0 ? null : left;
+}
 export function actionError(s: WorldState, id: string, a: Action): ActionError | null {
   const ch = own(s.characters, id);
   return ch && !ch.lodged && ch.status !== 'collapsed' ? refusal(context(s, [], ch, a), ch, a) : 'bad_target';

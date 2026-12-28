@@ -61,3 +61,30 @@ test('an order that shrinks while they stand at the counter is not filled at a l
   for (const [driver, sells] of [['routine', false], ['human', true]] as const) { const t = board('stone', 6, 3); t.give(t.c, 'stone', 5); t.s.rules = { ...t.s.rules, actions: { ...t.s.rules.actions, take_offer: { ...t.s.rules.actions.take_offer, coins: 5 } } }; t.c.driver = driver; t.c.pos = { x: 47, y: 51 }; t.c.plan = [{ type: 'take_offer', offerId: t.order, qty: 5 }];
     for (let i = 0; i < 200 && t.c.current?.phase !== 'doing'; i++) applyTick(t.s, []); const o = t.s.offers[t.order]!; expect(o.qty).toBe(6); t.s.ledger.coins -= 15; o.coins -= 15; o.qty = 1; const was = t.c.coins; for (let i = 0; i < 20 && t.c.current?.phase === 'doing' && t.c.current.action.type === 'take_offer'; i++) applyTick(t.s, []); expect(countItem(t.s, { kind: 'character', id: t.c.id }, 'stone')).toBe(sells ? 4 : 5); expect(t.c.coins).toBe(sells ? was - 2 : was); }
 });
+// The healer, hurt as well, fetched eight stones and split twelve planks alone for two days, with a hundred coins in the purse and nearly everybody waiting for medicine.
+test('whoever is building a place to work in has what it takes brought, as far as the purse goes', () => {
+  const scene = (kind: string, coins: number, stone = 0) => { const t = board('', 0, 0), b = Object.values(t.s.buildings)[0]!; t.purse(t.rich, coins); t.s.buildings.b901 = { ...b, id: 'b901', kind, ownerId: t.rich.id, pos: { x: 60, y: 60 }, site: { step: 0, has: {} } as never }; if (stone) t.give(t.rich, 'stone', stone); t.rich.driver = 'routine'; return t; };
+  const posts = (t: ReturnType<typeof scene>) => { const a = t.first(t.rich); return a.type === 'post_offer' && a.side === 'buy' ? `${a.qty} ${a.item}@${a.unitPrice}` : null; }, need = scene('healer', 100).s.rules.buildings.healer!.cost;
+  expect(posts(scene('healer', 300))).toMatch(new RegExp(`^(${need.stone} stone|${need.plank} plank)@`)); expect(posts(scene('healer', 45))).toMatch(/^1 /); expect(posts(scene('healer', 40))).toBeNull(); expect(posts(scene('house', 100))).toBeNull();
+  // What came in the meantime is not paid for twice.
+  const t = scene('healer', 300); for (let i = 0; i < 3000 && !Object.values(t.s.offers).some(o => o.item === 'stone'); i++) applyTick(t.s, []); const o = Object.values(t.s.offers).find(x => x.item === 'stone')!; expect(o.qty).toBe(need.stone); t.rich.plan = []; t.rich.current = null; t.rich.items = t.rich.items.filter(k => k.item === 'tool');
+  t.s.buildings.b901!.site!.has = { stone: need.stone! - 3 }; expect(t.first(t.rich)).toEqual({ type: 'take_offer', offerId: o.id, qty: need.stone! - 3 });
+});
+// The carpenter had 230 coins and a workshop that wanted seven planks, and sold every plank they made for five days.
+test('what their own building still wants is not sold, and is taken back from the market', () => {
+  const scene = (site: boolean, carried: number, listed: number) => { const t = board('', 0, 0), k = t.of('carpenter'), b = Object.values(t.s.buildings)[0]!, cost = t.s.rules.buildings.workshop!.cost; for (const id in t.s.nodes) if (t.s.nodes[id]!.ownerId === k.id) delete t.s.nodes[id]; t.give(k, 'tool', 1); t.s.offers.o906 = { id: 'o906', by: k.id, side: 'sell', item: 'tool', qty: 1, unitPrice: 18, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(t.s, { kind: 'offer', id: 'o906' }, 'tool', 1);
+    if (site) t.s.buildings.b901 = { ...b, id: 'b901', kind: 'workshop', ownerId: k.id, pos: { x: 60, y: 60 }, site: { step: 4, has: { ...cost, plank: cost.plank! - 7 } } as never };
+    if (carried) t.give(k, 'plank', carried); if (listed) { t.s.offers.o905 = { id: 'o905', by: k.id, side: 'sell', item: 'plank', qty: listed, unitPrice: 7, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(t.s, { kind: 'offer', id: 'o905' }, 'plank', listed); } k.driver = 'routine'; return t.first(k); };
+  expect(scene(false, 12, 0)).toMatchObject({ type: 'post_offer', side: 'sell' }); expect(scene(true, 7, 0)).toMatchObject({ type: 'build', siteId: 'b901' }); expect(scene(true, 0, 9)).toEqual({ type: 'take_offer', offerId: 'o905', qty: 7 });
+  const more = scene(true, 14, 0); expect(more).toMatchObject({ type: 'post_offer', item: 'plank' }); expect((more as { qty: number }).qty).toBeLessThanOrEqual(7);
+});
+// A beast lay by the rocks. For want of one stone for a tool the carpenter walked about for five days beside a half-built workshop, with 236 coins.
+test('without a stone for a tool they buy one, order one, and meanwhile do what can be done by hand', () => {
+  const scene = (offered: boolean, coins = 200) => { const t = board('', 0, 0), k = t.of('carpenter'), b = Object.values(t.s.buildings)[0]!, cost = t.s.rules.buildings.workshop!.cost; for (const id in t.s.nodes) if (t.s.nodes[id]!.ownerId === k.id || t.s.nodes[id]!.kind === 'rock') delete t.s.nodes[id]; t.purse(k, coins); t.give(k, 'wood', 3);
+    t.s.buildings.b901 = { ...b, id: 'b901', kind: 'workshop', ownerId: k.id, pos: { x: 60, y: 60 }, site: { step: 4, has: { ...cost, plank: cost.plank! - 7 } } as never };
+    if (offered) { t.s.offers.o905 = { id: 'o905', by: t.c.id, side: 'sell', item: 'stone', qty: 4, unitPrice: 3, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(t.s, { kind: 'offer', id: 'o905' }, 'stone', 4); } k.driver = 'routine'; return { ...t, k }; };
+  const a = scene(true); expect(a.first(a.k)).toEqual({ type: 'take_offer', offerId: 'o905', qty: 1 });
+  const b = scene(false), seen: string[] = []; for (let i = 0; i < 9000; i++) { b.k.needs = { fed: 100, energy: 100, health: 100 }; applyTick(b.s, []); const x = b.k.current?.action as { type: string; side?: string; item?: string; recipe?: string } | undefined; if (x) seen.push([x.type, x.side, x.item ?? x.recipe].filter(Boolean).join(' ')); }
+  expect(seen).toContain('post_offer buy stone'); expect(seen).toContain('craft plank_by_hand'); expect(Object.values(b.s.offers).filter(o => o.item === 'stone').map(o => o.qty)).toEqual([1]);
+  const poor = scene(false, 10); expect(poor.first(poor.k)).toMatchObject({ type: 'craft', recipe: 'plank_by_hand' });
+});

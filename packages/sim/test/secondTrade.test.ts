@@ -1,4 +1,4 @@
-import { applyTick, countItem, createItem, createWorld, routinePlan } from '../src/index';
+import { applyTick, countItem, createItem, createWorld, destroyItem, routinePlan } from '../src/index';
 import type { Character } from '@metaville/shared';
 import { expect, test } from 'vitest';
 
@@ -44,4 +44,15 @@ test('the price is seen from any purse, but a fee they cannot pay keeps them fro
   const has = (coins: number, fee: number) => { const t = dear(9, coins); createItem(t.s, { kind: 'character', id: t.c.id }, 'wood', 6); t.s.rules = { ...t.s.rules, actions: { ...t.s.rules.actions, post_offer: { ...t.s.rules.actions.post_offer, coins: fee } } }; return routinePlan(t.s, t.c.id)[0]!; };
   for (const coins of [0, 8, 9]) expect(has(coins, 0), `${coins}`).toMatchObject({ type: 'post_offer', item: 'wood', qty: 6, unitPrice: 8 });
   expect(has(3, 5)).not.toMatchObject({ type: 'post_offer' }); expect(has(5, 5)).toMatchObject({ type: 'post_offer' });
+});
+// Rook took six grain off the market for bread and put them up again thirteen moments later, over and over.
+test('what is fetched for handwork is worked up, not put up again', () => {
+  for (const job of ['idler', 'farmer']) { const t = loaves(12, 40, 1, true); t.c.job = job; for (const id in t.s.nodes) if (t.s.nodes[id]!.kind === 'field') delete t.s.nodes[id]; const o = t.s.offers.o902!; o.unitPrice = 2; o.qty = 6; destroyItem(t.s, { kind: 'offer', id: 'o902' }, 'grain', 24); const seen: string[] = [];
+    for (let i = 0; i < 9000; i++) { t.c.needs = { fed: 100, energy: 100, health: 100 }; for (const e of applyTick(t.s, [])) if (e.actorId === t.c.id && ['offer_withdrawn', 'offer_posted', 'item_crafted'].includes(e.type)) seen.push(`${e.type} ${String(e.data.item)}`); }
+    expect(seen.slice(0, 4), job).toEqual(['offer_withdrawn grain', 'item_crafted bread', 'item_crafted bread', 'item_crafted bread']); expect(seen, job).not.toContain('offer_posted grain'); expect(seen, job).toContain('offer_posted bread'); }
+});
+test('nothing is got or made that the laws forbid or make dearer than it sells for', () => {
+  const at = (craft: object, take = {}, grain = 0) => { const t = loaves(12, 60, 1); if (grain) t.give('grain', grain); t.s.rules = { ...t.s.rules, actions: { ...t.s.rules.actions, craft: { ...t.s.rules.actions.craft, ...craft }, take_offer: { ...t.s.rules.actions.take_offer, ...take } } }; const a = t.first() as { type: string; offerId?: string; recipe?: string }; return a.offerId === 'o902' || a.recipe === 'bread_by_hand'; };
+  expect(at({})).toBe(true); expect(at({}, {}, 6)).toBe(true); for (const grain of [0, 6]) { expect(at({ enabled: false }, {}, grain)).toBe(false); expect(at({ requires: false }, {}, grain)).toBe(false); expect(at({ coins: 90 }, {}, grain)).toBe(false); expect(at({ coins: 10 }, {}, grain)).toBe(false); expect(at({ coins: 1 }, {}, grain)).toBe(true); }
+  expect(at({}, { coins: 30 })).toBe(false);
 });
