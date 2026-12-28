@@ -39,6 +39,9 @@ function chatting(s: WorldState, ch: Character): boolean {
   return !!other && roofs(s, ch).some(b => at(s, ch.pos, b) && at(s, other.pos, b));
 }
 
+/** One building that both of them are in, by where they stand: whoever is about to speak in there has not left it. */
+export const oneRoof = (s: WorldState, a: Character, b: Character): boolean => (isWet(s) || isEvening(s)) && roofs(s, a).some(r => (isWet(s) || r.kind === 'inn') && at(s, a.pos, r) && at(s, b.pos, r));
+
 const OF_WEATHER: Record<WorldState['weather']['kind'], string> = {
   clear: 'It was a fine day today.', rain: 'Listen to that rain.', storm: 'What a storm. I am glad to be in here.', snow: 'It is good to be in out of the snow.', drought: 'We could do with some rain.',
 };

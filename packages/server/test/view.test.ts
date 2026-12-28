@@ -79,3 +79,8 @@ test('a building shows what is for sale in it and whether anybody is there to se
   expect(sale()).toBeUndefined(); s.offers.o900 = { id: 'o900', by: a.id, side: 'sell', item: 'fish', qty: 2, unitPrice: 3, items: [], coins: 0, postedTick: 0, expiresTick: 9e9, shop: 'b900' }; a.pos = { x: 10, y: 10 }; expect(sale()).toEqual({ wares: 'fish', open: false });
   a.pos = { x: 49, y: 50 }; a.current = { action: { type: 'wait', ticks: 900, shopId: 'b900' }, path: [], phase: 'doing', ticksLeft: 900, repaths: 0 }; expect(sale()).toEqual({ wares: 'fish', open: true }); expect(doing(s, a)).toBe('keeping the market stall');
 });
+test('two are talking only while both are there and awake', () => {
+  const s = createWorld(7, 11, 'wild'), [a, b] = Object.values(s.characters) as [typeof s.characters[string], typeof s.characters[string]]; a.driver = b.driver = 'human'; a.pos = { x: 18, y: 15 }; b.pos = { x: 19, y: 15 }; b.current = null;
+  a.current = { action: { type: 'talk', targetId: b.id, text: 'Hi' }, path: [], phase: 'doing', ticksLeft: 9, repaths: 0 }; expect([doing(s, a), characterView(s, a).talks]).toEqual([`talking to ${b.name}`, b.id]);
+  b.pos = { x: 25, y: 15 }; expect([doing(s, a), characterView(s, a).talks]).toEqual([`looking for ${b.name}`, undefined]); b.pos = { x: 19, y: 15 }; b.status = 'asleep'; expect(characterView(s, a).talks).toBeUndefined();
+});

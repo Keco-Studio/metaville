@@ -257,12 +257,12 @@ const wheel = new Wheel(), onPicture = (e: Event): boolean => !(e.target as HTML
 $('stage').addEventListener('wheel', e => { if (!onPicture(e)) return; e.preventDefault(); const step = wheel.turn(e, performance.now()); if (step) scene.zoom(step > 0, e); }, { passive: false });
 let apart = 0;
 const fingers = (e: TouchEvent): { far: number; x: number; y: number } => { const [a, b] = e.touches; return { far: Math.hypot(a!.clientX - b!.clientX, a!.clientY - b!.clientY), x: (a!.clientX + b!.clientX) / 2, y: (a!.clientY + b!.clientY) / 2 }; };
-$('game').addEventListener('touchstart', e => { if (e.touches.length === 2) { apart = fingers(e).far; scene.pinching = true; } }, { passive: true });
+$('game').addEventListener('touchstart', e => { if (e.touches.length === 2) { apart = fingers(e).far; scene.pinching = true; } else if (e.touches.length === 1) scene.pinching = false; }, { passive: true });
 $('game').addEventListener('touchmove', e => {
   if (e.touches.length !== 2 || !apart) return; const now = fingers(e), by = now.far / apart;
   if (by > 1.35 || by < 0.74) { apart = now.far; scene.zoom(by > 1, now); }
 }, { passive: true });
-for (const end of ['touchend', 'touchcancel'] as const) $('game').addEventListener(end, e => { if (e.touches.length === 0) { apart = 0; scene.pinching = false; } }, { passive: true });
+for (const end of ['touchend', 'touchcancel'] as const) $('game').addEventListener(end, e => { if (e.touches.length < 2) apart = 0; }, { passive: true });
 addEventListener('keyup', e => { if (controlled && drive.key(e.code, false)) e.preventDefault(); });
 addEventListener('keydown', e => {
   if (['+', '=', '-'].includes(e.key) && !e.ctrlKey && !e.metaKey && !(e.target as HTMLElement).closest('input, select, textarea') && !$('control-menu').matches(':modal')) return scene.zoom(e.key !== '-');

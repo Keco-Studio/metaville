@@ -18,10 +18,11 @@ test('scrolling goes out to the whole town and in again, and a name brings one b
   // The picture can be dragged close up as well.
   await page.mouse.move(box.x + 300, box.y + 300); await page.mouse.down(); await page.mouse.move(box.x + 200, box.y + 200, { steps: 5 }); await page.mouse.up(); await expect(page.getByRole('button', { name: /^Follow / })).toBeVisible(); expect(errors).toEqual([]);
 });
-test('there is a sign over two who talk or trade beside each other, and none over two who are far apart', async ({ page }) => {
+test('there is a sign over two who talk beside each other, and none once they part', async ({ page }) => {
   const { say, errors } = await open(page), body = page.locator('body'), a = (await body.getAttribute('data-following'))!, b = a === 'c1' ? 'c2' : 'c1', tick = Number(await body.getAttribute('data-tick'));
   const put = (id: string, x: number, y: number) => ({ id, name: id === a ? 'Ana' : 'Ben', look: { skin: '#c98f68', hair: '#503428', outfit: '#397889' }, pos: { x, y }, facing: 'down', status: 'awake', driver: 'routine', job: 'baker', thought: '', doing: 'resting' });
   const meet = async (x: number, events: object[]) => { for (let i = 0; i < 8; i++) { say({ t: 'frame', tick: tick + 1, characters: [put(a, 20, 30), put(b, x, 30)], creatures: [] }); if (i === 1) say({ t: 'events', events }); await page.waitForTimeout(100); if (await body.getAttribute('data-over') !== '' && await body.getAttribute('data-over') !== null) break; } };
-  const talk = { tick, type: 'talked', actorId: a, targetId: b, data: { text: 'Hello' } }; await expect(async () => { await meet(21, [talk]); expect(await body.getAttribute('data-over')).toMatch(new RegExp(`talk:(${a}|${b}).*talk:(${a}|${b})`)); }).toPass({ timeout: 15_000 });
+  const talk = { tick, type: 'talked', actorId: a, targetId: b, data: { text: 'Hello' } }; await expect(async () => { await meet(21, [talk]); expect(await body.getAttribute('data-over')).toEqual(expect.stringContaining(`talk:${a}`)); expect(await body.getAttribute('data-over')).toContain(`talk:${b}`); }).toPass({ timeout: 15_000 });
+  await expect(async () => { say({ t: 'frame', tick: tick + 2, characters: [put(a, 20, 30), put(b, 22, 32)], creatures: [] }); await page.waitForTimeout(100); expect(await body.getAttribute('data-over') ?? '').not.toMatch(new RegExp(`talk:(${a}|${b})( |$)`)); }).toPass({ timeout: 8000 });
   expect(errors).toEqual([]);
 });

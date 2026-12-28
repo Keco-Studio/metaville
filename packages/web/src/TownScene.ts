@@ -125,14 +125,15 @@ export class TownScene extends Phaser.Scene {
       this.dragged = true; this.glide = null;
       cam.scrollX -= (p.x - p.prevPosition.x) / cam.zoom; cam.scrollY -= (p.y - p.prevPosition.y) / cam.zoom; this.eye = this.looksAt();
     });
+    // A finger that was one of two has done its work, whichever is lifted last.
     this.input.on('pointerup', (p: Phaser.Input.Pointer, over: unknown[]) => {
-      if (!this.controlled || over.length || p.getDistance() >= DRAG) return;
+      if (this.pinching || !this.controlled || over.length || p.getDistance() >= DRAG) return;
       const at = this.cameras.main.getWorldPoint(p.x, p.y);
       this.walkTo?.({ x: Math.floor(at.x / TW), y: Math.floor(at.y / TH) });
     });
     this.input.on('gameobjectup', (p: Phaser.Input.Pointer, o: Phaser.GameObjects.GameObject) => {
       const id = o.getData('id') as Id | undefined;
-      if (id && p.getDistance() < DRAG * this.density) this.picked(id);
+      if (id && !this.pinching && p.getDistance() < DRAG * this.density) this.picked(id);
     });
     this.scale.on('resize', () => this.frameUp());
     this.ready();
@@ -454,11 +455,12 @@ export class TownScene extends Phaser.Scene {
     const stalls = (this.last ?? this.world)?.buildings.filter(x => (x.kind === 'market' || x.id === shop) && !x.site) ?? [], at = (m: Mover): boolean => stalls.some(x => { const d = sizeOf(this.world!.sizes, x); return m.to.x >= x.pos.x - 2 && m.to.y >= x.pos.y - 2 && m.to.x < x.pos.x + d.w + 2 && m.to.y < x.pos.y + d.h + 2; });
     for (const [who, to] of [[a, b], [b, a], ...(keeper ? [[keeper, b] as const] : [])] as const) { const m = who ? this.movers.get(who) : undefined; if (m && (at(m) || this.beside(m, to))) m.sign = { kind: 'trade', until: this.time.now + SHAKEN }; }
   }
-  private beside(m: Mover, id: Id | undefined): boolean { const o = id ? this.movers.get(id) : undefined; return !!o && Math.max(Math.abs(o.to.x - m.to.x), Math.abs(o.to.y - m.to.y)) <= 3; }
+  private beside(m: Mover, id: Id | undefined): boolean { const o = id ? this.movers.get(id) : undefined; return !!o && m.view?.status === 'awake' && o.view?.status === 'awake' && Math.abs(o.to.x - m.to.x) + Math.abs(o.to.y - m.to.y) <= 3; }
   private overheads = '';
   private drawSign(m: Mover, v: CharacterView, x: number, y: number, now: number, zoom: number): void {
     // While they are still at it, and for a moment after. Whoever walks off has stopped talking.
-    const said = /^(?:talking|listening) to /.test(v.doing), kind: Sign | null = v.status !== 'awake' || !m.sprite.visible ? null : m.sign && now < m.sign.until && (m.sign.kind === 'trade' || this.beside(m, m.sign.with)) ? m.sign.kind : said ? 'talk' : null;
+    if (m.sign?.kind === 'talk' && !this.beside(m, m.sign.with)) delete m.sign;
+    const said = this.beside(m, v.talks), kind: Sign | null = v.status !== 'awake' || !m.sprite.visible ? null : m.sign && now < m.sign.until ? m.sign.kind : said ? 'talk' : null;
     if (m.sign && now >= m.sign.until) delete m.sign;
     if (!kind) { m.bubble?.destroy(); delete m.bubble; delete m.shown; return; }
     m.bubble ??= this.add.image(0, 0, this.pics.sign(kind, 0)).setOrigin(0.5, 1).setDepth(DEPTH.label + 1); m.shown = kind;
@@ -515,7 +517,10 @@ export class TownScene extends Phaser.Scene {
     const close = Math.max(1, Math.round(Math.max(width, height * 0.8) / (TILES_ACROSS * TW)));
     const w = this.world, all = this.close || !w ? null : fitTown(this.houses(w), width, height, (this.last ?? w).nodes.filter(n => n.kind === 'field').map(n => ({ x: (n.pos.x - 2) * TW, y: n.pos.y * TH, w: 5 * TW, h: 2 * TH })), this.density > 1, this.covers());
     this.whole = !!all; document.body.toggleAttribute('data-whole', this.whole); cam.setZoom(this.close ? this.level ?? close : all ? all.zoom : width >= 900 ? 1 : 0.5); document.body.dataset.zoom = String(Math.round((cam.zoom / this.density) * 100) / 100);
-    if (all) cam.centerOn(Math.round(all.x), Math.round(all.y));
+    // Land that is not as high as the view stands in the middle of it, clear of the clock and the buttons.
+    const high = w ? w.height * TH : 0, short = all && high < height / all.zoom;
+    if (w) { const over = short ? Math.ceil((height / all.zoom - high) / 2) : 0; cam.setBounds(0, -over, w.width * TW, high + 2 * over); }
+    if (all) cam.centerOn(Math.round(all.x), Math.round(short ? high / 2 : all.y));
     else if (this.dragged && this.eye) cam.centerOn(Math.round(this.eye.x), Math.round(this.eye.y));
     else if (!this.followed && this.world) cam.centerOn(...spot(this.world.width / 2, this.world.height / 2));
   }

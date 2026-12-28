@@ -3,7 +3,7 @@ import { hunt } from './beasts';
 import { INVITE_TICKS, MARK_TICKS, makingTicks, allowed, isSmall, mayChat, number, price } from './costs';
 import { befriend, helpFactor } from './creatures';
 import { inSickbed, poorly, sickbedFor } from './sickbed';
-import { answer, shelterOf, spokenLately, stillSo } from './shelter';
+import { answer, oneRoof, shelterOf, spokenLately, stillSo } from './shelter';
 import { FURNISH_PLANKS, PIECES, nextPiece, plainHome, setPiece, sleepShare, usefulIn } from './furnish';
 import { CURES, HANDIER, HANDY, teach, learnFarm, trained, UNTRAINED, learn, mendsWith } from './trades';
 import { clampNeed, emit, limitNote, note, onlyTaught, relate, runEffects } from './effects';
@@ -240,7 +240,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
   },
   talk: {
     // Beside each other, unless they are under one roof already.
-    reach: (s, ch, a) => { const other = own(s.characters, a.targetId), roof = other && isNewLand(s) ? shelterOf(s, ch) : undefined; return personReach(s, a.targetId, isNewLand(s) && !(roof && shelterOf(s, other!) === roof) ? 1 : 3); },
+    reach: (s, ch, a) => { const other = own(s.characters, a.targetId); return personReach(s, a.targetId, isNewLand(s) && !(other && oneRoof(s, ch, other)) ? 1 : 3); },
     check: (s, ch, a) => { const other = own(s.characters, a.targetId); return !other || other === ch ? 'bad_target' : other.status === 'asleep' ? 'asleep' : null; },
     finish: (c, ch, a) => {
       const other = c.state.characters[a.targetId]!, idle = isSmall(a);
@@ -495,6 +495,8 @@ function approach(s: WorldState, events: WorldEvent[], ch: Character): void {
   const reach = kind.reach?.(s, ch, a) ?? null;
   const d = reach ? distance(ch.pos, reach.rect) : 0;
   if (!reach || inPlace(ch, a, reach)) return begin(s, events, ch, a);
+  // Nobody pays for a walk only to pass the time of day.
+  if (a.type === 'talk' && 'small' in a && isNewLand(s) && s.rules.actions.move.coins !== 0) { ch.current = null; return; }
   if (cur.repaths++ >= MAX_REPATHS) return a.type === 'sleep' ? begin(s, events, ch, a) : fail(s, events, ch, 'unreachable', a);
   let path = needsRoom(a) && d === 0 ? wayOff(s, ch.pos, reach.rect) : pathTo(s, ch.pos, reach.rect, reach.range);
   // A road may be quicker and yet longer, and so is the way round a field. Where each step is paid for, whoever would have too little left for what they go there to do goes straight there.

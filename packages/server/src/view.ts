@@ -3,6 +3,13 @@ import { pastime, whereto } from './pastime';
 import { countItem, distance, footprint, holderOf, inSickbed, jobSite, shelterOf, shopFronts, sickbed, tile, WORK_TICKS } from '@metaville/sim';
 import { AREA_NAMES, own, type Action, type Character, type CharacterView, type Detail, type Place, type WorldState } from '@metaville/shared';
 
+/** How near two people are when they talk. */
+export const WITHIN_WORDS = 3;
+const near = (a: Character, b: Character): boolean => a.status === 'awake' && b.status === 'awake' && distance(a.pos, tile(b.pos)) <= WITHIN_WORDS;
+/** Whom somebody is speaking to now. Whoever has walked off, or gone to sleep, is not being spoken to. */
+function speaksTo(s: WorldState, c: Character): Character | undefined { const a = c.current?.phase === 'doing' ? c.current.action : undefined, other = a?.type === 'talk' ? own(s.characters, a.targetId) : undefined; return other && near(c, other) ? other : undefined; }
+const talksWith = (s: WorldState, c: Character): Character | undefined => (c.status !== 'awake' ? undefined : speaksTo(s, c) ?? Object.values(s.characters).find(o => o !== c && speaksTo(s, o) === c));
+
 export function characterView(s: WorldState, c: Character): CharacterView {
   const home = inSickbed(s, c) ? sickbed(s) : c.status === 'asleep' && !c.lodged ? own(s.buildings, c.homeId) : undefined, a = c.status === 'awake' && c.current?.phase === 'doing' ? c.current.action : undefined;
   const site = a?.type === 'work_for' ? jobSite(s, c, a.employerId) : null, shop = site && 'building' in site ? site : undefined;
@@ -10,7 +17,7 @@ export function characterView(s: WorldState, c: Character): CharacterView {
     spot = site && 'node' in site ? site.node : a?.type === 'gather' ? own(s.nodes, a.targetId) : undefined,
     place = home ?? shelterOf(s, c) ?? shop?.building ?? (recipe?.building && a?.type === 'craft' ? own(s.buildings, a.targetId) : a?.type === 'eat' ? Object.values(s.buildings).find(b => b.kind === 'inn' && distance(c.pos, footprint(s.rules, b)) <= 1) : undefined);
   const idle = pastime(s, c);
-  return { id: c.id, name: c.name, look: c.look, pos: c.pos, ...(c.visit ? { visiting: true as const } : {}),
+  return { id: c.id, name: c.name, look: c.look, pos: c.pos, ...(c.visit ? { visiting: true as const } : {}), ...(talksWith(s, c) ? { talks: talksWith(s, c)!.id } : {}),
     // Right on top of it they turn to whoever is watching, or their back would hide the work.
     facing: spot && distance(c.pos, tile(spot.pos)) === 0 ? 'down' : idle?.facing ?? c.facing, status: c.status, driver: c.driver, job: c.job, thought: c.thought, doing: (c.current && idle?.doing) || doing(s, c),
     ...(place && distance(c.pos, footprint(s.rules, place)) <= 1 ? { indoors: place.id } : {}),
@@ -51,13 +58,14 @@ export function doing(s: WorldState, c: Character): string {
   if (c.current.action.type === 'wait' && shelterOf(s, c)) return s.weather.kind === 'clear' || s.weather.kind === 'drought' ? 'spending the evening at the inn' : `waiting for the ${s.weather.kind} to stop`;
   const what = describe(s, c.current.action, c.id), a = c.current.action;
   // They stand still for it, unless someone else is steering them.
-  const speaker = c.current.phase === 'walking' && c.driver !== 'human' ? Object.values(s.characters).find(o => o.current?.phase === 'doing' && o.current.action.type === 'talk' && o.current.action.targetId === c.id && distance(c.pos, tile(o.pos)) <= 10) : undefined;
+  const speaker = c.current.phase === 'walking' && c.driver !== 'human' ? Object.values(s.characters).find(o => o.current?.phase === 'doing' && o.current.action.type === 'talk' && o.current.action.targetId === c.id && near(o, c)) : undefined;
   if (speaker && a.type !== 'talk' && a.type !== 'give' && a.type !== 'trade') return `listening to ${speaker.name}`;
   if (a.type === 'work_for' && a.employerId !== 'treasury' && c.current.phase === 'doing') {
     const boss = own(s.characters, a.employerId)?.name ?? 'someone', site = jobSite(s, c, a.employerId);
     if (!site) return `asking ${boss} for work`;
     return `${'node' in site ? describe(s, { type: 'gather', targetId: site.node.id })[1] : site.recipe === null ? 'selling' : describe(s, { type: 'craft', recipe: site.recipe, targetId: site.building.id })[1]} for ${boss}`;
   }
+  if (a.type === 'talk' && c.current.phase === 'doing' && !speaksTo(s, c)) return `looking for ${own(s.characters, a.targetId)?.name ?? 'someone'}`;
   // Nobody and nothing is there: they stroll.
   if (a.type === 'move' && c.driver !== 'human' && c.plan[0]?.type === 'wait' && !whereto(s, c, a.to)) return 'out for a walk';
   return c.current.phase === 'walking' && c.current.action.type !== 'move' ? `on the way to ${what[0]}` : what[1];
