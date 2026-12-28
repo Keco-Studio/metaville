@@ -1,6 +1,6 @@
 import { AREA_NAMES, type AreaUse, TICKS_PER_DAY, hourOf, own, type Id, type WorldEvent, type WorldState } from '@metaville/shared';
 import type { MemoryStore } from './budget';
-import { kindName, quoted, type Recall } from './observe';
+import { aKind, kindName, quoted, type Recall } from './observe';
 
 const RECENT = 12, DAYS = 3, LOOK_BACK = 300, PAID = 6;
 
@@ -28,7 +28,7 @@ export function retell(s: WorldState, e: WorldEvent, id: Id): string | null {
   if (e.type === 'petitioned' && d.area) return mine ? `You spoke ${d.stance} ${quoted(String(d.title), 80)}: "${quoted(String(d.text))}"` : null;
   if (!mine) return null;
   switch (e.type) {
-    case 'public_work': return `You repaired the ${d.kind} for the town and were paid ${d.wage} coins.`;
+    case 'public_work': return `You repaired the ${kindName(String(d.kind))} for the town and were paid ${d.wage} coins.`;
     case 'item_gathered': return `You gathered ${thing}.`;
     case 'item_crafted': return `You made ${thing}.`;
     case 'item_eaten': return `You ate ${d.item}.`;
@@ -40,7 +40,7 @@ export function retell(s: WorldState, e: WorldEvent, id: Id): string | null {
     case 'site_marked': return `You marked out ground for a ${kindName(String(d.kind))}${d.why ? `: ${quoted(String(d.why), 120)}` : ''}.`;
     case 'site_worked': return d.stepped ? `You built on at the ${kindName(String(d.kind))}: step ${d.step} of 5.` : `You brought ${d.brought} things for the ${kindName(String(d.kind))}.`;
     case 'furnished': return `You put ${d.thing} in your home.`;
-    case 'repaired': return `You repaired a ${d.kind}.`;
+    case 'repaired': return `You repaired ${aKind(String(d.kind))}.`;
     case 'befriended': return `You made friends with a ${d.species}.`;
     case 'befriend_failed': return `A ${d.species} took your food and ran.`;
     case 'character_collapsed': return 'You collapsed and lost what you carried.';

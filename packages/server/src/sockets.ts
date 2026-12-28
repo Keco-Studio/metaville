@@ -93,6 +93,18 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
     if (now !== things) { things = now; allText(now); }
   };
 
+  /** All that is told once a second of the town itself. */
+  const tellTown = (): void => {
+    tellThings();
+    // The map and building sizes only travel with the whole world, so a change to either sends it all again. Last, because it holds this tick's news.
+    const ground = landOf(s);
+    if (ground !== land) { land = ground; anew(); }
+    // Too old to be given to anyone, so there is nothing more to add to it.
+    if (picture && s.tick - picture.tick >= TICKS_PER_SECOND) picture = null;
+    const coming = lawsOf(s);
+    if (coming !== laws) { laws = coming; for (const ws of following.keys()) send(ws, coming); }
+  };
+
   const silent = new Set<WebSocket>();
   const ask = setInterval(() => { for (const ws of following.keys()) if (silent.has(ws)) ws.terminate(); else { silent.add(ws); ws.ping(); } }, ASK_MS);
   wss.on('connection', (ws, req) => {
@@ -128,7 +140,7 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
   let paused = loop.paused, /** Up to when everything has been told. A town may go on for a moment between two looks. */ stood = loop.paused ? s.tick : -1;
   const beat = setInterval(() => {
     // What would have been told a moment later, had it gone on.
-    if (loop.paused && stood !== s.tick) { stood = s.tick; tellThings(); lives.clear(); for (const [ws, id] of following) detail(ws, id); }
+    if (loop.paused && stood !== s.tick) { stood = s.tick; tellTown(); lives.clear(); for (const [ws, id] of following) detail(ws, id); }
     // Not kept for newcomers, who are told when they come.
     if (loop.paused || paused) { const m = JSON.stringify({ t: 'paused', paused: loop.paused } satisfies ServerMessage); for (const ws of following.keys()) send(ws, m); }
     paused = loop.paused; if (!paused) stood = -1;
@@ -154,14 +166,7 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
     const scene = director.onTick(s, events);
     if (scene) all({ t: 'scene', scene });
     if (s.tick % TICKS_PER_SECOND !== 0) return;
-    tellThings();
-    // The map and building sizes only travel with the whole world, so a change to either sends it all again. Last, because it holds this tick's news.
-    const ground = landOf(s);
-    if (ground !== land) { land = ground; anew(); }
-    // Too old to be given to anyone, so there is nothing more to add to it.
-    if (picture && s.tick - picture.tick >= TICKS_PER_SECOND) picture = null;
-    const coming = lawsOf(s);
-    if (coming !== laws) { laws = coming; for (const ws of following.keys()) send(ws, coming); }
+    tellTown();
     // About once a second, however fast the night goes by.
     if (s.tick % (TICKS_PER_SECOND * speedOf(s, loop.speed)) !== 0) return;
     lives.clear();

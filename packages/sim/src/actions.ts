@@ -30,7 +30,8 @@ const AVOID_TICKS = 1500;
 /** Whether the builder who was asked is doing a step there, or on the way to it: they are paid for that one before anybody takes their place. */
 const atWork = (s: WorldState, b: Building): boolean => { const a = own(s.characters, b.site?.builder ?? null)?.current?.action; return a?.type === 'build' && 'siteId' in a && a.siteId === b.id && !a.inviteId; };
 export const WALKING = 'walking';
-const REPAIR = 25;
+/** How much one plank or stone mends. */
+export const REPAIR = 25;
 
 /** The ground a field covers, turned over. */
 function dig(s: WorldState, p: Pos): void {
@@ -293,7 +294,8 @@ function refusal(c: RuleContext, ch: Character, a: Action, later = false): Actio
   if (!allowed(c, rule.requires)) return 'not_allowed';
   const error = kindOf(a).check(c.state, ch, a, later);
   if (error) return error;
-  return ch.coins >= due(c, ch, a) ? null : 'no_coins';
+  // A price may depend on the purse, so on the way there it can fall by more than the walk costs.
+  return ch.coins >= due(c, ch, a) || (c.state.rules.actions.move.coins !== 0 && canPayFor(c.state, ch, a, purseThere(c.state, ch, a))) ? null : 'no_coins';
 }
 /** The coins it takes to do it once there: the fee, and what is bought or handed over. Walking is paid for step by step instead. */
 const due = (c: RuleContext, ch: Character, a: Action): number => (a.type === 'move' ? 0 : price(c, a)) + (kindOf(a).coins?.(c.state, ch, a) ?? 0);

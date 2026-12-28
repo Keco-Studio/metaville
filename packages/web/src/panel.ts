@@ -13,6 +13,8 @@ export function el(tag: string, text = '', className = ''): HTMLElement {
   return e;
 }
 const pretty = (id: unknown): string => String(id ?? 'something').replaceAll('_', ' ');
+/** What people call a building. */
+const place = (kind: unknown): string => (kind === 'healer' ? 'healing house' : pretty(kind)), aPlace = (kind: unknown): string => `${/^[aeiou]/.test(place(kind)) ? 'an' : 'a'} ${place(kind)}`;
 const COUNTED = new Set(['tool', 'meal', 'plank']);
 /** Things whose name already means many. */
 const ONE: Record<string, string> = { berries: 'berry', herbs: 'herb' };
@@ -35,7 +37,7 @@ export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): s
     case 'hired': return `${a} hired ${b} for ${coins(d.wage)}`;
     case 'worked': return `${a} finished work for ${b} and earned ${coins(d.wage)}`;
     case 'town_bought': return `The town bought ${some(d.qty, d.item)} from ${a} for ${coins(d.total)}${d.use === 'repair' ? ', for repairs' : ` and gave ${Number(d.qty) === 1 ? 'it' : 'them'} to ${b}`}`;
-    case 'public_work': return `${a} fixed up the town ${pretty(d.kind)} for ${coins(d.wage)}`;
+    case 'public_work': return `${a} fixed up the town ${place(d.kind)} for ${coins(d.wage)}`;
     case 'office_open': return d.by === 'vote' ? `The town is to choose a ${d.office}` : `A ${d.office} is to be drawn by lot`;
     case 'office_closed': return `There is no ${d.office} any more`;
     case 'nobody_chosen': return `Nobody was put forward as ${d.office}. The town is asked again`;
@@ -46,13 +48,13 @@ export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): s
     case 'road_finished': return d.to === 'market' ? `${a} laid the last stone round the market` : `${a} laid the last stone of the road towards the ${pretty(d.to)}`;
     case 'road_stopped': return `No more is laid of the road: ${d.by === 'many' ? 'more than half of the town was against it' : d.by === 'planner' ? 'whoever plans the town thought better of it' : d.by === 'square' ? 'there is no ground left for it in the square' : 'nobody may plan the town any more, or there is no way on'}`;
     case 'plan_ended': return 'No ground is set aside any more';
-    case 'site_marked': return `${a} marked out ground for a ${pretty(d.kind)}${d.office ? ` for everyone, as ${d.office}` : ''}${d.why ? `, because ${d.why}` : ''}`;
-    case 'builder_invited': return `${a} asked ${b} to come and build the ${pretty(d.kind)}`;
+    case 'site_marked': return `${a} marked out ground for ${aPlace(d.kind)}${d.office ? ` for everyone, as ${d.office}` : ''}${d.why ? `, because ${d.why}` : ''}`;
+    case 'builder_invited': return `${a} asked ${b} to come and build the ${place(d.kind)}`;
     case 'learned_building': return `${a} learned how to build from ${b}`;
-    case 'building_built': return `${a} built a ${pretty(d.kind)}`;
+    case 'building_built': return `${a} built ${aPlace(d.kind)}`;
     case 'first_made': return `${a} made the first ${pretty(d.item)}`;
     case 'furnished': return `${a} put ${d.thing} in their home`;
-    case 'repaired': return `${a} repaired a ${pretty(d.kind)}`;
+    case 'repaired': return `${a} repaired ${aPlace(d.kind)}`;
     case 'befriended': return `${a} made friends with a ${pretty(d.species)}`;
     case 'character_collapsed': return `${a} collapsed`;
     case 'arrived': return `${d.name} has come to live in town`;

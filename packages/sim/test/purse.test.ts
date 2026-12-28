@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Character, Expr, WorldState } from '@metaville/shared';
-import { applyTick, countItem, createItem, createWorld, distance, footprint, isWalkable, routinePlan } from '../src/index';
+import { actionError, applyTick, countItem, createItem, createWorld, distance, footprint, isWalkable, routinePlan } from '../src/index';
 
 /** Somebody hungry some way off from a market where bread is for sale, with nothing to eat. */
 function hungry(bread: number, coins: number, laws: { fee?: Expr; step?: Expr }): { s: WorldState; c: Character; steps: number } {
@@ -33,4 +33,14 @@ test('where a step costs less the less one has, they count each step as it will 
   { const { s, c } = hungry(6, 7, { step }); c.driver = 'routine'; let got = 0; for (let i = 0; i < 600 && !got; i++) for (const e of applyTick(s, [])) if (e.type === 'item_sold') got++; expect([got, c.coins]).toEqual([1, 0]); }
   // The fee is asked for by what is left then.
   { const { s, c } = hungry(6, 7, { step, fee: { op: 'min', a: 1, b: { op: '/', a: { stat: 'coins', of: 'actor' }, b: 7 } } }); expect(wants(s, c)).toMatchObject({ qty: 2 }); }
+});
+
+test('what they set out to buy is asked for by what is left when they are there, not before they start', () => {
+  // A coin a step from seven up, and two for buying from seven up: with seven they arrive with six, and buying is free.
+  const step: Expr = { op: 'min', a: 1, b: { op: '/', a: { stat: 'coins', of: 'actor' }, b: 7 } }, fee: Expr = { op: 'min', a: 2, b: { op: '*', a: 2, b: { op: '-', a: { stat: 'coins', of: 'actor' }, b: 6 } } };
+  const { s, c } = hungry(6, 7, { step, fee }), a = wants(s, c); expect(a).toMatchObject({ qty: 2 }); c.driver = 'routine'; let got = 0; const failed: string[] = [];
+  for (let i = 0; i < 600 && !got; i++) for (const e of applyTick(s, [])) { if (e.type === 'item_sold') got++; if (e.type === 'action_failed') failed.push(String(e.data.error)); }
+  expect([got, c.coins, failed, Object.keys(c.avoid)]).toEqual([1, 0, [], []]);
+  // Whoever would still have too little there is told before they start.
+  const poor = hungry(6, 5, { step, fee }), dear = wants(poor.s, poor.c); expect(actionError(poor.s, poor.c.id, { ...(dear as object), qty: 2 } as never)).toBe('no_coins');
 });

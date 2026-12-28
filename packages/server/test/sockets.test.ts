@@ -136,3 +136,11 @@ test('a town that moves by one tick between two pauses is shown as it stands aft
   await vi.waitFor(() => right(got), 4000);
   const late = new WebSocket(`ws://127.0.0.1:${server.port}/ws`), seen: ServerMessage[] = []; late.on('message', (m, b) => seen.push(unpack(m, b))); await new Promise(r => late.once('open', r)); late.send(JSON.stringify({ t: 'follow', id })); await vi.waitFor(() => right(seen), 3000); late.close();
 });
+
+test('a law withdrawn just before a pause is not shown as coming while the town stands still', async () => {
+  const { got, server } = await connect(), loop = server.inside.loop, s = loop.state; s.laws.l900 = { id: 'l900', title: 'A higher fee', reason: 'R', prediction: 'P', major: false, changes: [], announcedTick: s.tick, effectTick: s.tick + 90000, petitions: [] } as never;
+  const coming = (all: ServerMessage[]): number | undefined => (all.findLast(m => m.t === 'laws') as Extract<ServerMessage, { t: 'laws' }> | undefined)?.laws.length;
+  await vi.waitFor(() => expect(coming(got)).toBe(1), 4000);
+  await new Promise<void>(done => { const off = loop.onTick(x => { if (x.tick % 5 !== 2) return; off(); delete x.laws.l900; loop.pause(); done(); }); });
+  await vi.waitFor(() => expect(coming(got)).toBe(0), 3000); expect(loop.paused).toBe(true);
+});

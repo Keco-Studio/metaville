@@ -1,6 +1,7 @@
 import { ACTION_NAMES, ActionSchema, MAX_PLAN, hourOf, own, type Action, type ActionName, type Building, type Character, type Id, type WorldState } from '@metaville/shared';
-import { countItem, distance, holderOf, mayUse, tile, usable } from '@metaville/sim';
+import { distance, mayUse, tile, usable } from '@metaville/sim';
 import { aKind, barred, nowhereToMake, oneLine, placeName, plenty } from './observe';
+import { feasible } from './feasible';
 import { MOST_PLANS } from './prompt';
 
 export type Plan = { thought: string; actions: Action[] };
@@ -64,9 +65,11 @@ function readPlan(s: WorldState, id: Id, json: Loose): Reply {
   const shut = (a: Action): Building | undefined => { const b = a.type === 'craft' ? own(s.buildings, a.targetId) : undefined; return b && barred(s, me, b) ? b : undefined; }, possible = sensible.filter(a => !shut(a));
   if (possible.length === 0) { const b = shut(sensible[0]!)!; return { ok: false, why: `Only ${own(s.characters, b.ownerId)?.name ?? 'its owner'} may use ${placeName(s, b.id, id)}. Buy what is made there, or do something else.` }; }
   // Where there is no workshop nothing is made, and nothing can be done with it.
-  const never = new Set(possible.flatMap(a => { const r = a.type === 'craft' && nowhereToMake(s, a.recipe) ? s.rules.recipes[a.recipe] : undefined; return r && countItem(s, holderOf(me), r.out) === 0 ? [r.out] : []; }));
-  const real = possible.filter(a => !(a.type === 'craft' && nowhereToMake(s, a.recipe)) && !((a.type === 'eat' || a.type === 'give') && never.has(a.item)));
-  if (real.length === 0) { const a = possible.find(x => x.type === 'craft') as Extract<Action, { type: 'craft' }>, name = out(a), kind = aKind(nowhereToMake(s, a.recipe)!); return { ok: false, why: `${name[0]!.toUpperCase()}${name.slice(1)} takes ${kind}, and none stands here. Nobody can make it now. Do something else.` }; }
+  const { actions: real, never } = feasible(s, me, possible);
+  if (real.length === 0 && never) {
+    const name = out(never), kind = nowhereToMake(s, never.recipe)!, worn = Object.values(s.buildings).some(b => b.kind === kind && !b.site);
+    return { ok: false, why: `${name[0]!.toUpperCase()}${name.slice(1)} takes ${aKind(kind)}, and ${worn ? 'the one here has to be repaired first' : 'none stands here. Nobody can make it now'}. Do something else.` };
+  }
   // Coins that come in on the way are not foreseen. Tobin said "five coins, as promised" with three in the purse.
   let left = me.coins;
   for (const a of real) if (a.type === 'trade' && 'give' in a && a.give.coins > 0 && (left -= a.give.coins) < 0)

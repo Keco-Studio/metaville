@@ -31,3 +31,27 @@ test('a plan to make something without its workshop is turned down with the reas
   createItem(s, { kind: 'character', id: h.id }, 'medicine', 1); expect(plan(s, h.id, brew, { type: 'eat', item: 'medicine' })).toMatchObject({ ok: true, actions: [{ type: 'eat', item: 'medicine' }] });
   const any = Object.values(s.buildings)[0]!; s.buildings.b900 = { ...any, id: 'b900', kind: 'healer', ownerId: h.id }; expect(plan(s, h.id, { ...brew, targetId: 'b900' })).toMatchObject({ ok: true, actions: [{ type: 'craft', targetId: 'b900' }] });
 });
+
+/** The healing house is there, and has fallen into ruin. */
+function ruin(planks: number, condition = 0): ReturnType<typeof wild> & { mend: object; make: object } {
+  const t = wild(), any = Object.values(t.s.buildings)[0]!; t.s.buildings.b900 = { ...any, id: 'b900', kind: 'healer', ownerId: t.h.id, condition }; if (planks > 0) createItem(t.s, { kind: 'character', id: t.h.id }, 'plank', planks);
+  return { ...t, mend: { type: 'build', repairId: 'b900' }, make: { ...brew, targetId: 'b900' } };
+}
+test('a plan that first repairs the workshop may use it afterwards', () => {
+  { const { s, h, w, mend, make } = ruin(1), whole = [mend, make, { type: 'give', targetId: w.id, item: 'medicine', qty: 1 }]; expect(plan(s, h.id, ...whole)).toMatchObject({ ok: true, actions: whole }); expect(plan(s, h.id, make, mend)).toMatchObject({ ok: true, actions: [mend] }); }
+  // With nothing to mend it with, or the wrong building mended, the work cannot be done.
+  { const { s, h, mend, make } = ruin(0); expect(plan(s, h.id, mend, make)).toMatchObject({ ok: true, actions: [mend] }); expect(plan(s, h.id, { ...mend, repairId: h.homeId }, make)).toMatchObject({ ok: true, actions: [{ repairId: h.homeId }] }); }
+  // What it is mended with may be fetched on the way.
+  { const { s, h, mend, make } = ruin(0), stone = Object.values(s.nodes).find(n => s.rules.nodes[n.kind]!.item === 'stone')!, whole = [{ type: 'gather', targetId: stone.id }, mend, make]; expect(plan(s, h.id, ...whole)).toMatchObject({ ok: true, actions: whole }); }
+  { const { s, h, mend, make } = ruin(2); s.rules.values['property.min_condition'] = 40; expect(plan(s, h.id, mend, make)).toMatchObject({ ok: true, actions: [mend] }); expect(plan(s, h.id, mend, mend, make)).toMatchObject({ ok: true, actions: [mend, mend, make] }); }
+  { const { s, h, make } = ruin(1); expect(plan(s, h.id, make)).toEqual({ ok: false, why: 'Medicine takes a healing house, and the one here has to be repaired first. Do something else.' }); }
+});
+// Halden sold and swapped medicine that was never brewed.
+test('what cannot be made is not sold or swapped away either, unless they have it from elsewhere', () => {
+  const { s, h, w } = wild(), sell = { type: 'post_offer', side: 'sell', item: 'medicine', qty: 1, unitPrice: 6 }, swap = { type: 'trade', targetId: w.id, give: { item: 'medicine', qty: 1, coins: 0 }, want: { item: null, qty: 0, coins: 6 } }, gift = (qty: number) => ({ type: 'give', targetId: w.id, item: 'medicine', qty });
+  expect(plan(s, h.id, brew, sell).ok).toBe(false); expect(plan(s, h.id, brew, swap).ok).toBe(false); expect(plan(s, h.id, brew, sell, rest)).toMatchObject({ ok: true, actions: [rest] });
+  const bid = { ...sell, side: 'buy' }; h.coins = 50; expect(plan(s, h.id, brew, bid)).toMatchObject({ ok: true, actions: [bid] });
+  // Bought first, it is there to be given.
+  s.offers.o900 = { id: 'o900', by: w.id, side: 'sell', item: 'medicine', qty: 1, unitPrice: 5, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 9000 }; const buy = { type: 'take_offer', offerId: 'o900', qty: 1 }; expect(plan(s, h.id, brew, buy, gift(1))).toMatchObject({ ok: true, actions: [buy, gift(1)] });
+  createItem(s, { kind: 'character', id: h.id }, 'medicine', 1); expect(plan(s, h.id, brew, gift(1))).toMatchObject({ ok: true, actions: [gift(1)] }); expect(plan(s, h.id, brew, gift(2)).ok).toBe(false); expect(plan(s, h.id, brew, gift(1), sell)).toMatchObject({ ok: true, actions: [gift(1)] });
+});
