@@ -48,7 +48,7 @@ export function runCallings(s: WorldState, events: WorldEvent[]): void {
 }
 function takeUp(s: WorldState, events: WorldEvent[], ch: Character, to: string, item: string): void {
   const from = ch.job; keepWhatTheyKnow(ch); if (isBuilder(ch)) ch.skills.building = Math.max(own(ch.skills, 'building') ?? 0, LESSONS);
-  ch.job = to; ch.late = { at: s.tick, for: item }; if (!ch.joined) newWishes(ch, from, to, settled(s, ch));
+  ch.job = to; ch.late = { at: s.tick, for: item }; newWishes(ch, from, to, settled(s, ch));
   note({ state: s, events, actorId: ch.id, args: {}, work: { left: RULE_WORK }, depth: 0 }, 'new_trade', { from, to });
 }
 /** Whether they have a place to work by now, where the trade takes one. */

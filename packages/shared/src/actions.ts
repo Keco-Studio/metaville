@@ -28,7 +28,8 @@ export const ActionSchema = z.union([
   z.strictObject({ type: z.literal('sleep') }),
   z.strictObject({ type: z.literal('give'), targetId: id, item: z.string().max(40), qty }),
   z.strictObject({ type: z.literal('trade'), targetId: id, give: bundle, want: bundle }),
-  z.strictObject({ type: z.literal('trade'), accept: id }),
+  // Whoever sells a place says yes to what they end up with: at least so many coins more, or at most so many less.
+  z.strictObject({ type: z.literal('trade'), accept: id, atLeast: z.number().int().optional() }),
   /** Coins for somebody's workplace, if they will let it go. */
   z.strictObject({ type: z.literal('trade'), buildingId: id, coins: qty }),
   z.strictObject({ type: z.literal('post_offer'), side: z.enum(['sell', 'buy']), item: z.string().max(40), qty, unitPrice: qty }),

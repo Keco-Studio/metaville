@@ -20,7 +20,7 @@ const WORK_GRACE = 1500;
 const ASK_AGAIN = 5 * TICKS_PER_DAY;
 const MAX_SALES = 500;
 const PUBLIC_REPAIR = 10;
-const HIRED_YIELD = 3;
+export const HIRED_YIELD = 3;
 
 /** What an item has been selling for lately. */
 export function recentPrice(s: WorldState, item: string): number | null {
@@ -251,22 +251,25 @@ function workTicks(s: WorldState, actorId: Id, a: { employerId: Id; wage: number
 }
 
 /** Where hired help is useful: a field with something left, or a workshop with ingredients to hand. Whoever is at one already stays there. */
-function workplace(s: WorldState, employerId: Id, at: Pos): { node: ResourceNode } | { building: Building; recipe: string } | null {
+export function workplace(s: WorldState, employerId: Id, at: Pos): { node: ResourceNode } | { building: Building; recipe: string } | null {
   const here = (r: Rect): number => (distance(at, r) <= 1 ? 1 : 0);
   const node = Object.values(s.nodes).filter(n => n.ownerId === employerId && n.amount > 0).sort((a, b) => here(tile(b.pos)) - here(tile(a.pos)) || b.amount - a.amount)[0];
-  if (node) return { node };
+  // Whoever has work in their workshop did not hire anybody to cut their grain.
+  if (node && (!isNewLand(s) || here(tile(node.pos)))) return { node };
   for (const building of Object.values(s.buildings).sort((a, b) => here(footprint(s.rules, b)) - here(footprint(s.rules, a)))) {
     if (building.ownerId !== employerId || !usable(s, building)) continue;
     const recipe = Object.keys(s.rules.recipes).find(r => canMake(s, employerId, building.kind, r));
     if (recipe) return { building, recipe };
   }
-  return null;
+  return node ? { node } : null;
 }
 /** Whether what was offered for a place can still be accepted: it is theirs, and one that can be sold. */
 const stands = (s: WorldState, p: Proposal): boolean => { const b = own(s.buildings, p.place ?? null); return !!b && b.ownerId === p.to && canBeSold(s, b); };
 /** Whether somebody is making something in there, for themselves or for its owner, or has been taken on to. */
 export const atWork = (s: WorldState, b: Building): boolean => Object.values(s.characters).some(c => c.current?.phase === 'doing' && c.current.action.type === 'craft' && c.current.action.targetId === b.id)
   || Object.values(s.proposals).some(p => { if (!agreed(p) || p.to !== b.ownerId) return false; const w = own(s.characters, p.from) && workplace(s, p.to, s.characters[p.from]!.pos); return !!w && 'building' in w && w.building === b; });
+/** What somebody has up for sale of this. */
+export const listedBy = (s: WorldState, id: Id, item: string): number => Object.values(s.offers).reduce((n, o) => (o.side === 'sell' && o.by === id && o.item === item ? n + o.qty : n), 0);
 /** Where someone hired works, once they have been taken on. */
 export const jobSite = (s: WorldState, ch: Character, employerId: Id): ReturnType<typeof workplace> => (agreement(s, ch.id, employerId) ? workplace(s, employerId, ch.pos) : null);
 function canMake(s: WorldState, id: Id, building: string, recipe: string): boolean {
@@ -304,6 +307,7 @@ export const workFor: ActionKind<'work_for'> = {
     }
     const p = agreement(s, ch.id, a.employerId);
     if (!p) {
+      if (ch.driver === 'routine') ch.avoid[avoidKey(a)] = s.tick + TICKS_PER_DAY;
       const none = { item: null, qty: 0, coins: 0 };
       const id = propose(s, 'work', ch.id, a.employerId, none, { ...none, coins: a.wage });
       return note({ ...c, targetId: a.employerId }, 'work_proposed', { proposal: id, wage: a.wage });

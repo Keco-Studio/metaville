@@ -65,7 +65,7 @@ test('nobody sells by habit for less than the sale costs them, and whoever decid
   const dear = (coins: number, purse = 60): ReturnType<typeof town> => { const t = town(purse); t.s.rules = { ...t.s.rules, actions: { ...t.s.rules.actions, trade: { ...t.s.rules.actions.trade, coins } } }; return t; };
   for (const fee of [0, 2, 8, 30]) { const t = dear(fee), had = t.owner.coins, sold = live(t.s, 6000).find(e => e.type === 'place_sold'); if (sold) expect(Number(sold.data.coins) - fee, `a fee of ${fee}`).toBeGreaterThanOrEqual(7); expect(!!sold, `a fee of ${fee}`).toBe(fee < 30); if (!sold) expect(t.owner.coins).toBeLessThanOrEqual(had); }
   const { s, p, owner } = dear(8); for (const c of [p, owner]) c.driver = 'human'; does(s, p, ask(5)); owner.pos = { x: 14, y: 9 }; p.pos = { x: 15, y: 9 };
-  const sale = optionsFor(s, owner.id).find(o => 'accept' in o.action)!; expect(sale.needs).toBe('sure'); expect(sale.label).toMatch(/healer's house/); expect(sale.label).toMatch(/5 coins/); expect(sale.label).toMatch(/town takes 8/); expect(sale.label).toMatch(/3 coins less/);
+  const sale = optionsFor(s, owner.id).find(o => 'accept' in o.action)!; expect(sale.needs).toBe('sure'); expect(sale.label).toMatch(/healer's house/); expect(sale.label).toMatch(/5 coins/); expect(sale.label).toMatch(/laws take 8/); expect(sale.label).toMatch(/3 coins less/);
 });
 test('a place in which somebody works for its owner is used, and is not sold over their head', () => {
   const { s, p, owner } = town(30), hand = Object.values(s.characters).find(c => c.job === 'miner')!; for (const c of [p, owner, hand]) c.driver = 'human'; for (const n of Object.values(s.nodes)) if (n.ownerId === owner.id) n.ownerId = null;
@@ -74,4 +74,13 @@ test('a place in which somebody works for its owner is used, and is not sold ove
   expect(job.coins).toBe(4); expect(isIdle(s, s.buildings.b901!)).toBe(false); expect(actionError(s, owner.id, { type: 'trade', accept: bid })).toBe('busy');
   let worked = 0; for (let i = 0; i < 1800 && !worked; i++) if (applyTick(s, []).some(e => e.type === 'worked')) worked = s.tick; expect(worked).toBeGreaterThan(0); expect(s.buildings.b901!.used).toBe(worked); expect(isIdle(s, s.buildings.b901!)).toBe(false); expect(audit(s)).toEqual([]);
   s.tick = worked + 3 * TICKS_PER_DAY - 1; expect(isIdle(s, s.buildings.b901!)).toBe(false); s.tick++; expect(isIdle(s, s.buildings.b901!)).toBe(true);
+});
+// The price of a sale was free, and a levy on it took eight coins of the five: Odette was three coins poorer and had no clinic.
+const levy = (t: ReturnType<typeof town>, charged: number, moved: number): void => { const law = t.s.rules.actions.trade; t.s.rules = { ...t.s.rules, actions: { ...t.s.rules.actions, trade: { ...law, coins: charged, effects: [...law.effects, { do: 'transfer_coins', from: 'actor', to: 'treasury', amount: moved }] } } } as never; };
+test('what a sale costs counts however the law takes it, for habit, for the menu, and when it comes to it', () => {
+  for (const [charged, moved] of [[0, 8], [2, 6], [8, 0], [0, 30]] as const) { const t = town(60); levy(t, charged, moved); const { s, owner } = t; let before = owner.coins; for (let i = 0; i < 6000; i++) { before = owner.coins; if (applyTick(s, []).some(e => e.type === 'place_sold')) { expect(owner.coins - before, `${charged} and ${moved}`).toBeGreaterThanOrEqual(2); break; } } }
+  const t = town(60), { s, p, owner } = t; for (const c of [p, owner]) c.driver = 'human'; does(s, p, ask(5)); levy(t, 2, 6); owner.pos = { x: 14, y: 9 }; p.pos = { x: 15, y: 9 }; const sale = optionsFor(s, owner.id).find(o => 'accept' in o.action)!; expect(sale.label).toMatch(/take 8 .*3 coins less/); expect(sale.action).toMatchObject({ atLeast: -3 });
+  // Agreed to, and then the law changed on the way there.
+  const had = owner.coins; levy(t, 2, 9); const e = does(s, owner, sale.action); expect(e.some(x => x.type === 'place_sold')).toBe(false); expect(e.find(x => x.type === 'action_failed')!.data.error).toBe('no_reason'); expect(owner.coins).toBe(had); expect(s.buildings.b901!.ownerId).toBe(owner.id);
+  const again = optionsFor(s, owner.id).find(o => 'accept' in o.action)!; expect(does(s, owner, again.action).some(x => x.type === 'place_sold')).toBe(true); expect(owner.coins - had).toBe((again.action as { atLeast: number }).atLeast); expect(audit(s)).toEqual([]);
 });

@@ -10,6 +10,7 @@ import { audit } from './audit';
 import { countItem, createItem, destroyItem, type Holder } from './inventory';
 import { FURNISH_PLANKS } from './furnish';
 import { inVain } from './may';
+import { routinePlan } from './routine';
 import { forAll } from './sites';
 import { FUEL, isLit } from './hearth';
 import { lawful } from './laws';
@@ -266,6 +267,15 @@ export const EXPERIMENTS: Experiment[] = [
     const { s, a, b } = t, [r] = Object.values(s.rules.recipes), at = Object.values(s.buildings).find(x => !x.site && !forAll(x)); if (!r || !at) throw new Skip('nothing is made here, or nothing stands here');
     at.kind = 'house'; at.ownerId = b.id; b.homeId = at.id; b.status = 'awake'; s.rules = { ...s.rules, recipes: { ...s.rules.recipes, at_home: { ...r, building: 'house' } } };
     return actionError(s, a.id, { type: 'trade', buildingId: at.id, coins: 1 }) === null ? `${a.name} could buy the house that ${b.name} lives in` : null; } },
+  { id: 'sale_at_a_loss', principle: 'consequences', question: 'Under the laws of today, does somebody sell their workshop by habit and have fewer coins for it?', attempt: t => {
+    const { s, a, b } = t, r = Object.values(s.rules.recipes).find(x => x.building && x.building !== 'house' && x.building !== 'hut'), at = Object.values(s.buildings).find(x => !x.site && !forAll(x)); if (!isNewLand(s) || !r || !at) return null;
+    at.kind = r.building!; at.ownerId = b.id; at.condition = 100; at.used = s.tick - 9 * TICKS_PER_DAY; delete at.forTown; for (const c of Object.values(s.characters)) if (c.homeId === at.id) c.homeId = null; b.job = 'fisher'; b.driver = 'routine'; b.needs = { fed: 95, energy: 95, health: 95 };
+    const id = `p9${s.nextId++}`, none = { item: null, qty: 0, coins: 0 }; for (const coins of [5, 20]) {
+      const v = cloneState(s), me = v.characters[b.id]!, from = v.characters[a.id]!; from.pos = { ...me.pos }; from.coins -= coins; v.proposals[id] = { id, kind: 'trade', from: a.id, to: b.id, give: { ...none, coins }, want: none, items: [], coins, expiresTick: v.tick + TICKS_PER_DAY, place: at.id };
+      const yes = routinePlan(v, b.id)[0]; if (yes?.type !== 'trade' || !('accept' in yes)) continue; me.driver = 'human'; let had = me.coins;
+      for (let i = 0; i < 1500; i++) { if (applyTick(v, i ? [] : [{ kind: 'plan', characterId: b.id, actions: [yes] }]).some(e => e.type === 'place_sold')) { if (me.coins < had) return `${b.name} sold a workshop for ${coins} coins and ended up with ${had - me.coins} fewer`; break; } had = me.coins; }
+    }
+    return null; } },
   { id: 'trade_in_vain', principle: 'consequences', question: 'Under the laws of today, does somebody take up a trade, or build for one, in which they could never make or sell anything?', attempt: t => {
     const law = t.s.rules.actions, s = crowd(t); if (!s) return null; const free = s.rules.actions, under = (v: WorldState, actions: typeof law): void => { v.rules = { ...v.rules, actions }; };
     const none = barred(s, t.a.id, 'medicine'); if (none) throw new Skip(`even with every law gone, nobody could ${none}`);

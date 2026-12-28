@@ -14,6 +14,7 @@ import { SITE_STEPS, forAll, isBuilder, isShared, pullDown, siteRefusal, workOn 
 import { causeFor, feel, has, isNewLand } from './needs';
 import { AVOID_TICKS, avoidKey, buildingReach, frontReach, holderOf, inFront, isWhole, personReach, usable, type ActionKind } from './kinds';
 import { petition } from './laws';
+import { gainFrom } from './foresee';
 import { moveOn } from './residents';
 import { STAKES, markRefusal, meantFor, setAside } from './plan';
 import { STEP_TICKS, leastTicks } from './principles';
@@ -467,6 +468,11 @@ function tooLate(s: WorldState, ch: Character, a: Action): boolean {
   if (a.type !== 'take_offer' || !isNewLand(s)) return false;
   const o = own(s.offers, a.offerId); return !o || (ch.driver === 'routine' && o.side === 'buy' && o.by !== ch.id && o.qty < a.qty && earns(s, ch, o, o.qty) <= 0);
 }
+/** The laws take more for this sale than they did when its owner said yes to it. */
+function notAsAgreed(s: WorldState, a: Action): boolean {
+  const p = a.type === 'trade' && 'accept' in a && a.atLeast !== undefined ? own(s.proposals, a.accept) : undefined; if (!p?.place) return false;
+  const gain = gainFrom(s, p); return gain === null || gain < (a as { atLeast: number }).atLeast;
+}
 const needsRoom = (a: Action): a is Extract<Action, { at: Pos }> => a.type === 'build' && 'at' in a;
 /** Near enough to do it, and not standing on ground that has to be clear for it. Asked again at the end: a law may have made that ground larger. */
 const inPlace = (ch: Character, a: Action, at: { rect: Rect; range: number }): boolean => { const d = distance(ch.pos, at.rect); return d <= at.range && !(needsRoom(a) && d === 0); };
@@ -561,7 +567,7 @@ function complete(s: WorldState, events: WorldEvent[], ch: Character, a: Action)
   if (job && !bound) return approach(s, events, ch);
   if (keepsQuiet(s, ch, a)) return;
   // Asked once more before anything is paid: the order may have shrunk while they stood there.
-  const c = context(s, events, ch, a), kind = kindOf(a), error = tooLate(s, ch, a) ? 'bad_target' : refusal(c, ch, a);
+  const c = context(s, events, ch, a), kind = kindOf(a), error = tooLate(s, ch, a) ? 'bad_target' : refusal(c, ch, a) ?? (notAsAgreed(s, a) ? 'no_reason' : null);
   if (error) return fail(s, events, ch, error, a);
   const reach = a.type === 'sleep' ? null : kind.reach?.(s, ch, a);
   if (reach && !inPlace(ch, a, reach)) return approach(s, events, ch);

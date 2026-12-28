@@ -48,6 +48,7 @@ export const AVOID_TICKS = 1500;
 export function avoidKey(a: Action): string {
   if ('targetId' in a && a.targetId) return `${a.type} ${a.targetId}`;
   if (a.type === 'take_offer') return `${a.type} ${a.offerId}`;
+  if (a.type === 'work_for' && a.employerId !== 'treasury') return `${a.type} ${a.employerId}`;
   if ('buildingId' in a) return `${a.type} ${a.buildingId}`;
   if (a.type === 'move') return `${a.type} ${a.to.x},${a.to.y}`;
   return a.type === 'eat' ? `${a.type} ${a.item}` : a.type;

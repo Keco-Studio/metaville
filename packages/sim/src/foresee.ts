@@ -1,4 +1,5 @@
-import type { Action, Id, WorldState } from '@metaville/shared';
+import { own, type Action, type Id, type Proposal, type WorldState } from '@metaville/shared';
+import { feeFor } from './actions';
 import { takesCoins } from './effects';
 import { cloneState } from './snapshot';
 import { applyTick } from './step';
@@ -16,4 +17,15 @@ export function coinsAfter(from: WorldState, id: Id, a: Action): number | null |
   me.lastError = null;
   for (let i = 0; i < LONG; i++) { applyTick(s, i ? [] : [{ kind: 'plan', characterId: id, actions: [a] }]); if (me.lastError) return null; if (!me.current && me.plan.length === 0) return me.coins; }
   return null;
+}
+/** How many coins more, or fewer, somebody has for saying yes to an offer for their place, whatever the laws take for it and however they take it. Null if they could not go through with it. */
+export function gainFrom(s: WorldState, p: Proposal): number | null {
+  const owner = own(s.characters, p.to), yes: Action = { type: 'trade', accept: p.id }; if (!owner) return null;
+  const after = coinsAfter(s, owner.id, yes); if (after !== undefined) return after === null ? null : after - owner.coins;
+  const fee = feeFor(s, owner.id, yes); return fee > owner.coins ? null : p.give.coins - fee;
+}
+/** The same, before anybody has offered so much. */
+export function gainAt(s: WorldState, buyer: Id, owner: Id, place: Id, coins: number): number | null {
+  const id = 'p_new', none = { item: null, qty: 0, coins: 0 }, p: Proposal = { id, kind: 'trade', from: buyer, to: owner, give: { ...none, coins }, want: none, items: [], coins, expiresTick: s.tick + LONG * 2, place }, who = s.characters[buyer]!;
+  return gainFrom({ ...s, proposals: { ...s.proposals, [id]: p }, characters: { ...s.characters, [buyer]: { ...who, coins: who.coins - coins } } }, p);
 }

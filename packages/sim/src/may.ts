@@ -31,13 +31,17 @@ export const mayOpen = (s: WorldState, ch: Character, recipe: string): boolean =
 export function maySell(s: WorldState, ch: Character, item: string): boolean {
   const [least, most] = loads(s, item), unitPrice = askingPrice(ch, item); for (let qty = least; qty <= most; qty++) if (everMay(s, ch, { type: 'post_offer', side: 'sell', item, qty, unitPrice })) return true; return false;
 }
-const lets = (s: WorldState, ch: Character, item: string, qty: number): boolean => mayNow(s, ch, { type: 'post_offer', side: 'sell', item, qty, unitPrice: askingPrice(ch, item) });
+/** The same thing put up in the largest lot that the laws allow today, no smaller than this, or null if they allow none. */
+export function lotOf(s: WorldState, ch: Character, a: Extract<Action, { type: 'post_offer' }>, least = 1): Extract<Action, { type: 'post_offer' }> | null { for (let qty = a.qty; qty >= least; qty--) if (mayNow(s, ch, { ...a, qty })) return { ...a, qty }; return null; }
 /** As much of what they can spare as the laws let them put up for sale at once today, or 0 if that is nothing worth the walk. */
-export function loadOf(s: WorldState, ch: Character, item: string, spare: number): number { const [least] = loads(s, item); for (let qty = spare; qty >= least; qty--) if (lets(s, ch, item, qty)) return qty; return 0; }
-/** How much of it they make before they stop: enough, or more where the laws let nobody sell so little. */
+export const loadOf = (s: WorldState, ch: Character, item: string, spare: number): number => lotOf(s, ch, { type: 'post_offer', side: 'sell', item, qty: spare, unitPrice: askingPrice(ch, item) }, loads(s, item)[0])?.qty ?? 0;
+/** How much of it they make before they stop: enough, or more where the laws let nobody sell so little. Asked as it will be then, with what they keep still in the bag. */
 export function aim(s: WorldState, ch: Character, item: string): number {
-  const n = enough(s, item), kept = reserve(s, ch.job, item), [, most] = loads(s, item); if (loadOf(s, ch, item, n - kept) > 0) return n;
-  for (let qty = n - kept + 1; qty <= most; qty++) if (lets(s, ch, item, qty)) return qty + kept; return n;
+  const n = enough(s, item), kept = reserve(s, ch.job, item), [least, most] = loads(s, item);
+  const lets = (qty: number, held: number): boolean => { const c: Character = { ...ch, items: [...ch.items.filter(i => i.item !== item), { item, qty: held, bornDay: 0, wear: 0 }] }; return mayNow({ ...s, characters: { ...s.characters, [ch.id]: c } }, c, { type: 'post_offer', side: 'sell', item, qty, unitPrice: askingPrice(ch, item) }); };
+  for (let qty = n - kept; qty >= least; qty--) if (lets(qty, n)) return n; for (let qty = Math.max(least, n - kept + 1); qty <= most; qty++) if (lets(qty, qty + kept)) return qty + kept;
+  // A smaller lot, with more left in the bag.
+  for (let held = n + 1; held <= most + kept; held++) for (let qty = held - kept; qty >= least; qty--) if (lets(qty, held)) return held; return n;
 }
 /**
  * What nobody lets them do of making this and selling it, or null. For each there has to be a town as it could be, in which every coin

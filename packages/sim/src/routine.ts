@@ -10,14 +10,16 @@ import { choosing, officeWith, townSite } from './offices';
 import { canPay, nextRoad, nextTile, paveRefusal, stonesWanted, tilePay } from './roads';
 import { STAKES, homeOn, meantFor, nextArea, useFor } from './plan';
 import { causeFor, has, isNewLand, reasonToBuild, siteOf } from './needs';
-import { aim, loadOf } from './may';
+import { wageFor } from './hands';
+import { mayNow } from './costs';
+import { aim, loadOf, lotOf } from './may';
 import { idleRooms, isIdle, leastFor, worthOf } from './rooms';
 import { SITE_STEPS, builderOf, canWorkOn, fee, forAll, isBuilder, isShared, missing, ready } from './sites';
 import { int, pick } from './rng';
 import { greet, isWet, atInn, evening, shelter } from './shelter';
 import { beside } from './upkeep';
 import { FURNISH_PLANKS, PLENTY, wantsPiece } from './furnish';
-import { coinsAfter } from './foresee';
+import { coinsAfter, gainAt, gainFrom } from './foresee';
 import { FUEL, lacksFuel } from './hearth';
 import { HANDY, mendsWith, needsRemedy } from './trades';
 import { A_PILE, ENOUGH_STOCK, FIRST_PRICE, JOBS, OWN_FOOD, SLOW, SPARE_TO_SELL, askingPrice, reserve, type Job } from './stock';
@@ -44,7 +46,7 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!;
-  for (const habit of [heal, feed, rest, letGo, equip, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, work, prepare, layRoad, helpTown, oddJob, errand, sideline, stay, shelter, evening, visit, shore, improve, stroll]) {
+  for (const habit of [heal, feed, rest, letGo, takeOn, equip, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, work, prepare, layRoad, helpTown, askWork, oddJob, errand, sideline, stay, shelter, evening, visit, shore, improve, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
   }
@@ -53,7 +55,7 @@ export function routinePlan(s: WorldState, id: Id): Action[] {
 
 /** Allowed at all, and not something that just went wrong. */
 const willing = (s: WorldState, ch: Character, a: Action): boolean =>
-  s.rules.actions[a.type].enabled && (own(ch.avoid, avoidKey(a)) ?? 0) <= s.tick && (ON_THE_SPOT.has(a.type) || (own(ch.avoid, WALKING) ?? 0) <= s.tick);
+  s.rules.actions[a.type].enabled && (own(ch.avoid, avoidKey(a)) ?? 0) <= s.tick && (ON_THE_SPOT.has(a.type) || (own(ch.avoid, WALKING) ?? 0) <= s.tick) && (a.type !== 'post_offer' || !isNewLand(s) || mayNow(s, ch, a));
 
 const holds = (s: WorldState, ch: Character, item: string): number => countItem(s, holderOf(ch), item);
 const nearest = <T extends { pos: Pos }>(ch: Character, xs: T[]): T | undefined => {
@@ -332,15 +334,37 @@ const owed = (s: WorldState, ch: Character): number => {
 function askFor(s: WorldState, ch: Character, kind: string): Action | null {
   for (const b of idleRooms(s, ch, kind)) {
     if (s.characters[b.ownerId!]!.status !== 'awake') continue;
-    const some = (coins: number): Action => ({ type: 'trade', buildingId: b.id, coins }), least = leastFor(s, b) + feeFor(s, b.ownerId!, { type: 'trade', accept: '' }), coins = within(s, ch, Math.min(worthOf(s, b), Math.max(least, Math.floor(ch.coins / 2))), some, 1); if (coins >= least && willing(s, ch, some(coins))) return some(coins);
+    const some = (coins: number): Action => ({ type: 'trade', buildingId: b.id, coins }), least = leastFor(s, b), half = Math.floor(ch.coins / 2), gain = (coins: number): number | null => gainAt(s, ch.id, b.ownerId!, b.id, coins);
+    // What the laws take from the owner for it comes on top, or they would be a fool to say yes.
+    const first = Math.min(ch.coins, Math.max(least, half)), left = gain(first); if (left === null) continue;
+    const coins = within(s, ch, Math.min(worthOf(s, b), Math.max(least + first - left, half)), some, 1); if (coins >= least && (gain(coins) ?? 0) >= least && willing(s, ch, some(coins))) return some(coins);
   }
   return null;
 }
 /** Somebody offers coins for a place they have no more use for. What the sale itself costs comes off, and has to be paid first. */
 function letGo(s: WorldState, ch: Character): Action[] | null {
-  const yes = (id: Id): Action => ({ type: 'trade', accept: id }), left = (p: Proposal): number => p.give.coins - feeFor(s, ch.id, yes(p.id));
-  const p = Object.values(s.proposals).filter(x => { const b = x.to === ch.id ? own(s.buildings, x.place ?? null) : undefined; return b && b.ownerId === ch.id && isIdle(s, b) && left(x) >= leastFor(s, b) && ch.coins >= feeFor(s, ch.id, yes(x.id)); }).sort((a, b) => left(b) - left(a))[0];
-  return p ? [yes(p.id)] : null;
+  const all = Object.values(s.proposals).flatMap(p => { const b = p.to === ch.id ? own(s.buildings, p.place ?? null) : undefined, gain = b && b.ownerId === ch.id && isIdle(s, b) ? gainFrom(s, p) : null; return gain !== null && gain >= leastFor(s, b!) ? [{ p, gain }] : []; }).sort((a, b) => b.gain - a.gain);
+  return all[0] ? [{ type: 'trade', accept: all[0].p.id, atLeast: all[0].gain }] : null;
+}
+/** So little, and with nothing to do, that they ask others for work; and how far they go for that. */
+const NEEDY = 30, ASKING = 30;
+/** Nobody helps them yet, neither at it nor promised. */
+const helped = (s: WorldState, ch: Character): boolean => Object.values(s.proposals).some(p => p.kind === 'work' && p.to === ch.id && p.coins > 0);
+/** Somebody with little asks the best payer among those who have plenty, and something for them to do. */
+function askWork(s: WorldState, ch: Character): Action[] | null {
+  const h = hourOf(s.tick); if (!isNewLand(s) || ch.coins >= NEEDY || h < 6 || h >= DUSK || (ch.illUntil ?? ch.hurtUntil) !== undefined || Object.values(s.proposals).some(p => p.kind === 'work' && p.from === ch.id)) return null;
+  let best: Action | undefined, most = 0;
+  for (const c of Object.values(s.characters)) {
+    if (c === ch || c.coins < MODEST || c.status !== 'awake' || c.lodged || distance(ch.pos, tile(c.pos)) > ASKING || Object.values(s.proposals).some(p => p.kind === 'work' && p.to === c.id)) continue;
+    const wage = wageFor(s, c, ch.pos), a: Action | null = wage === null ? null : { type: 'work_for', employerId: c.id, wage }; if (a && wage! > most && willing(s, ch, a)) { best = a; most = wage!; }
+  }
+  return best ? [best] : null;
+}
+/** Somebody asks for work: gladly, if they have plenty, and what is asked is no more than fair. */
+function takeOn(s: WorldState, ch: Character): Action[] | null {
+  if (!isNewLand(s) || ch.coins < MODEST) return null; const asked = Object.values(s.proposals).filter(p => p.kind === 'work' && p.to === ch.id && p.coins === 0); if (asked.length === 0 || helped(s, ch)) return null;
+  const p = asked.filter(x => { const from = own(s.characters, x.from), wage = from && from.status === 'awake' ? wageFor(s, ch, from.pos) : null; return wage !== null && x.want.coins <= wage; }).sort((a, b) => a.want.coins - b.want.coins)[0];
+  return p ? [{ type: 'trade', accept: p.id }] : null;
 }
 /** Building: only ever for a reason, with what they have or can buy, and with a builder where they do not know how. */
 function raise(s: WorldState, ch: Character): Action[] | null {
@@ -375,7 +399,7 @@ function cashIn(s: WorldState, ch: Character): Action[] | null {
   for (const item of new Set(ch.items.map(k => k.item))) {
     if (products(s, ch).includes(item)) continue;
     const spare = holds(s, ch, item) - (item === HANDY ? 1 : keep(s, ch, item));
-    if (spare > 0 && listed(s, ch, item) === 0) return [{ type: 'post_offer', side: 'sell', item, qty: spare, unitPrice: Math.max(1, Math.round(recentPrice(s, item) ?? askingPrice(ch, item))) }];
+    const lot = spare > 0 && listed(s, ch, item) === 0 ? lotOf(s, ch, { type: 'post_offer', side: 'sell', item, qty: spare, unitPrice: Math.max(1, Math.round(recentPrice(s, item) ?? askingPrice(ch, item))) }) : null; if (lot) return [lot];
   }
   return null;
 }
@@ -491,6 +515,8 @@ function work(s: WorldState, ch: Character): Action[] | null {
     const n = open(s, ch, x => x.kind === kind);
     if (n) return gatherAt(n, 4);
   }
+  // Whoever was taken on does that now.
+  if (isNewLand(s) && helped(s, ch)) return null;
   const recipe = nextRecipe(s, ch), order = [recipe, ...(jobOf(ch).craft ?? [])];
   for (const name of order) {
     const r = own(s.rules.recipes, name);
@@ -511,7 +537,7 @@ function oddJob(s: WorldState, ch: Character): Action[] | null {
     .sort((a, b) => b.price - a.price);
   for (const { item, price } of wanted) {
     const spare = holds(s, ch, item) - keep(s, ch, item);
-    if (spare > SPARE_TO_SELL) return [{ type: 'post_offer', side: 'sell', item, qty: spare, unitPrice: price }];
+    const lot = spare > SPARE_TO_SELL ? lotOf(s, ch, { type: 'post_offer', side: 'sell', item, qty: spare, unitPrice: price }) : null; if (lot) return [lot];
     const n = open(s, ch, x => own(s.rules.nodes, x.kind)?.item === item);
     if (n) return gatherAt(n, 4);
   }
@@ -559,7 +585,7 @@ function undercut(s: WorldState, ch: Character): Action[] | null {
   const made = new Set(byHand(s).map(([, r]) => r.out));
   for (const item of new Set([...Object.values(s.rules.nodes).map(n => n.item), ...made])) {
     const price = dearPrice(s, ch, item, made.has(item) ? HAND_DEAR : DEAR), n = spareOf(s, ch, item);
-    if (price !== null && n >= (own(SLOW, item) ? 1 : made.has(item) ? HAND_LOAD : LOAD_TO_SELL - 1) && listed(s, ch, item) === 0) { const a: Action = { type: 'post_offer', side: 'sell', item, qty: n, unitPrice: price - 1 }; if (affords(s, ch, a)) return [a]; }
+    if (price !== null && n >= (own(SLOW, item) ? 1 : made.has(item) ? HAND_LOAD : LOAD_TO_SELL - 1) && listed(s, ch, item) === 0) { const a = lotOf(s, ch, { type: 'post_offer', side: 'sell', item, qty: n, unitPrice: price - 1 }); if (a && affords(s, ch, a)) return [a]; }
   }
   return null;
 }
@@ -658,7 +684,7 @@ function order(s: WorldState, ch: Character): Action[] | null {
     if (qty <= 0 || products(s, ch).includes(item) || Object.values(s.offers).some(o => o.by === ch.id && o.side === 'buy' && o.item === item)) continue;
     const back = takeBack(s, ch, item, qty); if (back) return back;
     const unitPrice = fairPrice(item), o = cheapest(s, ch, item); if (o && o.unitPrice <= unitPrice) continue;
-    const bid = (n: number): Action => ({ type: 'post_offer', side: 'buy', item, qty: n, unitPrice }), keep = site.length > 0 ? Math.max(FOR_BUILDER, owed(s, ch)) : owed(s, ch), n = keep > 0 ? within(s, ch, qty, bid, keep) : mostLeaving(s, ch, qty, bid, 0); if (n > 0) return [bid(n)];
+    const bid = (n: number): Extract<Action, { type: 'post_offer' }> => ({ type: 'post_offer', side: 'buy', item, qty: n, unitPrice }), keep = site.length > 0 ? Math.max(FOR_BUILDER, owed(s, ch)) : owed(s, ch), n = keep > 0 ? within(s, ch, qty, bid, keep) : mostLeaving(s, ch, qty, bid, 0), lot = n > 0 ? lotOf(s, ch, bid(n)) : null; if (lot) return [lot];
   }
   return null;
 }

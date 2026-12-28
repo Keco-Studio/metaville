@@ -37,3 +37,4 @@ export * from './trial';
 export * from './sickbed';
 export { greet, isWet, shelterOf, stillSo } from './shelter';
 export { idleRooms, isIdle, worthOf } from './rooms';
+export { gainFrom } from './foresee';

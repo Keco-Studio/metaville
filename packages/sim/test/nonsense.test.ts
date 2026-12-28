@@ -1,6 +1,7 @@
 import type { Action, Character, ResourceNode, RuleChange, WorldState } from '@metaville/shared';
 import { afterEach, expect, test, vi } from 'vitest';
 import * as actions from '../src/actions';
+import * as foresee from '../src/foresee';
 import { EXPERIMENTS, applyTick, audit, createItem, createWorld, hashState, lawful, probe } from '../src/index';
 import { beastBy, nearHouses } from '../src/beasts';
 import * as offices from '../src/offices';
@@ -123,4 +124,10 @@ test('the town notices if somebody starves with food in their bag', () => {
 test('the daily check sees when a home could be bought from under somebody', () => {
   const only = EXPERIMENTS.filter(e => e.id === 'home_for_sale'); expect(only).toHaveLength(1); for (const land of ['wild', 'settled'] as const) expect(probe(createWorld(1, 11, land), only)).toMatchObject({ tried: 1, findings: [], skipped: [] });
   vi.spyOn(actions, 'actionError').mockReturnValue(null); expect(probe(createWorld(1, 11, 'wild'), only).findings).toHaveLength(1); vi.restoreAllMocks();
+});
+test('the daily check sees when a sale leaves its owner poorer, however the law takes the coins', () => {
+  const only = EXPERIMENTS.filter(e => e.id === 'sale_at_a_loss'), s = createWorld(1, 11, 'wild'); expect(only).toHaveLength(1); expect(probe(s, only)).toMatchObject({ tried: 1, findings: [], skipped: [] });
+  for (const [coins, amount] of [[0, 8], [2, 6], [8, 0], [0, 40]] as const) { const v = createWorld(1, 11, 'wild'), t = v.rules.actions.trade; v.rules = { ...v.rules, actions: { ...v.rules.actions, trade: { ...t, coins, effects: [...t.effects, { do: 'transfer_coins', from: 'actor', to: 'treasury', amount }] } } } as never; expect(probe(v, only).findings).toEqual([]);
+    // Somebody who looks only at the price they are offered.
+    const see = vi.spyOn(foresee, 'gainFrom').mockReturnValue(9); expect(probe(v, only).findings.map(f => f.id), `${coins} and ${amount}`).toEqual(['sale_at_a_loss']); see.mockRestore(); }
 });

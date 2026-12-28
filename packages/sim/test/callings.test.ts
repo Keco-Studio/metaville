@@ -1,4 +1,4 @@
-import { TICKS_PER_DAY, type Action, type Character, type WorldState } from '@metaville/shared';
+import { TICKS_PER_DAY, own, type Action, type Character, type WorldState } from '@metaville/shared';
 import { expect, test, vi } from 'vitest';
 import { applyTick, audit, actionError, canFarm, causeFor, createItem, createWorld, deserialize, EXPERIMENTS, isBuilder, probe, reasonToBuild, routinePlan, serialize, trained } from '../src/index';
 import * as callings from '../src/callings';
@@ -197,4 +197,23 @@ test('once they have the place they want to do well in it, however they came by 
   const does = (c: Character, action: object): void => { applyTick(s, [{ kind: 'plan', characterId: c.id, actions: [action as never] }]); for (let i = 0; i < 400 && (c.current || c.plan.length > 0); i++) applyTick(s, []); };
   does(p, { type: 'trade', buildingId: 'b901', coins: 5 }); does(healer, { type: 'trade', accept: Object.keys(s.proposals)[0] }); expect(s.buildings.b901!.ownerId).toBe(p.id); expect(p.goals).toEqual([well, 'Make one true friend']);
   const again = { goals: [well!, 'Make one true friend'] }; newWishes(again, 'healer', 'miller', false); expect(again.goals).toEqual(['Open a mill', 'Make one true friend']); newWishes(again, 'miller', 'cook', false); expect(again.goals).toEqual(['Open an inn', 'Make one true friend']);
+});
+test('a wish that somebody wrote for the one they sent is theirs, whatever it says, and whoever has their own workshop no longer wants one', () => {
+  const mine = { id: 'j1', joined: true as const, goals: ["Open a healer's house", 'Own a workshop one day'] }; moveOn([mine], 'healer', 'j1'); moveOn([mine], 'workshop', 'j1'); newWishes(mine, 'healer', 'miller', false); expect(mine.goals).toEqual(["Open a healer's house", 'Own a workshop one day']);
+  const fenn = { id: 'c1', goals: ['x', 'Have a workshop before Isolde does'] }, isolde = { id: 'c2', goals: ['y', 'Own a workshop one day'] }; moveOn([fenn, isolde], 'workshop', 'c1'); expect(isolde.goals[1]).toBe('Own the workshop one day'); moveOn([fenn, isolde], 'workshop', 'c2'); expect(isolde.goals[1]).toBe('Make the workshop earn more than anything else in town');
+});
+// Under a law against small lots a village tried two hundred and fifty times in two days to sell three planks or to order six logs.
+test('nobody puts up what the law refuses, to sell or to buy, in a whole town', () => {
+  for (const [seed, least] of [[21, 10]] as const) {
+    const s = createWorld(seed, 25, 'wild'); for (let i = 0; i < 72000 * 8; i++) applyTick(s, []); deny(s, 'post_offer', arg('qty', '>=', least)); let refused = 0, posted = 0;
+    for (let i = 0; i < 72000; i++) { for (const e of applyTick(s, [])) { if (e.type === 'offer_posted') posted++; if (e.type === 'action_failed' && e.data.error === 'not_allowed' && own(s.characters[e.actorId!]!.avoid, 'post_offer') !== undefined) refused++; } }
+    expect(refused, `seed ${seed}`).toBe(0); expect(posted, `seed ${seed}`).toBeGreaterThan(5);
+  }
+}, 90_000);
+test('makers go on until they have the load that may be sold and what they keep for themselves', () => {
+  const s = createWorld(19, 25, 'wild'), p = Object.values(s.characters).find(c => c.job === 'cook')!; s.tick = 9 * 3000; s.nodes = {};
+  s.buildings = { ...s.buildings, b900: { id: 'b900', kind: 'market', pos: { x: 2, y: 2 }, ownerId: null, condition: 100 }, b901: { id: 'b901', kind: 'inn', pos: { x: 10, y: 2 }, ownerId: p.id, condition: 100 } };
+  const held = { of: 'actor', count: 'meal' }; deny(s, 'post_offer', { all: [arg('qty', '>=', 10), { any: [{ cmp: '==', a: held, b: 0 }, { cmp: '>=', a: held, b: { op: '+', a: { arg: 'qty' }, b: 3 } }] }] } as never);
+  p.items = []; p.needs = { fed: 100, energy: 100, health: 100 }; const give = (item: string, n: number): void => createItem(s, { kind: 'character', id: p.id }, item, n); give('meal', 12); give('fish', 1); give('berries', 1); expect(aim(s, p, 'meal')).toBe(13);
+  expect(routinePlan(s, p.id)[0]).toMatchObject({ type: 'craft', recipe: 'meal' }); give('meal', 1); const a = routinePlan(s, p.id)[0]!; expect(a).toMatchObject({ type: 'post_offer', side: 'sell', item: 'meal', qty: 10 }); expect(actionError(s, p.id, a)).toBeNull();
 });

@@ -30,10 +30,12 @@ export const RESIDENTS: readonly Resident[] = [
 ];
 
 /** A building is finished: whoever had been hoping for it wants the next thing now. For a house, only whoever it belongs to. Wishes in other words are left alone. */
-export function moveOn(people: Iterable<{ id: string; goals: string[] }>, kind: string, owner: string | null): void {
+export function moveOn(people: Iterable<{ id: string; goals: string[]; joined?: boolean }>, kind: string, owner: string | null): void {
   for (const c of people) {
+    // What somebody wrote for the one they sent stays as they wrote it.
+    if (c.joined) continue;
     const hoped = c.id === owner ? Object.values(CALLINGS).find(x => x.kind === kind && c.goals.includes(x.open!)) : undefined; if (hoped) c.goals = c.goals.map(g => (g === hoped.open ? hoped.well! : g));
-    const r = RESIDENTS.find(x => x.until?.kind === kind && x.begins?.[1] === c.goals[1]);
+    const r = RESIDENTS.find(x => x.until?.kind === kind && (x.begins?.[1] === c.goals[1] || (c.id === owner && x.until.owner !== undefined && x.goals[1] === c.goals[1])));
     if (r && (kind !== 'house' || c.id === owner)) c.goals[1] = (c.id === owner ? r.until!.owner : undefined) ?? r.goals[1]!;
   }
 }
@@ -49,8 +51,8 @@ const CALLINGS: Record<string, { words: RegExp; kind?: string; open?: string; we
 };
 const LIVING = 'Never go short again';
 /** They live by something else now: a wish that came from the old trade makes way for one that comes from the new. Whatever else they want, they still want. */
-export function newWishes(c: { goals: string[] }, from: string, to: string, placed: boolean): void {
-  const old = Object.hasOwn(CALLINGS, from) ? CALLINGS[from]! : undefined, next = Object.hasOwn(CALLINGS, to) ? CALLINGS[to]! : undefined; let gone = false, given = false;
+export function newWishes(c: { goals: string[]; joined?: boolean }, from: string, to: string, placed: boolean): void {
+  if (c.joined) return; const old = Object.hasOwn(CALLINGS, from) ? CALLINGS[from]! : undefined, next = Object.hasOwn(CALLINGS, to) ? CALLINGS[to]! : undefined; let gone = false, given = false;
   c.goals = c.goals.map(g => {
     // "Have others work them": without the wish before it, nobody could say what is meant.
     const goes = !!old?.words.test(g) || (gone && /\b(it|them)\b/i.test(g)); gone = goes; if (!goes) return g;
