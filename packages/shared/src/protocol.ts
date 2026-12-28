@@ -15,6 +15,8 @@ export type Detail = {
   character: PublicCharacter;
   /** What they mean to do after what they are doing, such as "buy bread". */
   plan: string[];
+  /** What they ordered, which has come and waits for them at the market. */
+  waiting?: { item: Id; qty: number }[];
   feelings: { name: string; how: string }[];
   /** Their own words about their last days, oldest first. */
   diary: string[];

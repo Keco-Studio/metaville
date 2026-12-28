@@ -234,6 +234,7 @@ export function showDetail(d: Detail | null, doing: string, name: (id: Id | unde
       return row;
     }),
     el('p', `Carrying: ${[...goods].map(([i, n]) => some(n, i)).join(', ') || 'nothing'}`),
+    ...(d.waiting?.length ? [el('p', `Ordered, and waiting at the market: ${d.waiting.map(w => some(w.qty, w.item)).join(', ')}`)] : []),
     el('p', coins(c.coins)),
     ...(c.thought && c.driver === 'ai' ? [thought] : []),
     ...c.goals.slice(0, 2).map(g => el('p', `Wants to ${g.charAt(0).toLowerCase()}${g.slice(1)}`)),

@@ -1,5 +1,6 @@
 import type { Character, WorldState } from '@metaville/shared';
 import type { Talk } from './costs';
+import { writeDownJobs } from './market';
 import { RESIDENTS } from './residents';
 
 export const cloneState = (s: WorldState): WorldState => structuredClone(s);
@@ -20,7 +21,7 @@ export function deserialize(text: string): WorldState {
     const r = c.personality === '' ? RESIDENTS.find(x => x.name === c.name) : undefined;
     if (r) { c.personality = r.personality; c.goals = [...r.goals]; }
   }
-  return s;
+  writeDownJobs(s); return s;
 }
 
 /** cyrb53 over the saved form. For spotting differences, not for security. */

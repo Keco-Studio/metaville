@@ -9,6 +9,9 @@ test('goods go to whoever gets them, and coins the other way', () => {
   // Whoever keeps the shop hands it over, though the goods are somebody else's.
   for (const type of ['item_sold', 'town_bought']) expect(passings(e(type, { item: 'bread', qty: 2, total: 10, keeper: 'k' }))[0]).toEqual({ what: 'bread', from: 'k', to: 'b' });
   expect(passings(e('item_sold', { item: 'bread', qty: 2, total: 10, keeper: 'k' }))[1]).toEqual({ what: 'coin', from: 'b', to: 'k' });
+  // What was ordered is left at the counter, and fetched from there.
+  expect(passings(e('item_sold', { item: 'wood', qty: 1, total: 3, kept: 1 }))).toEqual([{ what: 'wood', from: 'a' }, { what: 'coin', to: 'a' }]);
+  expect(passings({ ...e('offer_withdrawn', { item: 'wood', qty: 1, kept: 1 }), targetId: undefined } as never)).toEqual([{ what: 'wood', to: 'a' }]); expect(passings(e('offer_withdrawn', { item: 'wood', qty: 1 }))).toEqual([]);
   expect(passings(e('gave', { item: 'fish', qty: 1 }))).toEqual([{ what: 'fish', from: 'a', to: 'b' }]);
   expect(passings(e('worked', { wage: 5 }))).toEqual([{ what: 'coin', from: 'b', to: 'a' }]);
   // In a swap, it is the one who said yes who tells of it.

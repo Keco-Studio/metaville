@@ -14,9 +14,11 @@ const bundle = (text: unknown): string[] => String(text).split(' and ').flatMap(
 export function passings(e: WorldEvent): Passing[] {
   const a = e.actorId, b = e.targetId, /** Whoever stands behind the counter. */ seller = e.data.keeper === undefined ? a : String(e.data.keeper), item = String(e.data.item);
   switch (e.type) {
-    case 'item_sold': return [both(item, seller, b), both('coin', b, seller)];
+    // Left at the counter for whoever ordered it, and fetched from there later.
+    case 'item_sold': if (e.data.kept) return [both(item, a, undefined), both('coin', undefined, a)]; return [both(item, seller, b), both('coin', b, seller)];
     // The town gives some of it on at once, which is told apart.
     case 'town_bought': return [both(item, seller, b), both('coin', undefined, seller)];
+    case 'offer_withdrawn': return e.data.kept ? [both(item, undefined, a)] : [];
     case 'gave': return [both(item, a, b)];
     case 'public_work': return [both('coin', undefined, a)];
     case 'worked': return [both('coin', b, a)];

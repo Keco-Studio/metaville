@@ -80,6 +80,8 @@ function forSale(s: WorldState, item: string): Offer[] {
 function cheapest(s: WorldState, ch: Character, item: string, value = 1, anyway = false): Offer | undefined {
   let best: Offer | undefined; const there = new Map<string | undefined, number[]>();
   if (!s.rules.actions.take_offer.enabled) return undefined;
+  // What they have paid for already costs nothing more.
+  const mine = Object.values(s.offers).find(o => o.side === 'kept' && o.by === ch.id && o.item === item); if (mine && affords(s, ch, { type: 'take_offer', offerId: mine.id, qty: 1 })) return { ...mine, unitPrice: 0 };
   for (const o of forSale(s, item))
     if (o.by !== ch.id && o.unitPrice <= ch.coins && (!best || o.unitPrice / value < best.unitPrice / value) && willing(s, ch, { type: 'take_offer', offerId: o.id, qty: 1 })) {
       if (!anyway && !isOpen(s, o, ch)) continue;

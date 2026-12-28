@@ -34,7 +34,7 @@ export function recentPrice(s: WorldState, item: string): number | null {
   return qty > 0 ? total / qty : null;
 }
 
-function recordSale(c: RuleContext, sellerId: Id, buyerId: Id, item: string, qty: number, total: number, where: { shop?: Id; at?: string; keeper?: Id } = {}): void {
+function recordSale(c: RuleContext, sellerId: Id, buyerId: Id, item: string, qty: number, total: number, where: { shop?: Id; at?: string; keeper?: Id; /** It was left at the market for whoever ordered it. */ kept?: 1 } = {}): void {
   const s = c.state, unitPrice = total / qty;
   s.sales.push({ tick: s.tick, item, qty, unitPrice });
   if (s.sales.length > MAX_SALES) s.sales.shift();
@@ -112,8 +112,9 @@ export function overCounter(s: WorldState, o: Offer, shop: Building, keeper: Cha
 /** So long nobody touches what waits for somebody. */
 const KEPT_DAYS = 30;
 /** Where goods go that somebody ordered: into their hands if they stand there, or else they are put by for them. */
+const isAtMarket = (s: WorldState, c: Character): boolean => { const at = marketReach(s, c); return !!at && c.status === 'awake' && distance(c.pos, at.rect) <= at.range; };
 function orderedBy(s: WorldState, o: Offer, qty: number): Holder {
-  const buyer = s.characters[o.by]!, at = marketReach(s, buyer); if (at && buyer.status === 'awake' && distance(buyer.pos, at.rect) <= at.range) return holderOf(buyer);
+  const buyer = s.characters[o.by]!; if (isAtMarket(s, buyer)) return holderOf(buyer);
   let kept = Object.values(s.offers).find(x => x.by === o.by && x.side === 'kept' && x.item === o.item);
   if (kept) kept.qty += qty; else { const id = newId(s, 'o'); kept = s.offers[id] = { id, by: o.by, side: 'kept', item: o.item, qty, unitPrice: o.unitPrice, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + KEPT_DAYS * TICKS_PER_DAY }; }
   return { kind: 'offer', id: kept.id };
@@ -139,7 +140,7 @@ export const takeOffer: ActionKind<'take_offer'> = {
     const s = c.state, o = s.offers[a.offerId]!, qty = Math.min(a.qty, o.qty), total = qty * o.unitPrice;
     if (o.by === ch.id) { takeBack(s, o, qty); return note(c, 'offer_withdrawn', { item: o.item, qty, ...(o.side === 'kept' ? { kept: 1 } : {}) }); }
     const shop = isNewLand(s) && o.side === 'sell' ? shopOf(s, o, ch) : undefined, keeper = shop && sellerOf(s, o, ch);
-    const me = holderOf(ch), poster = { kind: 'character' as const, id: o.by }, held = { kind: 'offer' as const, id: o.id };
+    const left = isNewLand(s) && o.side === 'buy' && !isAtMarket(s, s.characters[o.by]!), me = holderOf(ch), poster = { kind: 'character' as const, id: o.by }, held = { kind: 'offer' as const, id: o.id };
     if (o.side === 'sell') { moveItem(s, held, me, o.item, qty); moveCoins(s, me, poster, total); }
     else { moveItem(s, me, isNewLand(s) ? orderedBy(s, o, qty) : poster, o.item, qty); moveCoins(s, held, me, total); }
     o.qty -= qty; o.sold = (o.sold ?? 0) + qty;
@@ -148,7 +149,7 @@ export const takeOffer: ActionKind<'take_offer'> = {
       // Sold out within a day: ask a little more next time.
       if (o.side === 'sell' && s.tick - o.postedTick <= TICKS_PER_DAY) askMore(s, o, 1);
     }
-    recordSale(c, o.side === 'sell' ? o.by : ch.id, o.side === 'sell' ? ch.id : o.by, o.item, qty, total, shop ? overCounter(s, o, shop, keeper, total) : {});
+    recordSale(c, o.side === 'sell' ? o.by : ch.id, o.side === 'sell' ? ch.id : o.by, o.item, qty, total, shop ? overCounter(s, o, shop, keeper, total) : left ? { kept: 1 } : {});
   },
 };
 
@@ -225,7 +226,7 @@ export const trade: ActionKind<'trade'> = {
     const p = met ?? s.proposals['accept' in a ? a.accept : '']!, from = s.characters[p.from]!, held = { kind: 'proposal' as const, id: p.id };
     if (p.kind === 'work') {
       // What it takes is put aside at once, so that it is there when the work is done, and nothing else gets made of it.
-      if (p.job?.recipe) for (const [item, n] of Object.entries(own(s.rules.recipes, p.job.recipe)!.in)) moveItem(s, holderOf(ch), held, item, n * batches(s, ch.id, p.job.recipe));
+      if (p.job?.recipe) putAside(s, p, p.job.recipe);
       moveCoins(s, holderOf(ch), held, p.want.coins);
       const job = { type: 'work_for' as const, employerId: ch.id, wage: p.want.coins }, now = from.current?.action;
       p.expiresTick = s.tick + workTicks(s, from.id, job) + WORK_GRACE;
@@ -295,9 +296,25 @@ export function workplace(s: WorldState, employerId: Id, at: Pos): Work | null {
   }
   return node ? { node } : null;
 }
+/** Work agreed on before it was written down what: where the helper is, or else what there is to do. It never asks who keeps the shop now, since that may be the helper. */
+function unwritten(s: WorldState, p: Proposal, at: Pos): Work | null {
+  const near = (r: Rect): boolean => distance(at, r) <= 1, fields = Object.values(s.nodes).filter(n => n.ownerId === p.to && n.amount > 0).sort((a, b) => b.amount - a.amount), here = fields.find(n => near(tile(n.pos))); if (here) return { node: here };
+  const mine = Object.values(s.buildings).filter(b => b.ownerId === p.to && usable(s, b)).sort((a, b) => Number(near(footprint(s.rules, b))) - Number(near(footprint(s.rules, a))));
+  for (const building of mine) { const recipe = Object.keys(s.rules.recipes).find(r => canMake(s, p.to, building.kind, r)); if (recipe) return { building, recipe }; }
+  const boss = own(s.characters, p.to), shop = boss && shopFor(s, boss); if (shop && shop.ownerId === p.to && (near(footprint(s.rules, shop)) || Object.values(s.offers).some(o => o.by === p.to && o.side === 'sell' && shopOf(s, o, boss) === shop))) return { building: shop, recipe: null };
+  return fields[0] ? { node: fields[0] } : null;
+}
+/** Writes that down in a town saved before, once, with what the work takes put aside. Where there is nothing left to do, all goes back. */
+export function writeDownJobs(s: WorldState): void {
+  if (!isNewLand(s)) return;
+  for (const p of Object.values(s.proposals)) if (p.kind === 'work' && !p.job) {
+    const from = own(s.characters, p.from), w = from && unwritten(s, p, from.pos); if (!w) { closeProposal(s, p); continue; }
+    p.job = jobOf(w); if (agreed(p) && p.job.recipe) putAside(s, p, p.job.recipe);
+  }
+}
 /** What was agreed on stays as it was, whatever comes in or goes out in the meantime. Only a field that is bare is changed for another. */
 function agreedWork(s: WorldState, p: Proposal, at: Pos): Work | null {
-  const j = p.job; if (!j) return workplace(s, p.to, at);
+  const j = p.job; if (!j) return isNewLand(s) ? unwritten(s, p, at) : workplace(s, p.to, at);
   if (j.recipe === undefined) { const mine = Object.values(s.nodes).filter(n => n.ownerId === p.to && n.amount > 0), node = mine.find(n => n.id === j.at) ?? mine.sort((a, b) => b.amount - a.amount)[0]; return node ? { node } : null; }
   const building = own(s.buildings, j.at); return building && building.ownerId === p.to && usable(s, building) ? { building, recipe: j.recipe } : null;
 }
@@ -307,6 +324,10 @@ export function sameWork(s: WorldState, p: Proposal, at: Pos): boolean { const w
 /** How many times over somebody hired could make this with what its owner has. */
 function batches(s: WorldState, id: Id, recipe: string): number {
   const r = own(s.rules.recipes, recipe); return r ? Math.min(HIRED_YIELD, ...Object.entries(r.in).map(([i, n]) => Math.floor(countItem(s, { kind: 'character', id }, i) / n))) : 0;
+}
+/** All that so many batches take, counted once and before anything is moved. */
+function putAside(s: WorldState, p: Proposal, recipe: string): void {
+  const times = batches(s, p.to, recipe); if (times > 0) for (const [item, n] of Object.entries(own(s.rules.recipes, recipe)!.in)) moveItem(s, { kind: 'character', id: p.to }, { kind: 'proposal', id: p.id }, item, n * times);
 }
 function canStart(s: WorldState, p: Proposal): boolean {
   const w = agreedWork(s, p, own(s.characters, p.from)?.pos ?? { x: 0, y: 0 }); if (!w || 'node' in w) return !!w;
@@ -420,9 +441,9 @@ function endOffers(s: WorldState, events: WorldEvent[]): void {
   }
 }
 
-/** Returns everything held by offers and proposals whose action has been switched off. */
+/** Returns everything held by offers and proposals whose action has been switched off. What has been paid for already stays where it is: it can still be fetched, or can be again once fetching is allowed. */
 export function releaseDisabled(s: WorldState): void {
   const on = s.rules.actions;
-  if (!on.post_offer.enabled || !on.take_offer.enabled) Object.values(s.offers).forEach(o => closeOffer(s, o));
+  if (!on.post_offer.enabled || !on.take_offer.enabled) for (const o of Object.values(s.offers)) if (o.side !== 'kept') closeOffer(s, o);
   for (const p of Object.values(s.proposals)) if (!on[p.kind === 'trade' ? 'trade' : 'work_for'].enabled) closeProposal(s, p);
 }

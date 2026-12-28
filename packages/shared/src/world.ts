@@ -151,8 +151,8 @@ export type WorldState = {
   /** The last 500. */
   sales: Sale[];
   treasury: number;
-  /** What the town still has for shopping today, and what it has seen to. */
-  shopping?: { day: number; left: number; done: string[] };
+  /** What the town has spent on food and repairs today, and whom and what it has seen to. */
+  shopping?: { day: number; spent: number; done: string[] };
   /** What the totals should be, kept by the inventory functions and checked by audit. */
   ledger: { coins: number; items: Record<string, number> };
   rules: RuleSet;

@@ -1,6 +1,6 @@
 import type { Action, WorldState } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { applyTick, audit, countItem, jobSite, routinePlan, shopFronts } from '../src/index';
+import { applyTick, audit, countItem, deserialize, jobSite, routinePlan, serialize, shopFronts } from '../src/index';
 import { isIdle } from '../src/rooms';
 import { wageFor } from '../src/hands';
 import { C, give, marketWorld, plan, run } from './helpers';
@@ -57,4 +57,30 @@ test('the sign shows something that can be bought there now', () => {
 });
 test('by habit an owner takes on only whoever asked for the work there is now', () => {
   const s = shops(); put(s, 'c1', 'bread', 10, 6); away(s, 'c1'); const p = ask(s, 6); const yes = () => routinePlan(s, 'c1').some(a => a.type === 'trade' && 'accept' in a && a.accept === p.id); expect(yes()).toBe(true); p.job = { at: 'b2', recipe: 'bread' }; expect(yes()).toBe(false);
+});
+test('whoever is hired to make something of several things makes all of it, or is not taken on', () => {
+  const s0 = shops(), all = Object.entries(s0.rules.recipes).filter(([, r]) => r.building); expect(all.filter(([, r]) => Object.keys(r.in).length > 1).length).toBeGreaterThan(1);
+  for (const [id, r] of all) for (const n of [1, 2, 3]) {
+    const s = shops(); s.buildings.b2!.kind = r.building!; s.rules.recipes = { [id]: s.rules.recipes[id]! }; for (const [item, k] of Object.entries(r.in)) give(s, 'c1', item, k * n); away(s, 'c1'); hire(s); run(s, 1700);
+    expect([id, n, countItem(s, C('c1'), r.out)]).toEqual([id, n, n * r.qty]); expect(s.characters.c3!.coins).toBe(104); for (const item of Object.keys(r.in)) expect(countItem(s, C('c1'), item)).toBe(0); expect(audit(s)).toEqual([]);
+  }
+});
+test('a town saved before jobs were written down goes on, and the helper keeps their work and their pay', () => {
+  for (const kind of ['sell', 'bake', 'none'] as const) {
+    const s = shops(); if (kind === 'bake') give(s, 'c1', 'flour', 3); else put(s, 'c1'); away(s, 'c1'); const p = hire(s); expect(s.characters.c3!.current).toMatchObject({ phase: 'doing' });
+    // As it was saved then: nothing about the job, and nothing put aside.
+    delete p.job; if (kind === 'bake') { p.items = []; s.ledger.items.flour! -= 3; give(s, 'c1', 'flour', 3); } if (kind === 'none') { delete s.buildings.b2; }
+    s.characters.c2!.pos = { x: 5, y: 2 }; s.proposals.p900 = { id: 'p900', kind: 'work', from: 'c2', to: 'c1', give: { item: null, qty: 0, coins: 0 }, want: { item: null, qty: 0, coins: 4 }, items: [], coins: 0, expiresTick: s.tick + 500 };
+    const t = deserialize(serialize(s)); expect(shopFronts(t).b2?.open ?? false).toBe(kind === 'sell'); expect(audit(t)).toEqual([]); run(t, 1700);
+    expect(t.characters.c3!.coins).toBe(kind === 'none' ? 100 : 104); expect(countItem(t, C('c1'), 'bread')).toBe(kind === 'bake' ? 6 : 0); expect(t.characters.c1!.coins).toBe(kind === 'none' ? 100 : 96); expect(audit(t)).toEqual([]);
+  }
+});
+test('medicine that nobody is there to sell does not count as medicine the sick could buy', () => {
+  const s = shops(); s.tick = 72_000 + 9 * 3000 - 900; for (const b of Object.values(s.buildings)) b.condition = 100; const c = s.characters.c3!; c.illUntil = s.tick + 90_000; s.treasury = 95 + 200; s.ledger.coins += 200; c.coins = 5;
+  put(s, 'c1', 'medicine', 1, 2); away(s, 'c1', 11, 0); put(s, 'c2', 'medicine', 1, 10); const e = run(s, 700).filter(x => x.type === 'town_bought'); expect(e).toMatchObject([{ actorId: 'c2', targetId: 'c3', data: { use: 'sick' } }]); expect(audit(s)).toEqual([]);
+});
+test('when the town stops spending, it stops the same day, and a larger share counts what is spent already', () => {
+  const spent = (then: number) => { const s = shops(); s.tick = 72_000 + 9 * 3000 - 300; for (const b of Object.values(s.buildings)) b.condition = 100; s.treasury = 200; s.ledger.coins += 200; const purse = (id: string, n: number) => { s.treasury += s.characters[id]!.coins - n; s.characters[id]!.coins = n; }; purse('c3', 3); purse('c2', 20); s.rules.values['town.spend_percent'] = 10; s.treasury -= 200; s.ledger.coins -= 200;
+    give(s, 'c2', 'bread', 1); act(s, 'c2', { type: 'post_offer', side: 'sell', item: 'bread', qty: 1, unitPrice: 5 }); const n = run(s, 200).filter(e => e.type === 'town_bought').length; s.rules.values['town.spend_percent'] = then; purse('c1', 3); s.buildings.b2!.ownerId = null; put(s, 'c2', 'bread', 1, 5); return [n, run(s, 3000).filter(e => e.type === 'town_bought').length]; };
+  expect(spent(0)).toEqual([1, 0]); expect(spent(50)).toEqual([1, 1]);
 });

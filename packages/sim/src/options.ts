@@ -110,7 +110,8 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
     for (let y = r.y - 1; y <= r.y + r.h; y++) for (let x = r.x - 1; x <= r.x + r.w; x++)
       if (distance({ x, y }, r) === 1 && isWalkable(s, { x, y })) edges.push({ x, y });
     const to = edges.sort((a, b) => far(a) - far(b))[0];
-    if (to) add('market', 'Walk to the market', { type: 'move', to });
+    const waits = Object.values(s.offers).filter(o => o.side === 'kept' && o.by === id), n = waits.reduce((sum, o) => sum + o.qty, 0);
+    if (to) add('market', 'Walk to the market' + (n > 0 ? ', where ' + waits.map(o => some(o.qty, o.item)).join(' and ') + (n > 1 ? ' wait' : ' waits') + ' for you' : ''), { type: 'move', to });
   } else if (board) {
     for (const o of Object.values(s.offers)) if ((shopOf(s, o, c) ?? board) === board) offer(o);
     if (!isNewLand(s) || usable(s, board)) for (const side of ['sell', 'buy'] as const) for (const item of side === 'sell' ? (mine === board ? bag : []) : Object.keys(s.rules.items)) {
