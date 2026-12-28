@@ -62,3 +62,7 @@ test('whoever gets out of the way of a beast is said to, and whoever walks towar
   const says = (to: { x: number; y: number }) => { c.current = { action: { type: 'move', to }, path: [to], phase: 'walking', ticksLeft: 5, repaths: 0 }; return characterView(s, c).doing; };
   expect(says({ x: 20, y: 60 })).toMatch(/^walking away from a \w+/); expect(says({ x: 42, y: 60 })).not.toContain('away'); for (const b of Object.values(s.buildings)) b.pos = { x: 40, y: 58 }; expect(says({ x: 20, y: 60 })).not.toContain('away');
 });
+test('whoever watches a craft being done is said to, and looks that way', () => {
+  const { s, c, other, rest } = idle(); s.buildings = {}; s.terrain = s.terrain.map(() => 'grass'); s.rules.buildings.hut = { ...s.rules.buildings.house! }; c.job = 'fisher'; other.job = 'baker'; rest(c, { x: 5, y: 5 }); rest(other, { x: 7, y: 5 });
+  other.current = { ...other.current!, action: { type: 'craft', recipe: 'bread', targetId: 'b1' } }; expect(seen(s, c)).toEqual([`watching how ${other.name} works`, 'right']); c.skills.baking = 5; expect(seen(s, c)[0]).toBe('resting');
+});

@@ -42,6 +42,20 @@ export const isWalkable = (s: WorldState, p: Pos): boolean =>
 
 const STEPS = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
 
+/** In towns that begin with huts the only soil is what somebody dug and sowed. In the others whole stretches are soil, and people walk there. */
+const minded = (s: WorldState): boolean => own(s.rules.buildings, 'hut') !== undefined;
+export const inField = (s: WorldState, p: Pos): boolean => s.terrain[p.y * s.width + p.x] === 'soil' && minded(s);
+/** A step over somebody's crop counts as this many more: enough to go round a field, not to go far out of the way. */
+const CROP = 4;
+/** Whether the way people take may be longer than the direct one. */
+export const mayDetour = (s: WorldState): boolean => minded(s) || paved(s) !== null;
+/** The nearest spot beside the field that somebody stands in. */
+export function besideField(s: WorldState, from: Pos): Pos | null {
+  const next = [from], seen = new Set([from.y * s.width + from.x]);
+  for (const p of next) { if (!inField(s, p)) return p; for (const [dx, dy] of STEPS) { const q = { x: p.x + dx, y: p.y + dy }, i = q.y * s.width + q.x; if (isWalkable(s, q) && !seen.has(i)) { seen.add(i); next.push(q); } } }
+  return null;
+}
+
 /** Marks every tile that can be reached on foot from here. */
 export function flood(s: WorldState, from: Pos): Uint8Array {
   const seen = new Uint8Array(s.width * s.height), next = [from];
@@ -120,7 +134,7 @@ function heap(): Queue {
   };
 }
 
-/** A* to the nearest tile within `range` of a block. Null when none can be reached. `direct` is the way with the fewest steps, whatever is paved. */
+/** A* to the nearest tile within `range` of a block. Null when none can be reached. `direct` is the way with the fewest steps, whatever is paved or sown. */
 export function pathTo(s: WorldState, from: Pos, goal: Rect, range: number, direct = false): Pos[] | null {
   if (!inside(s, from.x, from.y) || !inside(s, goal.x, goal.y)) return null;
   const { width: w, height: h, terrain } = s, blocked = obstacles(s), right = goal.x + goal.w - 1, bottom = goal.y + goal.h - 1;
@@ -129,7 +143,7 @@ export function pathTo(s: WorldState, from: Pos, goal: Rect, range: number, dire
   const left = (x: number, y: number): number => Math.max(0, Math.max(goal.x - x, 0, x - right) + Math.max(goal.y - y, 0, y - bottom) - range);
   // Every step costs 1, and the estimate is exact on open ground. Once there are roads a step costs what it takes, unless a road saves nothing just now.
   const pace = stepTicks(s), quick = !direct && pace.on < pace.off ? paved(s) : null, on = quick ? pace.on * TICK + 1 : 1, off = quick ? pace.off * TICK + 1 : 1;
-  const next = quick ? heap() : shelves();
+  const next = quick ? heap() : shelves(), crops = !direct && minded(s);
   const push = (i: number, x: number, y: number): void => { next.push(cost[i]! + left(x, y) * on, i); };
   cost[start] = 0; seen[start] = turn; push(start, from.x, from.y);
   for (let i = next.pop(); i >= 0; i = next.pop()) {
@@ -146,7 +160,7 @@ export function pathTo(s: WorldState, from: Pos, goal: Rect, range: number, dire
       if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
       const j = ny * w + nx;
       if (blocked[j] || solid(terrain[j]!)) continue;
-      const sum = cost[i]! + (quick?.[j] ? on : off);
+      const sum = cost[i]! + (quick?.[j] ? on : crops && terrain[j] === 'soil' ? off * (1 + CROP) : off);
       if (seen[j] !== turn || sum < cost[j]!) { seen[j] = turn; cost[j] = sum; came[j] = i; push(j, nx, ny); }
     }
   }

@@ -4,7 +4,7 @@ import { befriend, helpFactor } from './creatures';
 import { inSickbed, poorly, sickbedFor } from './sickbed';
 import { answer } from './shelter';
 import { FURNISH_PLANKS, PIECES, plainHome, sleepShare } from './furnish';
-import { CURES, HANDIER, HANDY, trained, UNTRAINED, learn, mendsWith } from './trades';
+import { CURES, HANDIER, HANDY, knack, teach, trained, UNTRAINED, learn, mendsWith } from './trades';
 import { clampNeed, emit, limitNote, note, relate, runEffects } from './effects';
 import { RULE_WORK, WorkLimit, evalCond, evalExpr, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, wearTool } from './inventory';
@@ -17,7 +17,7 @@ import { moveOn } from './residents';
 import { STAKES, markRefusal, meantFor, setAside } from './plan';
 import { STEP_TICKS, leastTicks } from './principles';
 import { agreement, closeProposal, postOffer, takeOffer, trade, workFor } from './market';
-import { cutsOff, distance, footprint, isRoad, isWalkable, pathTo, paved, stepTicks, tile, wayOff, type Rect } from './path';
+import { besideField, cutsOff, distance, footprint, inField, isRoad, mayDetour, isWalkable, pathTo, paved, stepTicks, tile, wayOff, type Rect } from './path';
 import { PAVE_TICKS, beginRoad, counts, nextTile, pave, paveRefusal, remember, roadComing, roadRefusal, tread } from './roads';
 
 // Every action goes: check it, walk into reach, do it for a while, check again, finish.
@@ -96,7 +96,8 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     },
   },
   craft: {
-    reach: (s, _ch, a) => buildingReach(s, a.targetId),
+    // By hand anywhere, but not in the middle of somebody's crop.
+    reach: (s, ch, a) => { const p = a.targetId === null && inField(s, ch.pos) ? besideField(s, ch.pos) : null; return p ? { rect: tile(p), range: 0 } : buildingReach(s, a.targetId); },
     check: (s, ch, a) => {
       const r = own(s.rules.recipes, a.recipe);
       if (!r) return 'invalid';
@@ -107,12 +108,13 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       }
       return Object.entries(r.in).every(([i, n]) => countItem(s, holderOf(ch), i) >= n) ? null : 'no_item';
     },
-    baseTicks: (s, ch, a) => (own(s.rules.recipes, a.recipe)?.ticks ?? 1) * (isNewLand(s) ? MAKING : 1) * (trained(s, ch, a.recipe) ? 1 : UNTRAINED),
+    baseTicks: (s, ch, a) => (own(s.rules.recipes, a.recipe)?.ticks ?? 1) * (isNewLand(s) ? MAKING : 1) * (trained(s, ch, a.recipe) ? 1 : UNTRAINED) * (isNewLand(s) ? knack(ch, a.recipe) : 1),
     finish: (c, ch, a) => {
       const r = c.state.rules.recipes[a.recipe]!;
       for (const [i, n] of Object.entries(r.in)) destroyItem(c.state, holderOf(ch), i, n);
       if (a.recipe.endsWith('_by_hand')) feel(ch, a.recipe);
       createItem(c.state, holderOf(ch), r.out, r.qty);
+      for (const t of teach(c.state, { ...ch, current: { action: a, path: [], phase: 'doing', ticksLeft: 0, repaths: 0 } })) note({ ...c, actorId: t.id, targetId: ch.id }, 'learned_trade', { skill: t.skill });
       learn(ch, r.skill);
       c.args = { item: r.out, qty: r.qty };
     },
@@ -286,7 +288,7 @@ function leftAfter(s: WorldState, ch: Character, steps: number): number {
 export function pursesThere(s: WorldState, ch: Character, a: Action): number[] {
   if (s.rules.actions.move.coins === 0) return [ch.coins];
   const reach = kindOf(a).reach?.(s, ch, a); if (!reach || inPlace(ch, a, reach)) return [ch.coins];
-  const steps = (direct: boolean): number => pathTo(s, ch.pos, reach.rect, reach.range, direct)?.length ?? 0, direct = steps(true), quick = paved(s) ? steps(false) : direct;
+  const steps = (direct: boolean): number => pathTo(s, ch.pos, reach.rect, reach.range, direct)?.length ?? 0, direct = steps(true), quick = mayDetour(s) ? steps(false) : direct;
   return (quick === direct ? [direct] : [quick, direct]).map(n => leftAfter(s, ch, n));
 }
 /** The most of something they can pay for once they are there; 0 if not even one. */
@@ -460,8 +462,8 @@ function approach(s: WorldState, events: WorldEvent[], ch: Character): void {
   if (!reach || inPlace(ch, a, reach)) return begin(s, events, ch, a);
   if (cur.repaths++ >= MAX_REPATHS) return a.type === 'sleep' ? begin(s, events, ch, a) : fail(s, events, ch, 'unreachable', a);
   let path = needsRoom(a) && d === 0 ? wayOff(s, ch.pos, reach.rect) : pathTo(s, ch.pos, reach.rect, reach.range);
-  // A road may be quicker and yet longer. Where each step is paid for, whoever would have too little left for what they go there to do goes straight there.
-  if (path && paved(s) && s.rules.actions.move.coins !== 0 && !(needsRoom(a) && d === 0) && !canPayFor(s, ch, a, leftAfter(s, ch, path.length))) { const direct = pathTo(s, ch.pos, reach.rect, reach.range, true); if (direct && direct.length < path.length) path = direct; }
+  // A road may be quicker and yet longer, and so is the way round a field. Where each step is paid for, whoever would have too little left for what they go there to do goes straight there.
+  if (path && mayDetour(s) && s.rules.actions.move.coins !== 0 && !(needsRoom(a) && d === 0) && !canPayFor(s, ch, a, leftAfter(s, ch, path.length))) { const direct = pathTo(s, ch.pos, reach.rect, reach.range, true); if (direct && direct.length < path.length) path = direct; }
   // Whoever cannot get to a bed lies down where they are.
   if (!path && a.type === 'sleep') return begin(s, events, ch, a);
   if (!path) return fail(s, events, ch, 'unreachable', a);

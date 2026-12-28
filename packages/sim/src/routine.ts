@@ -4,7 +4,7 @@ import { beastBy, fierceness, nearHouses } from './beasts';
 import { mayUse, num } from './expr';
 import { countItem } from './inventory';
 import { holderOf, usable, avoidKey } from './kinds';
-import { distance, footprint, isWalkable, tile, type Rect } from './path';
+import { distance, footprint, inField, isWalkable, tile, type Rect } from './path';
 import { recentPrice } from './market';
 import { choosing, officeWith, townSite } from './offices';
 import { canPay, nextRoad, nextTile, paveRefusal, stonesWanted, tilePay } from './roads';
@@ -16,7 +16,7 @@ import { atInn, evening, shelter } from './shelter';
 import { beside } from './upkeep';
 import { FURNISH_PLANKS, PLENTY, plainHome } from './furnish';
 import { FUEL, lacksFuel } from './hearth';
-import { HANDY, mendsWith, needsRemedy } from './trades';
+import { HANDY, mendsWith, needsRemedy, toWatch } from './trades';
 
 // Plain habits, used when no AI is driving. It looks after a character and does its job,
 // reading the rules as they are now rather than assuming the ones the world began with.
@@ -54,7 +54,7 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!;
-  for (const habit of [heal, feed, rest, equip, deliver, sell, undercut, tend, choose, lead, raise, cashIn, restock, repair, order, firewood, furnish, work, prepare, layRoad, helpTown, oddJob, errand, sideline, stay, shelter, evening, visit, shore, improve, stroll]) {
+  for (const habit of [heal, feed, rest, equip, deliver, sell, undercut, tend, choose, lead, raise, cashIn, restock, repair, order, firewood, furnish, work, prepare, layRoad, helpTown, oddJob, errand, sideline, stay, shelter, evening, improve, watch, visit, shore, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
   }
@@ -622,12 +622,18 @@ const pause = (s: WorldState): Action => ({ type: 'wait', ticks: int(s.rng, 30, 
 const stay = (s: WorldState, ch: Character): Action[] | null =>
   Object.values(s.proposals).some(p => p.from === ch.id || p.to === ch.id) ? [pause(s)] : null;
 const NEIGHBOURLY = 25;
+/** Every so often a free hour goes into learning a trade, by watching somebody who knows it. */
+const LESSON = 400;
+function watch(s: WorldState, ch: Character): Action[] | null {
+  if (!isNewLand(s) || (ch.illUntil ?? ch.hurtUntil) !== undefined || int(s.rng, 0, 1) > 0) return null;
+  const w = toWatch(s, ch, NEIGHBOURLY); return w ? [{ type: 'move', to: w.at }, { type: 'wait', ticks: LESSON }] : null;
+}
 /** Now and then, over to somebody who is up and about, to stand beside them for a while. */
 function visit(s: WorldState, ch: Character): Action[] | null {
   if (int(s.rng, 0, 2) > 0) return null;
   const near = Object.values(s.characters).filter(c => c.id !== ch.id && c.status === 'awake' && !c.lodged && distance(ch.pos, tile(c.pos)) <= NEIGHBOURLY);
   if (near.length === 0) return null;
-  const { x, y } = pick(s.rng, near).pos, beside = [{ x: x - 1, y }, { x: x + 1, y }, { x, y: y + 1 }].filter(p => isWalkable(s, p) && !atInn(s, p) && !isTucked(s, p) && !Object.values(s.characters).some(c => c.pos.x === p.x && c.pos.y === p.y));
+  const { x, y } = pick(s.rng, near).pos, beside = [{ x: x - 1, y }, { x: x + 1, y }, { x, y: y + 1 }].filter(p => isWalkable(s, p) && !inField(s, p) && !atInn(s, p) && !isTucked(s, p) && !Object.values(s.characters).some(c => c.pos.x === p.x && c.pos.y === p.y));
   return beside.length > 0 ? [{ type: 'move', to: pick(s.rng, beside) }, pause(s)] : null;
 }
 /** Behind a building nobody can be seen or met, and against the side of one they would stand under its eaves. */
@@ -651,7 +657,7 @@ function shore(s: WorldState, ch: Character): Action[] | null {
     for (let n = 0; n < SHORE; n++) {
       const q = { x: p.x + dx, y: p.y + dy };
       if (isWalkable(s, q)) { p = q; continue; }
-      if (n > 0 && s.terrain[q.y * s.width + q.x] === 'water' && nearHouses(s, p) && !atInn(s, p) && !isTucked(s, p)) banks.push(p);
+      if (n > 0 && s.terrain[q.y * s.width + q.x] === 'water' && nearHouses(s, p) && !inField(s, p) && !atInn(s, p) && !isTucked(s, p)) banks.push(p);
       break;
     }
   }
@@ -662,7 +668,7 @@ function stroll(s: WorldState): Action[] {
   const buildings: Building[] = Object.values(s.buildings);
   if (buildings.length === 0) return [wait];
   const r = footprint(s.rules, pick(s.rng, buildings)), free: Pos[] = [];
-  for (let y = r.y - 2; y < r.y + r.h + 2; y++) for (let x = r.x - 2; x < r.x + r.w + 2; x++) if (isWalkable(s, { x, y })) free.push({ x, y });
+  for (let y = r.y - 2; y < r.y + r.h + 2; y++) for (let x = r.x - 2; x < r.x + r.w + 2; x++) if (isWalkable(s, { x, y }) && !inField(s, { x, y })) free.push({ x, y });
   // Looked at one by one, since most will do.
   while (free.length > 0) { const to = pick(s.rng, free); if (!atInn(s, to) && !isTucked(s, to)) return [{ type: 'move', to }, wait]; free.splice(free.indexOf(to), 1); }
   return [wait];

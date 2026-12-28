@@ -50,6 +50,7 @@ export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): s
     case 'plan_ended': return 'No ground is set aside any more';
     case 'site_marked': return `${a} marked out ground for ${aPlace(d.kind)}${d.office ? ` for everyone, as ${d.office}` : ''}${d.why ? `, because ${d.why}` : ''}`;
     case 'builder_invited': return `${a} asked ${b} to come and build the ${place(d.kind)}`;
+    case 'learned_trade': return `${a} learned ${pretty(d.skill)} by watching ${b}`;
     case 'learned_building': return `${a} learned how to build from ${b}`;
     case 'building_built': return `${a} built ${aPlace(d.kind)}`;
     case 'first_made': return `${a} made the first ${pretty(d.item)}`;

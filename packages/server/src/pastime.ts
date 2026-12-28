@@ -1,4 +1,4 @@
-import { beastBy, distance, footprint, isWet, nearHouses, shelterOf, tile } from '@metaville/sim';
+import { beastBy, distance, footprint, isWet, nearHouses, shelterOf, tile, watched } from '@metaville/sim';
 import { own, type Building, type Character, type Pos, type WorldState } from '@metaville/shared';
 
 const NEAR = 2;
@@ -32,6 +32,7 @@ export function whereto(s: WorldState, c: Character, to: Pos): string {
 /** What someone with nothing to do is looking at: only ever something that is really beside them. */
 export function pastime(s: WorldState, c: Character): { doing: string; facing: Character['facing'] } | null {
   if (c.driver === 'human' || !resting(c) || isWet(s) || shelterOf(s, c)) return null;
+  const master = watched(s, c); if (master) return { doing: `watching how ${master.name} works`, facing: turn(c.pos, master.pos) };
   let friend: Character | undefined, near = NEAR + 1;
   for (const id in s.characters) {
     const o = s.characters[id]!, d = distance(c.pos, tile(o.pos));
