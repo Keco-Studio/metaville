@@ -18,6 +18,8 @@ import { FURNISH_PLANKS, PLENTY, wantsPiece } from './furnish';
 import { coinsAfter } from './foresee';
 import { FUEL, lacksFuel } from './hearth';
 import { HANDY, mendsWith, needsRemedy } from './trades';
+import { A_PILE, ENOUGH_STOCK, FIRST_PRICE, SLOW, SPARE_TO_SELL, askingPrice, enough } from './stock';
+export { A_PILE, FIRST_PRICE, SLOW, askingPrice } from './stock';
 
 // Plain habits, used when no AI is driving. It looks after a character and does its job,
 // reading the rules as they are now rather than assuming the ones the world began with.
@@ -29,17 +31,6 @@ export const JOBS: Record<string, Job> = {
   carpenter: { craft: ['tool', 'plank'] }, cook: { craft: ['stew', 'meal'] }, healer: { gather: ['herb_patch'], craft: ['medicine'] },
   forager: { gather: ['berry_bush', 'herb_patch'] }, hunter: { hunt: true },
 };
-/** First asking prices, before the market has an opinion. */
-export const FIRST_PRICE: Record<string, number> = {
-  grain: 2, flour: 5, bread: 8, pie: 11, berries: 3, fish: 4, meal: 12, wood: 3, plank: 3, stone: 3, ore: 5, tool: 15, herbs: 2, medicine: 10, meat: 6,
-};
-const SPARE_TO_SELL = 4;
-const ENOUGH_STOCK = 16;
-/** What sells slowly: a few are enough, and even one is worth offering. */
-export const SLOW: Record<string, number> = { tool: 3, medicine: 4 };
-/** Of what they make themselves, this much is a pile: people are told so, and habit stops there as well. */
-export const A_PILE = 12;
-const enough = (s: WorldState, item: string): number => own(SLOW, item) ?? (isNewLand(s) && Object.values(s.rules.recipes).some(r => r.out === item && r.building) ? A_PILE : ENOUGH_STOCK);
 const BATCH = 6;
 /** The health a hunter wants before facing a beast. */
 const FIT = 60;
@@ -195,7 +186,6 @@ function keep(s: WorldState, ch: Character, item: string): number {
 }
 const listed = (s: WorldState, ch: Character, item: string): number =>
   forSale(s, item).reduce((n, o) => (o.by === ch.id ? n + o.qty : n), 0);
-export const askingPrice = (ch: Character, item: string): number => own(ch.asking, item) ?? own(FIRST_PRICE, item) ?? 5;
 
 function sell(s: WorldState, ch: Character): Action[] | null {
   if (isNewLand(s) && !has(s, 'market')) return null;

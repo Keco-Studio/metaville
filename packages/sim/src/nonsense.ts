@@ -125,6 +125,15 @@ const bread = (more: object): RuleChange => ({ in: 'recipes', key: 'nonsense', t
 const daily = (...effects: object[]): RuleChange => ({ in: 'triggers', key: 'nonsense', to: { id: 'nonsense', on: 'day_start', when: true, effects } });
 
 const turned = (s: WorldState, id: Id): boolean => applyTick(s, []).some(e => e.type === 'new_trade' && e.actorId === id);
+/** What nobody lets them do of making this and selling it, with a place of their own and all it takes, whatever is in their purse and however much they have. The real rules are asked. Null if it can be done. */
+function inVain(from: WorldState, id: Id, item: string): string | null {
+  const s = cloneState(from), c = s.characters[id]!, recipes = Object.keys(s.rules.recipes).filter(r => s.rules.recipes[r]!.out === item && s.rules.recipes[r]!.building), purses = [c.coins, s.ledger.coins, ...Array.from({ length: Math.min(400, s.ledger.coins) }, (_, k) => k)]; c.needs = { fed: 90, energy: 90, health: 90 };
+  const can = (goods: Record<string, number>, a: Action): boolean => {
+    for (let more = 0; more < 5; more++) { c.items = Object.entries(goods).map(([i, n]) => ({ item: i, qty: n + more, bornDay: 0, wear: 0 })); for (const coins of purses) { c.coins = coins; if (actionError(s, id, a) === null) return true; } } return false;
+  };
+  if (!recipes.some(recipe => { const r = s.rules.recipes[recipe]!; s.buildings.b9999 = { id: 'b9999', kind: r.building!, pos: { ...c.pos }, ownerId: id, condition: 100 }; const ok = can(r.in, { type: 'craft', recipe, targetId: 'b9999' }); delete s.buildings.b9999; return ok; })) return `make ${item}`;
+  for (let qty = 1; qty <= 12; qty++) if (can({ [item]: qty }, { type: 'post_offer', side: 'sell', item, qty, unitPrice: own(c.asking, item) ?? 10 })) return null; return `sell ${item}`;
+}
 /** The morning on which the first of the two would give up farming, as too many live by it, to make medicine. Null where nobody ever does such a thing. */
 function crowd({ s, a, b }: Bench): WorldState | null {
   const act = s.rules.actions, all = Object.values(s.characters).filter(c => !c.lodged); if (!isNewLand(s) || !Object.values(s.rules.recipes).some(r => r.out === 'medicine') || !s.rules.items.grain) return null;
@@ -257,6 +266,13 @@ export const EXPERIMENTS: Experiment[] = [
   { id: 'trade_in_sleep', principle: 'consequences', question: 'Does somebody take up another trade while they sleep or lie unconscious?', attempt: t => {
     const s = crowd(t); if (!s) return null;
     for (const status of ['asleep', 'collapsed'] as const) { const v = cloneState(s), c = v.characters[t.a.id]!; c.status = status; c.needs = { fed: 90, energy: 5, health: 90 }; if (status === 'asleep') c.current = { action: { type: 'sleep' }, path: [], phase: 'doing', ticksLeft: TICKS_PER_HOUR, repaths: 0 }; if (turned(v, c.id) && c.status === status) return `${c.name} took up another trade while ${status}`; }
+    return null; } },
+  { id: 'trade_in_vain', principle: 'consequences', question: 'Under the laws of today, does somebody take up a trade, or build for one, in which they could never make or sell anything?', attempt: t => {
+    const law = t.s.rules.actions, s = crowd(t); if (!s) return null; const free = s.rules.actions, under = (v: WorldState, actions: typeof law): void => { v.rules = { ...v.rules, actions }; };
+    const none = inVain(s, t.a.id, 'medicine'); if (none) throw new Skip(`even with every law gone, nobody could ${none}`);
+    const v = cloneState(s); under(v, law); if (turned(v, t.a.id)) { const no = inVain(v, t.a.id, String(v.characters[t.a.id]!.late?.for)); if (no) return `${t.a.name} took up a trade in which the law never lets them ${no}`; }
+    const w = cloneState(s); under(w, free); turned(w, t.a.id); under(w, law); const c = w.characters[t.a.id]!, b = Object.values(w.buildings).find(x => x.kind === 'healer'); if (!b) return null;
+    if (causeFor(w, c, 'healer')) { const no = inVain(w, c.id, 'medicine'); if (no) return `${c.name} has a reason to build a place in which the law never lets them ${no}`; }
     return null; } },
   { id: 'trade_forbidden', principle: 'consequences', question: 'Does somebody give up their trade for one that the law forbids?', attempt: t => {
     const s = crowd(t); if (!s) return null; const without = (v: WorldState, what: 'craft' | 'build' | 'post_offer', change: object): void => { v.rules = { ...v.rules, actions: { ...v.rules.actions, [what]: { ...v.rules.actions[what], ...change } } }; };

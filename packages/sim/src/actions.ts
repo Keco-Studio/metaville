@@ -1,6 +1,6 @@
 import { type Building, TICKS_PER_DAY, isNight, own, type Action, type ActionError, type ActionName, type Character, type Id, type Offer, type Pos, type Proposal, type WorldEvent, type WorldState } from '@metaville/shared';
 import { hunt } from './beasts';
-import { allowed, isSmall, mayChat, number, price } from './costs';
+import { INVITE_TICKS, MARK_TICKS, makingTicks, allowed, isSmall, mayChat, number, price } from './costs';
 import { befriend, helpFactor } from './creatures';
 import { inSickbed, poorly, sickbedFor } from './sickbed';
 import { answer, shelterOf, spokenLately, stillSo } from './shelter';
@@ -25,8 +25,8 @@ import { PAVE_TICKS, beginRoad, counts, nextTile, pave, paveRefusal, remember, r
 // Nothing changes hands until the finish, so an interrupted action costs nothing.
 
 const UNREACHABLE_REST = 25;
-/** In towns that begin with nothing, gathering and making take this many times as long as the rules say. A fish took four minutes, and a day's work an hour. */
-const GATHERING = 3, MAKING = 2;
+/** In towns that begin with nothing, gathering takes this many times as long as the rules say. A fish took four minutes, and a day's work an hour. */
+const GATHERING = 3;
 const MAX_REPATHS = 10;
 /** Whether the builder who was asked is doing a step there, or on the way to it: they are paid for that one before anybody takes their place. */
 const atWork = (s: WorldState, b: Building): boolean => { const a = own(s.characters, b.site?.builder ?? null)?.current?.action; return a?.type === 'build' && 'siteId' in a && a.siteId === b.id && !a.inviteId; };
@@ -109,7 +109,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       }
       return Object.entries(r.in).every(([i, n]) => countItem(s, holderOf(ch), i) >= n) ? null : 'no_item';
     },
-    baseTicks: (s, ch, a) => (own(s.rules.recipes, a.recipe)?.ticks ?? 1) * (isNewLand(s) ? MAKING : 1) * (trained(s, ch, a.recipe) ? 1 : UNTRAINED),
+    baseTicks: (s, ch, a) => makingTicks(s, ch, a.recipe),
     finish: (c, ch, a) => {
       const r = c.state.rules.recipes[a.recipe]!;
       for (const [i, n] of Object.entries(r.in)) destroyItem(c.state, holderOf(ch), i, n);
@@ -148,7 +148,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       const others = { ...s, characters: Object.fromEntries(Object.entries(s.characters).filter(([id]) => id !== ch.id)) };
       return !siteFree(others, site, later) ? 'bad_target' : meantFor(s, a.kind, site) || roadComing(s, site) ? 'planned' : cutsOff(others, site) ? 'blocks_way' : isNewLand(s) && causeFor(s, ch, a.kind) === null ? 'no_reason' : null;
     },
-    baseTicks: (_s, _ch, a) => ('repairId' in a ? 300 : 'furnishId' in a ? 600 : 'pave' in a ? PAVE_TICKS : 'siteId' in a ? (a.inviteId ? 20 : STEP_TICKS) : 200),
+    baseTicks: (_s, _ch, a) => ('repairId' in a ? 300 : 'furnishId' in a ? 600 : 'pave' in a ? PAVE_TICKS : 'siteId' in a ? (a.inviteId ? INVITE_TICKS : STEP_TICKS) : MARK_TICKS),
     finish: (c, ch, a) => {
       const s = c.state;
       if ('siteId' in a) {

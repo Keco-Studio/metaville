@@ -2,6 +2,7 @@ import { TICKS_PER_DAY, type Character, type WorldState } from '@metaville/share
 import { expect, test, vi } from 'vitest';
 import { applyTick, audit, actionError, canFarm, causeFor, createItem, createWorld, deserialize, EXPERIMENTS, isBuilder, probe, reasonToBuild, routinePlan, serialize, trained } from '../src/index';
 import * as callings from '../src/callings';
+import * as costs from '../src/costs';
 
 /** Five farmers whose grain nobody buys, and one healer who asks what they like. */
 function crowded(medicine = 25, grain = 1): { s: WorldState; farmers: Character[]; healer: Character } {
@@ -20,7 +21,7 @@ test('where too many live by the same thing, the poorest of them takes up what t
 });
 test('nobody gives up a trade without a cause, or leaves the town without anybody in it', () => {
   expect(turns(crowded(12).s)).toEqual([]); expect(turns(crowded(25, 3).s)).toEqual([]);
-  const few = crowded(); for (const f of few.farmers.slice(2)) f.job = 'fisher'; expect(turns(few.s)).toEqual([]);
+  const few = crowded(); for (const f of few.farmers) if (f !== few.farmers[2]) f.job = 'fisher'; expect(turns(few.s)).toEqual([]);
   const minds = crowded(); for (const f of minds.farmers) f.driver = 'ai'; expect(turns(minds.s)).toEqual([]);
   const rich = crowded(); for (const f of rich.farmers) { rich.s.treasury -= 200; f.coins += 200; } expect(turns(rich.s)).toEqual([]);
   const settled = createWorld(19, 25); settled.tick = 12 * TICKS_PER_DAY + 7 * 3000 - 1; expect(turns(settled)).toEqual([]);
@@ -113,4 +114,39 @@ test('whoever may use a place that is there needs none of their own, whatever ma
   const { s, p } = morning(() => {}, true); settleIn(s, p); expect(reasonToBuild(s, p)?.kind).toBe('healer'); common(s); expect(reasonToBuild(s, p)).toBeNull(); expect(causeFor(s, p, 'healer')).toBeNull();
   // Where the poorest has nowhere to work and another has, the other goes.
   const two = morning(s => { const f = Object.values(s.characters).filter(c => c.job === 'farmer')[0]!; s.buildings.b970 = { id: 'b970', kind: 'healer', pos: { x: 40, y: 2 }, ownerId: f.id, condition: 100 }; }); expect(two.went).toBe(true); expect(two.p.job).toBe('farmer');
+});
+
+// Under a law that let nobody work longer than 700 ticks at a thing, two carpenters became healers and built a house for it. Medicine takes 800 at the least.
+const arg = (name: string, cmp: string, b: number): unknown => ({ cmp, a: { arg: name }, b });
+const herbs = (cmp: string, b: number): unknown => ({ cmp, a: { count: 'herbs', of: 'actor' }, b }), coins = (cmp: string, b: number): unknown => ({ cmp, a: { stat: 'coins', of: 'actor' }, b });
+const LAWS: [string, 'craft' | 'build' | 'post_offer', unknown, boolean][] = [
+  ['no work may take long', 'craft', arg('base_ticks', '<=', 700), false], ['only those who know how are quick enough', 'craft', arg('base_ticks', '<=', 1000), false], ['no hasty work', 'craft', arg('base_ticks', '>=', 2), true],
+  ['no ground may be marked', 'build', arg('base_ticks', '<', 200), false], ['ground may be marked, and nothing raised on it', 'build', arg('base_ticks', '<=', 200), false], ['only so long at a time', 'build', arg('base_ticks', '<=', 500), true],
+  ['no single things', 'post_offer', arg('qty', '>=', 2), true], ['only single things', 'post_offer', arg('qty', '<=', 1), true], ['nothing', 'post_offer', arg('qty', '<', 1), false], ['more than anybody ever has of it', 'post_offer', arg('qty', '>=', 50), false], ['nothing dear', 'post_offer', arg('unitPrice', '<=', 1), false],
+  ['fewer herbs than it takes', 'craft', herbs('<', 2), false], ['just as many as it takes', 'craft', herbs('=', 2), true], ['herbs, which can be fetched', 'craft', herbs('>=', 4), true], ['more coins than there are', 'craft', coins('>=', 1_000_000), false],
+  ['a few coins, but not many', 'craft', { all: [coins('>=', 30), coins('<=', 39)] }, true], ['neither', 'craft', { all: [coins('>=', 39), coins('<=', 30)] }, false], ['either', 'craft', { any: [coins('>=', 1_000_000), herbs('=', 3)] }, true],
+];
+test.each(LAWS)('%s: nobody takes up or builds for a trade that the law keeps them from, or is kept from one it allows', (_name, what, requires, open) => {
+  const { s, farmers } = crowded(), p = farmers[2]!; deny(s, what, requires); expect(turns(s)).toHaveLength(open ? 1 : 0);
+  // The same when the law comes after they have changed, and before they have built.
+  const mid = crowded(), q = mid.farmers[2]!; turns(mid.s); settleIn(mid.s, q); expect(reasonToBuild(mid.s, q)?.kind).toBe('healer'); const at = JSON.stringify([q.coins, q.items, q.late, q.job]); deny(mid.s, what, requires);
+  expect(reasonToBuild(mid.s, q)?.kind ?? null).toBe(open ? 'healer' : null); expect(JSON.stringify([q.coins, q.items, q.late, q.job])).toBe(at); void p;
+});
+test('a price that all the coins in town could not pay is as good as a ban', () => {
+  for (const [coinsAsked, open] of [[5, true], [1_000_000, false]] as const) { const { s } = crowded(); s.rules = { ...s.rules, actions: { ...s.rules.actions, craft: { ...s.rules.actions.craft, coins: coinsAsked } } } as never; expect(turns(s)).toHaveLength(open ? 1 : 0); }
+});
+test('one of two may leave a trade that feeds neither, and the last one stays', () => {
+  const two = crowded(); for (const f of two.farmers) if (f !== two.farmers[2] && f !== two.farmers[0]) f.job = 'fisher'; expect(turns(two.s)).toHaveLength(1);
+  const one = crowded(); for (const f of one.farmers) if (f !== one.farmers[2]) f.job = 'fisher'; expect(turns(one.s)).toEqual([]);
+});
+
+test('the daily check holds a new trade against what the law in force really lets them do', () => {
+  const look = EXPERIMENTS.filter(e => e.id === 'trade_in_vain'), town = (what: 'craft' | 'post_offer' = 'craft', requires: unknown = true): WorldState => { const s = createWorld(7, 11, 'wild'); deny(s, what, requires); return s; };
+  for (const [, what, requires] of LAWS) if (what !== 'build') expect(probe(town(what, requires), look), JSON.stringify(requires)).toMatchObject({ findings: [], skipped: [] });
+  // As it was: work that takes a moment, and a bag with a million of everything.
+  const spy = vi.spyOn(costs, 'everMay').mockReturnValue(true);
+  try {
+    expect(probe(town(), look)).toMatchObject({ findings: [], skipped: [] });
+    for (const [what, requires] of [['craft', arg('base_ticks', '<=', 700)], ['craft', herbs('<', 2)], ['post_offer', arg('qty', '<', 1)]] as const) expect(probe(town(what, requires), look).findings.map(f => f.id), JSON.stringify(requires)).toEqual(['trade_in_vain']);
+  } finally { spy.mockRestore(); }
 });

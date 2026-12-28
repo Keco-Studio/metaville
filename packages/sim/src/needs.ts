@@ -1,8 +1,7 @@
-import { own, type Action, type AreaUse, type Building, type Character, type WorldState } from '@metaville/shared';
+import { own, type AreaUse, type Building, type Character, type WorldState } from '@metaville/shared';
 import { townSite } from './offices';
 import { usable } from './kinds';
-import { everMay } from './costs';
-import { mayUse } from './expr';
+import { idle, madeIn, mayOpen, mayWorkIn } from './may';
 
 // Nobody builds out of nowhere. What went badly for people is counted as it happens, and only that is a reason to build.
 
@@ -31,15 +30,6 @@ const TRADES: Record<string, Ground> = {
 /** Where there is bread for everybody nobody eats raw things, but nobody has anything else either. */
 const DULL: Ground = ['inn', 'same_meal', 100, n => `${n} times somebody had the same to eat as the time before`];
 const GROUNDS: Ground[] = [...Object.values(TRADES), DULL];
-/** The recipes that are worked on in a building of this kind. */
-const madeIn = (s: WorldState, kind: string): string[] => Object.keys(s.rules.recipes).filter(r => s.rules.recipes[r]!.building === kind);
-/** Whether the laws let anybody at all make what is made there. Such a place would stand idle without it. */
-const idle = (s: WorldState, kind: string): boolean => { const made = madeIn(s, kind); return s.rules.actions.craft.requires !== true || !s.rules.actions.craft.enabled ? made.length > 0 && !Object.values(s.characters).some(c => made.some(recipe => everMay(s, c, { type: 'craft', recipe, targetId: null }))) : false; };
-/** Whether there is a place of this kind in which the laws let them work: anybody's, their own, or everyone's where nothing is held to be anybody's. One that is falling down only counts if it need not be used today. */
-export const mayWorkIn = (s: WorldState, ch: Character, kind: string, today = true): boolean => Object.values(s.buildings).some(b => b.kind === kind && !b.site && (!today || usable(s, b)) && mayUse(s, ch.id, b.id) && madeIn(s, kind).some(recipe => everMay(s, ch, { type: 'craft', recipe, targetId: b.id })));
-/** Whether the laws let them build one, make things in it and sell what they make. */
-export const mayOpen = (s: WorldState, ch: Character, kind: string): boolean => everMay(s, ch, { type: 'build', kind, at: { x: 0, y: 0 } } as Action) && madeIn(s, kind).some(recipe => everMay(s, ch, { type: 'craft', recipe, targetId: null }) && maySell(s, ch, s.rules.recipes[recipe]!.out));
-export const maySell = (s: WorldState, ch: Character, item: string): boolean => everMay(s, ch, { type: 'post_offer', side: 'sell', item, qty: 1, unitPrice: 1 });
 /** The first thing that went badly often enough to call for a building of this kind. */
 function called(s: WorldState, kind: string): string | null {
   if (begun(s, kind) || idle(s, kind)) return null;
@@ -49,7 +39,7 @@ function called(s: WorldState, kind: string): string | null {
 
 /** Whoever takes up a trade that has its place needs one: another's is not theirs to work in. */
 function apart(s: WorldState, ch: Character, kind: string): string | null {
-  if (!ch.late) return null; const there = Object.values(s.buildings).filter(b => b.kind === kind); if (there.length === 0 || there.some(b => b.ownerId === null || b.ownerId === ch.id || b.forTown) || mayWorkIn(s, ch, kind, false) || !mayOpen(s, ch, kind)) return null;
+  if (!ch.late) return null; const forIt = madeIn(s, kind, ch.late.for), make = forIt.length > 0 ? forIt : madeIn(s, kind), there = Object.values(s.buildings).filter(b => b.kind === kind); if (there.length === 0 || there.some(b => b.ownerId === null || b.ownerId === ch.id || b.forTown) || make.some(x => mayWorkIn(s, ch, x, false)) || !make.some(x => mayOpen(s, ch, x))) return null;
   // What they came for, at the least that anybody else asks for it.
   const item = ch.late.for, ask = Object.values(s.rules.recipes).some(r => r.building === kind && r.out === item) ? Object.values(s.offers).reduce((n, o) => (o.side === 'sell' && o.item === item && o.by !== ch.id ? Math.min(n, o.unitPrice) : n), Infinity) : Infinity;
   const who = own(s.characters, there[0]!.ownerId)?.name ?? 'somebody else', name = (own(s.rules.buildings, kind)?.name ?? kind).toLowerCase(), place = kind === 'healer' ? "a healer's house" : /^[aeiou]/.test(name) ? `an ${name}` : `a ${name}`;

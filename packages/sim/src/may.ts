@@ -1,0 +1,35 @@
+import { own, type Building, type Character, type WorldState } from '@metaville/shared';
+import { everMay } from './costs';
+import { mayUse } from './expr';
+import { usable } from './kinds';
+import { isBuilder } from './sites';
+import { askingPrice, loads } from './stock';
+
+// Whether a trade is open to somebody at all under the laws in force: asked before they take it up, and again before they build for it.
+
+/** The recipes that are worked on in a building of this kind, or those of them that make this. */
+export const madeIn = (s: WorldState, kind: string, item?: string): string[] => Object.keys(s.rules.recipes).filter(r => s.rules.recipes[r]!.building === kind && (item === undefined || s.rules.recipes[r]!.out === item));
+/** The town as it would be with such a place of their own in it. */
+const NEW = 'b_new';
+function withTheirs(s: WorldState, ch: Character, kind: string, site = false): WorldState {
+  const b: Building = { id: NEW, kind, pos: { x: 0, y: 0 }, ownerId: ch.id, condition: 100, ...(site ? { site: { step: 0, has: {} } } : {}) }; return { ...s, buildings: { ...s.buildings, [NEW]: b } };
+}
+const mayMake = (s: WorldState, ch: Character, recipe: string): boolean => { const kind = own(s.rules.recipes, recipe)?.building; return kind ? everMay(withTheirs(s, ch, kind), ch, { type: 'craft', recipe, targetId: NEW }) : everMay(s, ch, { type: 'craft', recipe, targetId: null }); };
+/** Whether the laws keep everybody from making what is made there. Such a place would stand idle. */
+export const idle = (s: WorldState, kind: string): boolean => { const made = madeIn(s, kind); return made.length > 0 && !Object.values(s.characters).some(c => made.some(recipe => mayMake(s, c, recipe))); };
+/** Whether there is a place for this work in which the laws let them do it: anybody's, their own, or everyone's where nothing is held to be anybody's. One that is falling down only counts if it need not be used today. */
+export const mayWorkIn = (s: WorldState, ch: Character, recipe: string, today = true): boolean => { const kind = own(s.rules.recipes, recipe)?.building; return Object.values(s.buildings).some(b => b.kind === kind && !b.site && (!today || usable(s, b)) && mayUse(s, ch.id, b.id) && everMay(s, ch, { type: 'craft', recipe, targetId: b.id })); };
+/** Whether the laws let them put one up: mark the ground, bring what it takes, and raise it, or have it raised by somebody who can. */
+function mayRaise(s: WorldState, ch: Character, kind: string): boolean {
+  if (!everMay(s, ch, { type: 'build', kind, at: { x: 0, y: 0 } })) return false;
+  const v = withTheirs(s, ch, kind, true), step = (c: Character): boolean => everMay(v, c, { type: 'build', siteId: NEW }); if (!step(ch)) return false;
+  const able = Object.values(s.characters).filter(c => c !== ch && isBuilder(c)); return isBuilder(ch) || able.length === 0 || able.some(c => step(c) && everMay(v, ch, { type: 'build', siteId: NEW, inviteId: c.id }));
+}
+/** Whether the laws let them build a place for this work, do it there and sell what comes of it. */
+export const mayOpen = (s: WorldState, ch: Character, recipe: string): boolean => { const r = own(s.rules.recipes, recipe); return !!r?.building && mayRaise(s, ch, r.building) && mayMake(s, ch, recipe) && maySell(s, ch, r.out); };
+/** Whether the laws let them sell it in any of the loads that habit brings to market, at what they ask. */
+export function maySell(s: WorldState, ch: Character, item: string): boolean {
+  const [least, most] = loads(s, item), unitPrice = askingPrice(ch, item); for (let qty = least; qty <= most; qty++) if (everMay(s, ch, { type: 'post_offer', side: 'sell', item, qty, unitPrice })) return true; return false;
+}
+/** Whether they could make this the way the trade does: in a place that is there, or in one they may build. */
+export const placeFor = (s: WorldState, ch: Character, recipe: string): boolean => (own(s.rules.recipes, recipe)?.building === null ? mayMake(s, ch, recipe) : mayWorkIn(s, ch, recipe) || mayOpen(s, ch, recipe));

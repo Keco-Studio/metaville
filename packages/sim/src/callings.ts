@@ -1,8 +1,8 @@
 import { hourOf, own, TICKS_PER_DAY, TICKS_PER_HOUR, type Character, type WorldEvent, type WorldState } from '@metaville/shared';
 import { note } from './effects';
-import { everMay } from './costs';
 import { mayUse, RULE_WORK } from './expr';
-import { has, isNewLand, maySell, mayOpen, mayWorkIn } from './needs';
+import { maySell, placeFor } from './may';
+import { has, isNewLand } from './needs';
 import { FIRST_PRICE, JOBS, SLOW } from './routine';
 import { isBuilder, LESSONS } from './sites';
 import { keepWhatTheyKnow } from './trades';
@@ -10,9 +10,9 @@ import { keepWhatTheyKnow } from './trades';
 // Five farmers in a town that eats the bread of two: their grain lay unsold at a coin apiece, while the only healer asked
 // what she liked. Whoever finds that out for long enough gives up the one and takes up the other.
 
-/** When they think it over, and how many have to live by a trade before one of them can be spared. */
+/** When they think it over, and how many have to live by a trade before one of them can be spared. With three, one person sold all the bread in town for a month while two woodcutters stood by wood that nobody bought. */
 export const OVER_BREAKFAST = 7;
-const ENOUGH = 3;
+const ENOUGH = 2;
 /** With more coins than this a trade still feeds them. What is short costs this many times what it once did. */
 const LITTLE = 40, SHORT = 1.5;
 /** So much of it for sale by them, or half as many as they ever make of what sells slowly, for a coin or a fifth of what it once cost, is what nobody wants. */
@@ -24,10 +24,10 @@ const unwanted = (o: { item: string; unitPrice: number }): boolean => o.unitPric
 const cheapest = (s: WorldState, item: string): number => Object.values(s.offers).reduce((p, o) => (o.side === 'sell' && o.item === item ? Math.min(p, o.unitPrice) : p), Infinity);
 /** What somebody of this trade brings to market, made or gathered. */
 const goods = (s: WorldState, job: string): string[] => [...(own(JOBS, job)?.craft ?? []).flatMap(r => own(s.rules.recipes, r)?.out ?? []), ...(own(JOBS, job)?.gather ?? []).flatMap(k => own(s.rules.nodes, k)?.item ?? [])];
-/** Trades in which something is made that has become dear, and what: the dearest first, against what it once cost. */
+/** What has become dear, and the trade that makes it: the dearest first, against what it once cost. */
 const short = (s: WorldState): { job: string; item: string }[] => Object.keys(JOBS).flatMap(job => {
-  const dear = (JOBS[job]!.craft ?? []).flatMap(r => { const item = own(s.rules.recipes, r)?.out, p = item ? cheapest(s, item) : Infinity; return item && p < Infinity ? [{ job, item, times: p / (own(FIRST_PRICE, item) ?? 5) }] : []; }).sort((a, b) => b.times - a.times)[0];
-  return dear && dear.times >= SHORT ? [dear] : [];
+  const dear = (JOBS[job]!.craft ?? []).flatMap(r => { const item = own(s.rules.recipes, r)?.out, p = item ? cheapest(s, item) : Infinity; return item && p < Infinity ? [{ job, item, times: p / (own(FIRST_PRICE, item) ?? 5) }] : []; });
+  return dear.filter(d => d.times >= SHORT);
 }).sort((a, b) => b.times - a.times);
 
 /** Once a day, one of those who live by habit may take up another trade. */
@@ -42,7 +42,7 @@ export function runCallings(s: WorldState, events: WorldEvent[]): void {
   // Whoever began last has to find out first whether it feeds them. And nobody goes where the laws would never let them work.
   for (const { job, item } of tired.length > 0 ? short(s) : []) {
     if (living(job).some(c => c.late && !settled(s, c))) continue;
-    const ch = tired.find(c => c.job !== job && maySell(s, c, item) && placeFor(s, c, job, item)); if (ch) return takeUp(s, events, ch, job, item);
+    const ch = tired.find(c => c.job !== job && maySell(s, c, item) && (JOBS[job]!.craft ?? []).some(x => own(s.rules.recipes, x)?.out === item && placeFor(s, c, x))); if (ch) return takeUp(s, events, ch, job, item);
   }
 }
 function takeUp(s: WorldState, events: WorldEvent[], ch: Character, to: string, item: string): void {
@@ -50,7 +50,5 @@ function takeUp(s: WorldState, events: WorldEvent[], ch: Character, to: string, 
   ch.job = to; ch.late = { at: s.tick, for: item };
   note({ state: s, events, actorId: ch.id, args: {}, work: { left: RULE_WORK }, depth: 0 }, 'new_trade', { from, to });
 }
-/** Whether they could make this the way the trade does: in a place that is there, or in one they may build. What anybody makes by hand takes no trade. */
-const placeFor = (s: WorldState, ch: Character, job: string, item: string): boolean => (JOBS[job]?.craft ?? []).some(recipe => { const r = own(s.rules.recipes, recipe); return r?.out === item && (r.building === null ? everMay(s, ch, { type: 'craft', recipe, targetId: null }) : mayWorkIn(s, ch, r.building) || mayOpen(s, ch, r.building)); });
 /** Whether they have a place to work by now, where the trade takes one. */
 const settled = (s: WorldState, c: Character): boolean => (JOBS[c.job]?.craft ?? []).some(r => { const kind = own(s.rules.recipes, r)?.building; return !kind || Object.values(s.buildings).some(b => b.kind === kind && !b.site && mayUse(s, c.id, b.id)); });
