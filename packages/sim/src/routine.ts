@@ -1,5 +1,5 @@
 import { MAX_PLAN, hourOf, own, type Action, type Building, type Character, type Id, type Offer, type Pos, type Proposal, type ResourceNode, type WorldState } from '@metaville/shared';
-import { WALKING, actionError, earns, feeFor, mostLeaving, mostOf, purseAfter, pursesThere } from './actions';
+import { WALKING, actionError, earns, feeFor, mostLeaving, mostOf, purseAfter, paidFor, pursesThere } from './actions';
 import { beastBy, fierceness, nearHouses } from './beasts';
 import { mayUse, num } from './expr';
 import { countItem } from './inventory';
@@ -81,7 +81,7 @@ function cheapest(s: WorldState, ch: Character, item: string, value = 1, anyway 
   let best: Offer | undefined; const there = new Map<string | undefined, number[]>();
   if (!s.rules.actions.take_offer.enabled) return undefined;
   // What they have paid for already costs nothing more.
-  const mine = Object.values(s.offers).find(o => o.side === 'kept' && o.by === ch.id && o.item === item); if (mine && affords(s, ch, { type: 'take_offer', offerId: mine.id, qty: 1 })) return { ...mine, unitPrice: 0 };
+  const mine = isNewLand(s) ? paidFor(s, ch, item) : undefined; if (mine) return { ...mine, unitPrice: 0 };
   for (const o of forSale(s, item))
     if (o.by !== ch.id && o.unitPrice <= ch.coins && (!best || o.unitPrice / value < best.unitPrice / value) && willing(s, ch, { type: 'take_offer', offerId: o.id, qty: 1 })) {
       if (!anyway && !isOpen(s, o, ch)) continue;

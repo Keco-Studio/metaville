@@ -82,6 +82,7 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
   for (const p of Object.values(s.proposals)) if (p.to === id && !(p.kind === 'work' && p.coins)) {
     const who = s.characters[p.from]?.name ?? 'someone';
     if (p.place) { const b = own(s.buildings, p.place); if (b) { const gain = gainFrom(s, p) ?? p.give.coins - feeFor(s, id, { type: 'trade', accept: p.id }), taken = p.give.coins - gain; add('people', `Sell ${who} your ${roomName(s, b)} at ${b.pos.x}, ${b.pos.y} for ${coins(p.give.coins)}${taken > 0 ? ` · the laws take ${taken} for it · you end up with ${gain === 0 ? 'as much as before' : `${coins(Math.abs(gain))} ${gain < 0 ? 'less' : 'more'}`}` : ''}`, { type: 'trade', accept: p.id, atLeast: gain }, 'sure'); } continue; }
+    if (p.kind === 'work' && isNewLand(s) && actionError(s, id, { type: 'trade', accept: p.id }) === 'bad_target') continue;
     add('people', p.kind === 'work' ? 'Hire ' + who + ' for ' + coins(p.want.coins) : 'Accept from ' + who + ' · receive ' + goods(p.give) + ', pay ' + goods(p.want), { type: 'trade', accept: p.id });
   }
   const job = hired(s, id);

@@ -38,3 +38,12 @@ test('the sale says whether it was handed over or left at the market, and the bu
   const t = ordered(); expect(t.bring().find(e => e.type === 'item_sold')?.data).toMatchObject({ kept: 1 }); expect(optionsFor(t.s, 'c1').map(o => o.label)).toContain('Walk to the market, where 1 fish waits for you'); expect(optionsFor(t.s, 'c3').map(o => o.label).join()).not.toContain('waits');
   act(t.s, 'c1', { type: 'move', to: { x: 5, y: 6 } }); expect(t.bring().find(e => e.type === 'item_sold')?.data.kept).toBeUndefined();
 });
+test('when what they ordered comes while they are on the way to buy another, by habit they fetch it instead; a person at the keys does as they please', () => {
+  const go = (driver: 'routine' | 'human', late: number) => {
+    const s = marketWorld(); s.rules.buildings.hut = { ...s.rules.buildings.house! }; s.tick = 36_000; s.weather = { kind: 'clear', untilTick: 1e9 }; const c = s.characters.c1!; give(s, 'c2', 'tool', 1); act(s, 'c1', { type: 'post_offer', side: 'buy', item: 'tool', qty: 1, unitPrice: 5 }); const order = Object.keys(s.offers)[0]!; act(s, 'c1', { type: 'move', to: { x: 0, y: 0 } });
+    give(s, 'c3', 'tool', 1); act(s, 'c3', { type: 'post_offer', side: 'sell', item: 'tool', qty: 1, unitPrice: 9 }); act(s, 'c2', { type: 'move', to: { x: 6, y: 5 } }); const sale = Object.values(s.offers).find(o => o.side === 'sell')!.id;
+    c.job = 'woodcutter'; applyTick(s, [plan('c1', { type: 'take_offer', offerId: sale, qty: 1 })]); run(s, late); c.driver = driver; applyTick(s, [plan('c2', { type: 'take_offer', offerId: order, qty: 1 })]); const e = run(s, 160).filter(x => x.actorId === 'c1' || x.targetId === 'c1');
+    expect(e.some(x => x.type === 'action_failed')).toBe(false); expect(audit(s)).toEqual([]); return [c.coins, countItem(s, C('c1'), 'tool')];
+  };
+  expect(go('routine', 3)).toEqual([95, 1]); expect(go('human', 3)).toEqual([86, 1]);
+});

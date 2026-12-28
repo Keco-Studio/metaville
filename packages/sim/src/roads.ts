@@ -1,4 +1,4 @@
-import { RESERVE } from './town';
+import { RESERVE } from './principles';
 import { TICKS_PER_DAY, own, type Action, type Building, type Character, type Id, type Pos, type RoadWork, type WorldEvent, type WorldState } from '@metaville/shared';
 import { note } from './effects';
 import { RULE_WORK } from './expr';

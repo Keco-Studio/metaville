@@ -1,6 +1,7 @@
 import type { Character, WorldState } from '@metaville/shared';
 import type { Talk } from './costs';
 import { writeDownJobs } from './market';
+import { RESERVE } from './principles';
 import { RESIDENTS } from './residents';
 
 export const cloneState = (s: WorldState): WorldState => structuredClone(s);
@@ -21,6 +22,9 @@ export function deserialize(text: string): WorldState {
     const r = c.personality === '' ? RESIDENTS.find(x => x.name === c.name) : undefined;
     if (r) { c.personality = r.personality; c.goals = [...r.goals]; }
   }
+  // For one version it was written down what the town had left for the day, not what it had spent: so much that no more is left now than then.
+  const old = s.shopping as { left?: number; spent?: number } | undefined, share = Number(s.rules.values['town.spend_percent']) / 100;
+  if (old && old.spent === undefined) { old.spent = share < 1 ? Math.max(0, Math.ceil((Math.floor(Math.max(0, s.treasury - RESERVE) * share) - (old.left ?? 0)) / (1 - share) - 1e-9)) : 0; delete old.left; }
   writeDownJobs(s); return s;
 }
 

@@ -15,7 +15,6 @@ import { feel, has, isNewLand, siteOf } from './needs';
 import { runOffices } from './offices';
 import { runPlan } from './plan';
 import { runRoads } from './roads';
-import { townBuys, townIsOut } from './town';
 import { yieldOf } from './trades';
 
 const NEEDS_EVERY = 50;
@@ -34,7 +33,6 @@ export function runUpkeep(s: WorldState, events: WorldEvent[]): void {
   if (s.tick % NEEDS_EVERY === 0) for (const ch of Object.values(s.characters)) tireAndHunger(s, events, ch);
   if (s.tick % TICKS_PER_HOUR !== 0) return;
   onTheHour(s, events);
-  if (townIsOut(s)) townBuys(context(s, events));
 }
 /** What the clock brings, but for what the town buys: nobody can count on that. */
 export function onTheHour(s: WorldState, events: WorldEvent[]): void {

@@ -331,7 +331,8 @@ function putAside(s: WorldState, p: Proposal, recipe: string): void {
 }
 function canStart(s: WorldState, p: Proposal): boolean {
   const w = agreedWork(s, p, own(s.characters, p.from)?.pos ?? { x: 0, y: 0 }); if (!w || 'node' in w) return !!w;
-  return w.recipe !== null ? batches(s, p.to, w.recipe) > 0 : Object.values(s.offers).some(o => o.by === p.to && o.side === 'sell' && shopOf(s, o, s.characters[p.to]!) === w.building);
+  // A law may have moved the making of it to another kind of place since they asked.
+  return w.recipe !== null ? own(s.rules.recipes, w.recipe)?.building === w.building.kind && batches(s, p.to, w.recipe) > 0 : Object.values(s.offers).some(o => o.by === p.to && o.side === 'sell' && shopOf(s, o, s.characters[p.to]!) === w.building);
 }
 /** Whether what was offered for a place can still be accepted: it is theirs, and one that can be sold. */
 const stands = (s: WorldState, p: Proposal): boolean => { const b = own(s.buildings, p.place ?? null); return !!b && b.ownerId === p.to && canBeSold(s, b); };

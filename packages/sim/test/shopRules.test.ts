@@ -84,3 +84,15 @@ test('when the town stops spending, it stops the same day, and a larger share co
     give(s, 'c2', 'bread', 1); act(s, 'c2', { type: 'post_offer', side: 'sell', item: 'bread', qty: 1, unitPrice: 5 }); const n = run(s, 200).filter(e => e.type === 'town_bought').length; s.rules.values['town.spend_percent'] = then; purse('c1', 3); s.buildings.b2!.ownerId = null; put(s, 'c2', 'bread', 1, 5); return [n, run(s, 3000).filter(e => e.type === 'town_bought').length]; };
   expect(spent(0)).toEqual([1, 0]); expect(spent(50)).toEqual([1, 1]);
 });
+test('nobody is taken on to make what a law has moved to another kind of place since they asked', () => {
+  const s = shops(); give(s, 'c1', 'flour', 3); away(s, 'c1'); const p = ask(s); s.rules = structuredClone(s.rules); s.rules.recipes.bread!.building = 'inn';
+  act(s, 'c1', { type: 'trade', accept: p.id }); expect(s.characters.c1!.lastError).toBe('bad_target'); expect(s.characters.c1!.coins).toBe(100); expect(flour(s)).toBe(3);
+});
+test('whoever cannot pay for medicine together with what a law takes for buying it is helped', () => {
+  const helped = (coins: number) => { const s = shops(); s.tick = 72_000 + 9 * 3000 - 300; for (const b of Object.values(s.buildings)) b.condition = 100; const c = s.characters.c3!; c.illUntil = s.tick + 90_000; s.treasury = 300 - coins; s.ledger.coins += 200; c.coins = coins; put(s, 'c2', 'medicine', 1, 10); s.rules = structuredClone(s.rules); s.rules.actions.take_offer.coins = 1; return run(s, 200).some(e => e.type === 'town_bought'); };
+  expect([9, 10, 11].map(helped)).toEqual([true, true, false]);
+});
+test('a town saved in the middle of its shopping day by the version before spends no more than it had left', () => {
+  const s = shops(); s.treasury = 135; s.ledger.coins += 135; s.shopping = { day: 1, left: 3, done: [] } as never; const t = deserialize(serialize(s)); expect(t.shopping).toEqual({ day: 1, spent: 10, done: [] }); expect(deserialize(serialize(t)).shopping).toEqual(t.shopping);
+  t.rules.values['town.spend_percent'] = 100; const u = deserialize(serialize({ ...t, shopping: { day: 1, left: 3, done: [] } as never })); expect(Number.isFinite(u.shopping!.spent)).toBe(true);
+});

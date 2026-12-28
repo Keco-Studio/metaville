@@ -113,3 +113,6 @@ function obtainable(s: WorldState, r: RuleSet): Set<string> {
   }
   return have;
 }
+
+/** What the town keeps back when it goes shopping. */
+export const RESERVE = 100;

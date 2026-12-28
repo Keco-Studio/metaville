@@ -11,6 +11,7 @@ import { arrive, edit, leave, lodge } from './newcomers';
 import { isWalkable } from './path';
 import { routinePlan } from './routine';
 import { travel, visitPlan } from './travel';
+import { townShops } from './town';
 import { ageABit, collapse, onTheHour, runUpkeep } from './upkeep';
 
 const ROUTINE_EVERY = 25;
@@ -31,7 +32,7 @@ export function applyTick(s: WorldState, inputs: Input[]): WorldEvent[] {
   }
   expireOffers(s, events);
   runNature(s, events);
-  runUpkeep(s, events);
+  runUpkeep(s, events); townShops(s, events);
   runCallings(s, events);
   runCreatures(s, events);
   runBeasts(s, events);

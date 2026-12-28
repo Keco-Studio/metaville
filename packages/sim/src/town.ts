@@ -1,14 +1,15 @@
-import { dayOf, hourOf, own, type Character, type Id, type Offer, type WorldState } from '@metaville/shared';
+import { TICKS_PER_HOUR, dayOf, hourOf, own, type Character, type Id, type Offer, type WorldEvent, type WorldState } from '@metaville/shared';
+import { mostOf } from './actions';
 import { note } from './effects';
-import { num, type RuleContext } from './expr';
+import { RULE_WORK, num, type RuleContext } from './expr';
 import { countItem, destroyItem, moveCoins, moveItem } from './inventory';
 import { overCounter, recentPrice } from './market';
 import { isNewLand } from './needs';
+import { RESERVE } from './principles';
 import { sellerOf, shopOf } from './shops';
 import { mendsWith } from './trades';
 
-/** What the town keeps back, how much of that even for the sick, what counts as poor and as well off, and what it pays for a thing nobody has sold lately. */
-export const RESERVE = 100;
+/** How much of what the town keeps back is there even for the sick, what counts as poor and as well off, and what it pays for a thing nobody has sold lately. */
 /** From when until when it buys. */
 export const TOWN_SHOPS = 9;
 const TOWN_HOME = 20;
@@ -21,6 +22,8 @@ const PIECES = 3, MENDS = 10, WORN = 90;
 
 /** By day the town looks in at the shops every hour, since it can only buy where somebody is there to sell; but it spends no more than its share for the day, and helps nobody twice in one. */
 export const townIsOut = (s: WorldState): boolean => { const h = hourOf(s.tick); return h === TOWN_SHOPS || (isNewLand(s) && h > TOWN_SHOPS && h < TOWN_HOME); };
+/** On the hour, after all else that the clock brings. */
+export function townShops(s: WorldState, events: WorldEvent[]): void { if (s.tick % TICKS_PER_HOUR === 0 && townIsOut(s)) townBuys({ state: s, events, args: {}, work: { left: RULE_WORK }, depth: 0 }); }
 /** Each day the town spends a share of its money at the market: medicine for the ill and wounded who cannot pay, food for the poor, planks and stone for what everyone uses. */
 export function townBuys(c: RuleContext): void {
   const s = c.state;
@@ -49,8 +52,9 @@ export function townBuys(c: RuleContext): void {
     return qty;
   };
   // Asked anew for each: the cheapest may have gone to the one before.
-  const costs = (p: Character): number => Math.min(...Object.values(s.offers).filter(o => o.item === 'medicine' && o.by !== p.id && onSale(o)).map(o => o.unitPrice));
-  for (const p of people) if ((p.illUntil ?? p.hurtUntil) !== undefined && p.coins < costs(p) && holds(p, 'medicine') === 0 && !done('sick ' + p.id)) did('sick ' + p.id, buy(['medicine'], 1, 'sick', p.id));
+  // Whoever can get there and pay for it, with all that the laws take, buys their own.
+  const canBuy = (p: Character): boolean => Object.values(s.offers).some(o => o.item === 'medicine' && o.by !== p.id && onSale(o) && (now ? mostOf(s, p, 1, qty => ({ type: 'take_offer', offerId: o.id, qty })) > 0 : p.coins >= o.unitPrice));
+  for (const p of people) if ((p.illUntil ?? p.hurtUntil) !== undefined && holds(p, 'medicine') === 0 && !done('sick ' + p.id) && !canBuy(p)) did('sick ' + p.id, buy(['medicine'], 1, 'sick', p.id));
   // The share is what the law says now, of what there would be had nothing been spent today.
   const gone = now ? s.shopping!.spent : 0; left = now ? Math.max(0, Math.min(s.treasury - RESERVE, Math.floor((Math.max(0, s.treasury + gone - RESERVE) * share) / 100) - gone)) : spare(); const before = left; const food = dishes(s);
   for (const p of people.filter(x => x.coins < POOR).sort((a, b) => a.needs.fed - b.needs.fed)) if (!food.some(i => holds(p, i) > 0) && !done('poor ' + p.id)) did('poor ' + p.id, buy(food, 1, 'poor', p.id));

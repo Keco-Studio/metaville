@@ -432,6 +432,7 @@ export function advance(s: WorldState, events: WorldEvent[], ch: Character, peop
   if (cur.phase === 'doing') return complete(s, events, ch, cur.action);
   const calling = caller(s, ch, people);
   if (calling) { lookAt(ch, tile(calling.pos)); cur.ticksLeft = 1; return; }
+  if (hasCome(s, ch, cur.action)) { ch.current = null; ch.plan = []; return; }
   const next = cur.path[0];
   // A law or the town plan may have made the plot useless since they set out. They ask before every step, not only once they are there.
   // So may whoever lays a stone: the road may have been given up, or the next stone belong somewhere else by now.
@@ -474,6 +475,15 @@ function applyEffects(c: RuleContext, action: ActionName): void {
     if (!(e instanceof WorkLimit)) throw e;
     limitNote(c, action);
   }
+}
+/** What they have paid for already, if it waits for them and they can fetch it now. */
+export function paidFor(s: WorldState, ch: Character, item: string): Offer | undefined {
+  const o = Object.values(s.offers).find(x => x.side === 'kept' && x.by === ch.id && x.item === item); if (!o || !s.rules.actions.take_offer.enabled) return undefined;
+  const a: Action = { type: 'take_offer', offerId: o.id, qty: 1 }; return (own(ch.avoid, avoidKey(a)) ?? 0) <= s.tick && (own(ch.avoid, WALKING) ?? 0) <= s.tick && mostOf(s, ch, 1, () => a) > 0 ? o : undefined;
+}
+/** They were about to buy what has come for them in the meantime. By habit they think again, and fetch that first. */
+function hasCome(s: WorldState, ch: Character, a: Action): boolean {
+  const o = a.type === 'take_offer' && ch.driver === 'routine' && isNewLand(s) ? own(s.offers, a.offerId) : undefined; return o?.side === 'sell' && o.by !== ch.id && paidFor(s, ch, o.item) !== undefined;
 }
 /** What they are on the way for is off the board, or so little of it is left that by habit they would rather not. */
 function tooLate(s: WorldState, ch: Character, a: Action): boolean {
@@ -580,6 +590,7 @@ function complete(s: WorldState, events: WorldEvent[], ch: Character, a: Action)
   if (bound && job?.id !== bound) return fail(s, events, ch, 'bad_target');
   if (job && !bound) return approach(s, events, ch);
   if (keepsQuiet(s, ch, a)) return;
+  if (hasCome(s, ch, a)) { ch.current = null; ch.plan = []; return; }
   // Asked once more before anything is paid: the order may have shrunk while they stood there.
   const c = context(s, events, ch, a), kind = kindOf(a), error = tooLate(s, ch, a) ? 'bad_target' : refusal(c, ch, a) ?? (notAsAgreed(s, a) ? 'no_reason' : null);
   if (error) return fail(s, events, ch, error, a);
