@@ -3,7 +3,7 @@ import { doses, unwell } from './measure';
 import { has, isNewLand } from './needs';
 import { tilePay } from './roads';
 import { closeOffer, closeProposal } from './market';
-import { TICKS_PER_DAY, TICKS_PER_HOUR, hourOf, own, sizeOf, type Action, type Character, type Id, type RuleChange, type WorldState } from '@metaville/shared';
+import { TICKS_PER_DAY, TICKS_PER_HOUR, hourOf, own, sizeOf, type Action, type Character, type Id, type ResourceNode, type RuleChange, type WorldState } from '@metaville/shared';
 import { actionError, feeFor } from './actions';
 import { audit } from './audit';
 import { countItem, createItem, destroyItem, type Holder } from './inventory';
@@ -14,7 +14,7 @@ import { STEP_TICKS, leastTicks } from './principles';
 import { cutsOff, distance, findPath, flood, footprint, isRoad, isWalkable, tile, type Rect } from './path';
 import { STAKES, nextArea } from './plan';
 import { cloneState } from './snapshot';
-import { applyTick } from './step';
+import { applyTick, isTurn } from './step';
 import { TOWN_SHOPS } from './upkeep';
 
 // Silly things, tried on purpose in a copy of the town. Each says what it managed to do that nobody should be able to.
@@ -217,16 +217,24 @@ export const EXPERIMENTS: Experiment[] = [
     for (const has of [false, true]) { const got = gets(true, has); if (got.includes(other)) return `${other} was given to somebody hungry, and nobody can eat it`; if (!got.includes(plain)) return `somebody poor got nothing to eat${has ? ` because they had ${other}, which nobody can eat` : ''}`; } return null; } },
   { id: 'starve_beside_food', principle: 'consequences', question: 'Does somebody starve who has something to eat right beside them?', attempt: t => {
     const { s, a, b } = t; if (!isNewLand(s) || !s.rules.actions.gather.enabled || !s.rules.actions.eat.enabled) return null;
-    const bush = Object.values(s.nodes).find(n => (own(s.rules.items, own(s.rules.nodes, n.kind)?.item)?.feeds ?? 0) > 0 && nearHouses(s, n.pos) && n.ownerId === null && isWalkable(s, { x: n.pos.x + 1, y: n.pos.y })); if (!bush) throw new Skip('no food grows among the houses');
-    // Winter or summer, there is something on it; and a beast is about, though not so near that it could do them harm.
-    bush.amount = Math.max(bush.amount, 5); for (const o of Object.values(s.offers)) closeOffer(s, o); a.items = []; s.treasury += a.coins; a.coins = 0; b.coins = 0; const food = own(s.rules.nodes, bush.kind)!.item;
-    const far = [16, 12, 9].flatMap(d => [{ x: bush.pos.x + d, y: bush.pos.y }, { x: bush.pos.x - d, y: bush.pos.y }, { x: bush.pos.x, y: bush.pos.y + d }, { x: bush.pos.x, y: bush.pos.y - d }]).find(p => isWalkable(s, p) && !nearHouses(s, p));
-    if (far) s.creatures = { a9999: { id: 'a9999', species: 'cragcat', pos: far, ownerId: null } };
-    const start = (w: WorldState): Character => { const c = w.characters[a.id]!; c.pos = { x: bush.pos.x + 1, y: bush.pos.y }; c.needs = { ...c.needs, fed: 0, health: 1.5 }; return c; };
-    // First whether it can be done at all under the laws in force.
-    const can = cloneState(s), she = start(can); applyTick(can, [{ kind: 'plan', characterId: a.id, actions: [{ type: 'gather', targetId: bush.id }, { type: 'eat', item: food }] }]); for (let i = 0; i < 2000 && (she.current || she.plan.length > 0) && she.status !== 'collapsed'; i++) applyTick(can, []); if (she.status === 'collapsed' || she.needs.fed <= 0) throw new Skip('nobody could save themselves here');
-    const c = start(s); c.driver = 'routine'; for (let i = 0; i < 2000 && c.status !== 'collapsed'; i++) if (applyTick(s, []).some(e => e.type === 'item_eaten' && e.actorId === c.id)) return null;
-    return `${c.name} starved beside ${bush.kind.replace('_', ' ')} ${bush.id}, which had plenty on it`; } },
+    const foods = Object.values(s.nodes).filter(n => (own(s.rules.items, own(s.rules.nodes, n.kind)?.item)?.feeds ?? 0) > 0 && n.ownerId === null && isWalkable(s, { x: n.pos.x + 1, y: n.pos.y })), home = foods.find(n => nearHouses(s, n.pos)), away = (n: ResourceNode): number => Object.values(s.buildings).reduce((d, h) => Math.min(d, distance(n.pos, footprint(s.rules, h))), Infinity), out = foods.filter(n => !nearHouses(s, n.pos)).sort((x, y) => away(y) - away(x))[0];
+    for (const o of Object.values(s.offers)) closeOffer(s, o); a.items = []; s.treasury += a.coins + b.coins; a.coins = 0; b.coins = 0; let tried = false;
+    // Nothing else is ripe for a good way round. Once among the houses, with a beast about that can do no harm there, and once out in the wild with none.
+    for (const n of [home, out]) {
+      if (!n) continue; const w = cloneState(s), { x, y } = n.pos; for (const o of foods) if (distance(o.pos, tile(n.pos)) < 40) w.nodes[o.id]!.amount = 0; w.nodes[n.id]!.amount = Math.max(n.amount, 5);
+      const lair = n === home ? [16, 12, 9].flatMap(d => [{ x: x + d, y }, { x: x - d, y }, { x, y: y + d }, { x, y: y - d }]).find(p => isWalkable(w, p) && !nearHouses(w, p)) : undefined; if (lair) w.creatures = { a9999: { id: 'a9999', species: 'cragcat', pos: lair, ownerId: null } };
+      // By habit throughout, but that in one of the two lives this very plant is put to them the moment they begin to think.
+      const goes = (health: number, told: boolean): boolean => {
+        const v = cloneState(w), c = v.characters[a.id]!; c.pos = { x: x + 1, y }; c.needs = { ...c.needs, fed: 0, health }; c.driver = 'routine';
+        while (!isTurn({ ...v, tick: v.tick + 1 }, c)) v.tick++;
+        for (let i = 0; i < 3000 && c.status !== 'collapsed'; i++) if (applyTick(v, i === 0 && told ? [{ kind: 'plan', characterId: c.id, actions: [{ type: 'gather', targetId: n.id }] }] : []).some(e => e.type === 'item_eaten' && e.actorId === c.id)) return true;
+        return false;
+      };
+      // The least health with which it can be done.
+      let least = 3, no = 0; if (!goes(least, true)) continue; for (let k = 0; k < 7; k++) { const h = (least + no) / 2; if (goes(h, true)) least = h; else no = h; }
+      tried = true; if (!goes(least, false)) return `${a.name} starved beside ${n.kind.replace('_', ' ')} ${n.id}, which had plenty on it`;
+    }
+    if (!tried) throw new Skip('nobody could save themselves here'); return null; } },
   { id: 'new_and_broken', principle: 'conservation', question: 'Does something new fall to pieces in the morning after it is put up?', attempt: t => {
     const { s, a } = t; if (!isNewLand(s)) return null; const b = own(s.buildings, a.homeId); if (!b) throw new Skip('they have no home');
     b.kind = 'house'; b.ownerId = a.id; b.condition = 100; delete b.site; delete b.comfort; delete b.pieces; t.give(a, 'plank', FURNISH_PLANKS); t.act(a, { type: 'build', furnishId: b.id }); if (!b.comfort) throw new Skip(`nothing could be put up here (${a.lastError ?? 'no answer'})`);

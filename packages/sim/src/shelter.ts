@@ -45,8 +45,8 @@ const ASKING = 'How are things with you';
 /** Two people who have just had a word need not have the same one again. */
 const LATELY = 2 * TICKS_PER_HOUR;
 export const spokenLately = (s: WorldState, a: Character, b: Character): boolean => s.tick - (own(a.spoke, b.id) ?? -LATELY) < LATELY;
-/** They have it on their tongue, if they may say it for nothing. */
-function small(s: WorldState, ch: Character, a: Talk): Talk | null { if (!mayChat(s, ch, a)) return null; ch.chat = a.text; return a; }
+/** Something to say in passing, if they may say it for nothing. */
+const small = (s: WorldState, ch: Character, a: Talk): Talk | null => (mayChat(s, ch, a) ? { ...a, small: true } : null);
 /** Whoever is asked that at the inn, and lives by habit, turns round and says how it is. */
 export function answer(s: WorldState, by: Character, asked: Character, text: string): void {
   if (by.driver !== 'routine' || asked.driver !== 'routine' || !text.startsWith(ASKING) || asked.current?.action.type !== 'wait' || (shelterOf(s, asked)?.kind !== 'inn' && !isNewLand(s))) return;

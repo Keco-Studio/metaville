@@ -1,6 +1,6 @@
 import { type Building, TICKS_PER_DAY, isNight, own, type Action, type ActionError, type ActionName, type Character, type Id, type Offer, type Pos, type Proposal, type WorldEvent, type WorldState } from '@metaville/shared';
 import { hunt } from './beasts';
-import { allowed, mayChat, number, price } from './costs';
+import { allowed, isSmall, mayChat, number, price } from './costs';
 import { befriend, helpFactor } from './creatures';
 import { inSickbed, poorly, sickbedFor } from './sickbed';
 import { answer, shelterOf, spokenLately, stillSo } from './shelter';
@@ -238,14 +238,14 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     reach: (s, _ch, a) => personReach(s, a.targetId, 3),
     check: (s, ch, a) => { const other = own(s.characters, a.targetId); return !other || other === ch ? 'bad_target' : other.status === 'asleep' ? 'asleep' : null; },
     finish: (c, ch, a) => {
-      const other = c.state.characters[a.targetId]!; delete ch.chat;
+      const other = c.state.characters[a.targetId]!, idle = isSmall(a) || ch.driver === 'routine';
       // A passing word by habit makes nobody a friend. An evening together at the inn does, once and not with every sentence, and so do words of their own.
-      const habit = ch.driver === 'routine' && isNewLand(c.state), before = spokenLately(c.state, ch, other), text = habit ? stillSo(c.state, ch, other, a.text) : a.text;
-      if (!habit || (!before && (shelterOf(c.state, other)?.kind === 'inn' || shelterOf(c.state, ch)?.kind === 'inn'))) { const by = habit ? AN_EVENING : 1; relate(other.relationships, ch.id, by); relate(ch.relationships, other.id, by); }
+      const habit = idle && isNewLand(c.state), before = spokenLately(c.state, ch, other), text = habit ? stillSo(c.state, ch, other, a.text) : a.text;
+      if (!habit || (!before && (shelterOf(c.state, other)?.kind === 'inn' || shelterOf(c.state, ch)?.kind === 'inn'))) { for (const [x, y] of [[other, ch], [ch, other]] as const) { const by = habit ? Math.min(AN_EVENING, ACQUAINTED - (own(x.relationships, y.id) ?? 0)) : 1; if (by > 0) relate(x.relationships, y.id, by); } }
       if (habit) { (ch.spoke ??= {})[other.id] = c.state.tick; (other.spoke ??= {})[ch.id] = c.state.tick; }
       answer(c.state, ch, other, text);
       // Said by habit: seen and heard, but no news to anyone.
-      c.args = { text, ...(ch.driver === 'routine' ? { smalltalk: 1 } : {}) };
+      c.args = { text, ...(idle ? { smalltalk: 1 } : {}) };
     },
   },
   wait: { check: (_s, _ch, a) => (isWhole(a.ticks) ? null : 'invalid'), finish: () => {} },
@@ -254,6 +254,8 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
 
 /** How much closer a talk at the inn brings two people. It counts once in a while and not with every sentence. */
 const AN_EVENING = 2;
+/** So far small talk brings them, and no further. To be friends takes something they did for each other, or words of their own. */
+const ACQUAINTED = 20;
 
 /** What finishing each action tells the rest of the world. */
 const EVENTS: Partial<Record<ActionName, string>> = {
@@ -538,8 +540,8 @@ function sleepScale(s: WorldState, ch: Character, a: Action): number {
 
 /** Small talk that a law has forbidden or put a price on since they thought of it is left unsaid. */
 function keepsQuiet(s: WorldState, ch: Character, a: Action): boolean {
-  if (a.type !== 'talk' || ch.driver !== 'routine' || ch.chat !== a.text || mayChat(s, ch, a)) return false;
-  ch.current = null; delete ch.chat; return true;
+  if (!isSmall(a) || mayChat(s, ch, a)) return false;
+  ch.current = null; return true;
 }
 
 function complete(s: WorldState, events: WorldEvent[], ch: Character, a: Action): void {

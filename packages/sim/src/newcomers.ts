@@ -82,7 +82,7 @@ export function leave(s: WorldState, events: WorldEvent[], ch: Character): void 
   delete s.characters[id];
   const about = (a: object): boolean => Object.values(a).includes(id);
   for (const c of Object.values(s.characters)) {
-    delete c.relationships[id]; delete c.spoke?.[id];
+    delete c.relationships[id]; delete c.spoke?.[id]; delete c.dealt?.[id];
     for (const k of Object.keys(c.avoid)) if (k.endsWith(` ${id}`)) delete c.avoid[k];
     if (c.current && about(c.current.action)) fail(s, events, c, 'bad_target');
     c.plan = c.plan.filter(a => !about(a));

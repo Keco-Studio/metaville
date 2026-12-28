@@ -42,7 +42,7 @@ function goesOn(s: WorldState, ch: Character): boolean {
 /** Whoever has lost the last of their health falls where they are, before they take another step. */
 const fall = (s: WorldState, events: WorldEvent[], ch: Character): void => { if (ch.needs.health === 0 && !ch.lodged) collapse(s, events, ch); };
 /** Idle characters think every few seconds, each on their own beat so the work is spread out. */
-const isTurn = (s: WorldState, ch: Character): boolean =>
+export const isTurn = (s: WorldState, ch: Character): boolean =>
   ch.status === 'awake' && ch.current === null && ch.plan.length === 0 && (s.tick + Number(ch.id.slice(1))) % ROUTINE_EVERY === 0;
 
 function applyInput(s: WorldState, events: WorldEvent[], input: Input): void {

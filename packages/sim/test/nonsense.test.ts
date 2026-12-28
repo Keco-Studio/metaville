@@ -1,7 +1,8 @@
-import type { Character, RuleChange, WorldState } from '@metaville/shared';
+import type { Action, Character, ResourceNode, RuleChange, WorldState } from '@metaville/shared';
 import { afterEach, expect, test, vi } from 'vitest';
 import * as actions from '../src/actions';
 import { EXPERIMENTS, applyTick, audit, createItem, createWorld, hashState, lawful, probe } from '../src/index';
+import { beastBy, nearHouses } from '../src/beasts';
 import * as offices from '../src/offices';
 import * as routine from '../src/routine';
 import { run } from './helpers';
@@ -107,6 +108,9 @@ test('a town with very little to spend on the poor is no false alarm', () => {
 
 test('the town notices if somebody starves with food at hand', () => {
   const s = createWorld(45, 11, 'wild'), look = EXPERIMENTS.filter(e => e.id === 'starve_beside_food'); expect(look).toHaveLength(1); expect(probe(s, look)).toMatchObject({ findings: [], skipped: [] });
-  // As it was: whoever is hungry goes about it as if there were all the time in the world.
-  const spy = vi.spyOn(routine, 'routinePlan').mockImplementation(() => [{ type: 'wait', ticks: 600 }]); try { expect(probe(s, look).findings.map(f => f.id)).toEqual(['starve_beside_food']); } finally { spy.mockRestore(); }
+  // Three ways in which it went wrong: as if there were all the time in the world, no bush with a beast in sight, and only what grows among the houses.
+  const real = routine.routinePlan, far = (n: ResourceNode, c: Character): number => Math.abs(n.pos.x - c.pos.x) + Math.abs(n.pos.y - c.pos.y);
+  const by = (fits: (w: WorldState, n: ResourceNode) => boolean, times: number) => (w: WorldState, id: string): Action[] => { const c = w.characters[id]!; if (c.needs.fed > 0 || c.items.length > 0) return real(w, id); const n = Object.values(w.nodes).filter(x => x.kind === 'berry_bush' && x.amount > 0 && fits(w, x)).sort((x, y) => far(x, c) - far(y, c))[0]; return n ? Array.from({ length: times }, () => ({ type: 'gather', targetId: n.id })) : real(w, id); };
+  for (const wrong of [(w: WorldState, id: string): Action[] => (w.characters[id]!.items.length > 0 ? real(w, id) : [{ type: 'wait', ticks: 600 }]), by((w, n) => !beastBy(w, n.pos, 16), 3), by((w, n) => nearHouses(w, n.pos), 1)]) { const spy = vi.spyOn(routine, 'routinePlan').mockImplementation(wrong); try { expect(probe(s, look).findings.map(f => f.id)).toEqual(['starve_beside_food']); } finally { spy.mockRestore(); } }
+  for (const seed of [1, 7, 19, 43]) expect(probe(createWorld(seed, 11, 'wild'), look).findings, String(seed)).toEqual([]);
 });

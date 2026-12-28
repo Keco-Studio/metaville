@@ -436,12 +436,12 @@ function improve(s: WorldState, ch: Character): Action[] | null {
 /** The nearest one to gather from. How far it is comes first: that is quick to tell, and rules out most of them. */
 const DETOUR = 60;
 /** From so far off a beast is seen by whoever looks for a place to work. Those who had just fled from one used to go to work seven tiles from the next. */
-const IN_SIGHT = 16, CLOSER = 11, CLOSEST = 6;
+const IN_SIGHT = 16, CLOSER = 11;
 /** So little food in them that there is no time left to look further. */
 const starving = (s: WorldState, ch: Character): boolean => isNewLand(s) && ch.needs.fed < 10;
 function open(s: WorldState, ch: Character, want: (n: ResourceNode) => boolean): ResourceNode | undefined {
-  // Whoever is starving takes what is nearest. Among the houses no beast comes after them.
-  if (starving(s, ch)) return openAt(s, ch, n => want(n) && nearHouses(s, n.pos), 0) ?? openAt(s, ch, want, CLOSEST);
+  // Whoever is starving takes the nearest that is safe: among the houses no beast comes after them, and elsewhere none may be right beside it.
+  if (starving(s, ch)) return openAt(s, ch, n => want(n) && (nearHouses(s, n.pos) || !beastBy(s, n.pos)), 0);
   // Where every place has a beast in sight, one that is a little nearer has to do.
   return isNewLand(s) ? openAt(s, ch, want, IN_SIGHT) ?? openAt(s, ch, want, CLOSER) : openAt(s, ch, want, 0);
 }

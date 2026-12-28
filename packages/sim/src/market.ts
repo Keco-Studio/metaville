@@ -4,6 +4,7 @@ import { RULE_WORK, WorkLimit, evalExpr, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, type Holder, type Purse } from './inventory';
 import { buildingReach, frontReach, holderOf, isWhole, personReach, usable, type ActionKind, type Reach } from './kinds';
 import { distance, footprint, tile, type Rect } from './path';
+import { isNewLand } from './needs';
 import { fee } from './sites';
 
 // Goods and coins promised in an offer or proposal are moved into it at once, so nobody can
@@ -34,6 +35,12 @@ function recordSale(c: RuleContext, sellerId: Id, buyerId: Id, item: string, qty
   s.sales.push({ tick: s.tick, item, qty, unitPrice });
   if (s.sales.length > MAX_SALES) s.sales.shift();
   emit({ ...c, actorId: sellerId, targetId: buyerId }, 'item_sold', { item, qty, unitPrice, total });
+  if (isNewLand(s)) regulars(s, own(s.characters, sellerId), own(s.characters, buyerId));
+}
+/** Whoever deals with somebody day after day gets to like them. Once a day, however many things change hands. */
+function regulars(s: WorldState, a: Character | undefined, b: Character | undefined): void {
+  const today = dayOf(s.tick); if (!a || !b || a === b || own(a.dealt, b.id) === today) return;
+  (a.dealt ??= {})[b.id] = today; (b.dealt ??= {})[a.id] = today; relate(a.relationships, b.id, 1); relate(b.relationships, a.id, 1);
 }
 
 /** The part of an offer that has to sell for its price to stand, and to rise. */
