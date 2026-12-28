@@ -1,6 +1,8 @@
-import { own, type AreaUse, type Building, type Character, type WorldState } from '@metaville/shared';
+import { own, type Action, type AreaUse, type Building, type Character, type WorldState } from '@metaville/shared';
 import { townSite } from './offices';
 import { usable } from './kinds';
+import { everMay } from './costs';
+import { mayUse } from './expr';
 
 // Nobody builds out of nowhere. What went badly for people is counted as it happens, and only that is a reason to build.
 
@@ -29,18 +31,25 @@ const TRADES: Record<string, Ground> = {
 /** Where there is bread for everybody nobody eats raw things, but nobody has anything else either. */
 const DULL: Ground = ['inn', 'same_meal', 100, n => `${n} times somebody had the same to eat as the time before`];
 const GROUNDS: Ground[] = [...Object.values(TRADES), DULL];
-/** Whether the laws let anybody make things. Each of these places is for that, and stands idle without it. */
-export const mayMake = (s: WorldState): boolean => s.rules.actions.craft.enabled;
+/** The recipes that are worked on in a building of this kind. */
+const madeIn = (s: WorldState, kind: string): string[] => Object.keys(s.rules.recipes).filter(r => s.rules.recipes[r]!.building === kind);
+/** Whether the laws let anybody at all make what is made there. Such a place would stand idle without it. */
+const idle = (s: WorldState, kind: string): boolean => { const made = madeIn(s, kind); return s.rules.actions.craft.requires !== true || !s.rules.actions.craft.enabled ? made.length > 0 && !Object.values(s.characters).some(c => made.some(recipe => everMay(s, c, { type: 'craft', recipe, targetId: null }))) : false; };
+/** Whether there is a place of this kind in which the laws let them work: anybody's, their own, or everyone's where nothing is held to be anybody's. One that is falling down only counts if it need not be used today. */
+export const mayWorkIn = (s: WorldState, ch: Character, kind: string, today = true): boolean => Object.values(s.buildings).some(b => b.kind === kind && !b.site && (!today || usable(s, b)) && mayUse(s, ch.id, b.id) && madeIn(s, kind).some(recipe => everMay(s, ch, { type: 'craft', recipe, targetId: b.id })));
+/** Whether the laws let them build one, make things in it and sell what they make. */
+export const mayOpen = (s: WorldState, ch: Character, kind: string): boolean => everMay(s, ch, { type: 'build', kind, at: { x: 0, y: 0 } } as Action) && madeIn(s, kind).some(recipe => everMay(s, ch, { type: 'craft', recipe, targetId: null }) && maySell(s, ch, s.rules.recipes[recipe]!.out));
+export const maySell = (s: WorldState, ch: Character, item: string): boolean => everMay(s, ch, { type: 'post_offer', side: 'sell', item, qty: 1, unitPrice: 1 });
 /** The first thing that went badly often enough to call for a building of this kind. */
 function called(s: WorldState, kind: string): string | null {
-  if (begun(s, kind) || !mayMake(s)) return null;
+  if (begun(s, kind) || idle(s, kind)) return null;
   for (const [k, trouble, times, why] of GROUNDS) if (k === kind) { const n = together(s, trouble); if (n >= times) return why(n); }
   return null;
 }
 
 /** Whoever takes up a trade that has its place needs one: another's is not theirs to work in. */
 function apart(s: WorldState, ch: Character, kind: string): string | null {
-  if (!ch.late || !mayMake(s)) return null; const there = Object.values(s.buildings).filter(b => b.kind === kind); if (there.length === 0 || there.some(b => b.ownerId === null || b.ownerId === ch.id || b.forTown)) return null;
+  if (!ch.late) return null; const there = Object.values(s.buildings).filter(b => b.kind === kind); if (there.length === 0 || there.some(b => b.ownerId === null || b.ownerId === ch.id || b.forTown) || mayWorkIn(s, ch, kind, false) || !mayOpen(s, ch, kind)) return null;
   // What they came for, at the least that anybody else asks for it.
   const item = ch.late.for, ask = Object.values(s.rules.recipes).some(r => r.building === kind && r.out === item) ? Object.values(s.offers).reduce((n, o) => (o.side === 'sell' && o.item === item && o.by !== ch.id ? Math.min(n, o.unitPrice) : n), Infinity) : Infinity;
   const who = own(s.characters, there[0]!.ownerId)?.name ?? 'somebody else', name = (own(s.rules.buildings, kind)?.name ?? kind).toLowerCase(), place = kind === 'healer' ? "a healer's house" : /^[aeiou]/.test(name) ? `an ${name}` : `a ${name}`;
@@ -64,7 +73,7 @@ export type Reason = { kind: string; why: string };
 export function reasonToBuild(s: WorldState, ch: Character): Reason | null {
   if (!isNewLand(s)) return null;
   // Whoever can help the hurt does not begin a market for everybody first: they can see to one building at a time.
-  if (ch.job === 'healer' && mayMake(s) && !begun(s, 'healer') && together(s, 'untreated') >= TRADES.healer![2]) return { kind: 'healer', why: TRADES.healer![3](together(s, 'untreated')) };
+  if (ch.job === 'healer' && !idle(s, 'healer') && !begun(s, 'healer') && together(s, 'untreated') >= TRADES.healer![2]) return { kind: 'healer', why: TRADES.healer![3](together(s, 'untreated')) };
   const stuck = people(s, 'unsold');
   if (had(ch, 'unsold') > 0 && stuck >= STUCK && !begun(s, 'market')) return { kind: 'market', why: noMarket(stuck) };
   const nights = had(ch, 'rough_night'), wet = had(ch, 'wet_night');

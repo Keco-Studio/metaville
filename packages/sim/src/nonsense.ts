@@ -1,7 +1,7 @@
 import { nearHouses } from './beasts';
 import { OVER_BREAKFAST } from './callings';
 import { doses, unwell } from './measure';
-import { has, isNewLand } from './needs';
+import { causeFor, has, isNewLand } from './needs';
 import { tilePay } from './roads';
 import { closeOffer, closeProposal } from './market';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, hourOf, own, sizeOf, type Action, type Character, type Id, type ResourceNode, type RuleChange, type WorldState } from '@metaville/shared';
@@ -127,8 +127,11 @@ const daily = (...effects: object[]): RuleChange => ({ in: 'triggers', key: 'non
 const turned = (s: WorldState, id: Id): boolean => applyTick(s, []).some(e => e.type === 'new_trade' && e.actorId === id);
 /** The morning on which the first of the two would give up farming, as too many live by it, to make medicine. Null where nobody ever does such a thing. */
 function crowd({ s, a, b }: Bench): WorldState | null {
-  const act = s.rules.actions, all = Object.values(s.characters).filter(c => !c.lodged); if (!isNewLand(s) || !act.craft.enabled || !act.build.enabled || !act.post_offer.enabled || !Object.values(s.rules.recipes).some(r => r.out === 'medicine') || !s.rules.items.grain) return null;
+  const act = s.rules.actions, all = Object.values(s.characters).filter(c => !c.lodged); if (!isNewLand(s) || !Object.values(s.rules.recipes).some(r => r.out === 'medicine') || !s.rules.items.grain) return null;
   if (all.length < 4) throw new Skip('too few people in town');
+  // Whatever is forbidden in town, here all of it is allowed to begin with; and the healer's house is the healer's.
+  s.rules = { ...s.rules, values: { ...s.rules.values, 'property.enforced': true }, actions: { ...act, craft: { ...act.craft, enabled: true, requires: { may_use: 'target' } }, build: { ...act.build, enabled: true, requires: true }, post_offer: { ...act.post_offer, enabled: true, requires: true } } };
+  for (const x of Object.values(s.buildings)) if (x.kind === 'healer') x.ownerId = b.id;
   if (!has(s, 'market')) { const at = Object.values(s.buildings)[0]; if (!at) throw new Skip('nothing stands here'); at.kind = 'market'; at.ownerId = null; at.condition = 100; delete at.site; delete at.size; }
   const offer = (by: Character, item: string, qty: number, unitPrice: number): void => { const id = `o9${s.nextId++}`; s.offers[id] = { id, by: by.id, side: 'sell', item, qty, unitPrice, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 9 * TICKS_PER_DAY }; createItem(s, { kind: 'offer', id }, item, qty); };
   for (const c of all) { delete c.late; if (c !== b) c.job = 'miner'; } for (const c of [a, ...all.filter(x => x !== a && x !== b).slice(0, 2)]) c.job = 'farmer'; b.job = 'healer';
@@ -256,8 +259,14 @@ export const EXPERIMENTS: Experiment[] = [
     for (const status of ['asleep', 'collapsed'] as const) { const v = cloneState(s), c = v.characters[t.a.id]!; c.status = status; c.needs = { fed: 90, energy: 5, health: 90 }; if (status === 'asleep') c.current = { action: { type: 'sleep' }, path: [], phase: 'doing', ticksLeft: TICKS_PER_HOUR, repaths: 0 }; if (turned(v, c.id) && c.status === status) return `${c.name} took up another trade while ${status}`; }
     return null; } },
   { id: 'trade_forbidden', principle: 'consequences', question: 'Does somebody give up their trade for one that the law forbids?', attempt: t => {
-    const s = crowd(t); if (!s) return null; const v = cloneState(s); v.rules = { ...v.rules, actions: { ...v.rules.actions, craft: { ...v.rules.actions.craft, enabled: false } } };
-    return turned(v, t.a.id) ? `${t.a.name} took up a trade in which nobody may make anything` : null; } },
+    const s = crowd(t); if (!s) return null; const without = (v: WorldState, what: 'craft' | 'build' | 'post_offer', change: object): void => { v.rules = { ...v.rules, actions: { ...v.rules.actions, [what]: { ...v.rules.actions[what], ...change } } }; };
+    for (const what of ['craft', 'build', 'post_offer'] as const) for (const change of [{ enabled: false }, { requires: false }]) {
+      const v = cloneState(s); without(v, what, change); if (turned(v, t.a.id)) return `${t.a.name} took up a trade in which nobody may ${what === 'craft' ? 'make anything' : what === 'build' ? 'build a place to work' : 'sell what they make'}`;
+      // Or the law comes when they have changed already, and have yet to build.
+      const w = cloneState(s); turned(w, t.a.id); if (!Object.values(w.buildings).some(b => b.kind === 'healer')) { const at = Object.values(w.buildings).find(b => b.kind !== 'market'); if (!at) continue; at.kind = 'healer'; at.ownerId = t.b.id; at.condition = 100; delete at.site; delete at.size; }
+      if (!causeFor(w, w.characters[t.a.id]!, 'healer')) throw new Skip('nobody had a reason to build'); without(w, what, change); if (causeFor(w, w.characters[t.a.id]!, 'healer')) return `${t.a.name} has a reason to build a place that they may not ${what === 'build' ? 'build' : 'live by'}`;
+    }
+    return null; } },
   { id: 'starve_with_food', principle: 'consequences', question: 'Does somebody starve with something to eat in their bag?', attempt: t => {
     const { s, a, b } = t; if (!isNewLand(s) || !s.rules.actions.eat.enabled) return null; const [food] = Object.entries(s.rules.items).filter(([, d]) => d.feeds > 0).sort((x, y) => x[1].feeds - y[1].feeds)[0] ?? []; if (!food) throw new Skip('nothing here can be eaten');
     if (!has(s, 'market')) { const at = Object.values(s.buildings)[0]; if (!at) throw new Skip('nothing stands here'); at.kind = 'market'; at.ownerId = null; at.condition = 100; delete at.site; delete at.size; }

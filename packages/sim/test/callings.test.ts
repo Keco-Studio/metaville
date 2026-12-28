@@ -91,3 +91,26 @@ test('the daily checks notice a trade taken up asleep, or against the law', () =
   const real = callings.runCallings, spy = vi.spyOn(callings, 'runCallings').mockImplementation((s, events) => { const was = Object.values(s.characters).map(c => [c, c.status] as const), rules = s.rules; for (const [c] of was) c.status = 'awake'; s.rules = { ...rules, actions: { ...rules.actions, craft: { ...rules.actions.craft, enabled: true } } }; real(s, events); s.rules = rules; for (const [c, x] of was) c.status = x; });
   try { expect(probe(createWorld(7, 11, 'wild'), look).findings.map(f => f.id)).toEqual(['trade_in_sleep', 'trade_forbidden']); } finally { spy.mockRestore(); }
 });
+
+const deny = (s: WorldState, what: 'craft' | 'build' | 'post_offer', requires: unknown = false): void => { s.rules = { ...s.rules, actions: { ...s.rules.actions, [what]: { ...s.rules.actions[what], requires } } } as never; };
+const settleIn = (s: WorldState, p: Character): void => { s.buildings.b950 = { id: 'b950', kind: 'house', pos: { x: 20, y: 20 }, ownerId: p.id, condition: 100 }; p.homeId = 'b950'; p.troubles = {}; };
+// "Nobody may make anything" can be said as a condition as well as by a switch, and Lise built a healing house in which she was never allowed to work.
+test('a trade forbidden by a condition is as forbidden as one switched off, unless the condition can still be met', () => {
+  for (const what of ['craft', 'build', 'post_offer'] as const) {
+    const { s } = crowded(); deny(s, what); expect(turns(s), what).toEqual([]); deny(s, what, true); s.tick += TICKS_PER_DAY - 1; expect(turns(s), what).toHaveLength(1);
+    const mid = crowded(), p = mid.farmers[2]!; turns(mid.s); settleIn(mid.s, p); expect(causeFor(mid.s, p, 'healer')).toBeTruthy(); deny(mid.s, what); expect(causeFor(mid.s, p, 'healer'), what).toBeNull(); expect(reasonToBuild(mid.s, p), what).toBeNull(); deny(mid.s, what, true); expect(reasonToBuild(mid.s, p)?.kind).toBe('healer');
+  }
+  // They have no herbs yet, and few coins: both can change.
+  for (const requires of [{ cmp: '>=', a: { count: 'herbs', of: 'actor' }, b: 2 }, { cmp: '>=', a: { stat: 'coins', of: 'actor' }, b: 50 }, { all: [{ cmp: '<', a: { stat: 'coins', of: 'actor' }, b: 2 }, { may_use: 'target' }] }]) { const { s } = crowded(); deny(s, 'craft', requires); expect(turns(s), JSON.stringify(requires)).toHaveLength(1); }
+  const { s, healer } = crowded(); delete s.buildings.b901; for (const c of Object.values(s.characters)) c.troubles = { untreated: 9 }; expect(causeFor(s, healer, 'healer')).toBeTruthy(); deny(s, 'craft'); expect(causeFor(s, healer, 'healer')).toBeNull();
+});
+test('whoever may use a place that is there needs none of their own, whatever makes it so', () => {
+  const morning = (change: (s: WorldState, p: Character) => void, build = false) => { const { s, farmers } = crowded(), p = farmers[2]!; if (!build) forbid(s, 'build'); change(s, p); return { s, p, went: turns(s).length === 1 }; }, common = (s: WorldState): void => { s.rules = { ...s.rules, values: { ...s.rules.values, 'property.enforced': false } }; };
+  expect(morning(() => {}).went).toBe(false); expect(morning(s => { s.buildings.b901!.ownerId = null; }).went).toBe(true); expect(morning((s, p) => { s.buildings.b901!.ownerId = p.id; }).went).toBe(true); expect(morning(common).went).toBe(true); expect(morning(s => { s.buildings.b901!.ownerId = null; s.buildings.b901!.condition = 0; }).went).toBe(false);
+  // Splitting planks by hand takes no trade, and is no reason to take one up.
+  const hands = crowded(12), w = hands.s; const id = `o${w.nextId++}`; w.offers[id] = { id, by: hands.healer.id, side: 'sell', item: 'plank', qty: 1, unitPrice: 9, items: [], coins: 0, postedTick: w.tick, expiresTick: w.tick + 90_000 }; createItem(w, { kind: 'offer', id }, 'plank', 1); w.buildings.b971 = { id: 'b971', kind: 'workshop', pos: { x: 40, y: 2 }, ownerId: Object.values(w.characters).find(c => c.job === 'carpenter')!.id, condition: 100 }; const open = structuredClone(w); expect(turns(open).map(t => t.to)).toEqual(['carpenter']); forbid(w, 'build'); expect(turns(w)).toEqual([]);
+  // Nor do they build a second one next to it.
+  const { s, p } = morning(() => {}, true); settleIn(s, p); expect(reasonToBuild(s, p)?.kind).toBe('healer'); common(s); expect(reasonToBuild(s, p)).toBeNull(); expect(causeFor(s, p, 'healer')).toBeNull();
+  // Where the poorest has nowhere to work and another has, the other goes.
+  const two = morning(s => { const f = Object.values(s.characters).filter(c => c.job === 'farmer')[0]!; s.buildings.b970 = { id: 'b970', kind: 'healer', pos: { x: 40, y: 2 }, ownerId: f.id, condition: 100 }; }); expect(two.went).toBe(true); expect(two.p.job).toBe('farmer');
+});

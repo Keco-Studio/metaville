@@ -1,7 +1,8 @@
 import { hourOf, own, TICKS_PER_DAY, TICKS_PER_HOUR, type Character, type WorldEvent, type WorldState } from '@metaville/shared';
 import { note } from './effects';
-import { RULE_WORK } from './expr';
-import { has, isNewLand, mayMake } from './needs';
+import { everMay } from './costs';
+import { mayUse, RULE_WORK } from './expr';
+import { has, isNewLand, maySell, mayOpen, mayWorkIn } from './needs';
 import { FIRST_PRICE, JOBS, SLOW } from './routine';
 import { isBuilder, LESSONS } from './sites';
 import { keepWhatTheyKnow } from './trades';
@@ -31,21 +32,25 @@ const short = (s: WorldState): { job: string; item: string }[] => Object.keys(JO
 
 /** Once a day, one of those who live by habit may take up another trade. */
 export function runCallings(s: WorldState, events: WorldEvent[]): void {
-  if (s.tick % TICKS_PER_HOUR !== 0 || hourOf(s.tick) !== OVER_BREAKFAST || !isNewLand(s) || !has(s, 'market') || !mayMake(s) || !s.rules.actions.post_offer.enabled) return;
+  if (s.tick % TICKS_PER_HOUR !== 0 || hourOf(s.tick) !== OVER_BREAKFAST || !isNewLand(s) || !has(s, 'market')) return;
   const all = Object.values(s.characters), living = (job: string): Character[] => all.filter(c => c.job === job && !c.lodged);
-  // Whoever began last has to find out first whether it feeds them.
-  const next = short(s).find(({ job }) => (s.rules.actions.build.enabled || roomFor(s, job)) && !living(job).some(c => c.late && !settled(s, c))); if (!next) return; const to = next.job;
   const tired = all.filter(c => {
     // Nobody decides that in their sleep, or lying on the ground. There is another morning.
-    if (c.status !== 'awake' || c.driver !== 'routine' || c.lodged || (c.late !== undefined && s.tick - c.late.at < FAIR_TRY) || c.job === to || c.coins >= LITTLE || (c.illUntil ?? c.hurtUntil) !== undefined || living(c.job).length < ENOUGH) return false;
+    if (c.status !== 'awake' || c.driver !== 'routine' || c.lodged || (c.late !== undefined && s.tick - c.late.at < FAIR_TRY) || c.coins >= LITTLE || (c.illUntil ?? c.hurtUntil) !== undefined || living(c.job).length < ENOUGH) return false;
     const mine = goods(s, c.job); return Object.values(s.offers).reduce((n, o) => n + (o.by === c.id && o.side === 'sell' && mine.includes(o.item) && unwanted(o) ? o.qty * (own(SLOW, o.item) ? UNSOLD / Math.ceil(SLOW[o.item]! / 2) : 1) : 0), 0) >= UNSOLD;
-  }).sort((a, b) => a.coins - b.coins)[0];
-  if (!tired) return;
-  const from = tired.job; keepWhatTheyKnow(tired); if (isBuilder(tired)) tired.skills.building = Math.max(own(tired.skills, 'building') ?? 0, LESSONS);
-  tired.job = to; tired.late = { at: s.tick, for: next.item };
-  note({ state: s, events, actorId: tired.id, args: {}, work: { left: RULE_WORK }, depth: 0 }, 'new_trade', { from, to });
+  }).sort((a, b) => a.coins - b.coins);
+  // Whoever began last has to find out first whether it feeds them. And nobody goes where the laws would never let them work.
+  for (const { job, item } of tired.length > 0 ? short(s) : []) {
+    if (living(job).some(c => c.late && !settled(s, c))) continue;
+    const ch = tired.find(c => c.job !== job && maySell(s, c, item) && placeFor(s, c, job, item)); if (ch) return takeUp(s, events, ch, job, item);
+  }
 }
+function takeUp(s: WorldState, events: WorldEvent[], ch: Character, to: string, item: string): void {
+  const from = ch.job; keepWhatTheyKnow(ch); if (isBuilder(ch)) ch.skills.building = Math.max(own(ch.skills, 'building') ?? 0, LESSONS);
+  ch.job = to; ch.late = { at: s.tick, for: item };
+  note({ state: s, events, actorId: ch.id, args: {}, work: { left: RULE_WORK }, depth: 0 }, 'new_trade', { from, to });
+}
+/** Whether they could make this the way the trade does: in a place that is there, or in one they may build. What anybody makes by hand takes no trade. */
+const placeFor = (s: WorldState, ch: Character, job: string, item: string): boolean => (JOBS[job]?.craft ?? []).some(recipe => { const r = own(s.rules.recipes, recipe); return r?.out === item && (r.building === null ? everMay(s, ch, { type: 'craft', recipe, targetId: null }) : mayWorkIn(s, ch, r.building) || mayOpen(s, ch, r.building)); });
 /** Whether they have a place to work by now, where the trade takes one. */
-const settled = (s: WorldState, c: Character): boolean => roomFor(s, c.job, c.id);
-/** Whether there is a place for this trade that is anybody's, or theirs. */
-const roomFor = (s: WorldState, job: string, id?: string): boolean => (JOBS[job]?.craft ?? []).some(r => { const kind = own(s.rules.recipes, r)?.building; return !kind || Object.values(s.buildings).some(b => b.kind === kind && !b.site && (b.ownerId === null || b.ownerId === id)); });
+const settled = (s: WorldState, c: Character): boolean => (JOBS[c.job]?.craft ?? []).some(r => { const kind = own(s.rules.recipes, r)?.building; return !kind || Object.values(s.buildings).some(b => b.kind === kind && !b.site && mayUse(s, c.id, b.id)); });
