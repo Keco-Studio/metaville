@@ -9,7 +9,7 @@ The camera opens close to someone in town. It can follow a resident on the way t
 3. Open **Prices** to check the market. Look in **Laws** for rules that may explain the price or a decision. **History** shows what changed over time.
 4. Scroll to zoom in and out, or use two fingers on a phone. Drag to look around. Choose **Follow** and a name to return to somebody, and **Hide panel** to see more of the town.
 
-A speech bubble shows who is talking. A bubble with a coin shows who is trading. People with a workshop sell in it, and the others at the market stall. Somebody has to be there to sell: the owner, a hired seller, or whoever keeps the stall for a tenth of each sale. A sign shows what is for sale. It is grey while the shop is closed.
+A speech bubble shows who is talking. A bubble with a coin shows who is trading. People with a workshop sell in it, and the others at the market stall. Somebody has to be there to sell: the owner, a hired seller, or whoever keeps the stall for a tenth of each sale. Goods that somebody ordered wait at the market until they come for them. A sign shows what is for sale. It is grey while the shop is closed.
 
 For a small investigation, follow someone gathering wood. See whether they keep it for heat, take it to a building site, work it into planks or offer it at market. A posted offer can sit unsold.
 

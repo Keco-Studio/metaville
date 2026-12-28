@@ -84,7 +84,7 @@ export type Creature = { id: Id; species: string; pos: Pos; ownerId: Id | null; 
 /** `day` is when it was dropped. */
 export type Pile = { id: Id; pos: Pos; items: Stack[]; day: number };
 export type Offer = {
-  id: Id; by: Id; side: 'sell' | 'buy'; item: string; qty: number; unitPrice: number;
+  id: Id; by: Id; /** Kept: they ordered it, it has been paid for and brought, and waits at the market until they come for it. */ side: 'sell' | 'buy' | 'kept'; item: string; qty: number; unitPrice: number;
   items: Stack[]; coins: number; postedTick: number; expiresTick: number;
   /** How many have gone already. */
   sold?: number;

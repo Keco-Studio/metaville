@@ -71,7 +71,7 @@ const listings = (s: WorldState, by: Id, item: string): Offer[] => Object.values
 function takeBack(s: WorldState, o: Offer, qty: number): void {
   if (qty >= o.qty) return closeOffer(s, o);
   const from = { kind: 'offer' as const, id: o.id }, to = { kind: 'character' as const, id: o.by };
-  if (o.side === 'sell') moveItem(s, from, to, o.item, qty); else moveCoins(s, from, to, qty * o.unitPrice);
+  if (o.side !== 'buy') moveItem(s, from, to, o.item, qty); else moveCoins(s, from, to, qty * o.unitPrice);
   o.qty -= qty;
 }
 const counter = (s: WorldState, b: Building | undefined): Reach | null => (b ? { rect: footprint(s.rules, b), range: 1 } : null);
@@ -101,6 +101,15 @@ export const postOffer: ActionKind<'post_offer'> = {
   },
 };
 
+/** So long nobody touches what waits for somebody. */
+const KEPT_DAYS = 30;
+/** Where goods go that somebody ordered: into their hands if they stand there, or else they are put by for them. */
+function orderedBy(s: WorldState, o: Offer, qty: number): Holder {
+  const buyer = s.characters[o.by]!, at = marketReach(s, buyer); if (at && buyer.status === 'awake' && distance(buyer.pos, at.rect) <= at.range) return holderOf(buyer);
+  let kept = Object.values(s.offers).find(x => x.by === o.by && x.side === 'kept' && x.item === o.item);
+  if (kept) kept.qty += qty; else { const id = newId(s, 'o'); kept = s.offers[id] = { id, by: o.by, side: 'kept', item: o.item, qty, unitPrice: o.unitPrice, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + KEPT_DAYS * TICKS_PER_DAY }; }
+  return { kind: 'offer', id: kept.id };
+}
 export const takeOffer: ActionKind<'take_offer'> = {
   reach: (s, ch, a) => { const o = own(s.offers, a.offerId); return o ? counter(s, shopOf(s, o, ch)) : marketReach(s, ch); },
   check: (s, ch, a) => {
@@ -108,6 +117,7 @@ export const takeOffer: ActionKind<'take_offer'> = {
     if (!o || !own(s.characters, o.by)) return 'bad_target';
     if (!isWhole(a.qty)) return 'invalid';
     if (o.by === ch.id) return null;
+    if (o.side === 'kept') return 'bad_target';
     if (!isOpen(s, o, ch)) return 'closed';
     const qty = Math.min(a.qty, o.qty);
     if (o.side === 'sell') return ch.coins >= qty * o.unitPrice ? null : 'no_coins';
@@ -119,11 +129,11 @@ export const takeOffer: ActionKind<'take_offer'> = {
   },
   finish: (c, ch, a) => {
     const s = c.state, o = s.offers[a.offerId]!, qty = Math.min(a.qty, o.qty), total = qty * o.unitPrice;
-    if (o.by === ch.id) { takeBack(s, o, qty); return note(c, 'offer_withdrawn', { item: o.item, qty }); }
+    if (o.by === ch.id) { takeBack(s, o, qty); return note(c, 'offer_withdrawn', { item: o.item, qty, ...(o.side === 'kept' ? { kept: 1 } : {}) }); }
     const shop = isNewLand(s) && o.side === 'sell' ? shopOf(s, o, ch) : undefined, keeper = shop && sellerOf(s, o, ch);
     const me = holderOf(ch), poster = { kind: 'character' as const, id: o.by }, held = { kind: 'offer' as const, id: o.id };
     if (o.side === 'sell') { moveItem(s, held, me, o.item, qty); moveCoins(s, me, poster, total); }
-    else { moveItem(s, me, poster, o.item, qty); moveCoins(s, held, me, total); }
+    else { moveItem(s, me, isNewLand(s) ? orderedBy(s, o, qty) : poster, o.item, qty); moveCoins(s, held, me, total); }
     o.qty -= qty; o.sold = (o.sold ?? 0) + qty;
     if (o.qty === 0) {
       delete s.offers[o.id];

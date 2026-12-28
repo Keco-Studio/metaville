@@ -57,7 +57,7 @@ export function pointless(s: WorldState, me: Character, a: Action): string | nul
 const keptOut = (s: WorldState, me: Character, b: Building): string => `Only ${own(s.characters, b.ownerId)?.name ?? 'its owner'} may use ${placeName(s, b.id, me.id)}. Buy what is made there, or do something else.`;
 /** What they have ordered or asked for against coins and may still get. Asking the same person again takes the place of asking before. */
 const onTheWay = (s: WorldState, me: Character, item: string, a: Action): number =>
-  Object.values(s.offers).reduce((n, o) => n + (o.by === me.id && o.side === 'buy' && o.item === item ? o.qty : 0), 0)
+  Object.values(s.offers).reduce((n, o) => n + (o.by === me.id && o.side !== 'sell' && o.item === item ? o.qty : 0), 0)
   + Object.values(s.proposals).reduce((n, p) => n + (p.kind === 'trade' && p.from === me.id && p.want.item === item && p.give.coins > 0 && !(a.type === 'trade' && 'want' in a && a.targetId === p.to) ? p.want.qty : 0), 0);
 /** What they would get by gathering. Digging and sowing bring nothing yet. */
 function gathered(s: WorldState, a: Action): string { const n = a.type === 'gather' ? own(s.nodes, a.targetId) : undefined; return n && !n.tilled ? own(s.rules.nodes, n.kind)?.item ?? '' : ''; }

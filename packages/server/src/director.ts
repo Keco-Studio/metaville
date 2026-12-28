@@ -101,7 +101,7 @@ export class Director {
           const said = `${name(b)} bought ${what} ${keeper ? `from ${keeper.name}, who sells for ${name(a)}` : `from ${name(a)}`}, at the ${thing('buildings', d.at)} for ${coins(d.total)}`; this.add(s, keeper?.id ?? a, n, () => said); return this.add(s, b, n, () => said);
         }
         this.add(s, a, n, () => (there[0] ? `${name(a)} sold ${what} ${paid}` : `${name(b)} bought ${what} of ${name(a)}'s ${paid}`));
-        return this.add(s, b, n, () => (there[1] ? `${name(b)} bought ${what} of ${name(a)}'s ${paid}` : `${name(a)} brought ${what} that ${name(b)} had ordered`));
+        return this.add(s, b, n, () => (there[1] ? `${name(b)} bought ${what} of ${name(a)}'s ${paid}` : `${name(a)} brought ${what} to the market that ${name(b)} had ordered`));
       }
       case 'traded': return both(15, d.got === 'nothing' ? `${name(a)} gave ${name(b)} ${d.gave}` : `${name(a)} and ${name(b)} made a swap`);
       case 'gave': return both(15, `${name(a)} gave ${name(b)} ${d.qty} ${thing('items', d.item)}`);

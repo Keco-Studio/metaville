@@ -37,7 +37,7 @@ export function retell(s: WorldState, e: WorldEvent, id: Id): string | null {
     case 'item_eaten': return `You ate ${d.item}.`;
     case 'picked_up': return 'You picked up what lay on the ground.';
     case 'offer_posted': return `You offered to ${d.side} ${thing} at ${d.unitPrice} each.`;
-    case 'offer_withdrawn': return `You took back ${thing} from the market.`;
+    case 'offer_withdrawn': return d.kept ? `You fetched ${thing} that you had ordered from the market.` : `You took back ${thing} from the market.`;
     case 'offer_expired': return `Your offer of ${thing} ended without a buyer.`;
     case 'building_built': return `You built a ${d.kind}.`;
     case 'site_marked': return `You marked out ground for a ${kindName(String(d.kind))}${d.why ? `: ${quoted(String(d.why), 120)}` : ''}.`;

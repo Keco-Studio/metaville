@@ -95,6 +95,7 @@ function describe(s: WorldState, a: Action, by?: string, /** How often they go t
     case 'take_offer': {
       const o = own(s.offers, a.offerId), x = some(o?.item, a.qty);
       if (!o) return ['see what is at the market', 'looking over the market'];
+      if (o.side === 'kept') return [`fetch ${x} they ordered`, `fetching ${x} they ordered`];
       if (o.by === by) return [`take back ${x}`, `taking back ${x}`];
       return o.side === 'buy' ? [`sell ${x}`, `selling ${x}`] : [`buy ${x}`, `buying ${x}`];
     }

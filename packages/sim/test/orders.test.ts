@@ -22,7 +22,7 @@ test('whoever has what somebody ordered, and can spare it, brings it', () => {
   const v = board('fish', 5, 1); expect(v.first(v.c)).not.toMatchObject({ offerId: v.order }); const w = board('fish', 5, 4); expect(w.first(w.c)).toMatchObject({ type: 'take_offer', offerId: w.order, qty: 5 });
 });
 test('whoever has nothing else to do fetches it, or makes it by hand, and is paid', () => {
-  for (const [item, price] of [['stone', 3], ['wood', 4], ['plank', 7]] as const) { const t = board(item, 2, price); t.live(t.c, 24_000); expect(t.s.offers[t.order], item).toBeUndefined(); expect(t.c.coins, item).toBe(40 + 2 * price); expect(countItem(t.s, { kind: 'character', id: t.rich.id }, item)).toBe(2); expect(audit(t.s).filter(x => x.includes('coin'))).toEqual([]); }
+  for (const [item, price] of [['stone', 3], ['wood', 4], ['plank', 7]] as const) { const t = board(item, 2, price); t.live(t.c, 24_000); expect(t.s.offers[t.order], item).toBeUndefined(); expect(t.c.coins, item).toBe(40 + 2 * price); expect(countItem(t.s, { kind: 'character', id: t.rich.id }, item) + Object.values(t.s.offers).reduce((n, o) => n + (o.by === t.rich.id && o.side === 'kept' && o.item === item ? o.qty : 0), 0)).toBe(2); expect(audit(t.s).filter(x => x.includes('coin'))).toEqual([]); }
 });
 test('nobody sets out for an order that others are already fetching for, or that is not worth the way', () => {
   const t = board('stone', 2, 3); t.c.job = 'hunter'; const goes = (): boolean => { for (let i = 0; i < 30; i++) { const a = t.first(t.c); if (a.type === 'gather' && t.s.rules.nodes[t.s.nodes[a.targetId]!.kind]!.item === 'stone') return true; } return false; }; expect(goes()).toBe(true);

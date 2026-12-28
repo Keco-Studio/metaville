@@ -47,7 +47,7 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!;
-  for (const habit of [heal, feed, rest, letGo, takeOn, equip, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, keepStall, work, prepare, layRoad, helpTown, askWork, oddJob, errand, sideline, stay, shelter, evening, watch, visit, shore, improve, stroll]) {
+  for (const habit of [heal, feed, rest, letGo, takeOn, equip, collect, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, keepStall, work, prepare, layRoad, helpTown, askWork, oddJob, errand, sideline, stay, shelter, evening, watch, visit, shore, improve, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
   }
@@ -668,7 +668,7 @@ function aimFor(s: WorldState, ch: Character, item: string): number {
 /** What they can do without: not the log for tonight, nor a tool, nor what their own building still needs. */
 function spareOf(s: WorldState, ch: Character, item: string): number {
   // Who has ordered some is short of it. Two who had did sell each other the same logs.
-  for (const id in s.offers) { const o = s.offers[id]!; if (o.by === ch.id && o.side === 'buy' && o.item === item) return 0; }
+  for (const id in s.offers) { const o = s.offers[id]!; if (o.by === ch.id && o.side !== 'sell' && o.item === item) return 0; }
   const b = siteOf(s, ch), needs = b ? missing(s, b).find(([i]) => i === item)?.[1] ?? 0 : 0;
   // Without a tool, a stone and a piece of wood are for making one.
   const tool = isNewLand(s) && (item === STONE || item === FUEL) && holds(s, ch, HANDY) === 0 ? 1 : 0;
@@ -681,6 +681,11 @@ function stillWanted(s: WorldState, ch: Character, o: Offer): number {
   let n = o.qty; const brings = (a: Action | undefined): void => { if (a?.type === 'take_offer' && a.offerId === o.id) n -= a.qty; };
   for (const id in s.characters) { const c = s.characters[id]!; if (c !== ch) { brings(c.current?.action); c.plan.forEach(brings); } }
   return n;
+}
+/** What they had ordered has come: they go and get it. */
+function collect(s: WorldState, ch: Character): Action[] | null {
+  for (const id in s.offers) { const o = s.offers[id]!, a: Action = { type: 'take_offer', offerId: id, qty: o.qty }; if (o.side === 'kept' && o.by === ch.id && affords(s, ch, a)) return [a]; }
+  return null;
 }
 /** Somebody ordered what they have to spare: they bring it, if that leaves them something. What they live by does not go for next to nothing. */
 function deliver(s: WorldState, ch: Character): Action[] | null {
@@ -732,7 +737,7 @@ function order(s: WorldState, ch: Character): Action[] | null {
   // One stone for a tool, unless some are on their way already.
   if (handless && ch.coins >= COMFORTABLE && !site.some(([i]) => i === STONE)) wants.push([STONE, 1]);
   for (const [item, qty] of plenty ? [...wants, ...lacks] : wants) {
-    if (qty <= 0 || products(s, ch).includes(item) || Object.values(s.offers).some(o => o.by === ch.id && o.side === 'buy' && o.item === item)) continue;
+    if (qty <= 0 || products(s, ch).includes(item) || Object.values(s.offers).some(o => o.by === ch.id && o.side !== 'sell' && o.item === item)) continue;
     const back = takeBack(s, ch, item, qty); if (back) return back;
     const unitPrice = fairPrice(item), o = cheapest(s, ch, item, 1, true); if (o && o.unitPrice <= unitPrice) continue;
     const bid = (n: number): Extract<Action, { type: 'post_offer' }> => ({ type: 'post_offer', side: 'buy', item, qty: n, unitPrice }), keep = site.length > 0 ? Math.max(FOR_BUILDER, owed(s, ch)) : owed(s, ch), n = keep > 0 ? within(s, ch, qty, bid, keep) : mostLeaving(s, ch, qty, bid, 0), lot = n > 0 ? lotOf(s, ch, bid(n)) : null; if (lot) return [lot];
