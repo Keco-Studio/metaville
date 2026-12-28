@@ -55,3 +55,15 @@ test('what cannot be made is not sold or swapped away either, unless they have i
   s.offers.o900 = { id: 'o900', by: w.id, side: 'sell', item: 'medicine', qty: 1, unitPrice: 5, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 9000 }; const buy = { type: 'take_offer', offerId: 'o900', qty: 1 }; expect(plan(s, h.id, brew, buy, gift(1))).toMatchObject({ ok: true, actions: [buy, gift(1)] });
   createItem(s, { kind: 'character', id: h.id }, 'medicine', 1); expect(plan(s, h.id, brew, gift(1))).toMatchObject({ ok: true, actions: [gift(1)] }); expect(plan(s, h.id, brew, gift(2)).ok).toBe(false); expect(plan(s, h.id, brew, gift(1), sell)).toMatchObject({ ok: true, actions: [gift(1)] });
 });
+
+test('what was to be made from something that cannot be made falls away with it', () => {
+  const s = createWorld(7, 11, 'settled'), all = Object.values(s.characters), o = all.find(c => c.job === 'baker')!, w = all.find(c => c.job === 'farmer')!, at = (kind: string) => Object.values(s.buildings).find(b => b.kind === kind)!; o.items = []; at('mill').condition = 0; const hold = { kind: 'character', id: o.id } as const; createItem(s, hold, 'grain', 4);
+  const grind = { type: 'craft', recipe: 'flour', targetId: at('mill').id }, bake = { type: 'craft', recipe: 'bread', targetId: at('bakery').id }, sell = { type: 'post_offer', side: 'sell', item: 'bread', qty: 2, unitPrice: 3 }, gift = { type: 'give', targetId: w.id, item: 'bread', qty: 1 };
+  expect(plan(s, o.id, grind, bake, sell).ok).toBe(false); expect(plan(s, o.id, grind, bake, gift).ok).toBe(false); expect(plan(s, o.id, grind, bake, gift, rest)).toMatchObject({ ok: true, actions: [rest] });
+  createItem(s, hold, 'flour', 1); expect(plan(s, o.id, grind, bake, gift)).toMatchObject({ ok: true, actions: [bake, gift] });
+});
+test('no more is counted on than an offer still holds', () => {
+  const { s, h, w } = wild(), gift = (qty: number) => ({ type: 'give', targetId: w.id, item: 'medicine', qty }), buy = { type: 'take_offer', offerId: 'o900', qty: 2 }; h.coins = 50;
+  s.offers.o900 = { id: 'o900', by: w.id, side: 'sell', item: 'medicine', qty: 1, unitPrice: 5, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 9000 };
+  expect(plan(s, h.id, brew, buy, gift(2))).toMatchObject({ ok: true, actions: [buy] }); expect(plan(s, h.id, brew, buy, gift(1))).toMatchObject({ ok: true, actions: [buy, gift(1)] });
+});

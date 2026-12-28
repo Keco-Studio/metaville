@@ -2,7 +2,7 @@ import type { Character, Input, WorldState } from '@metaville/shared';
 import { afterEach, expect, test, vi } from 'vitest';
 import * as actions from '../src/actions';
 import * as inventory from '../src/inventory';
-import { BEARS, EXPERIMENTS, actionError, applyTick, audit, countItem, createItem, createWorld, deserialize, distance, footprint, hashState, isWalkable, nextRoad, pathTo, probe, roadsWanted, serialize, tile, tilePay } from '../src/index';
+import { BEARS, EXPERIMENTS, actionError, applyTick, audit, countItem, createItem, createWorld, deserialize, distance, footprint, hashState, isWalkable, nextRoad, pathTo, probe, roadsWanted, routinePlan, serialize, tile, tilePay } from '../src/index';
 afterEach(() => vi.restoreAllMocks());
 
 const OFFICE = { planner: { name: 'Planner', chosenBy: 'vote' as const, seats: 1, days: 30, powers: ['plan' as const] } };
@@ -173,4 +173,19 @@ test('whoever goes to buy keeps enough for it, and walks the direct way if the r
     const had = countItem(s, { kind: 'character', id: c.id }, 'medicine'); run(s, 200, doing(c.id, { type: 'take_offer', offerId: 'o1', qty })); return [countItem(s, { kind: 'character', id: c.id }, 'medicine') - had, c.coins];
   };
   for (const [qty, fee] of [[1, 0], [3, 0], [1, 2]] as const) { const due = qty * 6 + fee; for (const spare of [0, 1, road - direct - 1]) expect(bought(direct + due + spare, qty, fee), `${qty} ${fee} ${spare}`).toEqual([qty, spare]); expect(bought(road + due, qty, fee)).toEqual([qty, 0]); }
+});
+
+test('by habit people buy whatever they could pay for by either way there, whatever is in the purse', () => {
+  const s0 = town().s, step = { op: 'min', a: 1, b: { op: '/', a: { stat: 'coins', of: 'actor' }, b: 7 } } as const, fee = { op: 'max', a: 0, b: { op: 'min', a: 2, b: { op: '*', a: 2, b: { op: '-', a: { stat: 'coins', of: 'actor' }, b: 6 } } } } as const;
+  const m = Object.values(s0.buildings).find(b => b.kind === 'market')!, r = footprint(s0.rules, m); let wider = 0;
+  for (const [dx, up] of [[8, 1], [8, 2], [6, 1]] as const) for (let coins = 6; coins <= 14; coins++) {
+    const s = structuredClone(s0), all = Object.values(s.characters), c = all[0]!, y = r.y + r.h + 3; for (const x of all) { x.driver = 'human'; x.plan = []; x.current = null; } s.creatures = {}; s.nodes = {}; s.offers = {}; for (const id in s.buildings) if (id !== m.id) delete s.buildings[id];
+    s.rules = { ...s.rules, actions: { ...s.rules.actions, move: { ...s.rules.actions.move, coins: step }, take_offer: { ...s.rules.actions.take_offer, coins: fee } } }; s.terrain.fill('grass');
+    s.roads = { laid: Array.from({ length: dx + 4 }, (_, i) => (y + up) * s.width + r.x - dx - 1 + i) }; c.pos = { x: r.x - dx, y }; c.items = []; c.needs = { fed: 100, energy: 100, health: 60 }; c.hurtUntil = s.tick + 90000; s.ledger.coins += coins - c.coins; c.coins = coins;
+    s.nextId++; s.offers.o1 = { id: 'o1', by: all[1]!.id, side: 'sell', item: 'medicine', qty: 1, unitPrice: 6, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 90000 }; createItem(s, { kind: 'offer', id: 'o1' }, 'medicine', 1);
+    if (pathTo(s, c.pos, r, 1)!.length > pathTo(s, c.pos, r, 1, true)!.length) wider++;
+    const buy = { type: 'take_offer', offerId: 'o1', qty: 1 } as const, w = structuredClone(s); let can = false; for (let i = 0; i < 600; i++) if (applyTick(w, i ? [] : doing(c.id, buy)).some(e => e.type === 'item_sold')) can = true;
+    expect(routinePlan(s, c.id).some(a => a.type === 'take_offer'), `${dx} ${up} ${coins}`).toBe(can);
+  }
+  expect(wider).toBeGreaterThan(0);
 });

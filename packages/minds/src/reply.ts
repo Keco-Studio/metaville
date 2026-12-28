@@ -63,10 +63,12 @@ function readPlan(s: WorldState, id: Id, json: Loose): Reply {
   const out = (a: Action): string => (a.type === 'craft' ? own(s.rules.recipes, a.recipe)?.out ?? '' : ''), sensible = awake.filter(a => !plenty(s, me, out(a)));
   if (sensible.length === 0) return { ok: false, why: `You have ${plenty(s, me, out(awake[0]!))} ${out(awake[0]!)} unsold. Do something else than make more of it.` };
   const shut = (a: Action): Building | undefined => { const b = a.type === 'craft' ? own(s.buildings, a.targetId) : undefined; return b && barred(s, me, b) ? b : undefined; }, possible = sensible.filter(a => !shut(a));
-  if (possible.length === 0) { const b = shut(sensible[0]!)!; return { ok: false, why: `Only ${own(s.characters, b.ownerId)?.name ?? 'its owner'} may use ${placeName(s, b.id, id)}. Buy what is made there, or do something else.` }; }
+  const keptOut = (b: Building): Wrong => ({ ok: false, why: `Only ${own(s.characters, b.ownerId)?.name ?? 'its owner'} may use ${placeName(s, b.id, id)}. Buy what is made there, or do something else.` });
+  if (possible.length === 0) return keptOut(shut(sensible[0]!)!);
   // Where there is no workshop nothing is made, and nothing can be done with it.
-  const { actions: real, never } = feasible(s, me, possible);
+  const { actions: real, never } = feasible(s, me, sensible, a => shut(a) !== undefined);
   if (real.length === 0 && never) {
+    const b = shut(never); if (b) return keptOut(b);
     const name = out(never), kind = nowhereToMake(s, never.recipe)!, worn = Object.values(s.buildings).some(b => b.kind === kind && !b.site);
     return { ok: false, why: `${name[0]!.toUpperCase()}${name.slice(1)} takes ${aKind(kind)}, and ${worn ? 'the one here has to be repaired first' : 'none stands here. Nobody can make it now'}. Do something else.` };
   }

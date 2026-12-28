@@ -94,3 +94,8 @@ test('a town where most are hurt and nothing can be done for them is reported, a
   all[5]!.illUntil = s.tick + 9000; expect(found()).toBe('6 of 11 people are ill or wounded, there is no medicine, and no healing house stands');
   createItem(s, { kind: 'character', id: all[0]!.id }, 'medicine', 1); expect(found()).toBeUndefined();
 });
+test('medicine locked away with somebody who has left for now helps nobody', () => {
+  const s = createWorld(7, 11, 'wild'), all = Object.values(s.characters), found = (): boolean => probe(s).findings.some(f => f.id === 'hurt_without_help');
+  for (const c of all.slice(0, 7)) c.hurtUntil = s.tick + 9000; const away = all[10]!; createItem(s, { kind: 'character', id: away.id }, 'medicine', 1); expect(found()).toBe(false);
+  away.lodged = true; expect(found()).toBe(true); away.lodged = false; expect(found()).toBe(false);
+});

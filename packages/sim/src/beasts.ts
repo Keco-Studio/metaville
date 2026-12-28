@@ -28,16 +28,30 @@ const AT_BAY = 6;
 export const fierceness = (s: WorldState, a: Creature): number => own(s.rules.species, a.species)?.fierce ?? 0;
 export const nearHouses = (s: WorldState, p: Pos): boolean => Object.values(s.buildings).some(b => distance(p, footprint(s.rules, b)) <= SHY);
 
-/** The nearest place that somebody can walk to and no beast comes to. Null where they already are safe, or can reach none. */
+/** Beasts creep nearer while somebody walks by, so they are passed at more than a leap. */
+const BERTH = STRIKES_WITHIN + 2, WAYS_OUT = 48, STEPS = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
+/** Where to go to be out of reach of beasts: the way there that passes the fewest of them, and of those the shortest. Null where they already are safe, or can reach none. */
 export function refuge(s: WorldState, from: Pos): Pos | null {
   if (nearHouses(s, from)) return null;
-  const houses = Object.values(s.buildings).map(b => footprint(s.rules, b)).sort((p, q) => distance(from, p) - distance(from, q)), off = (p: Pos): number => Math.abs(p.x - from.x) + Math.abs(p.y - from.y);
-  for (const r of houses.slice(0, 3)) {
-    const by: Pos[] = [];
-    for (let y = r.y - 2; y < r.y + r.h + 2; y++) for (let x = r.x - 2; x < r.x + r.w + 2; x++) if (isWalkable(s, { x, y })) by.push({ x, y });
-    const p = by.sort((a, b) => off(a) - off(b))[0]; if (p && pathTo(s, from, tile(p), 0)) return p;
+  const beasts = Object.values(s.creatures).filter(a => a.ownerId === null && fierceness(s, a) > 0), off = (p: Pos): number => beasts.reduce((n, a) => Math.min(n, Math.abs(a.pos.x - p.x) + Math.abs(a.pos.y - p.y)), Infinity);
+  /** What a step there is worth in others: where it could strike at once, a very long way round. */
+  const toll = (p: Pos): number => { const d = off(p); return d <= STRIKES_WITHIN ? 1000 : d <= BERTH ? 10 : 1; };
+  /** The first safe spots that can be reached, the nearest first. */
+  const edge = (wary: boolean): Pos[] => {
+    const seen = new Set([from.y * s.width + from.x]), next = [from], out: Pos[] = [];
+    for (let i = 0; i < next.length && out.length < WAYS_OUT; i++) for (const [dx, dy] of STEPS) {
+      const q = { x: next[i]!.x + dx, y: next[i]!.y + dy }, k = q.y * s.width + q.x; if (seen.has(k) || !isWalkable(s, q)) continue;
+      seen.add(k); if (nearHouses(s, q)) out.push(q); else if (!wary || off(q) > STRIKES_WITHIN) next.push(q);
+    }
+    return out;
+  };
+  let best: Pos | null = null, least = Infinity;
+  for (const p of [...edge(false), ...edge(true)]) {
+    // By the way they will really walk, up to where nothing can follow.
+    const way = pathTo(s, from, tile(p), 0); if (!way) continue;
+    const open = way.slice(0, way.findIndex(q => nearHouses(s, q))), cost = open.reduce((n, q) => n + toll(q), 0); if (cost < least) { best = p; least = cost; }
   }
-  return null;
+  return best;
 }
 
 /** Closer than this to a beast, work is asking for a wound. */

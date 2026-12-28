@@ -1,5 +1,5 @@
 import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Action, type Building, type Character, type Id, type Law, type Offer, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { stepTicks, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
+import { stepTicks, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
 
 export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[]; /** Coins and goods handed over for nothing back, within a day. */ paid?: string[] };
@@ -152,12 +152,12 @@ function building(s: WorldState, me: Character): string {
 /** Who sells what a building still lacks, or how to ask for it. A healing house stood still for eighteen hours for want of five planks, with fourteen on sale and its owner rich. */
 function buyIt(s: WorldState, me: Character, lacks: [string, number][]): string {
   const [item, n] = lacks.find(([i, k]) => countItem(s, { kind: 'character', id: me.id }, i) < k) ?? []; if (item === undefined || n === undefined) return '';
-  const short = n - countItem(s, { kind: 'character', id: me.id }, item), some = (price: number, most: number): number => Math.min(short, most, price > 0 ? Math.floor(me.coins / price) : most), can = (a: Action): boolean => actionError(s, me.id, a) === null;
+  const short = n - countItem(s, { kind: 'character', id: me.id }, item), can = (a: Action): boolean => actionError(s, me.id, a) === null;
   const all = Object.values(s.offers).filter(o => o.item === item), sold = all.filter(o => o.side === 'sell' && o.by !== me.id).sort((a, b) => a.unitPrice - b.unitPrice);
-  for (const o of sold) { const a: Action = { type: 'take_offer', offerId: o.id, qty: some(o.unitPrice, o.qty) }; if (a.qty > 0 && can(a)) return ` ${nameOf(s, o.by)} sells ${item} for ${o.unitPrice}: ${JSON.stringify(a)}`; }
+  for (const o of sold) { const some = (qty: number): Action => ({ type: 'take_offer', offerId: o.id, qty }), qty = mostOf(s, me, Math.min(short, o.qty), some), a: Action = { type: 'take_offer', offerId: o.id, qty }; if (a.qty > 0 && can(a)) return ` ${nameOf(s, o.by)} sells ${item} for ${o.unitPrice}: ${JSON.stringify(a)}`; }
   if (sold.length > 0 || all.some(o => o.by === me.id)) return '';
-  const unitPrice = Math.max(1, Math.round(recentPrice(s, item) ?? UNKNOWN_PRICE)), a: Action = { type: 'post_offer', side: 'buy', item, qty: some(unitPrice, short), unitPrice };
-  return a.qty > 0 && can(a) ? ` Nobody sells ${item}. Ask for it: ${JSON.stringify(a)}` : '';
+  const unitPrice = Math.max(1, Math.round(recentPrice(s, item) ?? UNKNOWN_PRICE)), bid = (qty: number): Action => ({ type: 'post_offer', side: 'buy', item, qty, unitPrice }), qty = mostOf(s, me, short, bid), a = bid(qty);
+  return qty > 0 && can(a) ? ` Nobody sells ${item}. Ask for it: ${JSON.stringify(a)}` : '';
 }
 /** What to begin with for something never sold here. */
 const UNKNOWN_PRICE = 3;

@@ -276,13 +276,19 @@ function leftAfter(s: WorldState, ch: Character, steps: number): number {
   if (typeof set === 'number') return ch.coins - steps * Math.max(0, Math.floor(set));
   let left = ch.coins; for (let i = 0; i < steps && left >= 0; i++) left -= withPurse(ch, left, () => price(context(s, [], ch, move), move)); return left;
 }
-/** What is left after walking there by the way with the fewest steps. */
-export function purseThere(s: WorldState, ch: Character, a: Action): number {
-  if (s.rules.actions.move.coins === 0) return ch.coins;
-  const reach = kindOf(a).reach?.(s, ch, a); return !reach || inPlace(ch, a, reach) ? ch.coins : leftAfter(s, ch, pathTo(s, ch.pos, reach.rect, reach.range, true)?.length ?? 0);
+/** What may be left on arrival: by the quickest way, and by the one with the fewest steps if that is another. They take whichever they can pay with, the quickest first. */
+export function pursesThere(s: WorldState, ch: Character, a: Action): number[] {
+  if (s.rules.actions.move.coins === 0) return [ch.coins];
+  const reach = kindOf(a).reach?.(s, ch, a); if (!reach || inPlace(ch, a, reach)) return [ch.coins];
+  const steps = (direct: boolean): number => pathTo(s, ch.pos, reach.rect, reach.range, direct)?.length ?? 0, direct = steps(true), quick = paved(s) ? steps(false) : direct;
+  return (quick === direct ? [direct] : [quick, direct]).map(n => leftAfter(s, ch, n));
+}
+/** The most of something they can pay for once they are there; 0 if not even one. */
+export function mostOf(s: WorldState, ch: Character, want: number, some: (qty: number) => Action, purses = pursesThere(s, ch, some(1))): number {
+  let qty = want; while (qty > 0 && !purses.some(left => canPayFor(s, ch, some(qty), left))) qty--; return qty;
 }
 /** Whether they can pay for it once they are there with this much. */
-export const canPayFor = (s: WorldState, ch: Character, a: Action, left: number): boolean => left >= 0 && withPurse(ch, left, () => left >= due(context(s, [], ch, a), ch, a));
+const canPayFor = (s: WorldState, ch: Character, a: Action, left: number): boolean => left >= 0 && withPurse(ch, left, () => left >= due(context(s, [], ch, a), ch, a));
 export function actionError(s: WorldState, id: string, a: Action): ActionError | null {
   const ch = own(s.characters, id);
   return ch && !ch.lodged && ch.status !== 'collapsed' ? refusal(context(s, [], ch, a), ch, a) : 'bad_target';
@@ -295,7 +301,7 @@ function refusal(c: RuleContext, ch: Character, a: Action, later = false): Actio
   const error = kindOf(a).check(c.state, ch, a, later);
   if (error) return error;
   // A price may depend on the purse, so on the way there it can fall by more than the walk costs.
-  return ch.coins >= due(c, ch, a) || (c.state.rules.actions.move.coins !== 0 && canPayFor(c.state, ch, a, purseThere(c.state, ch, a))) ? null : 'no_coins';
+  return ch.coins >= due(c, ch, a) || (c.state.rules.actions.move.coins !== 0 && pursesThere(c.state, ch, a).some(left => canPayFor(c.state, ch, a, left))) ? null : 'no_coins';
 }
 /** The coins it takes to do it once there: the fee, and what is bought or handed over. Walking is paid for step by step instead. */
 const due = (c: RuleContext, ch: Character, a: Action): number => (a.type === 'move' ? 0 : price(c, a)) + (kindOf(a).coins?.(c.state, ch, a) ?? 0);
