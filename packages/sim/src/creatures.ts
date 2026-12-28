@@ -34,6 +34,19 @@ export function runCreatures(s: WorldState, events: WorldEvent[]): void {
 
 const around = (p: Pos): Pos[] => [{ x: p.x, y: p.y - 1 }, { x: p.x + 1, y: p.y }, { x: p.x, y: p.y + 1 }, { x: p.x - 1, y: p.y }];
 
+/** How many tiles a beast looks over for a way out from among houses. */
+const LOOKS = 900;
+/** The first step towards the nearest place that no house is near. */
+function wayOff(s: WorldState, from: Pos): Pos | null {
+  const seen = new Set([from.y * s.width + from.x]), next: { at: Pos; first: Pos | null }[] = [{ at: from, first: null }];
+  for (let i = 0; i < next.length && i < LOOKS; i++) for (const p of around(next[i]!.at)) {
+    const k = p.y * s.width + p.x; if (seen.has(k) || !isWalkable(s, p)) continue;
+    const first = next[i]!.first ?? p; if (!nearHouses(s, p)) return first;
+    seen.add(k); next.push({ at: p, first });
+  }
+  return null;
+}
+
 function step(s: WorldState, a: Creature): void {
   const owner = own(s.characters, a.ownerId);
   if (owner) {
@@ -45,6 +58,8 @@ function step(s: WorldState, a: Creature): void {
     return;
   }
   if (next(s.rng) < 0.5) return;
+  // Where a house has gone up beside it, a beast makes off before anything else.
+  if (fierceness(s, a) > 0 && nearHouses(s, a.pos)) { const p = wayOff(s, a.pos); if (p) a.pos = p; return; }
   const habitat = own(s.rules.species, a.species)?.habitat, here = s.terrain[a.pos.y * s.width + a.pos.x];
   // Stays in its habitat once there, and wanders freely if the land changed under it.
   const open = around(a.pos).filter(p => (here !== habitat || s.terrain[p.y * s.width + p.x] === habitat) && isWalkable(s, p));

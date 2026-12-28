@@ -1,6 +1,6 @@
 import { parseRules, TICKS_PER_DAY, type Pos, type WorldState } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { breed, applyTick, audit, countItem, createWorld, deserialize, distance, footprint, optionsFor, routinePlan, serialize } from '../src/index';
+import { breed, applyTick, audit, countItem, createWorld, deserialize, distance, footprint, isWalkable, nearHouses, optionsFor, routinePlan, serialize } from '../src/index';
 import { C, give, plan, run, runToDawn, testWorld } from './helpers';
 
 /** A clearing in the woods, with c1 in it and c2 far off. */
@@ -106,4 +106,13 @@ test('whoever hunts while badly hurt may be laid low by it, and a beast that com
     applyTick(s, [plan('c1', { type: 'hunt', targetId: 'a1' })]); for (const e of run(s, 700)) { if (e.type === 'wounded') bitten++; if (e.type === 'character_collapsed') down++; }
   }
   expect([bitten, down]).toEqual([1, 1]); expect(audit(s)).toEqual([]);
+});
+// A house went up beside a cragcat, which then stood at its wall for five days: every step away was still too near a house.
+test('a beast that a house was built beside goes away, and stays away', () => {
+  for (const seed of [7, 11, 23]) {
+    const s = createWorld(seed, 11, 'wild'); for (const c of Object.values(s.characters)) { c.driver = 'human'; c.status = 'asleep'; c.needs.energy = 0; }
+    const hut = Object.values(s.buildings)[0]!, r = footprint(s.rules, hut), spot = [{ x: r.x + r.w, y: r.y + 1 }, { x: r.x - 1, y: r.y + 1 }].find(p => isWalkable(s, p))!; s.creatures = { a1: { id: 'a1', species: 'cragcat', pos: spot, ownerId: null } }; expect(nearHouses(s, spot)).toBe(true);
+    let out = -1; for (let i = 0; i < 6000; i++) { applyTick(s, []); const near = nearHouses(s, s.creatures.a1!.pos); if (!near && out < 0) out = i; if (out >= 0) expect(near).toBe(false); }
+    expect(out, `${seed}`).toBeGreaterThan(-1); expect(out).toBeLessThan(3000);
+  }
 });
