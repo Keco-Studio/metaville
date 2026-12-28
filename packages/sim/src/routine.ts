@@ -19,19 +19,12 @@ import { FURNISH_PLANKS, PLENTY, wantsPiece } from './furnish';
 import { coinsAfter } from './foresee';
 import { FUEL, lacksFuel } from './hearth';
 import { HANDY, mendsWith, needsRemedy } from './trades';
-import { A_PILE, ENOUGH_STOCK, FIRST_PRICE, SLOW, SPARE_TO_SELL, askingPrice, enough } from './stock';
-export { A_PILE, FIRST_PRICE, SLOW, askingPrice } from './stock';
+import { A_PILE, ENOUGH_STOCK, FIRST_PRICE, JOBS, OWN_FOOD, SLOW, SPARE_TO_SELL, askingPrice, enough, reserve, type Job } from './stock';
+export { A_PILE, FIRST_PRICE, JOBS, SLOW, askingPrice } from './stock';
 
 // Plain habits, used when no AI is driving. It looks after a character and does its job,
 // reading the rules as they are now rather than assuming the ones the world began with.
 
-type Job = { gather?: string[]; craft?: string[]; hunt?: true };
-export const JOBS: Record<string, Job> = {
-  farmer: { gather: ['field'] }, miller: { craft: ['flour'] }, baker: { craft: ['bread', 'pie'] },
-  fisher: { gather: ['fishing_spot'] }, woodcutter: { gather: ['tree'] }, miner: { gather: ['ore_vein', 'rock'] },
-  carpenter: { craft: ['tool', 'plank'] }, cook: { craft: ['stew', 'meal'] }, healer: { gather: ['herb_patch'], craft: ['medicine'] },
-  forager: { gather: ['berry_bush', 'herb_patch'] }, hunter: { hunt: true },
-};
 const BATCH = 6;
 /** The health a hunter wants before facing a beast. */
 const FIT = 60;
@@ -40,7 +33,6 @@ const MARGIN = 1.3;
 const HANDY_WORTH = 25, PLANK_WORTH = 10;
 /** Coins for each point of food that are still worth paying: 18 for a hot meal, not quite 5 for a fish. */
 const FAIR_FOOD = 0.4;
-const OWN_FOOD = 3;
 /** What counts as a proper dish. */
 const PROPER = 30;
 /** And as one of the best, which people with plenty go by turns as well. */
@@ -180,10 +172,7 @@ const products = (s: WorldState, ch: Character): string[] => {
 };
 function keep(s: WorldState, ch: Character, item: string): number {
   if (item === jobTool(s, ch)) return 1;
-  if ((own(s.rules.items, item)?.feeds ?? 0) > 0) return OWN_FOOD;
-  if (item === FUEL && isNewLand(s)) return 1;
-  // Planks the carpenter still needs for tools.
-  return (jobOf(ch).craft ?? []).some(r => own(own(s.rules.recipes, r)?.in ?? {}, item)) ? 2 : 0;
+  return item === FUEL && isNewLand(s) ? 1 : reserve(s, ch.job, item);
 }
 const listed = (s: WorldState, ch: Character, item: string): number =>
   forSale(s, item).reduce((n, o) => (o.by === ch.id ? n + o.qty : n), 0);

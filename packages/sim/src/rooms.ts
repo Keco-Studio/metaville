@@ -1,7 +1,7 @@
 import { TICKS_PER_DAY, own, type Building, type Character, type WorldState } from '@metaville/shared';
 import { usable } from './kinds';
-import { JOBS } from './routine';
 import { SITE_STEPS, fee, isWorkplace } from './sites';
+import { JOBS } from './stock';
 
 // Whoever gives up a trade keeps the place they worked in. Somebody who needs one can ask to buy it, and it is theirs to say yes or no.
 
