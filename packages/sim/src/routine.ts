@@ -19,7 +19,7 @@ import { int, pick } from './rng';
 import { greet, isWet, atInn, evening, shelter } from './shelter';
 import { beside } from './upkeep';
 import { isOpen, shopFor, shopOf, unkept } from './shops';
-import { FURNISH_PLANKS, PLENTY, wantsPiece } from './furnish';
+import { PLENTY, lacking, materials, nextPiece, wantsPiece } from './furnish';
 import { coinsAfter, gainAt, gainFrom } from './foresee';
 import { FUEL, lacksFuel } from './hearth';
 import { HANDY, mendsWith, needsRemedy, toWatch } from './trades';
@@ -462,19 +462,21 @@ function firewood(s: WorldState, ch: Character): Action[] | null {
 }
 /** Whoever has plenty makes their home nicer, once their own work has its tools. */
 function furnish(s: WorldState, ch: Character): Action[] | null {
-  const home = wantsPiece(s, ch), have = holds(s, ch, 'plank');
-  if (!home || ch.coins < PLENTY && have < FURNISH_PLANKS) return null;
-  if (have >= FURNISH_PLANKS) return ch.coins >= PLENTY - 50 ? [{ type: 'build', furnishId: home.id }] : null;
-  const o = cheapest(s, ch, 'plank');
-  return o && o.unitPrice <= PLANK_WORTH && ch.coins - owed(s, ch) >= PLENTY ? spend(s, ch, o, FURNISH_PLANKS - have) : null;
+  const home = wantsPiece(s, ch), lacks = home ? lacking(home, i => toUse(s, ch, i)) : [];
+  if (!home || ch.coins < PLENTY && lacks.length > 0) return null;
+  if (lacks.length === 0) return ch.coins >= PLENTY - 50 ? [{ type: 'build', furnishId: home.id }] : null;
+  if (ch.coins - owed(s, ch) < PLENTY) return null;
+  for (const [item, n] of lacks) { const o = cheapest(s, ch, item), got = o && o.unitPrice <= (item === 'plank' ? PLANK_WORTH : fairPrice(item)) ? spend(s, ch, o, n) : null; if (got) return got; }
+  return null;
 }
 
 /** Whoever has the time but not the coins makes their home nicer with their own hands: a bare one is cold, and nobody sleeps well there. Not worth a walk among the beasts, though. */
 const DUSK = 18, /** What is left of a tree by the houses is for the fires. */ SPARED = 4;
 function improve(s: WorldState, ch: Character): Action[] | null {
-  const home = isNewLand(s) && !siteOf(s, ch) ? wantsPiece(s, ch) : undefined, h = hourOf(s.tick), have = holds(s, ch, 'plank');
+  const home = isNewLand(s) && !siteOf(s, ch) ? wantsPiece(s, ch) : undefined, h = hourOf(s.tick);
   if (!home || h >= DUSK || h < 5 || (ch.illUntil ?? ch.hurtUntil) !== undefined) return null;
-  return have >= FURNISH_PLANKS ? [{ type: 'build', furnishId: home.id }] : fetch(s, ch, [['plank', FURNISH_PLANKS - have]], n => n.amount >= SPARED && nearHouses(s, n.pos));
+  const lacks = lacking(home, i => toUse(s, ch, i));
+  return lacks.length === 0 ? [{ type: 'build', furnishId: home.id }] : fetch(s, ch, lacks, n => n.amount >= SPARED && nearHouses(s, n.pos));
 }
 
 const DETOUR = 60;
@@ -660,12 +662,13 @@ function wantedBy(s: WorldState, ch: Character): Offer[] {
   const all: Offer[] = []; for (const id in s.offers) { const o = s.offers[id]!; if (o.side === 'buy' && o.by !== ch.id && willing(s, ch, { type: 'take_offer', offerId: id, qty: 1 })) all.push(o); }
   return all.sort((a, b) => b.unitPrice - a.unitPrice);
 }
-/** How much of something their home calls for: a week's logs, planks to furnish it, what a repair takes. */
+/** How much of something their home calls for: a week's logs, what the next piece of furniture is made of, what a repair takes. */
 const WEEK = 6;
 function aimFor(s: WorldState, ch: Character, item: string): number {
   if (products(s, ch).includes(item)) return 0;
   const worn = Object.values(s.buildings).find(b => b.ownerId === ch.id && !b.site && b.condition < SHABBY);
-  return Math.max(item === FUEL && ch.homeId !== null ? WEEK : 0, item === 'plank' && wantsPiece(s, ch) ? FURNISH_PLANKS : 0, worn && mendsWith(s, worn)[0] === item ? 2 : 0);
+  const home = wantsPiece(s, ch), part = home ? materials(nextPiece(home)).find(([i]) => i === item)?.[1] ?? 0 : 0;
+  return Math.max(item === FUEL && ch.homeId !== null ? WEEK : 0, part, worn && mendsWith(s, worn)[0] === item ? 2 : 0);
 }
 /** What they can do without: not the log for tonight, nor a tool, nor what their own building still needs. */
 function spareOf(s: WorldState, ch: Character, item: string): number {
@@ -728,7 +731,7 @@ function order(s: WorldState, ch: Character): Action[] | null {
   const home = wantsPiece(s, ch), worn = Object.values(s.buildings).find(b => b.ownerId === ch.id && !b.site && b.condition < SHABBY);
   // Only where there is work for a tool: something to build, or a trade that needs one.
   const handless = (siteOf(s, ch) !== undefined || jobTool(s, ch) !== null) && holds(s, ch, HANDY) + listed(s, ch, HANDY) + holds(s, ch, STONE) === 0 && !cheapest(s, ch, HANDY, 1, true);
-  const lacks: [string, number][] = [...(lacksFuel(s, ch) ? [[FUEL, WEEK] as [string, number]] : []), ...(worn ? [[mendsWith(s, worn)[0]!, 2] as [string, number]] : []), ...(home ? [['plank', FURNISH_PLANKS - holds(s, ch, 'plank')] as [string, number]] : [])];
+  const lacks: [string, number][] = [...(lacksFuel(s, ch) ? [[FUEL, WEEK] as [string, number]] : []), ...(worn ? [[mendsWith(s, worn)[0]!, 2] as [string, number]] : []), ...(home ? lacking(home, i => holds(s, ch, i)).filter(([i]) => i === 'plank') : [])];
   // An order for more than they still need is taken back, or the rest of it is.
   for (const id in s.offers) {
     const o = s.offers[id]!; if (o.by !== ch.id || o.side !== 'buy' || o.unitPrice !== fairPrice(o.item)) continue;

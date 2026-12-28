@@ -1,6 +1,6 @@
 import { usable } from './kinds';
 import { AREA_NAMES, own, type Action, type ActionError, type Building, type Bundle, type Id, type Offer, type Option, type Pos, type WorldState } from '@metaville/shared';
-import { FURNISH_PLANKS, PIECES, nextPiece, plainHome } from './furnish';
+import { PIECES, madeOf, nextPiece, plainHome } from './furnish';
 import { actionError, feeFor } from './actions';
 import { gainFrom } from './foresee';
 import { distance, footprint, isWalkable, tile } from './path';
@@ -78,7 +78,7 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
     add('people', `Put ${p.name} forward as ${s.rules.offices[officeId]!.name}${o.votes[id] === p.id ? ' · your choice now' : ''}`, { type: 'petition', officeId, choiceId: p.id, text: 'Why' }, 'text');
   for (const b of buildings) if (!b.site && b.condition < 100) add('here', 'Repair ' + s.rules.buildings[b.kind]!.name, { type: 'build', repairId: b.id });
   const home = plainHome(s, s.characters[id]!);
-  if (home && buildings.includes(home)) add('here', `Furnish your home with ${PIECES[nextPiece(home)]!} · ${FURNISH_PLANKS} planks`, { type: 'build', furnishId: home.id });
+  if (home && buildings.includes(home)) add('here', `Furnish your home with ${PIECES[nextPiece(home)]!} · ${madeOf(home)}`, { type: 'build', furnishId: home.id, piece: nextPiece(home) });
   for (const p of Object.values(s.proposals)) if (p.to === id && !(p.kind === 'work' && p.coins)) {
     const who = s.characters[p.from]?.name ?? 'someone';
     if (p.place) { const b = own(s.buildings, p.place); if (b) { const gain = gainFrom(s, p) ?? p.give.coins - feeFor(s, id, { type: 'trade', accept: p.id }), taken = p.give.coins - gain; add('people', `Sell ${who} your ${roomName(s, b)} at ${b.pos.x}, ${b.pos.y} for ${coins(p.give.coins)}${taken > 0 ? ` · the laws take ${taken} for it · you end up with ${gain === 0 ? 'as much as before' : `${coins(Math.abs(gain))} ${gain < 0 ? 'less' : 'more'}`}` : ''}`, { type: 'trade', accept: p.id, atLeast: gain }, 'sure'); } continue; }

@@ -20,7 +20,7 @@ const LESSONS: [Action, string][] = [
   [{ type: 'build', kind: 'house', at: { x: 40, y: 60 }, why: 'No room' }, 'begin a building, for a true reason; it takes 5 steps'],
   [{ type: 'build', siteId: 'b9' }, 'bring goods to one begun, or do its next step; add "inviteId":"c4" to ask a builder'],
   [{ type: 'build', repairId: 'b5' }, 'repair a building with 1 plank or stone'],
-  [{ type: 'build', furnishId: 'b7' }, 'furnish your home, for 8 planks: faster sleep, fewer colds'],
+  [{ type: 'build', furnishId: 'b7' }, 'furnish your home: faster sleep, fewer colds'],
   [{ type: 'befriend', targetId: 'a3' }, 'offer a wild creature food it likes'],
   [{ type: 'hunt', targetId: 'a9' }, 'hunt a beast; needs a tool'],
   [{ type: 'petition', lawId: 'l2', stance: 'against', text: 'It would ruin the bakers.' }, 'speak for or against a coming law'],

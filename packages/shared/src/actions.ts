@@ -23,7 +23,8 @@ export const ActionSchema = z.union([
   z.strictObject({ type: z.literal('build'), pave: z.literal(true) }),
   z.strictObject({ type: z.literal('build'), siteId: id, inviteId: id.optional() }),
   z.strictObject({ type: z.literal('build'), repairId: id }),
-  z.strictObject({ type: z.literal('build'), furnishId: id }),
+  // Which piece it is to be. What stands at home may change before it is done, and nobody is to be charged for another.
+  z.strictObject({ type: z.literal('build'), furnishId: id, piece: z.number().int().min(0).max(5).optional() }),
   z.strictObject({ type: z.literal('eat'), item: z.string().max(40) }),
   z.strictObject({ type: z.literal('sleep') }),
   z.strictObject({ type: z.literal('give'), targetId: id, item: z.string().max(40), qty }),
