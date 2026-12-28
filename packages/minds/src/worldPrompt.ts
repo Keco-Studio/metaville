@@ -83,12 +83,13 @@ export function revisePrompt(before: Message[], answer: string, why: string): Me
 
 /** For the law being decided, whatever else is waiting. */
 const OWN_ROOM = 5000;
-export function decisionPrompt(s: WorldState, law: Law, d: Digest): Message[] {
+/** `warning` is what its trial showed it to cost, if that was much. */
+export function decisionPrompt(s: WorldState, law: Law, d: Digest, warning?: string): Message[] {
   return [{ role: 'system', content: MANUAL }, {
     role: 'user', content: `${digestText(s, d)}
 
 Now decide only about the coming law "${quoted(law.title, 60)}" (${law.id}), which takes effect within the hour. As it stands: ${JSON.stringify(law.changes).slice(0, 3000)}
-${lawLines(s, law, OWN_ROOM).join('\n')}
+${lawLines(s, law, OWN_ROOM).join('\n')}${warning ? `\nOn a copy of the town, before you announced it: ${quoted(warning, 400)}` : ''}
 Weigh what people said about it, and what has changed since you announced it. Reply in json with one of:
 {"do":"proceed","reason":"..."}
 {"do":"withdraw","reason":"..."}

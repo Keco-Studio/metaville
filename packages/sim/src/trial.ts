@@ -18,7 +18,7 @@ export type TrialDay = Measures & {
   starving: number;
 };
 export type TrialResult =
-  | { ok: true; without: TrialDay[]; with: TrialDay[] }
+  | { ok: true; without: TrialDay[]; with: TrialDay[]; /** It may go through, but at a price. */ warning?: string }
   | { ok: false; reason: string; without: TrialDay[]; with: TrialDay[] };
 /** `problem` says why the world could not go on. */
 export type Lived = { days: TrialDay[]; problem: string | null };
@@ -58,9 +58,24 @@ export function liveDays(from: WorldState, count: number, prepare: (s: WorldStat
   } catch (e) { return { days, problem: `the world stopped working: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300) }; }
 }
 
-/** Why the changed town fared too badly, or null. Hardship is allowed; most of the town lying down at once, or starving for most of a day, is not. */
-export const judge = (without: TrialDay[], changed: TrialDay[]): string | null => fallen(without, changed) ?? starved(without, changed);
+/** Why the changed town fared too badly, or null. Hardship is allowed; most of the town lying down at once, starving for most of a day, or losing nearly all its coins, is not. */
+export const judge = (without: TrialDay[], changed: TrialDay[]): string | null => fallen(without, changed) ?? starved(without, changed) ?? drained(without, changed);
 
+/** Coins for each person below which a town had hardly anything to lose. */
+const LITTLE = 10;
+/** What people and the treasury had at the end, without and with the change. Null where there was hardly anything to lose. */
+function purses(without: TrialDay[], changed: TrialDay[]): { day: number; had: number; left: number; before: number; after: number } | null {
+  const day = Math.min(without.length, changed.length), b = without[day - 1], w = changed[day - 1]; if (!b || !w) return null;
+  const had = b.coins - b.treasury; return had < LITTLE * b.people ? null : { day, had, left: w.coins - w.treasury, before: b.treasury, after: w.treasury };
+}
+/** Taxes may weigh on people. A law that leaves them less than a tenth of what they would have had ends all trade. */
+function drained(without: TrialDay[], changed: TrialDay[]): string | null {
+  const p = purses(without, changed); return p && p.left < p.had / 10 ? `on day ${p.day}, people had ${p.left} coins left between them; without the change it was ${p.had}` : null;
+}
+/** What whoever decides on a law ought to know, though it may go through: that it takes more than half of what people have. */
+export function strain(without: TrialDay[], changed: TrialDay[]): string | null {
+  const p = purses(without, changed); return p && p.left < p.had / 2 ? `after ${p.day} days people had ${p.left} coins left between them, and ${p.had} without it; the treasury held ${p.after}, and ${p.before} without it` : null;
+}
 function starved(without: TrialDay[], changed: TrialDay[]): string | null {
   for (const [i, w] of changed.entries()) {
     const b = without[i];
@@ -89,5 +104,6 @@ export function tryLaw(s: WorldState, changes: RuleChange[], count = 6, baseline
   const changed = liveDays(s, count, t => { takeRules(t, structuredClone(next.rules)); if (put) bringIn(t, s.rules, changes, put.count); }, days => fallen(without.days, days) !== null);
   const reason = changed.problem ?? judge(without.days, changed.days) ?? (without.problem && `it could not be compared: ${without.problem}`);
   const days = { without: without.days, with: changed.days };
-  return reason ? { ok: false, reason, ...days } : { ok: true, ...days };
+  if (reason) return { ok: false, reason, ...days };
+  const warning = strain(without.days, changed.days); return { ok: true, ...days, ...(warning ? { warning } : {}) };
 }
