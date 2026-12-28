@@ -1,5 +1,5 @@
-import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Action, type Building, type Character, type Id, type Law, type Offer, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { stepTicks, builderOf, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
+import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Action, type Building, type Character, type Id, type Law, type Offer, type Proposal, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
+import { stepTicks, pathTo, builderOf, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
 
 export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[]; /** Coins and goods handed over for nothing back, within a day. */ paid?: string[] };
@@ -205,10 +205,12 @@ export function nowhereToMake(s: WorldState, recipe: string): string | null {
   return !r?.building || Object.values(s.buildings).some(b => b.kind === r.building && usable(s, b)) ? null : r.building;
 }
 /** What nobody has, and nobody can gather, hunt or make as things are. A third of all proposals asked for medicine in a town without any. */
-export function nowhereToHave(s: WorldState, item: string): boolean {
-  if (inTown(s, item) > 0 || Object.values(s.rules.nodes).some(n => n.item === item) || Object.values(s.rules.species).some(k => k.drops === item)) return false;
+export function nowhereToHave(s: WorldState, item: string, me: Character): boolean {
+  if (inTown(s, item) > 0 || heldOut(s, me, item) || Object.values(s.rules.nodes).some(n => n.item === item) || Object.values(s.rules.species).some(k => k.drops === item)) return false;
   return Object.keys(s.rules.recipes).every(r => s.rules.recipes[r]!.out !== item || nowhereToMake(s, r) !== null);
 }
+/** Something another person holds out to them right now. What is held out to somebody else is between those two. */
+const heldOut = (s: WorldState, me: Character, item: string): Proposal | undefined => Object.values(s.proposals).find(p => p.kind === 'trade' && p.to === me.id && p.give.item === item && p.expiresTick > s.tick);
 function noWorkshop(s: WorldState, me: Character, recipe: string): string[] {
   const kind = nowhereToMake(s, recipe), out = own(s.rules.recipes, recipe)?.out; if (!kind || Object.values(s.rules.recipes).some(r => r.out === out && !r.building)) return [];
   const all = Object.values(s.buildings).filter(b => b.kind === kind), next = all.some(b => b.site) ? ' One is being built.' : all.length > 0 ? ' It has to be repaired first.' : isNewLand(s) && reasonToBuild(s, me)?.kind !== kind ? ' Who goes without is noted at the end of each day, and that is the reason to build one.' : '';
@@ -233,7 +235,10 @@ function lacking(s: WorldState, me: Character): string[] {
 }
 /** Who sells a cure they can pay for. */
 function remedy(s: WorldState, me: Character): string {
-  if (nowhereToHave(s, 'medicine')) { const kind = Object.keys(s.rules.recipes).filter(r => s.rules.recipes[r]!.out === 'medicine').map(r => nowhereToMake(s, r))[0]; return ` Nobody in town has any medicine now${kind ? `, and it cannot be made before ${aKind(kind)} stands` : ''}: do not ask for it.`; }
+  const held = heldOut(s, me, 'medicine'); if (held && held.want.coins <= me.coins) return ` ${nameOf(s, held.from)} offers you some: ${JSON.stringify({ type: 'trade', accept: held.id })}`;
+  const lies = Object.values(s.piles).filter(p => p.items.some(i => i.item === 'medicine') && pathTo(s, me.pos, { ...tile(p.pos) }, 1)).map((p): Action => ({ type: 'gather', targetId: p.id })).find(a => actionError(s, me.id, a) === null);
+  if (lies) return ` Some lies on the ground: ${JSON.stringify(lies)}`;
+  if (nowhereToHave(s, 'medicine', me)) { const kind = Object.keys(s.rules.recipes).filter(r => s.rules.recipes[r]!.out === 'medicine').map(r => nowhereToMake(s, r))[0]; return ` Nobody in town can sell you any medicine now${kind ? `, and it cannot be made before ${aKind(kind)} stands` : ''}: do not ask for it.`; }
   if (!s.rules.actions.take_offer.enabled) return '';
   const o = Object.values(s.offers).filter(x => x.side === 'sell' && x.item === 'medicine' && x.by !== me.id).sort((a, b) => a.unitPrice - b.unitPrice)[0]; if (!o) return '';
   const buy: Action = { type: 'take_offer', offerId: o.id, qty: 1 }, says = ` ${nameOf(s, o.by)} sells some for ${o.unitPrice}`;

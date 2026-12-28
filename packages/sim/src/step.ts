@@ -9,7 +9,7 @@ import { applyNature, runNature } from './nature';
 import { arrive, edit, leave, lodge } from './newcomers';
 import { isWalkable } from './path';
 import { routinePlan } from './routine';
-import { runUpkeep } from './upkeep';
+import { collapse, runUpkeep } from './upkeep';
 
 const ROUTINE_EVERY = 25;
 
@@ -20,16 +20,19 @@ export function applyTick(s: WorldState, inputs: Input[]): WorldEvent[] {
   for (const input of inputs) applyInput(s, events, input);
   for (const ch of Object.values(s.characters)) {
     if (ch.driver === 'routine' && isTurn(s, ch)) ch.plan = routinePlan(s, ch.id);
-    advance(s, events, ch);
+    fall(s, events, ch); advance(s, events, ch); fall(s, events, ch);
   }
   expireOffers(s, events);
   runNature(s, events);
   runUpkeep(s, events);
   runCreatures(s, events);
   runBeasts(s, events);
+  for (const ch of Object.values(s.characters)) fall(s, events, ch);
   return events;
 }
 
+/** Whoever has lost the last of their health falls where they are, before they take another step. */
+const fall = (s: WorldState, events: WorldEvent[], ch: Character): void => { if (ch.needs.health === 0 && !ch.lodged) collapse(s, events, ch); };
 /** Idle characters think every few seconds, each on their own beat so the work is spread out. */
 const isTurn = (s: WorldState, ch: Character): boolean =>
   ch.status === 'awake' && ch.current === null && ch.plan.length === 0 && (s.tick + Number(ch.id.slice(1))) % ROUTINE_EVERY === 0;

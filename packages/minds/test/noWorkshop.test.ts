@@ -83,3 +83,17 @@ test('what was only asked for is not counted on yet', () => {
   // The other has offered just that already: it is a deal at once.
   s.proposals.p900 = { id: 'p900', kind: 'trade', from: m.id, to: o.id, give: { item: 'flour', qty: 1, coins: 0 }, want: { item: null, qty: 0, coins: 3 }, items: [], coins: 0, expiresTick: s.tick + 900 }; expect(plan(s, o.id, grind, ask, bake)).toMatchObject({ ok: true, actions: [ask, bake] });
 });
+
+test('what is asked for or not to be had is not used in the same plan, with or without a workshop missing', () => {
+  const s = createWorld(7, 11, 'settled'), all = Object.values(s.characters), o = all.find(c => c.job === 'baker')!, m = all.find(c => c.job === 'miller')!, oven = Object.values(s.buildings).find(b => b.kind === 'bakery')!; o.items = []; o.coins = 20; createItem(s, { kind: 'character', id: m.id }, 'flour', 9);
+  const ask = { type: 'trade', targetId: m.id, give: { item: null, qty: 0, coins: 3 }, want: { item: 'flour', qty: 1, coins: 0 } }, order = { type: 'post_offer', side: 'buy', item: 'flour', qty: 1, unitPrice: 3 }, bake = { type: 'craft', recipe: 'bread', targetId: oven.id }, sell = { type: 'post_offer', side: 'sell', item: 'bread', qty: 1, unitPrice: 4 }, rest = { type: 'wait', ticks: 50 };
+  const both = (...a: object[]) => { const one = plan(s, o.id, ...a), many = readPlans(s, o.id, JSON.stringify({ plans: [{ thought: 'x', actions: a }] })); expect(many).toMatchObject(one.ok ? { ok: true, plans: [{ actions: one.actions }] } : { ok: false }); return one; };
+  for (const get of [ask, order]) { expect(both(get, bake)).toMatchObject({ ok: true, actions: [get] }); expect(both(get, bake, sell, rest)).toMatchObject({ ok: true, actions: [get, rest] }); }
+  s.proposals.p900 = { id: 'p900', kind: 'trade', from: m.id, to: o.id, give: { item: 'flour', qty: 1, coins: 0 }, want: { item: null, qty: 0, coins: 3 }, items: [], coins: 0, expiresTick: s.tick + 900 }; for (const get of [ask, { type: 'trade', accept: 'p900' }]) expect(both(get, bake)).toMatchObject({ ok: true, actions: [get, bake] }); delete s.proposals.p900;
+  createItem(s, { kind: 'character', id: o.id }, 'flour', 1); expect(both(ask, bake)).toMatchObject({ ok: true, actions: [ask, bake] }); expect(both(ask, bake, bake)).toMatchObject({ ok: true, actions: [ask, bake] });
+});
+test('a practised gatherer brings two at a time, and can count on both', () => {
+  const s = createWorld(7, 11, 'settled'), [me, o] = Object.values(s.characters) as [Character, Character], bush = Object.values(s.nodes).find(n => s.rules.nodes[n.kind]!.item === 'berries' && n.amount > 2 && !n.ownerId)!; me.items = []; me.coins = 20;
+  const ask = { type: 'trade', targetId: o.id, give: { item: null, qty: 0, coins: 3 }, want: { item: 'berries', qty: 3, coins: 0 } }, pick = { type: 'gather', targetId: bush.id }, gift = { type: 'give', targetId: o.id, item: 'berries', qty: 2 }, skill = s.rules.nodes[bush.kind]!.skill;
+  me.skills[skill] = 0; expect(plan(s, me.id, ask, pick, gift)).toMatchObject({ ok: true, actions: [ask, pick] }); me.skills[skill] = 10; expect(plan(s, me.id, ask, pick, gift)).toMatchObject({ ok: true, actions: [ask, pick, gift] });
+});

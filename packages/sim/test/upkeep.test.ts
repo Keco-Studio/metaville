@@ -1,6 +1,6 @@
-import { TICKS_PER_DAY } from '@metaville/shared';
+import { TICKS_PER_DAY, type WorldState } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { applyTick, audit, countItem } from '../src/index';
+import { applyTick, audit, countItem, createItem, createWorld, isWalkable, pathTo } from '../src/index';
 import { C, field, give, marketWorld, plan, run, runToDawn, testWorld } from './helpers';
 
 test('a starving character collapses, drops goods and wakes at the healer', () => {
@@ -72,4 +72,17 @@ test('neglected buildings stop working', () => {
   expect(s.buildings.b1.condition).toBe(0);
   applyTick(s, [plan('c1', { type: 'craft', recipe: 'bread', targetId: 'b1' })]); run(s, 400);
   expect(s.characters.c1!.lastError).toBe('not_allowed');
+});
+
+// A law may make walking cost health. Someone with none left walked nine tiles on and dropped their things there.
+test('whoever loses the last of their health on the way falls on that tile, wherever they were going', () => {
+  const law = (s: WorldState) => { s.rules = { ...s.rules, actions: { ...s.rules.actions, move: { ...s.rules.actions.move, effects: [{ do: 'change_need', who: 'actor', need: 'health', by: -1 }] } } }; };
+  for (const [health, steps] of [[1, 1], [4, 4], [6, 6]] as const) for (const errand of ['walk', 'work'] as const) {
+    const s = createWorld(7, 11, 'settled'), all = Object.values(s.characters), c = all.find(x => x.job === 'baker')!; for (const x of all) x.driver = 'human'; law(s); c.hurtUntil = s.tick + 90000; c.needs = { fed: 90, energy: 90, health }; createItem(s, { kind: 'character', id: c.id }, 'bread', 2);
+    const from = { ...c.pos }, path = pathTo(s, from, { x: from.x, y: from.y, w: 1, h: 1 }, 0), far = [6, -6].flatMap(d => [{ x: from.x + d, y: from.y }, { x: from.x, y: from.y + d }]).find(p => isWalkable(s, p) && pathTo(s, from, { ...p, w: 1, h: 1 }, 0)?.length === 6)!; expect(path).toEqual([]); expect(far).toBeDefined();
+    const tree = Object.values(s.nodes).filter(n => n.amount > 0 && !n.ownerId && !s.rules.nodes[n.kind]!.tool).find(n => (pathTo(s, from, { x: n.pos.x, y: n.pos.y, w: 1, h: 1 }, 1)?.length ?? 0) >= 7)!;
+    applyTick(s, [{ kind: 'plan', characterId: c.id, actions: [errand === 'walk' ? { type: 'move', to: far } : { type: 'gather', targetId: tree.id }] }]);
+    let at = { ...c.pos }, walked = 0, fell = 0; for (let i = 0; i < 400; i++) { const ev = i ? applyTick(s, []) : []; if (c.pos.x !== at.x || c.pos.y !== at.y) { walked++; at = { ...c.pos }; } fell += ev.filter(e => e.type === 'character_collapsed' && e.actorId === c.id).length; expect(c.needs.health > 0 || c.status === 'collapsed', `${health} ${errand} ${s.tick}`).toBe(true); }
+    const first = c.pos.x !== from.x || c.pos.y !== from.y; expect(first).toBe(true); expect([fell, c.items.length]).toEqual([1, 0]); expect(walked).toBeLessThanOrEqual(steps); const pile = Object.values(s.piles).filter(p => p.items.some(k => k.item === 'bread')); expect(pile.map(p => p.pos)).toEqual([c.pos]); expect(audit(s)).toEqual([]);
+  }
 });

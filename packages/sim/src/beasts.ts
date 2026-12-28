@@ -19,7 +19,9 @@ const SHY = 4;
 const WOUND_LEAVES = 15, WOUND_DAYS = 2;
 /** How many of a kind the wild holds. Those hunted come back a few a day. */
 const HOLDS = 6;
-const HUNT_WEAR = 2, CATCH = 3;
+const HUNT_WEAR = 2;
+/** What one beast gives. */
+export const CATCH = 3;
 /** How far apart hunter and beast stand. */
 export const SPEAR = 2;
 /** A beast turns to face a hunter who has come this near, and stands its ground. */
