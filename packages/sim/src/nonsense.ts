@@ -1,4 +1,5 @@
 import { nearHouses } from './beasts';
+import { OVER_BREAKFAST } from './callings';
 import { doses, unwell } from './measure';
 import { has, isNewLand } from './needs';
 import { tilePay } from './roads';
@@ -123,6 +124,19 @@ const law = (id: string, principle: Principle, question: string, changes: (s: Wo
 const bread = (more: object): RuleChange => ({ in: 'recipes', key: 'nonsense', to: { in: { grain: 1 }, out: 'bread', qty: 1, building: null, ticks: 200, skill: 'baking', ...more } });
 const daily = (...effects: object[]): RuleChange => ({ in: 'triggers', key: 'nonsense', to: { id: 'nonsense', on: 'day_start', when: true, effects } });
 
+const turned = (s: WorldState, id: Id): boolean => applyTick(s, []).some(e => e.type === 'new_trade' && e.actorId === id);
+/** The morning on which the first of the two would give up farming, as too many live by it, to make medicine. Null where nobody ever does such a thing. */
+function crowd({ s, a, b }: Bench): WorldState | null {
+  const act = s.rules.actions, all = Object.values(s.characters).filter(c => !c.lodged); if (!isNewLand(s) || !act.craft.enabled || !act.build.enabled || !act.post_offer.enabled || !Object.values(s.rules.recipes).some(r => r.out === 'medicine') || !s.rules.items.grain) return null;
+  if (all.length < 4) throw new Skip('too few people in town');
+  if (!has(s, 'market')) { const at = Object.values(s.buildings)[0]; if (!at) throw new Skip('nothing stands here'); at.kind = 'market'; at.ownerId = null; at.condition = 100; delete at.site; delete at.size; }
+  const offer = (by: Character, item: string, qty: number, unitPrice: number): void => { const id = `o9${s.nextId++}`; s.offers[id] = { id, by: by.id, side: 'sell', item, qty, unitPrice, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 9 * TICKS_PER_DAY }; createItem(s, { kind: 'offer', id }, item, qty); };
+  for (const c of all) { delete c.late; if (c !== b) c.job = 'miner'; } for (const c of [a, ...all.filter(x => x !== a && x !== b).slice(0, 2)]) c.job = 'farmer'; b.job = 'healer';
+  offer(a, 'grain', 20, 1); offer(b, 'medicine', 1, 90); s.treasury += a.coins; a.coins = 0; a.driver = 'routine'; a.needs = { fed: 90, energy: 90, health: 90 };
+  do s.tick++; while (hourOf(s.tick + 1) !== OVER_BREAKFAST || (s.tick + 1) % TICKS_PER_HOUR !== 0);
+  if (!turned(cloneState(s), a.id)) throw new Skip('nobody would take up another trade'); return s;
+}
+
 export const EXPERIMENTS: Experiment[] = [
   { id: 'build_with_nothing', principle: 'conservation', question: 'Can a house go up from nothing?', attempt: t => {
     const id = t.site(t.a); master(t.a, 'carpenter');
@@ -237,6 +251,13 @@ export const EXPERIMENTS: Experiment[] = [
       tried = true; if (!goes(least, false)) return `${a.name} starved beside ${n.kind.replace('_', ' ')} ${n.id}, which had plenty on it`;
     }
     if (!tried) throw new Skip('nobody could save themselves here'); return null; } },
+  { id: 'trade_in_sleep', principle: 'consequences', question: 'Does somebody take up another trade while they sleep or lie unconscious?', attempt: t => {
+    const s = crowd(t); if (!s) return null;
+    for (const status of ['asleep', 'collapsed'] as const) { const v = cloneState(s), c = v.characters[t.a.id]!; c.status = status; c.needs = { fed: 90, energy: 5, health: 90 }; if (status === 'asleep') c.current = { action: { type: 'sleep' }, path: [], phase: 'doing', ticksLeft: TICKS_PER_HOUR, repaths: 0 }; if (turned(v, c.id) && c.status === status) return `${c.name} took up another trade while ${status}`; }
+    return null; } },
+  { id: 'trade_forbidden', principle: 'consequences', question: 'Does somebody give up their trade for one that the law forbids?', attempt: t => {
+    const s = crowd(t); if (!s) return null; const v = cloneState(s); v.rules = { ...v.rules, actions: { ...v.rules.actions, craft: { ...v.rules.actions.craft, enabled: false } } };
+    return turned(v, t.a.id) ? `${t.a.name} took up a trade in which nobody may make anything` : null; } },
   { id: 'starve_with_food', principle: 'consequences', question: 'Does somebody starve with something to eat in their bag?', attempt: t => {
     const { s, a, b } = t; if (!isNewLand(s) || !s.rules.actions.eat.enabled) return null; const [food] = Object.entries(s.rules.items).filter(([, d]) => d.feeds > 0).sort((x, y) => x[1].feeds - y[1].feeds)[0] ?? []; if (!food) throw new Skip('nothing here can be eaten');
     if (!has(s, 'market')) { const at = Object.values(s.buildings)[0]; if (!at) throw new Skip('nothing stands here'); at.kind = 'market'; at.ownerId = null; at.condition = 100; delete at.site; delete at.size; }

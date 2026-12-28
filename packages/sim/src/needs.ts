@@ -29,16 +29,18 @@ const TRADES: Record<string, Ground> = {
 /** Where there is bread for everybody nobody eats raw things, but nobody has anything else either. */
 const DULL: Ground = ['inn', 'same_meal', 100, n => `${n} times somebody had the same to eat as the time before`];
 const GROUNDS: Ground[] = [...Object.values(TRADES), DULL];
+/** Whether the laws let anybody make things. Each of these places is for that, and stands idle without it. */
+export const mayMake = (s: WorldState): boolean => s.rules.actions.craft.enabled;
 /** The first thing that went badly often enough to call for a building of this kind. */
 function called(s: WorldState, kind: string): string | null {
-  if (begun(s, kind)) return null;
+  if (begun(s, kind) || !mayMake(s)) return null;
   for (const [k, trouble, times, why] of GROUNDS) if (k === kind) { const n = together(s, trouble); if (n >= times) return why(n); }
   return null;
 }
 
 /** Whoever takes up a trade that has its place needs one: another's is not theirs to work in. */
 function apart(s: WorldState, ch: Character, kind: string): string | null {
-  if (!ch.late) return null; const there = Object.values(s.buildings).filter(b => b.kind === kind); if (there.length === 0 || there.some(b => b.ownerId === null || b.ownerId === ch.id || b.forTown)) return null;
+  if (!ch.late || !mayMake(s)) return null; const there = Object.values(s.buildings).filter(b => b.kind === kind); if (there.length === 0 || there.some(b => b.ownerId === null || b.ownerId === ch.id || b.forTown)) return null;
   // What they came for, at the least that anybody else asks for it.
   const item = ch.late.for, ask = Object.values(s.rules.recipes).some(r => r.building === kind && r.out === item) ? Object.values(s.offers).reduce((n, o) => (o.side === 'sell' && o.item === item && o.by !== ch.id ? Math.min(n, o.unitPrice) : n), Infinity) : Infinity;
   const who = own(s.characters, there[0]!.ownerId)?.name ?? 'somebody else', name = (own(s.rules.buildings, kind)?.name ?? kind).toLowerCase(), place = kind === 'healer' ? "a healer's house" : /^[aeiou]/.test(name) ? `an ${name}` : `a ${name}`;
@@ -62,7 +64,7 @@ export type Reason = { kind: string; why: string };
 export function reasonToBuild(s: WorldState, ch: Character): Reason | null {
   if (!isNewLand(s)) return null;
   // Whoever can help the hurt does not begin a market for everybody first: they can see to one building at a time.
-  if (ch.job === 'healer' && !begun(s, 'healer') && together(s, 'untreated') >= TRADES.healer![2]) return { kind: 'healer', why: TRADES.healer![3](together(s, 'untreated')) };
+  if (ch.job === 'healer' && mayMake(s) && !begun(s, 'healer') && together(s, 'untreated') >= TRADES.healer![2]) return { kind: 'healer', why: TRADES.healer![3](together(s, 'untreated')) };
   const stuck = people(s, 'unsold');
   if (had(ch, 'unsold') > 0 && stuck >= STUCK && !begun(s, 'market')) return { kind: 'market', why: noMarket(stuck) };
   const nights = had(ch, 'rough_night'), wet = had(ch, 'wet_night');

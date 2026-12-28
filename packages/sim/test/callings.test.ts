@@ -1,6 +1,7 @@
 import { TICKS_PER_DAY, type Character, type WorldState } from '@metaville/shared';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { applyTick, audit, actionError, canFarm, causeFor, createItem, createWorld, deserialize, EXPERIMENTS, isBuilder, probe, reasonToBuild, routinePlan, serialize, trained } from '../src/index';
+import * as callings from '../src/callings';
 
 /** Five farmers whose grain nobody buys, and one healer who asks what they like. */
 function crowded(medicine = 25, grain = 1): { s: WorldState; farmers: Character[]; healer: Character } {
@@ -63,4 +64,30 @@ test('the daily checks know a master from a beginner, whoever has changed trade'
   const look = EXPERIMENTS.filter(e => ['build_with_nothing', 'build_untrained', 'untrained_teacher', 'swap_the_builder', 'rushed_step', 'heal_like_a_healer'].includes(e.id)); expect(look).toHaveLength(6);
   for (const jobs of [['healer', 'cook'], ['cook', 'healer'], ['carpenter', 'miner'], ['miner', 'carpenter'], ['healer', 'healer']]) for (const only of [false, true]) { const s = createWorld(19, 25, 'wild'), all = Object.values(s.characters), first = all.filter(c => c.job !== 'carpenter'); for (const [i, job] of jobs.entries()) { first[i]!.job = job; first[i]!.late = { at: 0, for: 'medicine' }; } if (only) for (const c of all) if (c.job === 'healer' && !c.late) c.job = 'farmer';
     expect(probe(s, look), `${jobs} ${only}`).toMatchObject({ findings: [], skipped: [] }); }
+});
+
+// Corin lay asleep with thirty grain unsold, and woke up a cook.
+test('nobody takes up a trade in their sleep, or while they lie there: somebody awake does, or they themselves another morning', () => {
+  const lying = (status: 'asleep' | 'collapsed', alone: boolean) => { const { s, farmers } = crowded(), p = farmers[2]!; p.status = status; if (status === 'asleep') { p.needs.energy = 5; p.current = { action: { type: 'sleep' }, path: [], phase: 'doing', ticksLeft: 9000, repaths: 0 }; } if (alone) for (const f of farmers) if (f !== p) { s.treasury -= 100; f.coins += 100; } return { s, p, farmers }; };
+  for (const status of ['asleep', 'collapsed'] as const) {
+    const { s, p, farmers } = lying(status, false), next = farmers.filter(f => f !== p).sort((a, b) => a.coins - b.coins)[0]!; expect(turns(s)).toEqual([{ id: next.id, from: 'farmer', to: 'healer' }]); expect([p.job, p.late, p.skills.farming]).toEqual(['farmer', undefined, p.skills.farming]);
+    const one = lying(status, true); expect(turns(one.s)).toEqual([]); expect(one.p.job).toBe('farmer'); one.p.status = 'awake'; one.p.current = null; one.p.needs = { fed: 90, energy: 90, health: 90 }; one.s.tick += TICKS_PER_DAY - 1; expect(turns(one.s).map(t => t.id)).toEqual([one.p.id]);
+  }
+  // Whoever falls down at that very moment does not get up a healer.
+  const { s, farmers } = crowded(), p = farmers[2]!; p.needs = { fed: 0, energy: 50, health: 0.0001 }; const seen = applyTick(s, []); expect(seen.some(e => e.type === 'character_collapsed' && e.actorId === p.id)).toBe(true); expect(seen.filter(e => e.type === 'new_trade').map(e => e.actorId)).not.toContain(p.id);
+});
+const forbid = (s: WorldState, ...what: ('craft' | 'build' | 'post_offer')[]): void => { s.rules = { ...s.rules, actions: { ...s.rules.actions } }; for (const a of ['craft', 'build', 'post_offer'] as const) s.rules.actions[a] = { ...s.rules.actions[a], enabled: !what.includes(a) }; };
+test('nobody takes up a trade that the law forbids, or builds a place for it', () => {
+  for (const what of ['craft', 'build', 'post_offer'] as const) { const { s } = crowded(); forbid(s, what); expect(turns(s), what).toEqual([]); forbid(s); s.tick += TICKS_PER_DAY - 1; expect(turns(s), what).toHaveLength(1); }
+  // With a place that is anybody's nothing has to be built.
+  const open = crowded(); open.s.buildings.b901!.ownerId = null; forbid(open.s, 'build'); expect(turns(open.s)).toHaveLength(1);
+  const { s, farmers, healer } = crowded(), p = farmers[2]!; turns(s); s.buildings.b950 = { id: 'b950', kind: 'house', pos: { x: 20, y: 20 }, ownerId: p.id, condition: 100 }; p.homeId = 'b950'; p.troubles = {};
+  expect(reasonToBuild(s, p)?.kind).toBe('healer'); forbid(s, 'craft'); expect(reasonToBuild(s, p)).toBeNull(); expect(causeFor(s, p, 'healer')).toBeNull(); forbid(s); expect(causeFor(s, p, 'healer')).toMatch(/^Halden|is the only one/);
+  // Nor is the first of its kind called for, when nothing may be made in it.
+  delete s.buildings.b901; for (const c of Object.values(s.characters)) c.troubles = { untreated: 9 }; expect(causeFor(s, healer, 'healer')).toBeTruthy(); forbid(s, 'craft'); expect(causeFor(s, healer, 'healer')).toBeNull(); healer.homeId = 'b950'; s.buildings.b950.ownerId = healer.id; expect(reasonToBuild(s, healer)?.kind).not.toBe('healer');
+});
+test('the daily checks notice a trade taken up asleep, or against the law', () => {
+  const look = EXPERIMENTS.filter(e => ['trade_in_sleep', 'trade_forbidden'].includes(e.id)); expect(look).toHaveLength(2); for (const people of [11, 25] as const) expect(probe(createWorld(7, people, 'wild'), look)).toMatchObject({ findings: [], skipped: [] }); expect(probe(createWorld(7, 11), look)).toMatchObject({ findings: [], skipped: [] });
+  const real = callings.runCallings, spy = vi.spyOn(callings, 'runCallings').mockImplementation((s, events) => { const was = Object.values(s.characters).map(c => [c, c.status] as const), rules = s.rules; for (const [c] of was) c.status = 'awake'; s.rules = { ...rules, actions: { ...rules.actions, craft: { ...rules.actions.craft, enabled: true } } }; real(s, events); s.rules = rules; for (const [c, x] of was) c.status = x; });
+  try { expect(probe(createWorld(7, 11, 'wild'), look).findings.map(f => f.id)).toEqual(['trade_in_sleep', 'trade_forbidden']); } finally { spy.mockRestore(); }
 });
