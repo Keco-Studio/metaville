@@ -53,6 +53,7 @@ export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): s
     case 'learned_building': return `${a} learned how to build from ${b}`;
     case 'building_built': return `${a} built ${aPlace(d.kind)}`;
     case 'first_made': return `${a} made the first ${pretty(d.item)}`;
+    case 'furniture_broke': return `${d.thing} in ${a}'s home fell to pieces`;
     case 'furnished': return `${a} put ${d.thing} in their home`;
     case 'repaired': return `${a} repaired ${aPlace(d.kind)}`;
     case 'befriended': return `${a} made friends with a ${pretty(d.species)}`;

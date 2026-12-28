@@ -62,3 +62,7 @@ test('whoever gets out of the way of a beast is said to, and whoever walks towar
   const says = (to: { x: number; y: number }) => { c.current = { action: { type: 'move', to }, path: [to], phase: 'walking', ticksLeft: 5, repaths: 0 }; return characterView(s, c).doing; };
   expect(says({ x: 20, y: 60 })).toMatch(/^walking away from a \w+/); expect(says({ x: 42, y: 60 })).not.toContain('away'); for (const b of Object.values(s.buildings)) b.pos = { x: 40, y: 58 }; expect(says({ x: 20, y: 60 })).not.toContain('away');
 });
+test('digging and sowing a plot are not called gathering', () => {
+  const { s, c, rest } = idle(); rest(c, { x: 5, y: 5 }); const at = (tilled?: 'grass' | 'dug', plan = 0): string[] => { s.nodes = { n900: { id: 'n900', kind: 'field', pos: { x: 5, y: 6 }, amount: 3, ownerId: c.id, ...(tilled ? { tilled } : {}) } as never }; const a = { type: 'gather' as const, targetId: 'n900' }; c.current = { ...c.current!, action: a }; c.plan = Array.from({ length: plan }, () => a); return [characterView(s, c).doing, ...detailOf(s, c, { days: () => [], eventsAbout: () => [] } as never).plan]; };
+  expect(at('grass')[0]).toBe('digging over their plot'); expect(at('dug')[0]).toBe('sowing grain'); expect(at()[0]).toBe('gathering grain'); expect(at('grass', 2).join('; ')).toBe('digging over their plot; sow grain; gather grain');
+});

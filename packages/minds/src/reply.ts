@@ -65,7 +65,7 @@ function readPlan(s: WorldState, id: Id, json: Loose): Reply {
   const { real, broke, why } = tried(s, id, awake);
   // Tobin said "five coins, as promised" with three in the purse.
   if (broke?.a.type === 'trade' && 'give' in broke.a)
-    return { ok: false, why: `You ${broke.coins === me.coins ? 'have' : 'would have'} ${broke.coins} coins${broke.coins === me.coins ? '' : ' by then'} and cannot give ${s.characters[broke.a.targetId]!.name} ${broke.a.give.coins}${broke.coins < broke.a.give.coins ? '' : `, as handing it over costs ${feeFor(s, id, broke.a)} more`}. Offer what you have, or say that you cannot pay yet.` };
+    return { ok: false, why: `You ${broke.coins === me.coins ? 'have' : 'would have'} ${broke.coins} coins${broke.coins === me.coins ? '' : ' by then'} and cannot give ${s.characters[broke.a.targetId]!.name} ${broke.a.give.coins}${broke.coins < broke.a.give.coins ? '' : feeFor(s, id, broke.a) > 0 ? `, as handing it over costs ${feeFor(s, id, broke.a)} more` : ', as something else has to be paid before that'}. Offer what you have, or say that you cannot pay yet.` };
   if (real.length === 0) return { ok: false, why };
   return { ok: true, thought: plainWords(s, id, line(json.thought, 200)), actions: real };
 }

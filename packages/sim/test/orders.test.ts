@@ -112,3 +112,18 @@ test('the fees of the market come out of what is left over as well', () => {
     const a = t.first(t.rich), qty = a.type === 'take_offer' ? a.qty : 0; return [qty, coins - qty * 5 - (qty ? charge : 0)]; };
   expect(left(55, 0)).toEqual([7, 20]); expect(left(55, 1)).toEqual([6, 24]); expect(left(56, 1)).toEqual([7, 20]); expect(left(55, 5)).toEqual([6, 20]);
 });
+// The same coin, asked for by a law's effect, or by what happens after a sale, or on the way.
+test('whatever a law takes on the way to the market is counted, however it takes it', () => {
+  const levy = [{ do: 'transfer_coins' as const, from: 'actor' as const, to: 'treasury' as const, amount: 1 }], left = (coins: number, law: (r: WorldState['rules']) => WorldState['rules']): number => { const t = board('', 0, 0), b = Object.values(t.s.buildings)[0]!, cost = t.s.rules.buildings.healer!.cost; t.purse(t.rich, coins); t.s.creatures = {}; for (const c of Object.values(t.s.characters)) { c.driver = 'human'; c.plan = []; c.current = null; } t.s.buildings.b901 = { ...b, id: 'b901', kind: 'healer', ownerId: t.rich.id, pos: { x: 60, y: 60 }, site: { step: 0, has: { ...cost, plank: 0 } } as never };
+    t.s.rules = law(t.s.rules); t.s.offers.o905 = { id: 'o905', by: t.c.id, side: 'sell', item: 'plank', qty: 12, unitPrice: 5, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(t.s, { kind: 'offer', id: 'o905' }, 'plank', 12);
+    const plan = routinePlan(t.s, t.rich.id), had = t.rich.items.filter(k => k.item === 'plank').length; expect(plan[0]).toMatchObject({ type: 'take_offer', offerId: 'o905' }); for (let i = 0; i < 1500 && t.s.offers.o905?.qty === 12; i++) applyTick(t.s, i ? [] : [{ kind: 'plan', characterId: t.rich.id, actions: [plan[0]!] }]); expect(t.s.offers.o905?.qty ?? 0).toBeLessThan(12); void had; return t.rich.coins; };
+  expect(left(55, r => r)).toBe(20); expect(left(55, r => ({ ...r, actions: { ...r.actions, take_offer: { ...r.actions.take_offer, effects: [...r.actions.take_offer.effects, ...levy] } } }))).toBe(24);
+  expect(left(55, r => ({ ...r, triggers: [...r.triggers, { id: 'due', on: 'item_sold', when: true, effects: [{ ...levy[0]!, from: 'target' }] }] as never }))).toBe(24);
+  expect(left(120, r => ({ ...r, actions: { ...r.actions, move: { ...r.actions.move, effects: [...r.actions.move.effects, ...levy] } } }))).toBeGreaterThanOrEqual(20);
+});
+// Halden had twenty-six coins, owed twenty, and bought three fish: the house for the sick stood still for two days and a half.
+test('whoever owes the builder buys one meal and not three', () => {
+  const buys = (coins: number, site: boolean): number => { const t = board('', 0, 0), b = Object.values(t.s.buildings)[0]!, cost = t.s.rules.buildings.healer!.cost; t.rich.items = []; t.purse(t.rich, coins); t.rich.needs = { fed: 40, energy: 100, health: 100 }; for (const id in t.s.nodes) delete t.s.nodes[id]; if (site) t.s.buildings.b901 = { ...b, id: 'b901', kind: 'healer', ownerId: t.rich.id, pos: { x: 60, y: 60 }, site: { step: 0, has: { ...cost } } as never };
+    t.s.offers.o905 = { id: 'o905', by: t.c.id, side: 'sell', item: 'fish', qty: 6, unitPrice: 4, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(t.s, { kind: 'offer', id: 'o905' }, 'fish', 6); t.rich.driver = 'routine'; const a = t.first(t.rich); return a.type === 'take_offer' ? a.qty : 0; };
+  expect(buys(26, false)).toBe(3); expect(buys(26, true)).toBe(1); expect(buys(8, true)).toBe(1); expect(buys(90, true)).toBe(3);
+});

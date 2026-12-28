@@ -5,7 +5,7 @@ import { inSickbed, poorly, sickbedFor } from './sickbed';
 import { answer } from './shelter';
 import { FURNISH_PLANKS, PIECES, plainHome, sleepShare } from './furnish';
 import { CURES, HANDIER, HANDY, learnFarm, trained, UNTRAINED, learn, mendsWith } from './trades';
-import { clampNeed, emit, limitNote, note, relate, runEffects } from './effects';
+import { clampNeed, emit, limitNote, note, onlyTaught, relate, runEffects } from './effects';
 import { RULE_WORK, WorkLimit, evalCond, evalExpr, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, wearTool } from './inventory';
 import { officeWith, townSite } from './offices';
@@ -83,7 +83,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         note(c, 'picked_up');
         return 'reported';
       }
-      const n = s.nodes[a.targetId]!, rule = s.rules.nodes[n.kind]!, practise = (): void => (rule.skill === 'farming' ? learnFarm(s, ch) : learn(ch, rule.skill));
+      const n = s.nodes[a.targetId]!, rule = s.rules.nodes[n.kind]!, practise = (): void => { if (n.kind === 'field' && rule.skill === 'farming') learnFarm(s, ch); else if (!onlyTaught(s, rule.skill)) learn(ch, rule.skill); };
       if (n.tilled === 'grass') { n.tilled = 'dug'; dig(s, n.pos); practise(); note(c, 'plot_dug'); return 'reported'; }
       if (n.tilled === 'dug') { destroyItem(s, me, rule.item, 1); delete n.tilled; practise(); note(c, 'plot_sown', { item: rule.item }); return 'reported'; }
       const qty = Math.min(n.amount, (own(ch.skills, rule.skill) ?? 0) >= 10 ? 2 : 1);
@@ -114,8 +114,8 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       for (const [i, n] of Object.entries(r.in)) destroyItem(c.state, holderOf(ch), i, n);
       if (a.recipe.endsWith('_by_hand')) feel(ch, a.recipe);
       createItem(c.state, holderOf(ch), r.out, r.qty);
-      learn(ch, r.skill);
-      c.args = { item: r.out, qty: r.qty };
+      if (!onlyTaught(c.state, r.skill)) learn(ch, r.skill);
+      c.args = { item: r.out, qty: r.qty, recipe: a.recipe };
     },
   },
   build: {
@@ -153,9 +153,9 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       if ('siteId' in a) {
         const b = s.buildings[a.siteId]!;
         if (a.inviteId) { b.site!.builder = a.inviteId; note({ ...c, targetId: a.inviteId }, 'builder_invited', { kind: b.kind }); return 'reported'; }
-        const { brought, stepped, learned } = workOn(s, b, ch);
+        const { goods, brought, stepped, learned } = workOn(s, b, ch);
         for (const id of learned) note({ ...c, actorId: id, targetId: ch.id }, 'learned_building', {});
-        if (b.site!.step < SITE_STEPS) { note(c, 'site_worked', { kind: b.kind, step: b.site!.step, brought, stepped: stepped ? 1 : 0 }); return 'reported'; }
+        if (b.site!.step < SITE_STEPS) { note(c, 'site_worked', { kind: b.kind, step: b.site!.step, brought, stepped: stepped ? 1 : 0, goods: goods.join(' ') }); return 'reported'; }
         delete b.site;
         moveOn(Object.values(s.characters), b.kind, b.ownerId);
         const owner = own(s.characters, b.ownerId);
@@ -166,14 +166,14 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         // What everyone uses belongs to nobody, unless a town of the old kind has it otherwise.
         if (isNewLand(s) && isShared(b.kind)) b.ownerId = null;
         delete b.forTown;
-        c.targetId = b.id; c.args = { kind: b.kind };
+        c.targetId = b.id; c.args = { kind: b.kind, goods: goods.join(' ') };
         return;
       }
       if ('repairId' in a) {
         const b = s.buildings[a.repairId]!, have = (i: string): number => countItem(s, holderOf(ch), i);
-        destroyItem(s, holderOf(ch), mendsWith(s, b).sort((x, y) => have(y) - have(x))[0]!, 1);
+        const with_ = mendsWith(s, b).sort((x, y) => have(y) - have(x))[0]!; destroyItem(s, holderOf(ch), with_, 1);
         b.condition = Math.min(100, b.condition + REPAIR);
-        note(c, 'repaired', { kind: b.kind });
+        note(c, 'repaired', { kind: b.kind, goods: with_ });
         return 'reported';
       }
       if ('furnishId' in a) {

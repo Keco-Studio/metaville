@@ -1,5 +1,5 @@
 import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Action, type Building, type Character, type Id, type Law, type Offer, type Proposal, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { CURES, yieldOf, lacksFuel, stepTicks, builderOf, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
+import { CURES, yieldOf, lacksFuel, stepTicks, builderOf, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, wantsPiece, USEFUL_PIECES, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
 import { tried } from './sense';
 
@@ -56,7 +56,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
       me.job === 'hunter' && s.rules.actions.hunt.enabled && !Object.values(s.creatures).some(a => a.ownerId === null && fierceness(s, a) > 0) && 'No beast is left in the wild. A few come back each dawn: do something else until then.',
       sickbedFor(s, me) && s.rules.actions.sleep.enabled && 'The bed at the healing house is free and costs nothing: sleep, and it passes three times as fast.',
       home && `Home: your ${home.kind} ${home.id}, at x ${home.pos.x}, y ${home.pos.y}, ${far(home.pos)} tiles away. You stand at x ${me.pos.x}, y ${me.pos.y}.${furnished(home)}`,
-      (mine.length > 0 || fields.length > 0) && `You own ${[...mine.map(b => `${kindName(b.kind)} ${b.id}${b.condition < 60 ? ` (condition ${Math.round(b.condition)}, repair it)` : ''}`), ...fields.map(n => `${n.kind} ${n.id} (${n.amount} left${yieldOf(s, n) < 1 ? ', grows slowly: farming is learned beside a farmer' : ''})`)].slice(0, 12).join(', ')}.`,
+      (mine.length > 0 || fields.length > 0) && `You own ${[...mine.map(b => `${kindName(b.kind)} ${b.id}${b.condition < 60 ? ` (condition ${Math.round(b.condition)}, repair it)` : ''}`), ...fields.map(n => `${n.kind} ${n.id} (${n.tilled ? `not sown: gather it to ${n.tilled === 'grass' ? 'dig, then once more to ' : ''}sow 1 ${s.rules.nodes[n.kind]!.item}` : `${n.amount} left`}${!n.tilled && yieldOf(s, n) < 1 ? ', grows slowly: farming is learned beside a farmer' : ''})`)].slice(0, 12).join(', ')}.`,
       job && `You are hired by ${nameOf(s, job.to)} for ${job.coins} coins, paid when the work is done: {"type":"work_for","employerId":"${job.to}","wage":${job.coins}}`,
       unsold(s, me),
       heaped(s, me),
@@ -322,9 +322,9 @@ function properFood(s: WorldState, me: Character): string | false {
 
 /** For those with more coins than they need: something of their own to spend them on, which pays the carpenter. */
 function nicerHome(s: WorldState, me: Character): string | false {
-  const home = plainHome(s, me), have = countItem(s, holderOf(me), 'plank');
+  const home = wantsPiece(s, me), have = countItem(s, holderOf(me), 'plank');
   if (!home || !s.rules.actions.build.enabled || (me.coins < PLENTY && have < FURNISH_PLANKS)) return false;
-  const said = `You could furnish your home with ${FURNISH_PLANKS} planks: ${PIECES[home.comfort ?? 0]} would come next, and you would sleep faster and catch fewer colds.`;
+  const said = `You could furnish your home with ${FURNISH_PLANKS} planks: ${PIECES[home.comfort ?? 0]} would come next, ${(home.comfort ?? 0) < USEFUL_PIECES ? 'and you would sleep faster and catch fewer colds' : 'a fine thing to look at'}.`;
   if (have >= FURNISH_PLANKS) return `${said} You have them: {"type":"build","furnishId":"${home.id}"}`;
   const o = Object.values(s.offers).filter(x => x.side === 'sell' && x.item === 'plank' && x.by !== me.id).sort((a, b) => a.unitPrice - b.unitPrice)[0];
   return !!o && s.rules.actions.take_offer.enabled && `${said} ${nameOf(s, o.by)} sells planks for ${o.unitPrice}: {"type":"take_offer","offerId":"${o.id}","qty":${Math.min(o.qty, FURNISH_PLANKS - have)}}`;

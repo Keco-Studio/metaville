@@ -80,7 +80,7 @@ test('the last stones of a road already begun are paid for out of what the town 
 });
 test('a free town that lets somebody plan lays a road by itself, and pays for no more than lies there', () => {
   // Which day it is depends on how the town gets on. In some the last stones wait until there is money for them.
-  const s = createWorld(4, 11, 'wild'), told: string[] = []; for (let i = 0; i < 72_000 * 7 && !told.includes('road_finished'); i++) told.push(...applyTick(s, i === 3000 ? [{ kind: 'set_rules', rules: { ...s.rules, offices: OFFICE } }] : []).filter(e => e.type.startsWith('road_')).map(e => e.type));
+  const s = createWorld(4, 11, 'wild'), told: string[] = []; for (let i = 0; i < 72_000 * 11 && !told.includes('road_finished'); i++) told.push(...applyTick(s, i === 3000 ? [{ kind: 'set_rules', rules: { ...s.rules, offices: OFFICE } }] : []).filter(e => e.type.startsWith('road_')).map(e => e.type));
   expect(told.slice(0, 2)).toEqual(['road_begun', 'road_finished']); expect(s.roads!.laid.length).toBeGreaterThanOrEqual(5); expect(audit(s)).toEqual([]); expect(probe(s).findings).toEqual([]);
 }, 30_000);
 test('a stone works loose after many steps, and is laid again by somebody who is paid for it', () => {

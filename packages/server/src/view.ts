@@ -25,7 +25,8 @@ const feeling = (n: number): string => (n >= 30 ? 'a friend' : n >= 8 ? 'liked' 
 /** What they mean to do next. The same thing several times over is said once. */
 function intentions(s: WorldState, c: Character): string[] {
   const all: { aim: string; stone: boolean; n: number }[] = [];
-  for (const a of c.plan) { const aim = describe(s, a, c.id)[0], last = all.at(-1); if (last?.aim === aim) last.n++; else all.push({ aim, stone: a.type === 'build' && 'pave' in a, n: 1 }); }
+  const at = (a: Action | undefined): string => (a?.type === 'gather' ? a.targetId : ''), gone = [at(c.current?.action)];
+  for (const a of c.plan) { const to = at(a), aim = describe(s, a, c.id, to ? gone.filter(x => x === to).length : 0)[0], last = all.at(-1); if (last?.aim === aim) last.n++; else all.push({ aim, stone: a.type === 'build' && 'pave' in a, n: 1 }); gone.push(to); }
   return all.map(({ aim, stone, n }) => (n === 1 ? aim : stone ? `lay ${n} stones for the road` : `${aim} ${n === 2 ? 'twice' : `${n} times`}`));
 }
 
@@ -65,7 +66,7 @@ export function doing(s: WorldState, c: Character): string {
 /** What people speak of one by one. */
 const COUNTED = new Set(['meal', 'tool', 'plank']);
 /** The same action as an aim ("buy bread") and as something under way ("buying bread"). */
-function describe(s: WorldState, a: Action, by?: string): [aim: string, now: string] {
+function describe(s: WorldState, a: Action, by?: string, /** How often they go to the same place before that. */ before = 0): [aim: string, now: string] {
   const item = (id: string | undefined): string => (own(s.rules.items, id)?.name ?? 'something').toLowerCase();
   const some = (id: string | undefined, qty: number): string => (id && COUNTED.has(id) ? (qty === 1 ? `a ${item(id)}` : `${item(id)}s`) : item(id));
   const who = (id: string): string => own(s.characters, id)?.name ?? 'someone';
@@ -73,7 +74,8 @@ function describe(s: WorldState, a: Action, by?: string): [aim: string, now: str
     case 'move': { const c = own(s.characters, by), to = c ? whereto(s, c, a.to) : ''; return [to ? `walk${to}` : 'go somewhere', `walking${to}`]; }
     case 'gather': {
       const n = own(s.nodes, a.targetId), x = n ? item(own(s.rules.nodes, n.kind)?.item) : 'things left on the ground';
-      return [`gather ${x}`, `gathering ${x}`];
+      const stage = n?.tilled ? (n.tilled === 'grass' ? 0 : 1) + before : 2;
+      return stage === 0 ? ['dig over their plot', 'digging over their plot'] : stage === 1 ? [`sow ${x}`, `sowing ${x}`] : [`gather ${x}`, `gathering ${x}`];
     }
     case 'craft': { const r = own(s.rules.recipes, a.recipe), x = some(r?.out, r?.qty ?? 1); return [`make ${x}`, `making ${x}`]; }
     case 'build': return 'pave' in a ? ['lay a road', 'laying a road'] : 'roadTo' in a ? ['mark out a road', 'marking out a road'] : 'repairId' in a ? ['repair a building', 'repairing a building'] : 'furnishId' in a ? ['furnish their home', 'furnishing their home'] : 'area' in a ? [`mark out ground for ${AREA_NAMES[a.area]}`, `marking out ground for ${AREA_NAMES[a.area]}`] : ['build', 'building'];

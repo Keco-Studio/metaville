@@ -3,7 +3,7 @@ import { clampNeed, emit, note } from './effects';
 import { RULE_WORK, num, type RuleContext } from './expr';
 import { countItem, destroyItem, moveItem, newId, type Holder } from './inventory';
 import { closeOffer, closeProposal } from './market';
-import { homeCold } from './furnish';
+import { LASTS, PIECES, homeCold } from './furnish';
 import { burnOut, chill, stoke } from './hearth';
 import { breed } from './beasts';
 import { growthFactor } from './nature';
@@ -87,7 +87,7 @@ function dawn(s: WorldState, events: WorldEvent[]): void {
     delete s.piles[p.id];
   }
   for (const ch of Object.values(s.characters)) if (ch.status === 'collapsed') revive(s, events, ch);
-  if (isNewLand(s)) remember(s);
+  if (isNewLand(s)) { wearOut(s, events); remember(s); }
   catchColds(s, events);
   burnOut(s);
   emit(context(s, events), 'day_start', { day: dayOf(s.tick) });
@@ -96,6 +96,10 @@ function dawn(s: WorldState, events: WorldEvent[]): void {
 
 /** How much of the usual risk of a cold is left under a roof of straw, and how much of one thing is more than anyone can use. */
 const HUT_COLD = 0.5, TOO_MUCH = 8;
+/** Chairs, shelves and clocks do not last for ever. The more somebody has, the more often one of them gives out. */
+function wearOut(s: WorldState, events: WorldEvent[]): void {
+  for (const b of Object.values(s.buildings)) if (b.comfort && next(s.rng) * LASTS < b.comfort) { b.comfort--; note(context(s, events, b.ownerId ?? undefined), 'furniture_broke', { thing: PIECES[b.comfort]! }); }
+}
 /** What the last day was like, for those who might do something about it. */
 function remember(s: WorldState): void {
   const wet = isWet(s), market = has(s, 'market'), healer = has(s, 'healer');

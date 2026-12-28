@@ -48,16 +48,16 @@ export function siteRefusal(s: WorldState, b: Building, by: Character): 'no_item
 export const canWorkOn = (s: WorldState, b: Building, by: Character): boolean => siteRefusal(s, b, by) === null;
 
 /** Puts down what they carry for it, and does the next step if there is enough and they know how. Says who learned to build by it. */
-export function workOn(s: WorldState, b: Building, by: Character): { brought: number; stepped: boolean; learned: Id[] } {
-  let brought = 0;
+export function workOn(s: WorldState, b: Building, by: Character): { /** What they put down. */ goods: string[]; brought: number; stepped: boolean; learned: Id[] } {
+  let brought = 0; const goods: string[] = [];
   for (const [i, n] of missing(s, b)) {
     const qty = Math.min(n, countItem(s, holderOf(by), i));
     if (qty === 0) continue;
-    destroyItem(s, holderOf(by), i, qty); b.site!.has[i] = (own(b.site!.has, i) ?? 0) + qty; brought += qty;
+    destroyItem(s, holderOf(by), i, qty); b.site!.has[i] = (own(b.site!.has, i) ?? 0) + qty; brought += qty; goods.push(i);
   }
   if (brought > 0 && !b.site!.hands?.includes(by.id)) (b.site!.hands ??= []).push(by.id);
   const payer = paysFor(s, b, by), wage = fee(s), learned: Id[] = [];
-  if (!ready(s, b) || !mayRaise(by) || (payer && purseOf(s, payer) < wage)) return { brought, stepped: false, learned };
+  if (!ready(s, b) || !mayRaise(by) || (payer && purseOf(s, payer) < wage)) return { goods, brought, stepped: false, learned };
   if (payer) moveCoins(s, payer === 'town' ? { kind: 'treasury' } : holderOf(payer), holderOf(by), wage);
   b.site!.step++; by.built = (by.built ?? 0) + 1;
   // Whoever is building it or brought something for it, and stays to lend a hand, learns by that. Passing by teaches nothing.
@@ -66,7 +66,7 @@ export function workOn(s: WorldState, b: Building, by: Character): { brought: nu
     p.skills.building = clampNeed((own(p.skills, 'building') ?? 0) + 1);
     if (isBuilder(p)) learned.push(p.id);
   }
-  return { brought, stepped: true, learned };
+  return { goods, brought, stepped: true, learned };
 }
 
 /** What is left of the hut when its owner has a house: some of the wood, for whoever wants it. */

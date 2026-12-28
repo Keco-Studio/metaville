@@ -127,6 +127,20 @@ export function room(kind: string, w: number, h: number, seed: number, trade?: s
       slab(s, to, W - 8, 6, 38, 7, 30, 2, P.wood);
       for (let n = 0; n < 9; n++) { const high = 9 + (n * 5) % 4; slab(s, to, W - 7, 7 + n * 3, 40, 5, 2, high, [P.red, P.blue, P.gold, P.green, P.violet][(n * 3) % 5]!); }
     }
+    if (comfort > 3) {
+      // A painting over the hearth: hills, a sun and the water, in a gold frame.
+      const px = W * 0.42 + 1, pz = 44; slab(s, to, px, 0, pz, 25, 1, 17, P.gold);
+      for (let i = 2; i < 23; i++) for (let z = 2; z < 15; z++) { const [X, Y] = to(px + i, 1, pz + z), hill = 6 + Math.sin(i / 3.4 + seed) * 2.4; s.px(X, Y, z < 4 ? P.blue[3]! : z < hill ? P.green[2 + ((i + z) & 1)]! : (i - 17) ** 2 + (z - 11) ** 2 < 5 ? P.gold[4]! : P.teal[4]!); }
+    }
+    if (comfort > 4) {
+      // A tall clock between the hearth and the shelf.
+      const kx = W * 0.42 + 35; slab(s, to, kx, 0, 0, 13, 8, 5, P.wood); slab(s, to, kx + 1, 0, 5, 11, 7, 24, P.wood); slab(s, to, kx, 0, 29, 13, 8, 13, P.wood);
+      const [X, Y] = to(kx + 6, 8, 36); s.ball(X, Y, 4, 5, P.plaster, 0.95); s.rect(X, Y - 3, 1, 4, P.iron[0]!); s.rect(X, Y, 3, 1, P.iron[0]!); for (let z = 9; z < 26; z++) { const [a, b] = to(kx + 6, 7, z); s.px(a, b, z < 13 ? P.gold[4]! : P.gold[2]!); }
+    }
+    if (comfort > 5) {
+      // A little tree in a pot, by the side wall.
+      const [X, Y] = to(9, D * 0.8, 0); s.rect(X - 1, Y - 20, 2, 12, P.wood[2]!); s.ball(X, Y - 5, 7, 6, P.red, 0.6); s.rect(X - 7, Y - 10, 14, 3, P.red[3]!); s.ball(X, Y - 26, 10, 9, P.green, 0.8); s.ball(X - 4, Y - 33, 6, 6, P.green, 0.9); for (const [a, b] of [[-6, -24], [3, -29], [6, -23], [-2, -35]] as const) s.rect(X + a, Y + b, 2, 2, P.gold[4]!);
+    }
     out.work = to(W * 0.12 + 13, D * 0.34 + 12, 18);
   } else if (roomy) {
     if (kind === 'inn') {

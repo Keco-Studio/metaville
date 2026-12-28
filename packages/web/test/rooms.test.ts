@@ -65,3 +65,6 @@ test('a hut without wood has no flame before it, open or shut', () => {
   expect(same(building('hut', 4, 3, 1).sprite, building('hut', 4, 3, 1, undefined, 'summer', undefined, false).sprite)).toBe(false); expect(same(building('house', 6, 4, 1).sprite, building('house', 6, 4, 1, undefined, 'summer', undefined, false).sprite)).toBe(true);
   for (const kind of ['hut', 'house']) expect(same(room(kind, 6, 4, 1).sprite, room(kind, 6, 4, 1, undefined, false, false, 0, false).sprite), kind).toBe(false);
 });
+test('each finer piece can be seen in the room', () => {
+  const drawn = (comfort: number): string => JSON.stringify([...room('house', 4, 3, 1, undefined, false, false, comfort).sprite.d]); const all = [3, 4, 5, 6].map(drawn); expect(new Set(all).size).toBe(4);
+});

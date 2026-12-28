@@ -38,7 +38,7 @@ test('goods that only go to and fro between two people are noticed, and honest d
   const found = await look(loop); expect(found).toEqual([expect.objectContaining({ id: 'to_and_fro', principle: 'causality' })]); expect(found[0]!.evidence).toMatch(/stone.*4 times/);
   expect(await look(loop.slice(0, 3))).toEqual([]); expect(await look([sale(100, 'x'), sale(300, 'x'), sale(500, 'x'), sale(700, 'x')])).toEqual([]);
   // Something was made in between, the price had changed, or much time had gone by.
-  expect(await look([...loop.slice(0, 2), [400, 'item_crafted', 'x', null, { item: 'tool', qty: 1 }], ...loop.slice(2)])).toEqual([]); expect(await look([sale(100, 'x'), sale(300, 'y'), sale(500, 'x', 5), sale(700, 'y', 5)])).toEqual([]);
+  expect(await look([...loop.slice(0, 2), [400, 'item_crafted', 'x', null, { item: 'tool', qty: 1, recipe: 'tool_by_hand' }], ...loop.slice(2)])).toEqual([]); expect(await look([sale(100, 'x'), sale(300, 'y'), sale(500, 'x', 5), sale(700, 'y', 5)])).toEqual([]);
   expect(await look([sale(100, 'x'), sale(300, 'y'), sale(9000, 'x'), sale(9200, 'y')])).toEqual([]);
 });
 test('a loop that goes on over the morning is noticed, once, and a meal in between is no use of a stone', async () => {
@@ -48,4 +48,10 @@ test('a loop that goes on over the morning is noticed, once, and a meal in betwe
   const found = history.audits(3).map(h => h.findings.length); expect(found).toEqual([0, 1, 0]); expect(history.audits(3)[1]!.findings[0]).toMatchObject({ live: true, evidence: expect.stringContaining('5 times') });
   // One uninterrupted run is told once, also if a morning lies in the middle of it.
   for (const [i, t] of [161_000, 161_200, 161_400, 161_600].entries()) sale(t + 72_000, i % 2 ? y : x); s.tick = 234_000; a.onTick(s, []); await settle(); sale(234_100, x); s.tick = 306_000; a.onTick(s, []); await settle(); expect(history.audits(2).map(h => h.findings.length)).toEqual([1, 0]);
+});
+test('only what was really used up breaks a run: a stew of meat uses no fish, and work without new materials uses none', async () => {
+  const look = async (type: string, data: object, item = 'fish'): Promise<number> => { const { history } = open(), s = createWorld(1, 11), a = new Auditor({ history, probe: async () => ({ tried: 3, skipped: [], findings: [] }) }), [x, y] = Object.keys(s.characters) as [string, string];
+    for (const [i, by] of [x, y, null, x, y].entries()) { s.tick = 17_000 + i * 100; a.onTick(s, [(by ? { tick: s.tick, type: 'item_sold', actorId: by, targetId: by === x ? y : x, data: { item, qty: 1, unitPrice: 3 } } : { tick: s.tick, type, actorId: x, data }) as never]); } s.tick = 18_000; a.onTick(s, []); await settle(); return history.audits(1)[0]!.findings.length; };
+  expect(await look('item_crafted', { item: 'meal', qty: 2, recipe: 'stew' })).toBe(1); expect(await look('item_crafted', { item: 'meal', qty: 1, recipe: 'meal' })).toBe(0);
+  expect(await look('site_worked', { kind: 'mill', step: 2, brought: 0, stepped: 1, goods: '' }, 'stone')).toBe(1); expect(await look('site_worked', { kind: 'mill', step: 2, brought: 3, stepped: 1, goods: 'plank' }, 'stone')).toBe(1); expect(await look('site_worked', { kind: 'mill', step: 2, brought: 3, stepped: 1, goods: 'plank stone' }, 'stone')).toBe(0);
 });

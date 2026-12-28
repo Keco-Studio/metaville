@@ -44,7 +44,8 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
   const bag = [...new Set(c.items.map(k => k.item))];
   for (const n of nearby(s.nodes)) {
     const i = s.rules.nodes[n.kind]!.item;
-    add('here', 'Gather ' + itemName(i) + ' · ' + n.amount + ' left · ' + far(n.pos) + ' tiles', { type: 'gather', targetId: n.id });
+    if (n.tilled) add('here', n.tilled === 'grass' ? `Dig over the ground for a field · ${far(n.pos)} tiles` : `Sow ${itemName(i)} · uses 1 · ${far(n.pos)} tiles`, { type: 'gather', targetId: n.id });
+    else add('here', 'Gather ' + itemName(i) + ' · ' + n.amount + ' left · ' + far(n.pos) + ' tiles', { type: 'gather', targetId: n.id });
   }
   for (const p of nearby(s.piles)) add('here', 'Pick up ' + p.items.map(k => k.qty + ' ' + itemName(k.item)).join(', '), { type: 'gather', targetId: p.id });
   for (const a of nearby(s.creatures)) if (!a.ownerId) { const k = s.rules.species[a.species]!; add('here', (k.fierce ? 'Hunt the ' : 'Befriend ') + k.name, { type: k.fierce ? 'hunt' : 'befriend', targetId: a.id }); }

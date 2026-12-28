@@ -11,13 +11,12 @@ const HOUR = 6;
 /** The same thing sold back and forth this often, each time within an hour, does nobody any good. */
 const TO_AND_FRO = 4;
 type Pass = { item: string; between: [string, string]; by: string; at: number; price: number; times: number; /** Already told to the owner. */ told: boolean };
-/** What was put to use by this, as far as the event says. */
+/** What was put to use by this, as the event says. */
 function used(s: WorldState, e: WorldEvent): string[] {
-  const building = own(s.rules.buildings, String(e.data.kind)), all = Object.keys(building?.cost ?? {});
   switch (e.type) {
-    case 'item_crafted': return Object.values(s.rules.recipes).filter(r => r.out === e.data.item).flatMap(r => Object.keys(r.in));
+    case 'item_crafted': return Object.keys(own(s.rules.recipes, String(e.data.recipe))?.in ?? {});
     case 'item_eaten': case 'plot_sown': return [String(e.data.item)];
-    case 'site_worked': case 'building_built': case 'repaired': return all;
+    case 'site_worked': case 'building_built': case 'repaired': return String(e.data.goods ?? '').split(' ');
     case 'furnished': return ['plank'];
     case 'road_finished': return ['stone'];
     default: return [];
