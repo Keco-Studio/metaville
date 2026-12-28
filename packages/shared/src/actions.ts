@@ -45,12 +45,12 @@ export const ActionSchema = z.union([
   z.strictObject({ type: z.literal('petition'), area: use, stance: z.enum(['for', 'against']), text }),
   /** What they think of the road being laid. */
   z.strictObject({ type: z.literal('petition'), road: z.literal(true), stance: z.enum(['for', 'against']), text }),
-  z.strictObject({ type: z.literal('wait'), ticks: z.number().int().min(1).max(3000) }),
+  z.strictObject({ type: z.literal('wait'), ticks: z.number().int().min(1).max(3000), /** Behind this counter meanwhile, to sell what is there. */ shopId: id.optional() }),
 ]);
 export type Action = z.infer<typeof ActionSchema>;
 
 export type ActionError =
-  | 'not_enabled' | 'not_allowed' | 'unreachable' | 'bad_target' | 'no_item' | 'no_coins' | 'no_tool' | 'empty' | 'asleep' | 'invalid' | 'blocks_way' | 'no_reason' | 'busy' | 'planned';
+  | 'not_enabled' | 'not_allowed' | 'unreachable' | 'bad_target' | 'no_item' | 'no_coins' | 'no_tool' | 'empty' | 'asleep' | 'invalid' | 'blocks_way' | 'no_reason' | 'busy' | 'planned' | 'closed';
 
 export const MAX_PLAN = 5;
 

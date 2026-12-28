@@ -41,7 +41,7 @@ test('a night in the rain in a hut is remembered, and goods that cannot be sold 
   expect(c.troubles).toMatchObject({ rough_night: 1, wet_night: 1, unsold: 1 });
 });
 let later: WorldState;
-beforeAll(() => { later = createWorld(1, 11, 'wild'); run(later, 72000 * 5); }, 120000);
+beforeAll(() => { later = createWorld(1, 11, 'wild'); run(later, 72000 * 6); }, 120000);
 test('left to themselves they farm, live, and build what they had reasons for', () => {
   const s = later, plots = Object.values(s.nodes).filter(n => n.kind === 'field');
   expect(audit(s)).toEqual([]); expect(plots.filter(n => !n.tilled).length).toBeGreaterThan(plots.length / 2);

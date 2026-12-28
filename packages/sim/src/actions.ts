@@ -10,6 +10,7 @@ import { clampNeed, emit, limitNote, note, onlyTaught, relate, runEffects } from
 import { RULE_WORK, WorkLimit, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, wearTool } from './inventory';
 import { officeWith, townSite } from './offices';
+import { keeperOf } from './shops';
 import { SITE_STEPS, forAll, isBuilder, isShared, pullDown, siteRefusal, workOn } from './sites';
 import { causeFor, feel, has, isNewLand } from './needs';
 import { AVOID_TICKS, avoidKey, buildingReach, frontReach, holderOf, inFront, isWhole, personReach, usable, type ActionKind } from './kinds';
@@ -252,7 +253,16 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       c.args = { text, ...(idle ? { smalltalk: 1 } : {}) };
     },
   },
-  wait: { check: (_s, _ch, a) => (isWhole(a.ticks) ? null : 'invalid'), finish: () => {} },
+  wait: {
+    reach: (s, _ch, a) => (a.shopId ? frontReach(s, a.shopId) : null),
+    check: (s, ch, a) => {
+      if (!isWhole(a.ticks)) return 'invalid'; if (!a.shopId) return null;
+      const b = own(s.buildings, a.shopId), by = b && keeperOf(s, b);
+      return !b || !usable(s, b) || !isNewLand(s) ? 'bad_target' : b.kind !== 'market' && b.ownerId !== ch.id ? 'not_allowed' : by && by !== ch ? 'busy' : null;
+    },
+    // By habit they do something else for a while, so that others get a turn.
+    finish: (c, ch, a) => { if (a.shopId && ch.driver === 'routine') ch.avoid[avoidKey(a)] = c.state.tick + 2 * AVOID_TICKS; },
+  },
   trade, post_offer: postOffer, take_offer: takeOffer, work_for: workFor, befriend, hunt, petition,
 };
 

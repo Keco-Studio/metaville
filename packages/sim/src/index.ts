@@ -38,3 +38,4 @@ export * from './sickbed';
 export { greet, isWet, shelterOf, stillSo } from './shelter';
 export { idleRooms, isIdle, worthOf } from './rooms';
 export { gainFrom } from './foresee';
+export { holdStill, isOpen, keeperOf, keeps, shareOf, shopFor, shopFronts, shopOf, unkept } from './shops';

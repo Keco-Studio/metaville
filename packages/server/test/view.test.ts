@@ -1,6 +1,6 @@
 import { createItem, createWorld, footprint } from '@metaville/sim';
 import { expect, test } from 'vitest';
-import { characterView } from '../src/view';
+import { doing, placesOf, characterView } from '../src/view';
 
 test('the page is told who sleeps indoors, and who has a cold', () => {
   const s = createWorld(1, 10), c = Object.values(s.characters)[0]!, home = s.buildings[c.homeId!]!, r = footprint(s.rules, home);
@@ -73,4 +73,9 @@ test('taking back an offer is not called buying', () => {
 test('whoever is played by a person is not said to think while they stand still', () => {
   const s = createWorld(1, 10), c = Object.values(s.characters)[0]!; c.current = null; c.plan = []; expect(characterView(s, c).doing).toBe('thinking');
   c.driver = 'human'; expect(characterView(s, c).doing).toBe('looking around');
+});
+test('a building shows what is for sale in it and whether anybody is there to sell it', () => {
+  const s = createWorld(7, 11, 'wild'), a = Object.values(s.characters)[0]!, hut = Object.values(s.buildings)[0]!; s.buildings.b900 = { ...hut, id: 'b900', kind: 'market', ownerId: null, pos: { x: 50, y: 50 } }; const sale = () => placesOf(s).find(b => b.id === 'b900')!.sale;
+  expect(sale()).toBeUndefined(); s.offers.o900 = { id: 'o900', by: a.id, side: 'sell', item: 'fish', qty: 2, unitPrice: 3, items: [], coins: 0, postedTick: 0, expiresTick: 9e9, shop: 'b900' }; a.pos = { x: 10, y: 10 }; expect(sale()).toEqual({ wares: 'fish', open: false });
+  a.pos = { x: 49, y: 50 }; a.current = { action: { type: 'wait', ticks: 900, shopId: 'b900' }, path: [], phase: 'doing', ticksLeft: 900, repaths: 0 }; expect(sale()).toEqual({ wares: 'fish', open: true }); expect(doing(s, a)).toBe('keeping the market stall');
 });

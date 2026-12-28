@@ -9,7 +9,7 @@ import { apples, boulder, bridge, bush, cat, chicken, cobbles, creature, fishing
 import { inventedCreature, inventedPlant } from './art/invented';
 import { controlFeather, outfit, person, sleeper, type Outfit, type Pose, type View } from './art/people';
 import { bite, flames, good, millstone, parcel, room, wares, type Part, type Room } from './art/rooms';
-import { signOf, type Sign } from './art/signs';
+import { saleSign, signOf, type Sign } from './art/signs';
 import { P, hash, seedOf, type Halo, type Sprite } from './art/pixels';
 import { seasoned } from './art/season';
 import { FALL, fallOf, fallSheet, paintMark, splash } from './weather';
@@ -60,6 +60,7 @@ export class Pictures {
   }
   drop(key: string): void { if (this.textures.exists(key)) this.textures.remove(key); }
 
+  saleSign(open: boolean): string { return this.make(`sale-${open}`, () => saleSign(open)); }
   sign(kind: Sign, f: number): string { return this.make(`sign-${kind}-${f}`, () => signOf(kind, f)); }
   feather(): string { return this.make('control-feather', controlFeather); }
   chunk(key: string, data: () => Uint8ClampedArray): string { return this.raw(key + this.suffix, CHUNK, CHUNK, data); }

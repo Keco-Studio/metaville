@@ -88,6 +88,8 @@ export type Offer = {
   items: Stack[]; coins: number; postedTick: number; expiresTick: number;
   /** How many have gone already. */
   sold?: number;
+  /** The building it is sold in. Older offers are at the market. */
+  shop?: Id;
 };
 export type Bundle = { item: string | null; qty: number; coins: number };
 export type Proposal = {

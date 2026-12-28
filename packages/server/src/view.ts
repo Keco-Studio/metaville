@@ -1,7 +1,7 @@
 import type { MemoryStore } from '@metaville/minds';
 import { pastime, whereto } from './pastime';
-import { countItem, distance, footprint, holderOf, inSickbed, jobSite, shelterOf, sickbed, tile, WORK_TICKS } from '@metaville/sim';
-import { AREA_NAMES, own, type Action, type Character, type CharacterView, type Detail, type WorldState } from '@metaville/shared';
+import { countItem, distance, footprint, holderOf, inSickbed, jobSite, shelterOf, shopFronts, sickbed, tile, WORK_TICKS } from '@metaville/sim';
+import { AREA_NAMES, own, type Action, type Character, type CharacterView, type Detail, type Place, type WorldState } from '@metaville/shared';
 
 export function characterView(s: WorldState, c: Character): CharacterView {
   const home = inSickbed(s, c) ? sickbed(s) : c.status === 'asleep' && !c.lodged ? own(s.buildings, c.homeId) : undefined, a = c.status === 'awake' && c.current?.phase === 'doing' ? c.current.action : undefined;
@@ -56,7 +56,7 @@ export function doing(s: WorldState, c: Character): string {
   if (a.type === 'work_for' && a.employerId !== 'treasury' && c.current.phase === 'doing') {
     const boss = own(s.characters, a.employerId)?.name ?? 'someone', site = jobSite(s, c, a.employerId);
     if (!site) return `asking ${boss} for work`;
-    return `${'node' in site ? describe(s, { type: 'gather', targetId: site.node.id })[1] : describe(s, { type: 'craft', recipe: site.recipe, targetId: site.building.id })[1]} for ${boss}`;
+    return `${'node' in site ? describe(s, { type: 'gather', targetId: site.node.id })[1] : site.recipe === null ? 'selling' : describe(s, { type: 'craft', recipe: site.recipe, targetId: site.building.id })[1]} for ${boss}`;
   }
   // Nobody and nothing is there: they stroll.
   if (a.type === 'move' && c.driver !== 'human' && c.plan[0]?.type === 'wait' && !whereto(s, c, a.to)) return 'out for a walk';
@@ -95,6 +95,9 @@ function describe(s: WorldState, a: Action, by?: string, /** How often they go t
     case 'befriend': return ['befriend a creature', 'befriending a creature'];
     case 'hunt': { const x = `hunt a ${(own(s.rules.species, own(s.creatures, a.targetId)?.species)?.name ?? 'beast').toLowerCase()}`; return [x, x.replace('hunt', 'hunting')]; }
     case 'petition': { const whom = 'choiceId' in a ? `${who(a.choiceId)} as ${own(s.rules.offices, a.officeId)?.name ?? 'leader'}` : ''; return whom ? [`speak for ${whom}`, `speaking for ${whom}`] : 'area' in a ? [`speak ${a.stance} the ground for ${AREA_NAMES[a.area]}`, `speaking ${a.stance} the ground for ${AREA_NAMES[a.area]}`] : 'road' in a ? [`speak ${a.stance} the road`, `speaking ${a.stance} the road`] : ['petition', 'petitioning']; }
-    case 'wait': return ['rest', 'resting'];
+    case 'wait': { const b = own(s.buildings, a.shopId ?? null); return !b ? ['rest', 'resting'] : b.kind === 'market' ? ['keep the market stall', 'keeping the market stall'] : ['mind the shop', 'minding the shop']; }
   }
 }
+
+/** The buildings, with what is for sale in them. */
+export const placesOf = (s: WorldState): Place[] => { const fronts = shopFronts(s); return Object.values(s.buildings).map(b => { const sale = own(fronts, b.id); return sale ? { ...b, sale } : b; }); };

@@ -2,6 +2,8 @@ import { ActionSchema, type Action } from './actions';
 import { z } from 'zod';
 import type { Disaster, Law, Season, Weather } from './laws';
 import type { Look } from './rules';
+/** A building as it is shown: what it has for sale, and whether somebody is there to sell it. */
+export type Place = Building & { sale?: { wares: string; open: boolean } };
 import type { AreaUse, Building, Character, Creature, Id, Pile, ResourceNode, Terrain, WorldEvent } from './world';
 
 /** What everyone can see of a character. */
@@ -53,7 +55,7 @@ export type ServerMessage =
     season: Season;
     /** Disasters of the last day, whose traces can still be seen. */
     scars: { kind: Disaster['kind']; tick: number }[];
-    buildings: Building[]; nodes: ResourceNode[]; characters: CharacterView[]; creatures: Creature[]; piles: Pile[]; road?: RoadView; events: WorldEvent[];
+    buildings: Place[]; nodes: ResourceNode[]; characters: CharacterView[]; creatures: Creature[]; piles: Pile[]; road?: RoadView; events: WorldEvent[];
   }
   /** Those that changed since the last frame. */
   | { t: 'frame'; tick: number; characters: CharacterView[]; creatures: Creature[] }
@@ -62,7 +64,7 @@ export type ServerMessage =
   /** Something they said or thought is not to be shown any more. */
   | { t: 'hidden'; id: Id; tick: number; what: 'talked' | 'petitioned' | 'thought' }
   /** Full lists, at most once a second. */
-  | { t: 'things'; nodes: ResourceNode[]; buildings: Building[]; piles: Pile[]; road?: RoadView }
+  | { t: 'things'; nodes: ResourceNode[]; buildings: Place[]; piles: Pile[]; road?: RoadView }
   | { t: 'events'; events: WorldEvent[] }
   /** On connecting, and when any of it changes. */
   | { t: 'laws'; laws: Law[]; weather: Weather; season: Season; disasters: Disaster[]; /** Who decides for the town, and how many want whom. */ offices?: { name: string; holders: Id[]; until: number; votes: [Id, number][] }[]; /** Ground set aside, and how many speak against it. */ areas?: AreaView[] }

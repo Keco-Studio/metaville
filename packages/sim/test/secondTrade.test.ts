@@ -1,6 +1,7 @@
 import { applyTick, countItem, createItem, createWorld, destroyItem, routinePlan } from '../src/index';
 import type { Character } from '@metaville/shared';
 import { expect, test } from 'vitest';
+import { atStall } from './helpers';
 
 /** A forager with nothing to do of their own, a market, and a woodcutter who asks this much for plenty of wood. */
 function dear(price: number, coins: number, land: 'wild' | 'settled' = 'wild') {
@@ -8,7 +9,7 @@ function dear(price: number, coins: number, land: 'wild' | 'settled' = 'wild') {
   for (const x of all) { x.items = []; x.driver = 'human'; x.plan = []; x.current = null; x.needs = { fed: 100, energy: 100, health: 100 }; } s.offers = {}; for (const id in s.nodes) if (s.nodes[id]!.ownerId === c.id) delete s.nodes[id];
   if (land === 'wild') s.buildings.b900 = { ...Object.values(s.buildings)[0]!, id: 'b900', kind: 'market', ownerId: null, pos: { x: 47, y: 47 }, condition: 100 }; for (const x of Object.values(s.buildings)) x.condition = 100;
   s.ledger.coins += coins - c.coins; c.coins = coins; createItem(s, { kind: 'character', id: c.id }, 'tool', 1); createItem(s, { kind: 'character', id: c.id }, 'wood', 1); c.driver = 'routine'; c.job = 'idler';
-  s.offers.o900 = { id: 'o900', by: b.id, side: 'sell', item: 'wood', qty: 12, unitPrice: price, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(s, { kind: 'offer', id: 'o900' }, 'wood', 12); s.sales = [1, 2, 3].map(() => ({ tick: s.tick - 10, item: 'wood', qty: 2, unitPrice: price })) as never;
+  s.offers.o900 = { id: 'o900', by: b.id, side: 'sell', item: 'wood', qty: 12, unitPrice: price, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(s, { kind: 'offer', id: 'o900' }, 'wood', 12); s.sales = [1, 2, 3].map(() => ({ tick: s.tick - 10, item: 'wood', qty: 2, unitPrice: price })) as never; if (land === 'wild') atStall(s, b.id);
   return { s, c, all, goes: () => { const a = routinePlan(s, c.id)[0]!; return a.type === 'gather' && s.nodes[a.targetId]!.kind === 'tree'; } };
 }
 // Wood went from 3 coins to 10, the woodcutter had 465, and those with 15 stood beside the trees.

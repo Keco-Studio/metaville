@@ -10,7 +10,7 @@ import { Director } from './director';
 import type { WorldLoop } from './loop';
 import type { Store } from './store';
 import { MemoryBook } from './mindStore';
-import { characterView, detailOf } from './view';
+import { characterView, detailOf, placesOf } from './view';
 
 const MAX_MESSAGE = 1024;
 const MAX_BEHIND = 1024 * 1024;
@@ -89,7 +89,7 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
   };
 
   const tellThings = (): void => {
-    const now = JSON.stringify({ t: 'things', nodes: Object.values(s.nodes), buildings: Object.values(s.buildings), piles: Object.values(s.piles), ...roadOf(s) } satisfies ServerMessage);
+    const now = JSON.stringify({ t: 'things', nodes: Object.values(s.nodes), buildings: placesOf(s), piles: Object.values(s.piles), ...roadOf(s) } satisfies ServerMessage);
     if (now !== things) { things = now; allText(now); }
   };
 
@@ -195,7 +195,7 @@ function wholeWorld(s: WorldState, store: Store): ServerMessage {
   return {
     t: 'world', world: store.worldId(), tick: s.tick, width: s.width, height: s.height, terrain: s.terrain, sizes, looks: { nodes: looksOf(s.rules.nodes), species: looksOf(s.rules.species) },
     season: s.season, scars: store.since(s.tick - TICKS_PER_DAY, ['disaster_struck']).map(e => ({ kind: e.data.disaster as Disaster['kind'], tick: e.tick })),
-    buildings: Object.values(s.buildings), nodes: Object.values(s.nodes), piles: Object.values(s.piles), ...roadOf(s),
+    buildings: placesOf(s), nodes: Object.values(s.nodes), piles: Object.values(s.piles), ...roadOf(s),
     characters: Object.values(s.characters).map(c => characterView(s, c)), creatures: Object.values(s.creatures),
     events: store.recentEvents(NEWS_ON_ARRIVAL),
   };

@@ -1,5 +1,5 @@
 import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, piecesOf, type Action, type Building, type Character, type Id, type Law, type Offer, type Proposal, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { gainFrom, idleRooms, worthOf, A_PILE, CURES, yieldOf, lacksFuel, stepTicks, builderOf, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, wantsPiece, USEFUL_PIECES, nextPiece, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
+import { isOpen, shopOf, unkept, gainFrom, idleRooms, worthOf, A_PILE, CURES, yieldOf, lacksFuel, stepTicks, builderOf, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, wantsPiece, USEFUL_PIECES, nextPiece, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
 import { tried } from './sense';
 
@@ -409,7 +409,9 @@ function comingLaw(s: WorldState, l: Law, id: Id): string {
 
 function market(s: WorldState, me: Character): string {
   const all = Object.values(s.offers), others = all.filter(o => o.by !== me.id);
-  const line = (o: Offer): string => `${o.id}: ${o.qty} ${o.item} at ${o.unitPrice}, from ${nameOf(s, o.by)}`;
+  const place = (o: Offer): string => { const b = o.side === 'sell' ? shopOf(s, o, me) : undefined; return b && b.kind !== 'market' ? ` in the ${kindName(b.kind)}` : ''; };
+  const line = (o: Offer): string => `${o.id}: ${o.qty} ${o.item} at ${o.unitPrice}, from ${nameOf(s, o.by)}${place(o)}${isOpen(s, o, me) ? '' : ', closed now'}`;
+  const stall = unkept(s, me);
   // The best price for each thing first, then the rest.
   const best = (xs: Offer[], sign: number): Offer[] => {
     const sorted = xs.sort((a, b) => sign * (a.unitPrice - b.unitPrice)), first = new Map<string, Offer>();
@@ -420,6 +422,7 @@ function market(s: WorldState, me: Character): string {
   const own = all.filter(o => o.by === me.id), sound = me.illUntil === undefined && me.hurtUntil === undefined;
   return section('Market', [
     ...best(others.filter(o => o.side === 'sell'), 1).slice(0, SELL).map(o => { const n = Math.floor(me.coins / o.unitPrice); return `For sale, ${line(o)}${!useful(s, me, o.item) ? ', no use to you' : enough(s, me, o.item) ? ', you have plenty' : o.item === 'medicine' && sound && countItem(s, holderOf(me), o.item) > 0 ? ', you carry some already' : n >= o.qty ? '' : n > 0 ? `, you can pay for ${n}` : ', too dear'}`; }),
+    stall && `Nobody sells at the market stall. You could, for a tenth of what is sold: {"type":"wait","ticks":1200,"shopId":"${stall.id}"}`,
     ...best(others.filter(o => o.side === 'buy'), -1).slice(0, BUY).map(o => `Wanted, ${line(o)}`),
     own.length > 0 && `Yours: ${own.slice(0, 6).map(o => `${o.id} ${o.side === 'sell' ? 'selling' : 'buying'} ${o.qty} ${o.item} at ${o.unitPrice}`).join(', ')}. Post again at a new price, or take_offer to take it back.`,
     prices.length > 0 && `Sold lately for: ${prices.join(', ')}`,

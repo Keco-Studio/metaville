@@ -1,6 +1,7 @@
 import type { Character } from '@metaville/shared';
 import { applyTick, createItem, createWorld, deserialize, greet, routinePlan, serialize, stillSo } from '../src/index';
 import { expect, test } from 'vitest';
+import { atStall } from './helpers';
 
 function town(land: 'wild' | 'settled' = 'wild') {
   const s = createWorld(7, 11, land), all = Object.values(s.characters), of = (job: string): Character => all.find(c => c.job === job)!, b = Object.values(s.buildings)[0]!; s.creatures = {}; s.nodes = {}; s.offers = {}; s.tick = 9 * 3000; s.weather = { kind: 'clear', untilTick: 9e9 };
@@ -11,7 +12,7 @@ function town(land: 'wild' | 'settled' = 'wild') {
 // Oren had fifteen pies unsold, was told to make no more, and bought flour for six batches; then baked bread of it that sold for less than the flour.
 test('a baker buys only for the pies there is still room for, and stops where he is told that he has enough', () => {
   const bakes = (pies: number, bread: number, asking = 1, flour = 0) => { const t = town(), c = t.of('baker'), m = t.of('miller'), f = t.of('forager'), sell = (by: Character, item: string, qty: number, unitPrice: number): void => { const id = `o${900 + t.s.nextId++}`; t.s.offers[id] = { id, by: by.id, side: 'sell', item, qty, unitPrice, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(t.s, { kind: 'offer', id }, item, qty); };
-    t.s.buildings.b901 = { ...t.s.buildings.b900!, id: 'b901', kind: 'bakery', ownerId: c.id, pos: { x: 66, y: 60 } }; t.purse(c, 130); c.asking.bread = asking; if (pies) sell(c, 'pie', pies, 11); if (bread) sell(c, 'bread', bread, asking); if (flour) createItem(t.s, { kind: 'character', id: c.id }, 'flour', flour); createItem(t.s, { kind: 'character', id: c.id }, 'berries', 4); sell(m, 'flour', 9, 6); sell(f, 'berries', 20, 1); c.driver = 'routine'; const a = routinePlan(t.s, c.id)[0]!;
+    t.s.buildings.b901 = { ...t.s.buildings.b900!, id: 'b901', kind: 'bakery', ownerId: c.id, pos: { x: 66, y: 60 } }; t.purse(c, 130); c.asking.bread = asking; if (pies) sell(c, 'pie', pies, 11); if (bread) sell(c, 'bread', bread, asking); if (flour) createItem(t.s, { kind: 'character', id: c.id }, 'flour', flour); createItem(t.s, { kind: 'character', id: c.id }, 'berries', 4); sell(m, 'flour', 9, 6); sell(f, 'berries', 20, 1); atStall(t.s, m.id); c.driver = 'routine'; const a = routinePlan(t.s, c.id)[0]!;
     return a.type === 'take_offer' ? [t.s.offers[a.offerId]!.item, a.qty] : a.type === 'craft' ? a.recipe : a.type; };
   expect(bakes(9, 12)).toEqual(['flour', 2]); expect(bakes(11, 12)).toEqual(['flour', 1]); expect(bakes(12, 12)).not.toEqual(expect.arrayContaining(['flour'])); expect(bakes(12, 9)).not.toEqual(expect.arrayContaining(['flour']));
   expect(bakes(9, 0, 1, 2)).toBe('pie'); expect(bakes(9, 0, 9, 2)).toBe('bread');
@@ -106,7 +107,7 @@ test('small talk makes acquaintances: it takes more than evenings at the inn to 
 
 test('whoever deals with somebody day after day gets to like them, once a day and not for every berry, and both do', () => {
   const t = town(), a = t.of('miner'), b = t.of('fisher'); for (const c of [a, b]) { c.driver = 'human'; t.purse(c, 60); c.pos = { x: 50, y: 66 }; }
-  const buy = (n: number): number[] => { for (let k = 0; k < n; k++) { const id = `o${t.s.nextId++}`; t.s.offers[id] = { id, by: a.id, side: 'sell', item: 'stone', qty: 1, unitPrice: 1, items: [], coins: 0, postedTick: t.s.tick, expiresTick: t.s.tick + 9000 }; createItem(t.s, { kind: 'offer', id }, 'stone', 1); b.plan.push({ type: 'take_offer', offerId: id, qty: 1 }); } let sold = 0; for (let i = 0; i < 3000 && sold < n; i++) sold += applyTick(t.s, []).filter(e => e.type === 'item_sold' && e.targetId === b.id).length; expect(sold).toBe(n); return [a.relationships[b.id] ?? 0, b.relationships[a.id] ?? 0]; };
+  atStall(t.s, a.id); const buy = (n: number): number[] => { for (let k = 0; k < n; k++) { const id = `o${t.s.nextId++}`; t.s.offers[id] = { id, by: a.id, side: 'sell', item: 'stone', qty: 1, unitPrice: 1, items: [], coins: 0, postedTick: t.s.tick, expiresTick: t.s.tick + 9000 }; createItem(t.s, { kind: 'offer', id }, 'stone', 1); b.plan.push({ type: 'take_offer', offerId: id, qty: 1 }); } let sold = 0; for (let i = 0; i < 3000 && sold < n; i++) sold += applyTick(t.s, []).filter(e => e.type === 'item_sold' && e.targetId === b.id).length; expect(sold).toBe(n); return [a.relationships[b.id] ?? 0, b.relationships[a.id] ?? 0]; };
   expect(buy(3)).toEqual([1, 1]); t.s.tick += 72_000; expect(buy(2)).toEqual([2, 2]);
 });
 
@@ -131,7 +132,7 @@ test('a loaf passed back and forth makes no friends: what two people trade count
 test('whoever is starving eats what they carry before they go for anything better', () => {
   const t = town(), c = t.of('miner'), b = t.of('cook'); c.driver = 'routine'; t.purse(c, 90); c.pos = { x: 10, y: 10 }; c.needs = { fed: 0, energy: 90, health: 0.15 }; c.items = []; const me = { kind: 'character' as const, id: c.id };
   for (const [item, unitPrice] of [['medicine', 10], ['meal', 12]] as const) { const id = `o${t.s.nextId++}`; t.s.offers[id] = { id, by: b.id, side: 'sell', item, qty: 3, unitPrice, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(t.s, { kind: 'offer', id }, item, 3); }
-  createItem(t.s, me, 'bread', 1); c.ate = 'bread'; expect(routinePlan(t.s, c.id)).toEqual([{ type: 'eat', item: 'bread' }]); createItem(t.s, me, 'medicine', 1); expect(routinePlan(t.s, c.id)[0]!.type).toBe('eat');
+  atStall(t.s, b.id); createItem(t.s, me, 'bread', 1); c.ate = 'bread'; expect(routinePlan(t.s, c.id)).toEqual([{ type: 'eat', item: 'bread' }]); createItem(t.s, me, 'medicine', 1); expect(routinePlan(t.s, c.id)[0]!.type).toBe('eat');
   c.items = c.items.filter(i => i.item === 'bread'); c.needs = { fed: 45, energy: 90, health: 30 }; expect(routinePlan(t.s, c.id)[0]!.type).toBe('take_offer');
 });
 // The town's only cook had not a coin, so he bought no fish, and waited; the lake was full of them.

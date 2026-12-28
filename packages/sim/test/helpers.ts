@@ -56,3 +56,9 @@ export function runToDawn(s: WorldState): WorldEvent[] {
   do events.push(...applyTick(s, [])); while (s.tick % TICKS_PER_HOUR !== 0 || hourOf(s.tick) !== 5);
   return events;
 }
+
+/** Puts somebody behind the market stall for good, so that what lies there can be bought. */
+export function atStall(s: WorldState, id: Id): void {
+  const b = Object.values(s.buildings).find(x => x.kind === 'market')!, c = s.characters[id]!; c.pos = { x: b.pos.x - 1, y: b.pos.y }; c.plan = [];
+  c.current = { action: { type: 'wait', ticks: 3000, shopId: b.id }, path: [], phase: 'doing', ticksLeft: 1e9, repaths: 0 };
+}

@@ -26,3 +26,13 @@ export function signOf(kind: Sign, f: number): Sprite {
   else for (let i = 0; i < 3; i++) for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) s.px(3 + i * 4 + x, (i === f ? 3 : 4) + y, P.bark[1]!);
   return s;
 }
+
+/** A board on two posts, for what is sold here. Grey while nobody is there to sell it. */
+export function saleSign(open: boolean): Sprite {
+  const s = new Sprite(26, 30), wood = open ? P.bark : [[70, 66, 72], [96, 92, 98], [118, 114, 120]], face: RGB = open ? [255, 244, 214] : [176, 172, 176];
+  for (const x of [4, 20]) for (let y = 18; y < 30; y++) { s.px(x, y, wood[0]!); s.px(x + 1, y, wood[1]!); }
+  for (let y = 0; y < 21; y++) for (let x = 0; x < 26; x++) { const edge = x === 0 || y === 0 || x === 25 || y === 20, rim = x === 1 || y === 1 || x === 24 || y === 19; s.px(x, y, edge ? wood[0]! : rim ? wood[1]! : face); }
+  // A coin in the corner of an open one.
+  if (open) COIN.forEach((row, y) => [...row].forEach((c, x) => { if (c !== ' ') s.px(18 + x, 13 + y, c === 'o' ? P.gold[1]! : P.gold[4]!); }));
+  return s;
+}

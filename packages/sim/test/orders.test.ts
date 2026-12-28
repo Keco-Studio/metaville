@@ -1,6 +1,7 @@
 import { applyTick, audit, countItem, createItem, createWorld, routinePlan } from '../src/index';
 import type { Character, WorldState } from '@metaville/shared';
 import { expect, test } from 'vitest';
+import { atStall } from './helpers';
 
 /** A wild town with a market, where one has ordered something and another has nothing to do. */
 function board(item: string, qty: number, unitPrice: number, land: 'wild' | 'settled' = 'wild') {
@@ -84,7 +85,7 @@ test('what their own building still wants is not sold, and is taken back from th
 test('without a stone for a tool they buy one, order one, and meanwhile do what can be done by hand', () => {
   const scene = (offered: boolean, coins = 200) => { const t = board('', 0, 0), k = t.of('carpenter'), b = Object.values(t.s.buildings)[0]!, cost = t.s.rules.buildings.workshop!.cost; for (const id in t.s.nodes) if (t.s.nodes[id]!.ownerId === k.id || t.s.nodes[id]!.kind === 'rock') delete t.s.nodes[id]; t.purse(k, coins); t.give(k, 'wood', 3);
     t.s.buildings.b901 = { ...b, id: 'b901', kind: 'workshop', ownerId: k.id, pos: { x: 60, y: 60 }, site: { step: 4, has: { ...cost, plank: cost.plank! - 7 } } as never };
-    if (offered) { t.s.offers.o905 = { id: 'o905', by: t.c.id, side: 'sell', item: 'stone', qty: 4, unitPrice: 3, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(t.s, { kind: 'offer', id: 'o905' }, 'stone', 4); } k.driver = 'routine'; return { ...t, k }; };
+    if (offered) { t.s.offers.o905 = { id: 'o905', by: t.c.id, side: 'sell', item: 'stone', qty: 4, unitPrice: 3, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(t.s, { kind: 'offer', id: 'o905' }, 'stone', 4); atStall(t.s, t.s.offers.o905!.by); } k.driver = 'routine'; return { ...t, k }; };
   const a = scene(true); expect(a.first(a.k)).toEqual({ type: 'take_offer', offerId: 'o905', qty: 1 });
   const b = scene(false), seen: string[] = []; for (let i = 0; i < 9000; i++) { b.k.needs = { fed: 100, energy: 100, health: 100 }; applyTick(b.s, []); const x = b.k.current?.action as { type: string; side?: string; item?: string; recipe?: string } | undefined; if (x) seen.push([x.type, x.side, x.item ?? x.recipe].filter(Boolean).join(' ')); }
   expect(seen).toContain('post_offer buy stone'); expect(seen).toContain('craft plank_by_hand'); expect(Object.values(b.s.offers).filter(o => o.item === 'stone').map(o => o.qty)).toEqual([1]);
@@ -99,25 +100,25 @@ test('the stone and the wood for a tool are kept for it, a tool is ordered for o
 // Oren bought the last planks with the coins that the builder was to have, and the bakery stood still for thirty hours with everything there.
 test('what the builder is owed is not spent on materials', () => {
   const scene = (coins: number, step = 0) => { const t = board('', 0, 0), b = Object.values(t.s.buildings)[0]!, cost = t.s.rules.buildings.healer!.cost; t.purse(t.rich, coins); t.s.buildings.b901 = { ...b, id: 'b901', kind: 'healer', ownerId: t.rich.id, pos: { x: 60, y: 60 }, site: { step, has: { ...cost, plank: 0 } } as never };
-    t.s.offers.o905 = { id: 'o905', by: t.c.id, side: 'sell', item: 'plank', qty: 12, unitPrice: 5, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(t.s, { kind: 'offer', id: 'o905' }, 'plank', 12); t.rich.driver = 'routine'; const a = t.first(t.rich); return a.type === 'take_offer' ? a.qty : 0; };
+    t.s.offers.o905 = { id: 'o905', by: t.c.id, side: 'sell', item: 'plank', qty: 12, unitPrice: 5, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(t.s, { kind: 'offer', id: 'o905' }, 'plank', 12); atStall(t.s, t.s.offers.o905!.by); t.rich.driver = 'routine'; const a = t.first(t.rich); return a.type === 'take_offer' ? a.qty : 0; };
   const wage = 4; expect(scene(5 * wage + 35)).toBe(7); expect(scene(5 * wage + 35, 4)).toBeGreaterThan(9); expect(scene(5 * wage + 200)).toBe(12);
 });
 test('nor on more firewood than is left over', () => {
   const logs = (coins: number): number => { const t = board('', 0, 0), b = Object.values(t.s.buildings)[0]!, cost = t.s.rules.buildings.healer!.cost; t.rich.items = t.rich.items.filter(k => k.item !== 'wood'); t.purse(t.rich, coins); t.s.buildings.b901 = { ...b, id: 'b901', kind: 'healer', ownerId: t.rich.id, pos: { x: 60, y: 60 }, site: { step: 0, has: { ...cost }, builder: t.of('healer').id } as never };
-    t.s.offers.o905 = { id: 'o905', by: t.c.id, side: 'sell', item: 'wood', qty: 12, unitPrice: 3, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(t.s, { kind: 'offer', id: 'o905' }, 'wood', 12); t.rich.driver = 'routine'; t.s.tick = 13 * 3000; const a = routinePlan(t.s, t.rich.id).find(a => a.type === 'take_offer' && a.offerId === 'o905') as { qty: number } | undefined; return a?.qty ?? 0; };
+    t.s.offers.o905 = { id: 'o905', by: t.c.id, side: 'sell', item: 'wood', qty: 12, unitPrice: 3, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(t.s, { kind: 'offer', id: 'o905' }, 'wood', 12); atStall(t.s, t.s.offers.o905!.by); t.rich.driver = 'routine'; t.s.tick = 13 * 3000; const a = routinePlan(t.s, t.rich.id).find(a => a.type === 'take_offer' && a.offerId === 'o905') as { qty: number } | undefined; return a?.qty ?? 0; };
   expect(logs(60)).toBe(3); expect(logs(24)).toBe(1); expect(logs(21)).toBe(0);
 });
 // With a fee of one coin on the market Oren was left with nineteen of the twenty coins for the builder.
 test('the fees of the market come out of what is left over as well', () => {
   const left = (coins: number, charge: number): [number, number] => { const t = board('', 0, 0), b = Object.values(t.s.buildings)[0]!, cost = t.s.rules.buildings.healer!.cost; t.purse(t.rich, coins); t.s.buildings.b901 = { ...b, id: 'b901', kind: 'healer', ownerId: t.rich.id, pos: { x: 60, y: 60 }, site: { step: 0, has: { ...cost, plank: 0 } } as never };
-    t.s.rules = { ...t.s.rules, actions: { ...t.s.rules.actions, take_offer: { ...t.s.rules.actions.take_offer, coins: charge } } }; t.s.offers.o905 = { id: 'o905', by: t.c.id, side: 'sell', item: 'plank', qty: 12, unitPrice: 5, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(t.s, { kind: 'offer', id: 'o905' }, 'plank', 12); t.rich.driver = 'routine';
+    t.s.rules = { ...t.s.rules, actions: { ...t.s.rules.actions, take_offer: { ...t.s.rules.actions.take_offer, coins: charge } } }; t.s.offers.o905 = { id: 'o905', by: t.c.id, side: 'sell', item: 'plank', qty: 12, unitPrice: 5, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(t.s, { kind: 'offer', id: 'o905' }, 'plank', 12); atStall(t.s, t.s.offers.o905!.by); t.rich.driver = 'routine';
     const a = t.first(t.rich), qty = a.type === 'take_offer' ? a.qty : 0; return [qty, coins - qty * 5 - (qty ? charge : 0)]; };
   expect(left(55, 0)).toEqual([7, 20]); expect(left(55, 1)).toEqual([6, 24]); expect(left(56, 1)).toEqual([7, 20]); expect(left(55, 5)).toEqual([6, 20]);
 });
 // The same coin, asked for by a law's effect, or by what happens after a sale, or on the way.
 test('whatever a law takes on the way to the market is counted, however it takes it', () => {
   const levy = [{ do: 'transfer_coins' as const, from: 'actor' as const, to: 'treasury' as const, amount: 1 }], left = (coins: number, law: (r: WorldState['rules']) => WorldState['rules']): number => { const t = board('', 0, 0), b = Object.values(t.s.buildings)[0]!, cost = t.s.rules.buildings.healer!.cost; t.purse(t.rich, coins); t.s.creatures = {}; for (const c of Object.values(t.s.characters)) { c.driver = 'human'; c.plan = []; c.current = null; } t.s.buildings.b901 = { ...b, id: 'b901', kind: 'healer', ownerId: t.rich.id, pos: { x: 60, y: 60 }, site: { step: 0, has: { ...cost, plank: 0 } } as never };
-    t.s.rules = law(t.s.rules); t.s.offers.o905 = { id: 'o905', by: t.c.id, side: 'sell', item: 'plank', qty: 12, unitPrice: 5, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(t.s, { kind: 'offer', id: 'o905' }, 'plank', 12);
+    t.s.rules = law(t.s.rules); t.s.offers.o905 = { id: 'o905', by: t.c.id, side: 'sell', item: 'plank', qty: 12, unitPrice: 5, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(t.s, { kind: 'offer', id: 'o905' }, 'plank', 12); atStall(t.s, t.s.offers.o905!.by);
     const plan = routinePlan(t.s, t.rich.id), had = t.rich.items.filter(k => k.item === 'plank').length; expect(plan[0]).toMatchObject({ type: 'take_offer', offerId: 'o905' }); for (let i = 0; i < 1500 && t.s.offers.o905?.qty === 12; i++) applyTick(t.s, i ? [] : [{ kind: 'plan', characterId: t.rich.id, actions: [plan[0]!] }]); expect(t.s.offers.o905?.qty ?? 0).toBeLessThan(12); void had; return t.rich.coins; };
   expect(left(55, r => r)).toBe(20); expect(left(55, r => ({ ...r, actions: { ...r.actions, take_offer: { ...r.actions.take_offer, effects: [...r.actions.take_offer.effects, ...levy] } } }))).toBe(24);
   expect(left(55, r => ({ ...r, triggers: [...r.triggers, { id: 'due', on: 'item_sold', when: true, effects: [{ ...levy[0]!, from: 'target' }] }] as never }))).toBe(24);
@@ -128,6 +129,6 @@ test('whatever a law takes on the way to the market is counted, however it takes
 // Halden had twenty-six coins, owed twenty, and bought three fish: the house for the sick stood still for two days and a half.
 test('whoever owes the builder buys one meal and not three', () => {
   const buys = (coins: number, site: boolean): number => { const t = board('', 0, 0), b = Object.values(t.s.buildings)[0]!, cost = t.s.rules.buildings.healer!.cost; t.rich.items = []; t.purse(t.rich, coins); t.rich.needs = { fed: 40, energy: 100, health: 100 }; for (const id in t.s.nodes) delete t.s.nodes[id]; if (site) t.s.buildings.b901 = { ...b, id: 'b901', kind: 'healer', ownerId: t.rich.id, pos: { x: 60, y: 60 }, site: { step: 0, has: { ...cost } } as never };
-    t.s.offers.o905 = { id: 'o905', by: t.c.id, side: 'sell', item: 'fish', qty: 6, unitPrice: 4, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(t.s, { kind: 'offer', id: 'o905' }, 'fish', 6); t.rich.driver = 'routine'; const a = t.first(t.rich); return a.type === 'take_offer' ? a.qty : 0; };
+    t.s.offers.o905 = { id: 'o905', by: t.c.id, side: 'sell', item: 'fish', qty: 6, unitPrice: 4, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(t.s, { kind: 'offer', id: 'o905' }, 'fish', 6); atStall(t.s, t.s.offers.o905!.by); t.rich.driver = 'routine'; const a = t.first(t.rich); return a.type === 'take_offer' ? a.qty : 0; };
   expect(buys(26, false)).toBe(3); expect(buys(26, true)).toBe(1); expect(buys(8, true)).toBe(1); expect(buys(90, true)).toBe(3);
 });

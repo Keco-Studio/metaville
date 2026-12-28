@@ -1,4 +1,4 @@
-import { AREA_NAMES, own, type Action, type ActionError, type Building, type Bundle, type Id, type Option, type Pos, type WorldState } from '@metaville/shared';
+import { AREA_NAMES, own, type Action, type ActionError, type Building, type Bundle, type Id, type Offer, type Option, type Pos, type WorldState } from '@metaville/shared';
 import { FURNISH_PLANKS, PIECES, nextPiece, plainHome } from './furnish';
 import { actionError, feeFor } from './actions';
 import { gainFrom } from './foresee';
@@ -9,13 +9,14 @@ import { againstRoad, nextRoad, stonesWanted, tilePay } from './roads';
 import { STAKES, areasOf, nextArea, opposed } from './plan';
 import { SITE_STEPS, fee, forAll, isBuilder, missing } from './sites';
 import { hired, recentPrice } from './market';
+import { isOpen, keeperOf, shopFor, shopOf } from './shops';
 import { FIRST_PRICE, townPlan } from './routine';
 
 const reasons: Record<ActionError, string> = {
   planned: 'That ground is set aside for something else.', busy: 'The builder is at work on it. Ask again when this step is done.', no_reason: 'Nothing calls for that building now.',  blocks_way: 'That would close the only way through.', not_enabled: 'The law forbids this action.', not_allowed: 'You do not have permission.',
   unreachable: 'There is no path there.', bad_target: 'That is no longer available.',
   no_item: 'You do not have enough of the required goods.', no_coins: 'You do not have enough coins.',
-  no_tool: 'You need a tool.', empty: 'Nothing is left here.', asleep: 'They are asleep.', invalid: 'Check the items and amounts.',
+  no_tool: 'You need a tool.', empty: 'Nothing is left here.', asleep: 'They are asleep.', closed: 'Nobody is there to sell it.', invalid: 'Check the items and amounts.',
 };
 
 export function explain(error: ActionError, a?: Action): string {
@@ -96,7 +97,12 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
     const r = own(s.rules.items, item);
     if (r?.feeds || r?.heals) add('bag', (r.feeds ? 'Eat ' : 'Use ') + r.name, { type: 'eat', item });
   }
-  const board = Object.values(s.buildings).find(b => b.kind === 'market' && !b.site);
+  const board = Object.values(s.buildings).find(b => b.kind === 'market' && !b.site), mine = shopFor(s, c), nearBy = (b: Building): boolean => distance(c.pos, footprint(s.rules, b)) <= 1;
+  const offer = (o: Offer): void => add('market', (o.by === id ? 'Take back ' : o.side === 'sell' ? 'Buy ' : 'Sell ') + itemName(o.item) + ' · ' + coins(o.unitPrice) + ' each · ' + o.qty + ' left' + (isOpen(s, o, c) ? '' : ' · nobody is here to sell it'), { type: 'take_offer', offerId: o.id, qty: 1 }, 'qty');
+  // In a shop, what is sold there.
+  for (const o of Object.values(s.offers)) { const b = shopOf(s, o, c); if (b && b !== board && nearBy(b)) offer(o); }
+  for (const b of new Set([mine, board])) if (b && isNewLand(s) && nearBy(b) && !keeperOf(s, b)) add('market', b === board ? 'Keep the stall for four minutes, for a share of what is sold' : 'Keep your shop for four minutes', { type: 'wait', ticks: 1200, shopId: b.id });
+  if (mine && mine !== board && nearBy(mine)) for (const item of bag) { const price = Math.max(1, Math.round(recentPrice(s, item) ?? own(FIRST_PRICE, item) ?? 1)); add('market', 'Offer to sell ' + itemName(item) + ' here', { type: 'post_offer', item, side: 'sell', qty: 1, unitPrice: price }, 'price'); }
   if (board && distance(c.pos, footprint(s.rules, board)) > 1) {
     const r = footprint(s.rules, board);
     const edges: Pos[] = [];
@@ -105,9 +111,8 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
     const to = edges.sort((a, b) => far(a) - far(b))[0];
     if (to) add('market', 'Walk to the market', { type: 'move', to });
   } else if (board) {
-    for (const o of Object.values(s.offers))
-      add('market', (o.by === id ? 'Take back ' : o.side === 'sell' ? 'Buy ' : 'Sell ') + itemName(o.item) + ' · ' + coins(o.unitPrice) + ' each · ' + o.qty + ' left', { type: 'take_offer', offerId: o.id, qty: 1 }, 'qty');
-    for (const side of ['sell', 'buy'] as const) for (const item of side === 'sell' ? bag : Object.keys(s.rules.items)) {
+    for (const o of Object.values(s.offers)) if (shopOf(s, o, c) === board) offer(o);
+    for (const side of ['sell', 'buy'] as const) for (const item of side === 'sell' ? (mine === board ? bag : []) : Object.keys(s.rules.items)) {
       const lately = recentPrice(s, item), price = Math.max(1, Math.round(lately ?? own(FIRST_PRICE, item) ?? 1));
       add('market', (side === 'sell' ? 'Offer to sell ' : 'Offer to buy ') + itemName(item) + (lately === null ? '' : ' · sold lately for about ' + coins(price)),
         { type: 'post_offer', item, side, qty: 1, unitPrice: side === 'buy' ? Math.max(1, Math.min(price, c.coins)) : price }, 'price');

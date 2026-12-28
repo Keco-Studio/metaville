@@ -1,6 +1,7 @@
 import { piecesOf, type Character } from '@metaville/shared';
 import { PIECES, applyTick, audit, cloneState, createItem, usefulIn, createWorld, routinePlan } from '../src/index';
 import { expect, test } from 'vitest';
+import { atStall } from './helpers';
 
 function home(comfort: number, coins: number, land: 'wild' | 'settled' = 'wild') {
   const s = createWorld(7, 11, land), all = Object.values(s.characters), c = all.find(x => x.job === 'cook')!, b = Object.values(s.buildings)[0]!; s.creatures = {}; s.offers = {}; s.nodes = {}; for (const x of all) { x.driver = 'human'; x.plan = []; x.current = null; x.needs = { fed: 100, energy: 100, health: 100 }; }
@@ -22,7 +23,7 @@ test('what was put up a day or two ago holds, and what is put in again takes the
 });
 test('only the useful pieces help against a bad night, and the useful ones are wanted first', () => { expect(usefulIn({ comfort: 3, pieces: { 0: 1, 3: 1, 4: 1 } } as never)).toBe(1); expect(usefulIn({ comfort: 5 } as never)).toBe(3); expect(usefulIn(undefined)).toBe(0); });
 test('who has a great deal wants finer things as well, and others are content with three pieces', () => {
-  const wants = (comfort: number, coins: number, land: 'wild' | 'settled' = 'wild'): boolean => { const { s, c } = home(comfort, coins, land), m = Object.values(s.characters).find(x => x.job === 'carpenter')!; createItem(s, { kind: 'offer', id: 'o900' } as never, 'plank', 0); s.offers.o900 = { id: 'o900', by: m.id, side: 'sell', item: 'plank', qty: 9, unitPrice: 5, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(s, { kind: 'offer', id: 'o900' }, 'plank', 9); createItem(s, { kind: 'character', id: c.id }, 'wood', 6); c.driver = 'routine'; s.tick = 9 * 3000; return JSON.stringify(routinePlan(s, c.id)).includes('o900'); };
+  const wants = (comfort: number, coins: number, land: 'wild' | 'settled' = 'wild'): boolean => { const { s, c } = home(comfort, coins, land), m = Object.values(s.characters).find(x => x.job === 'carpenter')!; createItem(s, { kind: 'offer', id: 'o900' } as never, 'plank', 0); s.offers.o900 = { id: 'o900', by: m.id, side: 'sell', item: 'plank', qty: 9, unitPrice: 5, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(s, { kind: 'offer', id: 'o900' }, 'plank', 9); if (land === 'wild') atStall(s, m.id); createItem(s, { kind: 'character', id: c.id }, 'wood', 6); c.driver = 'routine'; s.tick = 9 * 3000; return JSON.stringify(routinePlan(s, c.id)).includes('o900'); };
   expect(wants(2, 160)).toBe(true); expect(wants(3, 160)).toBe(false); expect(wants(3, 260)).toBe(true); expect(wants(5, 260)).toBe(true); expect(wants(6, 900)).toBe(false); expect(wants(3, 900, 'settled')).toBe(false);
 });
 test('what they have paid for they also put up, though the purse is thinner by then', () => {

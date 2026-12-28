@@ -29,7 +29,7 @@ export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): s
   const a = name(e.actorId), b = name(e.targetId), d = e.data;
   if (d.hidden) return null;
   switch (e.type) {
-    case 'item_sold': return `${b} bought ${some(d.qty, d.item)} from ${a} through the market for ${coins(d.total)}`;
+    case 'item_sold': return d.at === undefined ? `${b} bought ${some(d.qty, d.item)} from ${a} through the market for ${coins(d.total)}` : `${b} bought ${some(d.qty, d.item)} from ${a} at the ${pretty(d.at)} for ${coins(d.total)}`;
     case 'offer_posted': return `${a} is ${d.side === 'sell' ? 'selling' : 'asking for'} ${some(d.qty, d.item)} at ${coins(d.unitPrice)} each`;
     case 'talked': return d.smalltalk ? null : `${a} to ${b}: "${d.text}"`;
     case 'traded': return d.got === 'nothing' ? `${a} gave ${b} ${d.gave}` : `${a} and ${b} made a swap`;

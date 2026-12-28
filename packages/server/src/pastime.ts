@@ -4,7 +4,7 @@ import { own, type Building, type Character, type Pos, type WorldState } from '@
 const NEAR = 2;
 const turn = (from: Pos, to: Pos): Character['facing'] =>
   Math.abs(to.x - from.x) >= Math.abs(to.y - from.y) ? (to.x < from.x ? 'left' : 'right') : to.y < from.y ? 'up' : 'down';
-const resting = (c: Character): boolean => c.status === 'awake' && !c.lodged && (c.current ? c.current.phase === 'doing' && c.current.action.type === 'wait' : c.plan.length === 0);
+const resting = (c: Character): boolean => c.status === 'awake' && !c.lodged && (c.current ? c.current.phase === 'doing' && c.current.action.type === 'wait' && !c.current.action.shopId : c.plan.length === 0);
 
 const beside = (s: WorldState, at: Pos): { place: Building | undefined; off: number } => {
   let place: Building | undefined, off = NEAR + 1;

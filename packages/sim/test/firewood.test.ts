@@ -3,6 +3,7 @@ import * as inventory from '../src/inventory';
 import { applyTick, audit, countItem, createItem, createWorld, routinePlan } from '../src/index';
 import type { Character, WorldState } from '@metaville/shared';
 import { expect, test, vi } from 'vitest';
+import { atStall } from './helpers';
 
 /** Everybody still, one of them in bed at home from nine in the evening. */
 function night(wood: number, land: 'wild' | 'settled' = 'wild'): { s: WorldState; c: Character; home: WorldState['buildings'][string]; until: (hour: number) => void } {
@@ -30,7 +31,7 @@ test('by habit people see to wood for the night in the afternoon, bought if they
   const first = (t: ReturnType<typeof scene>) => routinePlan(t.s, t.c.id)[0]!, fetches = (t: ReturnType<typeof scene>): boolean => { const a = first(t); return a.type === 'gather' && t.s.nodes[a.targetId]!.kind === 'tree'; };
   expect(fetches(scene(14))).toBe(true); const has = scene(14); createItem(has.s, { kind: 'character', id: has.c.id }, 'wood', 1); expect(fetches(has)).toBe(false);
   const ill = scene(14); ill.c.illUntil = ill.s.tick + 90_000; expect(fetches(ill)).toBe(false);
-  const rich = scene(14), by = Object.values(rich.s.characters)[4]!, b = Object.values(rich.s.buildings)[0]!; rich.s.buildings.b900 = { ...b, id: 'b900', kind: 'market', ownerId: null, pos: { x: b.pos.x + 8, y: b.pos.y } }; rich.s.offers.o900 = { id: 'o900', by: by.id, side: 'sell', item: 'wood', qty: 9, unitPrice: 3, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(rich.s, { kind: 'offer', id: 'o900' }, 'wood', 9); rich.s.nextId++; rich.s.ledger.coins += 90 - rich.c.coins; rich.c.coins = 90;
+  const rich = scene(14), by = Object.values(rich.s.characters)[4]!, b = Object.values(rich.s.buildings)[0]!; rich.s.buildings.b900 = { ...b, id: 'b900', kind: 'market', ownerId: null, pos: { x: b.pos.x + 8, y: b.pos.y } }; rich.s.offers.o900 = { id: 'o900', by: by.id, side: 'sell', item: 'wood', qty: 9, unitPrice: 3, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(rich.s, { kind: 'offer', id: 'o900' }, 'wood', 9); atStall(rich.s, by.id); rich.s.nextId++; rich.s.ledger.coins += 90 - rich.c.coins; rich.c.coins = 90;
   expect(first(rich)).toMatchObject({ type: 'take_offer', offerId: 'o900' });
   // A warm night is worth more to whoever can afford it: at nine a log those with 166 coins went to bed cold.
   rich.s.offers.o901 = { id: 'o901', by: rich.c.id, side: 'buy', item: 'wood', qty: 6, unitPrice: 4, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 };
@@ -52,7 +53,7 @@ test('what they have up for sale themselves is taken back sooner than the same i
   const scene = (mine: number, theirs: number, qty: number, coins = 90, job = 'idler') => {
     const { s, c } = night(0), by = Object.values(s.characters)[4]!, b = Object.values(s.buildings)[0]!; s.tick = 14 * 3000; c.driver = 'routine'; c.job = job; c.plan = []; c.needs = { fed: 100, energy: 100, health: 100 }; createItem(s, { kind: 'character', id: c.id }, 'tool', 1); for (const id in s.nodes) if (s.nodes[id]!.ownerId === c.id) delete s.nodes[id];
     s.buildings.b900 = { ...b, id: 'b900', kind: 'market', ownerId: null, pos: { x: b.pos.x + 8, y: b.pos.y } }; s.ledger.coins += coins - c.coins; c.coins = coins;
-    for (const [id, who, n, unitPrice] of [['o900', by.id, 9, theirs], ['o901', c.id, qty, mine]] as const) { s.offers[id] = { id, by: who, side: 'sell', item: 'wood', qty: n, unitPrice, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(s, { kind: 'offer', id }, 'wood', n); } s.nextId += 2;
+    for (const [id, who, n, unitPrice] of [['o900', by.id, 9, theirs], ['o901', c.id, qty, mine]] as const) { s.offers[id] = { id, by: who, side: 'sell', item: 'wood', qty: n, unitPrice, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(s, { kind: 'offer', id }, 'wood', n); } atStall(s, by.id); s.nextId += 2;
     return { s, c, first: () => routinePlan(s, c.id)[0]! };
   };
   expect(scene(3, 3, 9).first()).toEqual({ type: 'take_offer', offerId: 'o901', qty: 3 }); expect(scene(5, 6, 9).first()).toMatchObject({ offerId: 'o901' }); expect(scene(5, 3, 9).first()).toMatchObject({ offerId: 'o900' });

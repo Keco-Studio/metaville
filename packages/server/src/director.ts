@@ -95,7 +95,11 @@ export class Director {
       case 'hired': return both(25, `${name(a)} hired ${name(b)} for ${coins(d.wage)}`);
       case 'item_sold': {
         // One of them left it at the market, or an order for it, and need not be there.
-        const n = 15 + Math.min(20, Math.floor(Number(d.total) / 5)), what = `${d.qty} ${thing('items', d.item)}`, paid = `at the market for ${coins(d.total)}`, there = [a, b].map(id => atMarket(s, id));
+        const n = 15 + Math.min(20, Math.floor(Number(d.total) / 5)), keeper = own(s.characters, String(d.keeper ?? '')), what = `${d.qty} ${thing('items', d.item)}`, paid = `at the market for ${coins(d.total)}`, there = [a, b].map(id => atMarket(s, id));
+        // In a shop: from whoever stood behind the counter.
+        if (d.at !== undefined) {
+          const said = `${name(b)} bought ${what} ${keeper ? `from ${keeper.name}, who sells for ${name(a)}` : `from ${name(a)}`}, at the ${thing('buildings', d.at)} for ${coins(d.total)}`; this.add(s, keeper?.id ?? a, n, () => said); return this.add(s, b, n, () => said);
+        }
         this.add(s, a, n, () => (there[0] ? `${name(a)} sold ${what} ${paid}` : `${name(b)} bought ${what} of ${name(a)}'s ${paid}`));
         return this.add(s, b, n, () => (there[1] ? `${name(b)} bought ${what} of ${name(a)}'s ${paid}` : `${name(a)} brought ${what} that ${name(b)} had ordered`));
       }

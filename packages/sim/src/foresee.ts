@@ -3,6 +3,7 @@ import { feeFor } from './actions';
 import { takesCoins } from './effects';
 import { cloneState } from './snapshot';
 import { applyTick } from './step';
+import { holdStill } from './shops';
 
 /** No walk to the market and back takes longer. */
 const LONG = 1500;
@@ -12,7 +13,7 @@ const moreToPay = (s: WorldState, a: Action): boolean => takesCoins(s.rules.acti
 export function coinsAfter(from: WorldState, id: Id, a: Action): number | null | undefined {
   if (!moreToPay(from, a)) return undefined;
   const s = cloneState(from), me = s.characters[id]!;
-  for (const c of Object.values(s.characters)) { c.driver = 'human'; c.plan = []; if (c === me || c.status !== 'asleep') c.current = null; }
+  for (const c of Object.values(s.characters)) { c.driver = 'human'; c.plan = []; if (c === me) c.current = null; else if (c.status !== 'asleep') holdStill(s, c); }
   for (const k in s.creatures) s.creatures[k]!.calmUntil = Number.MAX_SAFE_INTEGER;
   me.lastError = null;
   for (let i = 0; i < LONG; i++) { applyTick(s, i ? [] : [{ kind: 'plan', characterId: id, actions: [a] }]); if (me.lastError) return null; if (!me.current && me.plan.length === 0) return me.coins; }

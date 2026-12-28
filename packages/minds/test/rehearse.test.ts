@@ -1,5 +1,5 @@
 import type { Character, WorldState } from '@metaville/shared';
-import { applyTick, cloneState, countItem, createItem, createWorld, hashState } from '@metaville/sim';
+import { applyTick, cloneState, countItem, createItem, createWorld, hashState, holdStill } from '@metaville/sim';
 import { expect, test } from 'vitest';
 import { observe, readPlans, readReply } from '../src/index';
 
@@ -84,7 +84,7 @@ test('plans of all kinds, thought of at any moment, go as they were rehearsed', 
         () => ({ type: 'gather', targetId: pick(Object.values(s.nodes).filter(k => Math.abs(k.pos.x - me.pos.x) + Math.abs(k.pos.y - me.pos.y) < 20).map(k => k.id).concat(Object.keys(s.nodes)[0]!)) }), () => ({ type: 'craft', recipe: pick(Object.keys(s.rules.recipes)) }), () => ({ type: 'eat', item: item() }), () => ({ type: 'give', targetId: o.id, item: item(), qty: n() }),
         () => ({ type: 'trade', targetId: o.id, give: goods(item(), n()), want: cash(n()) }), () => ({ type: 'post_offer', side: pick(['buy', 'sell']), item: item(), qty: n(), unitPrice: n() }), () => ({ type: 'take_offer', offerId: pick(Object.keys(s.offers).concat('o1')), qty: n() }), () => ({ type: 'talk', targetId: o.id, text: 'Well then.' }), () => ({ type: 'build', repairId: b() }), () => ({ type: 'build', siteId: b() }), () => ({ type: 'wait', ticks: 1 + roll(60) })];
       const actions = Array.from({ length: 5 }, () => pick(kinds)()), r = readReply(s, me.id, JSON.stringify({ thought: 'x', actions })); if (!r.ok) continue; tried++;
-      const w = structuredClone(s), c = w.characters[me.id]!, wrong: string[] = []; for (const k of Object.values(w.characters)) if (k.id !== me.id) { k.driver = 'human'; k.plan = []; if (k.status !== 'asleep') k.current = null; } c.driver = 'ai';
+      const w = structuredClone(s), c = w.characters[me.id]!, wrong: string[] = []; for (const k of Object.values(w.characters)) if (k.id !== me.id) { k.driver = 'human'; k.plan = []; if (k.status !== 'asleep') holdStill(w, k); } c.driver = 'ai';
       for (let i = 0; i < 2900 && (!i || c.current || c.plan.length) && c.status === 'awake'; i++) for (const e of applyTick(w, i ? [] : [{ kind: 'plan', characterId: c.id, actions: r.actions }])) if (e.type === 'action_failed' && e.actorId === c.id && !['asleep', 'busy'].includes(String(e.data.error))) wrong.push(JSON.stringify(e.data));
       expect(wrong, `${seed} ${s.tick} ${me.name} ${JSON.stringify(r.actions)} of ${JSON.stringify(actions)}`).toEqual([]);
     }

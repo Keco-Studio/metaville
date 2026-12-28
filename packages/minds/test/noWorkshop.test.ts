@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import type { Character, WorldState } from '@metaville/shared';
 import { createItem, createWorld } from '@metaville/sim';
 import { observe, readPlans, readReply } from '../src/index';
+import { atStall } from '../../sim/test/helpers';
 
 const empty = { days: [], notes: [], recent: [] };
 /** New land, where no healing house stands, and a healer with herbs. */
@@ -52,6 +53,7 @@ test('what cannot be made is not sold or swapped away either, unless they have i
   expect(plan(s, h.id, brew, sell).ok).toBe(false); expect(plan(s, h.id, brew, swap).ok).toBe(false); expect(plan(s, h.id, brew, sell, rest)).toMatchObject({ ok: true, actions: [rest] });
   const bid = { ...sell, side: 'buy' }; h.coins = 50; expect(plan(s, h.id, brew, bid)).toMatchObject({ ok: false }); s.buildings.b950 = { ...Object.values(s.buildings)[0]!, id: 'b950', kind: 'market', ownerId: null }; expect(plan(s, h.id, brew, bid)).toMatchObject({ ok: true, actions: [bid] });
   // Bought first, it is there to be given.
+  atStall(s, w.id);
   s.offers.o900 = { id: 'o900', by: w.id, side: 'sell', item: 'medicine', qty: 1, unitPrice: 5, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 9000 }; createItem(s, { kind: 'offer', id: 'o900' }, 'medicine', 1); const buy = { type: 'take_offer', offerId: 'o900', qty: 1 }; expect(plan(s, h.id, brew, buy, gift(1))).toMatchObject({ ok: true, actions: [buy, gift(1)] });
   createItem(s, { kind: 'character', id: h.id }, 'medicine', 1); expect(plan(s, h.id, brew, gift(1))).toMatchObject({ ok: true, actions: [gift(1)] }); expect(plan(s, h.id, brew, gift(2)).ok).toBe(false); expect(plan(s, h.id, brew, gift(1), sell)).toMatchObject({ ok: true, actions: [gift(1)] });
 });
@@ -65,7 +67,7 @@ test('what was to be made from something that cannot be made falls away with it'
 test('no more is counted on than an offer still holds', () => {
   const { s, h, w } = wild(), gift = (qty: number) => ({ type: 'give', targetId: w.id, item: 'medicine', qty }), buy = { type: 'take_offer', offerId: 'o900', qty: 2 }; h.coins = 50;
   s.offers.o900 = { id: 'o900', by: w.id, side: 'sell', item: 'medicine', qty: 1, unitPrice: 5, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 9000 };
-  s.buildings.b950 = { ...Object.values(s.buildings)[0]!, id: 'b950', kind: 'market', ownerId: null }; createItem(s, { kind: 'offer', id: 'o900' }, 'medicine', 1); expect(plan(s, h.id, brew, buy, gift(2))).toMatchObject({ ok: true, actions: [buy] }); expect(plan(s, h.id, brew, buy, gift(1))).toMatchObject({ ok: true, actions: [buy, gift(1)] });
+  s.buildings.b950 = { ...Object.values(s.buildings)[0]!, id: 'b950', kind: 'market', ownerId: null }; createItem(s, { kind: 'offer', id: 'o900' }, 'medicine', 1); atStall(s, w.id); expect(plan(s, h.id, brew, buy, gift(2))).toMatchObject({ ok: true, actions: [buy] }); expect(plan(s, h.id, brew, buy, gift(1))).toMatchObject({ ok: true, actions: [buy, gift(1)] });
 });
 
 test('a workshop left unnamed is one they may use, or the plan is turned down', () => {

@@ -1,5 +1,5 @@
 import { own, type Action, type ActionError, type Character, type Id, type WorldEvent, type WorldState } from '@metaville/shared';
-import { CATCH, actionError, applyTick, cloneState, countItem, createItem, holderOf, interrupt, letPass, sleepThrough } from '@metaville/sim';
+import { CATCH, actionError, applyTick, cloneState, countItem, createItem, holdStill, holderOf, interrupt, letPass, sleepThrough } from '@metaville/sim';
 
 /** How much of a plan is looked ahead at. They think again long before that. */
 const AHEAD = 3000;
@@ -18,7 +18,7 @@ export class Rehearsal {
   lost = false;
   constructor(s: WorldState, private readonly id: Id) {
     this.s = cloneState(s);
-    for (const c of Object.values(this.s.characters)) { c.driver = 'human'; c.plan = []; if (c.id !== id && c.status !== 'asleep') c.current = null; }
+    for (const c of Object.values(this.s.characters)) { c.driver = 'human'; c.plan = []; if (c.id !== id && c.status !== 'asleep') holdStill(this.s, c); }
     // Whether a beast comes is a matter of luck, and no plan is judged by it.
     for (const id in this.s.creatures) this.s.creatures[id]!.calmUntil = Number.MAX_SAFE_INTEGER;
     this.me.driver = 'ai';

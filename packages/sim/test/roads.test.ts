@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import * as actions from '../src/actions';
 import * as inventory from '../src/inventory';
 import { BEARS, EXPERIMENTS, actionError, applyTick, audit, countItem, createItem, createWorld, deserialize, distance, footprint, hashState, isWalkable, nextRoad, pathTo, probe, roadsWanted, routinePlan, serialize, tile, tilePay } from '../src/index';
+import { atStall } from './helpers';
 afterEach(() => vi.restoreAllMocks());
 
 const OFFICE = { planner: { name: 'Planner', chosenBy: 'vote' as const, seats: 1, days: 30, powers: ['plan' as const] } };
@@ -172,7 +173,7 @@ test('whoever can only pay for the direct way takes it, though the road would be
 });
 test('whoever goes to buy keeps enough for it, and walks the direct way if the road would eat it up', () => {
   const s = createWorld(1, 11, 'wild'), [c, seller] = Object.values(s.characters) as [Character, Character], row = 40, hut = s.buildings[c.homeId!]!; for (const x of Object.values(s.characters)) { x.driver = 'human'; x.plan = []; x.current = null; x.pos = { x: 2, y: 2 }; }
-  s.terrain = s.terrain.map(() => 'grass'); s.nodes = {}; s.creatures = {}; s.buildings = { m1: { ...hut, id: 'm1', kind: 'market', pos: { x: 37, y: row }, ownerId: null } }; c.homeId = seller.homeId = null;
+  s.terrain = s.terrain.map(() => 'grass'); s.nodes = {}; s.creatures = {}; s.buildings = { m1: { ...hut, id: 'm1', kind: 'market', pos: { x: 37, y: row }, ownerId: null } }; c.homeId = seller.homeId = null; atStall(s, seller.id);
   s.roads = { laid: Array.from({ length: 17 }, (_, i) => (row + 2) * s.width + 20 + i) }; const from = { x: 20, y: row }, at = footprint(s.rules, s.buildings.m1!), direct = pathTo(s, from, at, 1, true)!.length, road = pathTo(s, from, at, 1)!.length; expect(road).toBeGreaterThan(direct);
   const bought = (coins: number, qty: number, fee: number): [number, number] => {
     s.rules = { ...s.rules, actions: { ...s.rules.actions, move: { ...s.rules.actions.move, coins: 1 }, take_offer: { ...s.rules.actions.take_offer, coins: fee } } };

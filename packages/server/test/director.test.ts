@@ -64,3 +64,7 @@ test('the news says who was at the market and who had only left things there', (
   t.secs(1, ev('item_sold', 'c1', 'c2', { item: 'bread', qty: 2, total: 8 })); expect(t.now().caption).toBe("c2 bought 2 bread of c1's at the market for 8 coins");
   const u = stage(); for (const id of ['c1', 'c2', 'c3', 'c4']) u.s.characters[id]!.pos = { x: stall.pos.x > 15 ? 1 : 28, y: 1 }; u.s.characters.c1!.pos = { x: stall.pos.x, y: stall.pos.y + 2 }; u.secs(1, ev('item_sold', 'c1', 'c2', { item: 'bread', qty: 2, total: 8 })); expect(['c1 sold 2 bread at the market for 8 coins', 'c1 brought 2 bread that c2 had ordered']).toContain(u.now().caption);
 });
+test('a sale in a shop is told with whoever stood behind the counter', () => {
+  const t = stage(); t.secs(1, ev('item_sold', 'c1', 'c2', { item: 'bread', qty: 2, total: 8, shop: 'b1', at: 'market', keeper: 'c3' })); expect(t.now().caption).toBe('c2 bought 2 bread from c3, who sells for c1, at the market for 8 coins'); expect(['c2', 'c3']).toContain(t.now().id);
+  const u = stage(); u.secs(1, ev('item_sold', 'c1', 'c2', { item: 'bread', qty: 2, total: 8, shop: 'b9', at: 'bakery' })); expect(u.now().caption).toBe('c2 bought 2 bread from c1, at the bakery for 8 coins');
+});
