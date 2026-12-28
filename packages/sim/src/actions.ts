@@ -267,13 +267,21 @@ const allowed = (c: RuleContext, x: Cond): boolean => guarded(false, () => evalC
 export const price = (c: RuleContext, a: Action): number => Math.max(0, Math.floor(number(c, c.state.rules.actions[a.type].coins)));
 
 export const feeFor = (s: WorldState, id: string, a: Action): number => { const ch = s.characters[id]!; return price(context(s, [], ch, a), a); };
-/** What the walk to it costs by the way with the fewest steps, where steps are paid for. */
-export function walkCost(s: WorldState, ch: Character, a: Action): number {
-  const move: Action = { type: 'move', to: ch.pos }, toll = price(context(s, [], ch, move), move); if (toll === 0) return 0;
-  const reach = kindOf(a).reach?.(s, ch, a); return !reach || inPlace(ch, a, reach) ? 0 : toll * (pathTo(s, ch.pos, reach.rect, reach.range, true)?.length ?? 0);
+/** What a sum comes to for somebody with this much in the purse. A price may depend on that. */
+function withPurse<T>(ch: Character, coins: number, fn: () => T): T { const own = ch.coins; ch.coins = coins; try { return fn(); } finally { ch.coins = own; } }
+/** What is left in the purse after so many steps, each charged as it will be. Less than nothing if it runs out on the way. */
+function leftAfter(s: WorldState, ch: Character, steps: number): number {
+  const move: Action = { type: 'move', to: ch.pos }, set = s.rules.actions.move.coins; if (set === 0) return ch.coins;
+  if (typeof set === 'number') return ch.coins - steps * Math.max(0, Math.floor(set));
+  let left = ch.coins; for (let i = 0; i < steps && left >= 0; i++) left -= withPurse(ch, left, () => price(context(s, [], ch, move), move)); return left;
 }
-/** Whether they can pay for it once they are there. */
-export const canPayFor = (s: WorldState, ch: Character, a: Action, walk: number): boolean => ch.coins >= walk + due(context(s, [], ch, a), ch, a);
+/** What is left after walking there by the way with the fewest steps. */
+export function purseThere(s: WorldState, ch: Character, a: Action): number {
+  if (s.rules.actions.move.coins === 0) return ch.coins;
+  const reach = kindOf(a).reach?.(s, ch, a); return !reach || inPlace(ch, a, reach) ? ch.coins : leftAfter(s, ch, pathTo(s, ch.pos, reach.rect, reach.range, true)?.length ?? 0);
+}
+/** Whether they can pay for it once they are there with this much. */
+export const canPayFor = (s: WorldState, ch: Character, a: Action, left: number): boolean => left >= 0 && withPurse(ch, left, () => left >= due(context(s, [], ch, a), ch, a));
 export function actionError(s: WorldState, id: string, a: Action): ActionError | null {
   const ch = own(s.characters, id);
   return ch && !ch.lodged && ch.status !== 'collapsed' ? refusal(context(s, [], ch, a), ch, a) : 'bad_target';
@@ -433,8 +441,7 @@ function approach(s: WorldState, events: WorldEvent[], ch: Character): void {
   if (cur.repaths++ >= MAX_REPATHS) return a.type === 'sleep' ? begin(s, events, ch, a) : fail(s, events, ch, 'unreachable', a);
   let path = needsRoom(a) && d === 0 ? wayOff(s, ch.pos, reach.rect) : pathTo(s, ch.pos, reach.rect, reach.range);
   // A road may be quicker and yet longer. Where each step is paid for, whoever would have too little left for what they go there to do goes straight there.
-  const toll = path && paved(s) ? price(context(s, events, ch, { type: 'move', to: ch.pos }), { type: 'move', to: ch.pos }) : 0;
-  if (path && toll > 0 && toll * path.length + due(context(s, events, ch, a), ch, a) > ch.coins) { const direct = pathTo(s, ch.pos, reach.rect, reach.range, true); if (direct && direct.length < path.length && !(needsRoom(a) && d === 0)) path = direct; }
+  if (path && paved(s) && s.rules.actions.move.coins !== 0 && !(needsRoom(a) && d === 0) && !canPayFor(s, ch, a, leftAfter(s, ch, path.length))) { const direct = pathTo(s, ch.pos, reach.rect, reach.range, true); if (direct && direct.length < path.length) path = direct; }
   // Whoever cannot get to a bed lies down where they are.
   if (!path && a.type === 'sleep') return begin(s, events, ch, a);
   if (!path) return fail(s, events, ch, 'unreachable', a);

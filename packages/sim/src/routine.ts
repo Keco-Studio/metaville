@@ -1,5 +1,5 @@
 import { hourOf, own, type Action, type Building, type Character, type Id, type Offer, type Pos, type ResourceNode, type WorldState } from '@metaville/shared';
-import { WALKING, actionError, avoidKey, canPayFor, walkCost } from './actions';
+import { WALKING, actionError, avoidKey, canPayFor, purseThere } from './actions';
 import { fierceness, nearHouses } from './beasts';
 import { mayUse, num } from './expr';
 import { countItem } from './inventory';
@@ -83,19 +83,19 @@ function forSale(s: WorldState, item: string): Offer[] {
 }
 
 function cheapest(s: WorldState, ch: Character, item: string, value = 1): Offer | undefined {
-  let best: Offer | undefined, walk: number | undefined;
+  let best: Offer | undefined, left: number | undefined;
   if (!s.rules.actions.take_offer.enabled) return undefined;
   for (const o of forSale(s, item))
     if (o.by !== ch.id && o.unitPrice <= ch.coins && (!best || o.unitPrice / value < best.unitPrice / value) && willing(s, ch, { type: 'take_offer', offerId: o.id, qty: 1 })) {
       // Every offer is at the same market.
-      const one: Action = { type: 'take_offer', offerId: o.id, qty: 1 }; walk ??= walkCost(s, ch, one); if (canPayFor(s, ch, one, walk)) best = o;
+      const one: Action = { type: 'take_offer', offerId: o.id, qty: 1 }; left ??= purseThere(s, ch, one); if (canPayFor(s, ch, one, left)) best = o;
     }
   return best;
 }
 /** As many as they want and can pay for, with the walk there and the fee. */
 function buy(s: WorldState, ch: Character, o: Offer, want: number): Action[] {
-  const some = (qty: number): Action => ({ type: 'take_offer', offerId: o.id, qty }), walk = walkCost(s, ch, some(1));
-  let qty = Math.max(1, Math.min(want, o.qty, Math.floor(ch.coins / o.unitPrice))); while (qty > 1 && !canPayFor(s, ch, some(qty), walk)) qty--;
+  const some = (qty: number): Action => ({ type: 'take_offer', offerId: o.id, qty }), left = purseThere(s, ch, some(1));
+  let qty = Math.max(1, Math.min(want, o.qty, Math.floor(ch.coins / o.unitPrice))); while (qty > 1 && !canPayFor(s, ch, some(qty), left)) qty--;
   return [some(qty)];
 }
 

@@ -125,18 +125,19 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
   });
 
   // Ticks stop with the world, but viewers must still hear from us, or they would think the line is dead.
-  let paused = loop.paused;
+  let paused = loop.paused, /** Up to when everything has been told. A town may go on for a moment between two looks. */ stood = loop.paused ? s.tick : -1;
   const beat = setInterval(() => {
     // What would have been told a moment later, had it gone on.
-    if (loop.paused && !paused) { tellThings(); lives.clear(); for (const [ws, id] of following) detail(ws, id); }
+    if (loop.paused && stood !== s.tick) { stood = s.tick; tellThings(); lives.clear(); for (const [ws, id] of following) detail(ws, id); }
     // Not kept for newcomers, who are told when they come.
     if (loop.paused || paused) { const m = JSON.stringify({ t: 'paused', paused: loop.paused } satisfies ServerMessage); for (const ws of following.keys()) send(ws, m); }
-    paused = loop.paused;
+    paused = loop.paused; if (!paused) stood = -1;
   }, 1000);
   loop.onLoad(() => {
     sent.clear(); lives.clear(); things = ''; land = landOf(s); laws = lawsOf(s); director = new Director(); director.onTick(s, []);
     anew();
     for (const [ws, id] of following) { send(ws, laws); send(ws, sceneNow()); send(ws, STILL); detail(ws, id); }
+    stood = s.tick;
   });
 
   const off = loop.onTick((_, events) => {

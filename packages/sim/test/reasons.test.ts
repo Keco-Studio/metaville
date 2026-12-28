@@ -15,6 +15,11 @@ test('what went badly for someone is what they build against', () => {
   miner.troubles = { bread_by_hand: 4 }; expect(reasonToBuild(s, miner)).toBeNull(); expect(reasonToBuild(s, miller)).toMatchObject({ kind: 'mill' }); expect(reasonToBuild(s, carpenter)).toBeNull();
   miner.troubles = { plank_by_hand: 10 }; expect(reasonToBuild(s, carpenter)).toMatchObject({ kind: 'workshop' });
 });
+test('where people lie hurt with nothing to give them, the healer builds for that before anything else', () => {
+  const { s, by } = town(), healer = by('healer'); for (const c of Object.values(s.characters)) c.troubles = { unsold: 1, rough_night: 9 };
+  expect(reasonToBuild(s, healer)).toMatchObject({ kind: 'market' }); by('hunter').troubles!.untreated = 2;
+  expect(reasonToBuild(s, healer)).toEqual({ kind: 'healer', why: '2 times somebody lay ill or hurt and there was nothing to give them' }); expect(reasonToBuild(s, by('miner'))).toMatchObject({ kind: 'market' });
+});
 test('nothing is begun without a reason, and the reason stays with the building', () => {
   const { s, by } = town(), c = by('miner'), at = { x: 48, y: 47 }; for (const p of Object.values(s.characters)) p.driver = 'human';
   applyTick(s, [plan(c.id, { type: 'build', kind: 'house', at })]); run(s, 900); expect(sites(s)).toHaveLength(0); expect(c.lastError).toBe('invalid');

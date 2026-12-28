@@ -1,9 +1,9 @@
 import { expect, test } from 'vitest';
-import type { Character, WorldState } from '@metaville/shared';
+import type { Character, Expr, WorldState } from '@metaville/shared';
 import { applyTick, countItem, createItem, createWorld, distance, footprint, isWalkable, routinePlan } from '../src/index';
 
 /** Somebody hungry some way off from a market where bread is for sale, with nothing to eat. */
-function hungry(bread: number, coins: number, laws: { fee?: number; step?: number }): { s: WorldState; c: Character; steps: number } {
+function hungry(bread: number, coins: number, laws: { fee?: Expr; step?: Expr }): { s: WorldState; c: Character; steps: number } {
   const s = createWorld(1, 11), [c, seller] = Object.values(s.characters) as [Character, Character], market = Object.values(s.buildings).find(b => b.kind === 'market')!, r = footprint(s.rules, market);
   for (const x of Object.values(s.characters)) { x.driver = 'human'; x.plan = []; x.current = null; } s.creatures = {}; s.nodes = {}; s.offers = {};
   s.rules = { ...s.rules, actions: { ...s.rules.actions, take_offer: { ...s.rules.actions.take_offer, coins: laws.fee ?? 0 }, move: { ...s.rules.actions.move, coins: laws.step ?? 0 } } };
@@ -25,4 +25,12 @@ test('they count in what the walk there costs', () => {
   { const { s, c } = hungry(6, 6 + steps, { step: 1 }); expect(wants(s, c)).toMatchObject({ qty: 2 }); }
   { const { s, c } = hungry(6, 5 + steps, { step: 1 }); expect(wants(s, c)).toMatchObject({ qty: 1 }); }
   { const { s, c } = hungry(6, 2 + steps, { step: 1 }); expect(wants(s, c)).toBeUndefined(); }
+});
+test('where a step costs less the less one has, they count each step as it will be charged', () => {
+  // One coin for whoever has seven or more, and nothing below that.
+  const step: Expr = { op: 'min', a: 1, b: { op: '/', a: { stat: 'coins', of: 'actor' }, b: 7 } };
+  for (const [coins, qty] of [[2, 0], [3, 1], [6, 2], [7, 2], [8, 2]] as const) { const { s, c } = hungry(6, coins, { step }), a = wants(s, c); expect(a && 'qty' in a ? a.qty : 0, `${coins}`).toBe(qty); expect(c.coins).toBe(coins); }
+  { const { s, c } = hungry(6, 7, { step }); c.driver = 'routine'; let got = 0; for (let i = 0; i < 600 && !got; i++) for (const e of applyTick(s, [])) if (e.type === 'item_sold') got++; expect([got, c.coins]).toEqual([1, 0]); }
+  // The fee is asked for by what is left then.
+  { const { s, c } = hungry(6, 7, { step, fee: { op: 'min', a: 1, b: { op: '/', a: { stat: 'coins', of: 'actor' }, b: 7 } } }); expect(wants(s, c)).toMatchObject({ qty: 2 }); }
 });

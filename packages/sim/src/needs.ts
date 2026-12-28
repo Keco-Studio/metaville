@@ -42,6 +42,8 @@ export type Reason = { kind: string; why: string };
 /** What someone has a reason to begin now, and the reason. */
 export function reasonToBuild(s: WorldState, ch: Character): Reason | null {
   if (!isNewLand(s)) return null;
+  // Whoever can help the hurt does not begin a market for everybody first: they can see to one building at a time.
+  if (ch.job === 'healer' && !begun(s, 'healer') && together(s, 'untreated') >= TRADES.healer![2]) return { kind: 'healer', why: TRADES.healer![3](together(s, 'untreated')) };
   const stuck = people(s, 'unsold');
   if (had(ch, 'unsold') > 0 && stuck >= STUCK && !begun(s, 'market')) return { kind: 'market', why: noMarket(stuck) };
   const nights = had(ch, 'rough_night'), wet = had(ch, 'wet_night');

@@ -125,3 +125,14 @@ test('when the town stops, whoever watches has everything as it stands, and so h
   // It is said once, not every second.
   const told = got.filter(m => m.t === 'detail').length; await new Promise(r => setTimeout(r, 2200)); expect(got.filter(m => m.t === 'detail')).toHaveLength(told); late.close();
 });
+test('a town that moves by one tick between two pauses is shown as it stands after that', async () => {
+  const { ws, got, server } = await connect(), loop = server.inside.loop, id = Object.keys(loop.state.characters)[0]!, node = Object.keys(loop.state.nodes)[0]!; ws.send(JSON.stringify({ t: 'follow', id }));
+  const halt = (change: () => void): Promise<void> => new Promise(done => { const off = loop.onTick(s => { if (s.tick % 5 !== 2) return; off(); change(); loop.pause(); done(); }); });
+  await halt(() => {}); await vi.waitFor(() => { if (got.filter(m => m.t === 'paused').length < 2) throw new Error('not yet'); }, 5000);
+  // On and off again before the next time anybody looks.
+  loop.pause(); const s = loop.state, beats = got.filter(m => m.t === 'paused').length; await vi.waitFor(() => { if (got.filter(m => m.t === 'paused').length <= beats) throw new Error('not yet'); }, 3000);
+  loop.resume(); loop.step(); loop.pause(); s.characters[id]!.coins = 555; s.nodes[node]!.amount = 55;
+  const right = (all: ServerMessage[]): void => { const d = all.findLast(m => m.t === 'detail') as Extract<ServerMessage, { t: 'detail' }> | undefined, n = all.flatMap(m => (m.t === 'things' || m.t === 'world' ? [m.nodes.find(x => x.id === node)] : [])).at(-1); expect(d?.character.coins).toBe(555); expect(n?.amount).toBe(55); };
+  await vi.waitFor(() => right(got), 4000);
+  const late = new WebSocket(`ws://127.0.0.1:${server.port}/ws`), seen: ServerMessage[] = []; late.on('message', (m, b) => seen.push(unpack(m, b))); await new Promise(r => late.once('open', r)); late.send(JSON.stringify({ t: 'follow', id })); await vi.waitFor(() => right(seen), 3000); late.close();
+});
