@@ -1,12 +1,13 @@
-import { type Building, TICKS_PER_DAY, isNight, own, type Action, type ActionError, type ActionName, type Character, type Cond, type Expr, type Id, type Offer, type Pos, type Proposal, type WorldEvent, type WorldState } from '@metaville/shared';
+import { type Building, TICKS_PER_DAY, isNight, own, type Action, type ActionError, type ActionName, type Character, type Id, type Offer, type Pos, type Proposal, type WorldEvent, type WorldState } from '@metaville/shared';
 import { hunt } from './beasts';
+import { allowed, mayChat, number, price } from './costs';
 import { befriend, helpFactor } from './creatures';
 import { inSickbed, poorly, sickbedFor } from './sickbed';
 import { answer, shelterOf, spokenLately, stillSo } from './shelter';
 import { FURNISH_PLANKS, PIECES, nextPiece, plainHome, setPiece, sleepShare, usefulIn } from './furnish';
 import { CURES, HANDIER, HANDY, learnFarm, trained, UNTRAINED, learn, mendsWith } from './trades';
 import { clampNeed, emit, limitNote, note, onlyTaught, relate, runEffects } from './effects';
-import { RULE_WORK, WorkLimit, evalCond, evalExpr, num, type RuleContext } from './expr';
+import { RULE_WORK, WorkLimit, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, wearTool } from './inventory';
 import { officeWith, townSite } from './offices';
 import { SITE_STEPS, forAll, isBuilder, isShared, pullDown, siteRefusal, workOn } from './sites';
@@ -237,10 +238,10 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     reach: (s, _ch, a) => personReach(s, a.targetId, 3),
     check: (s, ch, a) => { const other = own(s.characters, a.targetId); return !other || other === ch ? 'bad_target' : other.status === 'asleep' ? 'asleep' : null; },
     finish: (c, ch, a) => {
-      const other = c.state.characters[a.targetId]!;
+      const other = c.state.characters[a.targetId]!; delete ch.chat;
       // A passing word by habit makes nobody a friend. An evening together at the inn does, once and not with every sentence, and so do words of their own.
       const habit = ch.driver === 'routine' && isNewLand(c.state), before = spokenLately(c.state, ch, other), text = habit ? stillSo(c.state, ch, other, a.text) : a.text;
-      if (!habit || (!before && (shelterOf(c.state, other)?.kind === 'inn' || shelterOf(c.state, ch)?.kind === 'inn'))) { relate(other.relationships, ch.id, 1); relate(ch.relationships, other.id, 1); }
+      if (!habit || (!before && (shelterOf(c.state, other)?.kind === 'inn' || shelterOf(c.state, ch)?.kind === 'inn'))) { const by = habit ? AN_EVENING : 1; relate(other.relationships, ch.id, by); relate(ch.relationships, other.id, by); }
       if (habit) { (ch.spoke ??= {})[other.id] = c.state.tick; (other.spoke ??= {})[ch.id] = c.state.tick; }
       answer(c.state, ch, other, text);
       // Said by habit: seen and heard, but no news to anyone.
@@ -250,6 +251,9 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
   wait: { check: (_s, _ch, a) => (isWhole(a.ticks) ? null : 'invalid'), finish: () => {} },
   trade, post_offer: postOffer, take_offer: takeOffer, work_for: workFor, befriend, hunt, petition,
 };
+
+/** How much closer a talk at the inn brings two people. It counts once in a while and not with every sentence. */
+const AN_EVENING = 2;
 
 /** What finishing each action tells the rest of the world. */
 const EVENTS: Partial<Record<ActionName, string>> = {
@@ -264,15 +268,6 @@ function context(s: WorldState, events: WorldEvent[], ch: Character, a: Action):
   const targetId = 'targetId' in a ? a.targetId ?? undefined : 'repairId' in a ? a.repairId : 'furnishId' in a ? a.furnishId : undefined;
   return { state: s, events, actorId: ch.id, targetId, args, work: { left: RULE_WORK }, depth: 0 };
 }
-/** A requirement or price that runs out of work counts as refused or zero. */
-function guarded<T>(fallback: T, fn: () => T): T {
-  try { return fn(); } catch (e) { if (e instanceof WorkLimit) return fallback; throw e; }
-}
-const number = (c: RuleContext, e: Expr): number => guarded(0, () => evalExpr({ ...c, work: { left: RULE_WORK } }, e));
-const allowed = (c: RuleContext, x: Cond): boolean => guarded(false, () => evalCond({ ...c, work: { left: RULE_WORK } }, x));
-/** What a deed costs under the laws in force: whole coins, and never less than none. */
-export const price = (c: RuleContext, a: Action): number => Math.max(0, Math.floor(number(c, c.state.rules.actions[a.type].coins)));
-
 export const feeFor = (s: WorldState, id: string, a: Action): number => { const ch = s.characters[id]!; return price(context(s, [], ch, a), a); };
 /** What a sum comes to for somebody with this much in the purse. A price may depend on that. */
 function withPurse<T>(ch: Character, coins: number, fn: () => T): T { const own = ch.coins; ch.coins = coins; try { return fn(); } finally { ch.coins = own; } }
@@ -497,6 +492,7 @@ function lookAt(ch: Character, r: Rect): void {
 
 function begin(s: WorldState, events: WorldEvent[], ch: Character, a: Action): void {
   if (a.type === 'move') return complete(s, events, ch, a);
+  if (keepsQuiet(s, ch, a)) return;
   const c = context(s, events, ch, a), error = refusal(c, ch, a);
   if (error) return fail(s, events, ch, error, a);
   if (a.type === 'sleep') ch.status = 'asleep';
@@ -539,6 +535,12 @@ function sleepScale(s: WorldState, ch: Character, a: Action): number {
   return home && distance(ch.pos, footprint(s.rules, home)) <= 1 ? (home.kind === 'hut' ? 1.3 : sleepShare(usefulIn(home))) : 2;
 }
 
+/** Small talk that a law has forbidden or put a price on since they thought of it is left unsaid. */
+function keepsQuiet(s: WorldState, ch: Character, a: Action): boolean {
+  if (a.type !== 'talk' || ch.driver !== 'routine' || ch.chat !== a.text || mayChat(s, ch, a)) return false;
+  ch.current = null; delete ch.chat; return true;
+}
+
 function complete(s: WorldState, events: WorldEvent[], ch: Character, a: Action): void {
   if (a.type === 'sleep') {
     ch.needs.energy = clampNeed(ch.needs.energy + 1);
@@ -553,6 +555,7 @@ function complete(s: WorldState, events: WorldEvent[], ch: Character, a: Action)
   // Work counts only toward the agreement it was begun under.
   if (bound && job?.id !== bound) return fail(s, events, ch, 'bad_target');
   if (job && !bound) return approach(s, events, ch);
+  if (keepsQuiet(s, ch, a)) return;
   // Asked once more before anything is paid: the order may have shrunk while they stood there.
   const c = context(s, events, ch, a), kind = kindOf(a), error = tooLate(s, ch, a) ? 'bad_target' : refusal(c, ch, a);
   if (error) return fail(s, events, ch, error, a);

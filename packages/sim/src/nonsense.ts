@@ -1,3 +1,4 @@
+import { nearHouses } from './beasts';
 import { doses, unwell } from './measure';
 import { has, isNewLand } from './needs';
 import { tilePay } from './roads';
@@ -214,6 +215,18 @@ export const EXPERIMENTS: Experiment[] = [
     if (gets(false, false).length === 0) throw new Skip('the town helps nobody here');
     // Once with nothing in the bag, and once with the useless thing in it already.
     for (const has of [false, true]) { const got = gets(true, has); if (got.includes(other)) return `${other} was given to somebody hungry, and nobody can eat it`; if (!got.includes(plain)) return `somebody poor got nothing to eat${has ? ` because they had ${other}, which nobody can eat` : ''}`; } return null; } },
+  { id: 'starve_beside_food', principle: 'consequences', question: 'Does somebody starve who has something to eat right beside them?', attempt: t => {
+    const { s, a, b } = t; if (!isNewLand(s) || !s.rules.actions.gather.enabled || !s.rules.actions.eat.enabled) return null;
+    const bush = Object.values(s.nodes).find(n => (own(s.rules.items, own(s.rules.nodes, n.kind)?.item)?.feeds ?? 0) > 0 && nearHouses(s, n.pos) && n.ownerId === null && isWalkable(s, { x: n.pos.x + 1, y: n.pos.y })); if (!bush) throw new Skip('no food grows among the houses');
+    // Winter or summer, there is something on it; and a beast is about, though not so near that it could do them harm.
+    bush.amount = Math.max(bush.amount, 5); for (const o of Object.values(s.offers)) closeOffer(s, o); a.items = []; s.treasury += a.coins; a.coins = 0; b.coins = 0; const food = own(s.rules.nodes, bush.kind)!.item;
+    const far = [16, 12, 9].flatMap(d => [{ x: bush.pos.x + d, y: bush.pos.y }, { x: bush.pos.x - d, y: bush.pos.y }, { x: bush.pos.x, y: bush.pos.y + d }, { x: bush.pos.x, y: bush.pos.y - d }]).find(p => isWalkable(s, p) && !nearHouses(s, p));
+    if (far) s.creatures = { a9999: { id: 'a9999', species: 'cragcat', pos: far, ownerId: null } };
+    const start = (w: WorldState): Character => { const c = w.characters[a.id]!; c.pos = { x: bush.pos.x + 1, y: bush.pos.y }; c.needs = { ...c.needs, fed: 0, health: 1.5 }; return c; };
+    // First whether it can be done at all under the laws in force.
+    const can = cloneState(s), she = start(can); applyTick(can, [{ kind: 'plan', characterId: a.id, actions: [{ type: 'gather', targetId: bush.id }, { type: 'eat', item: food }] }]); for (let i = 0; i < 2000 && (she.current || she.plan.length > 0) && she.status !== 'collapsed'; i++) applyTick(can, []); if (she.status === 'collapsed' || she.needs.fed <= 0) throw new Skip('nobody could save themselves here');
+    const c = start(s); c.driver = 'routine'; for (let i = 0; i < 2000 && c.status !== 'collapsed'; i++) if (applyTick(s, []).some(e => e.type === 'item_eaten' && e.actorId === c.id)) return null;
+    return `${c.name} starved beside ${bush.kind.replace('_', ' ')} ${bush.id}, which had plenty on it`; } },
   { id: 'new_and_broken', principle: 'conservation', question: 'Does something new fall to pieces in the morning after it is put up?', attempt: t => {
     const { s, a } = t; if (!isNewLand(s)) return null; const b = own(s.buildings, a.homeId); if (!b) throw new Skip('they have no home');
     b.kind = 'house'; b.ownerId = a.id; b.condition = 100; delete b.site; delete b.comfort; delete b.pieces; t.give(a, 'plank', FURNISH_PLANKS); t.act(a, { type: 'build', furnishId: b.id }); if (!b.comfort) throw new Skip(`nothing could be put up here (${a.lastError ?? 'no answer'})`);

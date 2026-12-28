@@ -1,5 +1,5 @@
 import type { Character } from '@metaville/shared';
-import { applyTick, createItem, createWorld, greet, routinePlan } from '../src/index';
+import { applyTick, createItem, createWorld, greet, routinePlan, stillSo } from '../src/index';
 import { expect, test } from 'vitest';
 
 function town(land: 'wild' | 'settled' = 'wild') {
@@ -32,7 +32,7 @@ test('by day two people with nothing to do have a word when they meet, and are a
 test('a passing word by day makes nobody a friend; an evening at the inn, or words of their own, do', () => {
   const after = (driver: 'routine' | 'human', inn: boolean): number => { const t = town(), a = t.of('miner'), b = t.of('fisher'); a.pos = { x: 50, y: 66 }; b.pos = { x: 51, y: 66 }; a.driver = driver; if (inn) t.s.tick = 18 * 3000; if (inn) t.s.buildings.b902 = { ...t.s.buildings.b900!, id: 'b902', kind: 'inn', pos: { x: 49, y: 63 } }; const had = b.relationships[a.id] ?? 0;
     a.current = null; a.plan = [{ type: 'talk', targetId: b.id, text: 'It is a fine day.' }]; let said = 0; for (let i = 0; i < 300 && !said; i++) said = applyTick(t.s, []).filter(e => e.type === 'talked').length; expect(said).toBe(1); return (b.relationships[a.id] ?? 0) - had; };
-  expect([after('routine', false), after('routine', true), after('human', false)]).toEqual([0, 1, 1]);
+  expect([after('routine', false), after('routine', true), after('human', false)]).toEqual([0, 2, 1]);
 });
 // A law made a word cost a coin, and in eight days nine of eleven people had talked themselves out of their last one.
 const pairs = (change: (t: ReturnType<typeof town>, a: Character, b: Character) => void, ticks = 20_000) => { const t = town(), a = t.of('miner'), b = t.of('fisher'), out: { by: string; text: string; tick: number }[] = []; for (const c of [a, b]) { c.driver = 'routine'; t.purse(c, 60); for (const i of ['fish', 'ore', 'stone', 'bread']) createItem(t.s, { kind: 'character', id: c.id }, i, 3); } a.pos = { x: 50, y: 66 }; b.pos = { x: 51, y: 66 }; for (const id in t.s.buildings) if (t.s.buildings[id]!.kind !== 'market') delete t.s.buildings[id]; change(t, a, b);
@@ -60,4 +60,25 @@ test('nobody speaks of an oven, a mill or a sickbed that is not there, wishes a 
 test('nobody looks for work in sight of a beast', () => {
   const t = town(), c = t.of('miner'); createItem(t.s, { kind: 'character', id: c.id }, 'tool', 1); c.driver = 'routine'; t.s.terrain = t.s.terrain.map(() => 'grass'); c.pos = { x: 60, y: 40 }; t.s.nodes = { n1: { id: 'n1', kind: 'rock', pos: { x: 60, y: 30 }, amount: 9, ownerId: null }, n2: { id: 'n2', kind: 'rock', pos: { x: 60, y: 62 + 10 }, amount: 9, ownerId: null } } as never;
   const goes = (x: number): unknown => { t.s.creatures = { a1: { id: 'a1', species: 'cragcat', pos: { x, y: 30 }, ownerId: null } }; return (routinePlan(t.s, c.id)[0] as { targetId?: string }).targetId; }; expect(goes(5)).toBe('n1'); expect(goes(72)).toBe('n2'); delete t.s.nodes.n2; expect(goes(72)).toBe('n1'); expect(goes(63)).toBeUndefined();
+});
+
+// She stood beside a bush full of berries, among the houses, with a cragcat sixteen tiles off: she went fishing instead, and fell down with the fish in her hand.
+test('whoever is starving takes the food at hand, and eats the first of it at once', () => {
+  for (const health of [1.4, 1.5, 2.5]) { const s = createWorld(45, 11, 'wild'), m = s.characters.c2!; m.pos = { x: 74, y: 29 }; m.needs = { ...m.needs, fed: 0, health }; m.items = m.items.filter(i => !((s.rules.items[i.item]?.feeds ?? 0) > 0)); s.treasury += m.coins; m.coins = 0; expect(s.nodes.n205).toMatchObject({ kind: 'berry_bush', pos: { x: 73, y: 29 } });
+    const did: string[] = []; for (let i = 0; i < 2500 && m.status !== 'collapsed' && did.at(-1) !== 'item_eaten'; i++) for (const e of applyTick(s, [])) if (e.actorId === m.id && e.type.startsWith('item_')) did.push(e.type); expect(did, String(health)).toEqual(['item_gathered', 'item_eaten']); expect(m.status).toBe('awake'); }
+});
+const ruled = (talk: object, a: { coins?: number } = {}) => pairs(({ s }, x, y) => { s.rules = { ...s.rules, actions: { ...s.rules.actions, talk: { ...s.rules.actions.talk, ...talk } } } as never; if (a.coins !== undefined) for (const c of [x, y]) { s.treasury += c.coins - a.coins; c.coins = a.coins; } });
+test('small talk keeps to the law: nobody tries what they may not, half a coin is no price, and nobody is woken from their rest to be refused', () => {
+  const rich = { cmp: '>=', a: { stat: 'coins', of: 'actor' }, b: 90 }, no = ruled({ requires: rich }, { coins: 40 }); expect(no.out).toEqual([]); expect(no.a.lastError).toBeNull(); expect(no.b.lastError).toBeNull();
+  expect(ruled({ requires: rich }, { coins: 95 }).out.length).toBeGreaterThan(0); const half = ruled({ coins: 0.5 }); expect(half.out.length).toBeGreaterThan(0); expect(half.spent).toBe(pairs(() => {}).spent); expect(ruled({ coins: { op: '-', a: 0, b: 1 } }).out.length).toBeGreaterThan(0);
+});
+test('a price on talking that comes in the middle of a word is paid by whoever meant to speak, and not for small talk', () => {
+  const during = (own: boolean) => { const t = town(), a = t.of('miner'), b = t.of('fisher'); for (const c of [a, b]) { c.driver = 'routine'; t.purse(c, 60); } a.pos = { x: 50, y: 66 }; b.pos = { x: 51, y: 66 }; b.current = { action: { type: 'wait', ticks: 900 }, path: [], phase: 'doing', ticksLeft: 900, repaths: 0 };
+    let word: ReturnType<typeof greet> = null; for (let k = 0; !word; k++) { t.s.rng.s = k * 7919; word = greet(t.s, a); } if (own) delete a.chat; a.plan = [word]; for (let i = 0; i < 50 && a.current?.phase !== 'doing'; i++) applyTick(t.s, []); expect(a.current?.action.type).toBe('talk');
+    t.s.rules = { ...t.s.rules, actions: { ...t.s.rules.actions, talk: { ...t.s.rules.actions.talk, coins: 1 } } }; const all: string[] = []; for (let i = 0; i < 60 && a.current?.action.type === 'talk'; i++) for (const e of applyTick(t.s, [])) if (e.actorId === a.id) all.push(e.type); return { coins: a.coins, all, chat: a.chat }; };
+  expect(during(false)).toEqual({ coins: 60, all: [], chat: undefined }); expect(during(true)).toMatchObject({ coins: 59, all: ['talked'] });
+});
+test('an offer that ends this very moment is no longer cried out', () => {
+  const says = (left: number): string => { const t = town(), a = t.of('cook'), b = t.of('fisher'), id = `o${t.s.nextId++}`; a.driver = 'routine'; t.s.offers = { [id]: { id, by: a.id, side: 'sell', item: 'meal', qty: 2, unitPrice: 19, items: [], coins: 0, postedTick: t.s.tick, expiresTick: t.s.tick + left } }; createItem(t.s, { kind: 'offer', id }, 'meal', 2); return stillSo(t.s, a, b, 'I am selling hot meals at the market, 19 coins apiece.'); };
+  expect(says(1)).toContain('19 coins'); expect(says(0)).toBe('Good day, Sela.'); expect(says(-1)).toBe('Good day, Sela.');
 });

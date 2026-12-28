@@ -152,7 +152,8 @@ function feed(s: WorldState, ch: Character): Action[] | null {
   // One meal at any rate, and some for later if the builder is paid for.
   if (offers[0] && fair(offers[0].o)) return spend(s, ch, offers[0].o, OWN_FOOD) ?? buy(s, ch, offers[0].o, 1);
   const wild = open(s, ch, n => (own(s.rules.items, own(s.rules.nodes, n.kind)?.item)?.feeds ?? 0) > 0);
-  if (wild) return gatherAt(wild, 3);
+  // Near their end nobody fills a basket first.
+  if (wild) return gatherAt(wild, starving(s, ch) ? 1 : 3);
   return offers[0] ? spend(s, ch, offers[0].o, OWN_FOOD) ?? buy(s, ch, offers[0].o, 1) : null;
 }
 
@@ -435,8 +436,12 @@ function improve(s: WorldState, ch: Character): Action[] | null {
 /** The nearest one to gather from. How far it is comes first: that is quick to tell, and rules out most of them. */
 const DETOUR = 60;
 /** From so far off a beast is seen by whoever looks for a place to work. Those who had just fled from one used to go to work seven tiles from the next. */
-const IN_SIGHT = 16, CLOSER = 11;
+const IN_SIGHT = 16, CLOSER = 11, CLOSEST = 6;
+/** So little food in them that there is no time left to look further. */
+const starving = (s: WorldState, ch: Character): boolean => isNewLand(s) && ch.needs.fed < 10;
 function open(s: WorldState, ch: Character, want: (n: ResourceNode) => boolean): ResourceNode | undefined {
+  // Whoever is starving takes what is nearest. Among the houses no beast comes after them.
+  if (starving(s, ch)) return openAt(s, ch, n => want(n) && nearHouses(s, n.pos), 0) ?? openAt(s, ch, want, CLOSEST);
   // Where every place has a beast in sight, one that is a little nearer has to do.
   return isNewLand(s) ? openAt(s, ch, want, IN_SIGHT) ?? openAt(s, ch, want, CLOSER) : openAt(s, ch, want, 0);
 }

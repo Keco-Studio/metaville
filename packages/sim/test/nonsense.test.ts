@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import * as actions from '../src/actions';
 import { EXPERIMENTS, applyTick, audit, createItem, createWorld, hashState, lawful, probe } from '../src/index';
 import * as offices from '../src/offices';
+import * as routine from '../src/routine';
 import { run } from './helpers';
 
 for (const start of ['settled', 'wild'] as const) test(`no nonsense goes through in a ${start} town, and the town itself is left alone`, () => {
@@ -102,4 +103,10 @@ test('medicine locked away with somebody who has left for now helps nobody', () 
 
 test('a town with very little to spend on the poor is no false alarm', () => {
   const s = createWorld(7, 11, 'wild'); for (const percent of [0.02, 0.03, 0.041, 1]) { s.rules = { ...s.rules, values: { ...s.rules.values, 'town.spend_percent': percent } }; expect(probe(s, EXPERIMENTS.filter(e => e.id === 'fed_with_ornaments')).findings, String(percent)).toEqual([]); }
+});
+
+test('the town notices if somebody starves with food at hand', () => {
+  const s = createWorld(45, 11, 'wild'), look = EXPERIMENTS.filter(e => e.id === 'starve_beside_food'); expect(look).toHaveLength(1); expect(probe(s, look)).toMatchObject({ findings: [], skipped: [] });
+  // As it was: whoever is hungry goes about it as if there were all the time in the world.
+  const spy = vi.spyOn(routine, 'routinePlan').mockImplementation(() => [{ type: 'wait', ticks: 600 }]); try { expect(probe(s, look).findings.map(f => f.id)).toEqual(['starve_beside_food']); } finally { spy.mockRestore(); }
 });
