@@ -35,4 +35,4 @@ export { causeFor, has, isNewLand, lacks, reasonToBuild, siteOf, whyPlan } from 
 export * from './measure';
 export * from './trial';
 export * from './sickbed';
-export { isWet, shelterOf } from './shelter';
+export { greet, isWet, shelterOf } from './shelter';

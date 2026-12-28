@@ -99,3 +99,7 @@ test('medicine locked away with somebody who has left for now helps nobody', () 
   for (const c of all.slice(0, 7)) c.hurtUntil = s.tick + 9000; const away = all[10]!; createItem(s, { kind: 'character', id: away.id }, 'medicine', 1); expect(found()).toBe(false);
   away.lodged = true; expect(found()).toBe(true); away.lodged = false; expect(found()).toBe(false);
 });
+
+test('a town with very little to spend on the poor is no false alarm', () => {
+  const s = createWorld(7, 11, 'wild'); for (const percent of [0.02, 0.03, 0.041, 1]) { s.rules = { ...s.rules, values: { ...s.rules.values, 'town.spend_percent': percent } }; expect(probe(s, EXPERIMENTS.filter(e => e.id === 'fed_with_ornaments')).findings, String(percent)).toEqual([]); }
+});

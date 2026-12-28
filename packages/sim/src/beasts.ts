@@ -60,8 +60,8 @@ export function refuge(s: WorldState, from: Pos): Pos | null {
 /** Closer than this to a beast, work is asking for a wound. */
 const WARY = 6;
 /** A beast beside a place, if there is one. */
-export const beastBy = (s: WorldState, p: Pos): Creature | undefined => {
-  for (const id in s.creatures) { const a = s.creatures[id]!; if (a.ownerId === null && Math.abs(a.pos.x - p.x) + Math.abs(a.pos.y - p.y) <= WARY && fierceness(s, a) > 0) return a; }
+export const beastBy = (s: WorldState, p: Pos, within = WARY): Creature | undefined => {
+  for (const id in s.creatures) { const a = s.creatures[id]!; if (a.ownerId === null && Math.abs(a.pos.x - p.x) + Math.abs(a.pos.y - p.y) <= within && fierceness(s, a) > 0) return a; }
   return undefined;
 };
 

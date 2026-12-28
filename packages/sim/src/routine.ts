@@ -434,12 +434,18 @@ function improve(s: WorldState, ch: Character): Action[] | null {
 
 /** The nearest one to gather from. How far it is comes first: that is quick to tell, and rules out most of them. */
 const DETOUR = 60;
+/** From so far off a beast is seen by whoever looks for a place to work. Those who had just fled from one used to go to work seven tiles from the next. */
+const IN_SIGHT = 16, CLOSER = 11;
 function open(s: WorldState, ch: Character, want: (n: ResourceNode) => boolean): ResourceNode | undefined {
-  let best: ResourceNode | undefined, d = Infinity; const wary = isNewLand(s);
+  // Where every place has a beast in sight, one that is a little nearer has to do.
+  return isNewLand(s) ? openAt(s, ch, want, IN_SIGHT) ?? openAt(s, ch, want, CLOSER) : openAt(s, ch, want, 0);
+}
+function openAt(s: WorldState, ch: Character, want: (n: ResourceNode) => boolean, off: number): ResourceNode | undefined {
+  let best: ResourceNode | undefined, d = Infinity;
   for (const n of Object.values(s.nodes)) {
-    let e = Math.abs(n.pos.x - ch.pos.x) + Math.abs(n.pos.y - ch.pos.y);
+    const e = Math.abs(n.pos.x - ch.pos.x) + Math.abs(n.pos.y - ch.pos.y);
     // Rather a longer walk than work beside a beast.
-    if (wary && e < d && n.amount > 0 && beastBy(s, n.pos)) continue;
+    if (off > 0 && e < d && n.amount > 0 && beastBy(s, n.pos, off)) continue;
     if (e < d && n.amount > 0 && want(n) && mayUse(s, ch.id, n.id) && willing(s, ch, { type: 'gather', targetId: n.id })) { best = n; d = e; }
   }
   return best;

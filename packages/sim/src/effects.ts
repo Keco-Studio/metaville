@@ -182,3 +182,6 @@ export function checkRulesAgainstWorld(s: WorldState, r: RuleSet): string[] {
 
 /** Learned beside somebody who knows it, and in no other way, whatever a law says: building, and farming where people began with nothing. */
 export const onlyTaught = (s: WorldState, skill: string): boolean => skill === 'building' || (skill === 'farming' && own(s.rules.buildings, 'hut') !== undefined);
+
+/** Whether any of these takes coins away, from whoever `from` says. */
+export const takesCoins = (list: Effect[], from: (who: string) => boolean = () => true): boolean => list.some(f => (f.do === 'transfer_coins' || f.do === 'burn_coins') && from(f.from));

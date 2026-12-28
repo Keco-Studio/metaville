@@ -36,6 +36,7 @@ export type Character = {
   /** Steps of building they did with their own hands. */
   built?: number;
   relationships: Record<Id, number>;
+  /** When those who live by habit last had a word with each other. */ spoke?: Record<Id, number>;
   status: 'awake' | 'asleep' | 'collapsed';
   driver: Driver;
   plan: Action[];
