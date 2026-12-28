@@ -476,3 +476,25 @@ function stroll(s: WorldState): Action[] {
   while (free.length > 0) { const to = pick(s.rng, free); if (!atInn(s, to) && !isTucked(s, to)) return [{ type: 'move', to }, wait]; free.splice(free.indexOf(to), 1); }
   return [wait];
 }
+
+/** How far they go for more of the same; and where somebody they have dealings with still finds them. */
+const NEAR_BY = 25, IN_CALL = 10;
+/** Somebody who has done what they set out to do, and has not thought of anything new yet, goes on with the last work in it that can still be done.
+    Not when they have enough of it or need to eat or rest: then habit knows better. While an offer between them and somebody waits, they stay close by. */
+export function keepOn(s: WorldState, id: Id, done: readonly Action[]): Action | null {
+  const ch = s.characters[id]!, h = hourOf(s.tick), full = (item: string): boolean => holds(s, ch, item) + listed(s, ch, item) >= enough(item);
+  if (h >= 21 || h < 5 || ch.needs.fed < 50 || ch.needs.energy < 20) return null;
+  const reach = Object.values(s.proposals).some(p => p.from === id || p.to === id) ? IN_CALL : NEAR_BY, close = (at: Building | undefined): boolean => !at || distance(ch.pos, footprint(s.rules, at)) <= reach;
+  const can = (a: Action): Action | null => (willing(s, ch, a) && actionError(s, id, a) === null ? a : null);
+  for (const a of [...done].reverse()) {
+    let next: Action | null = null;
+    if (a.type === 'gather') {
+      const was = own(s.nodes, a.targetId); if (!was || was.tilled || full(own(s.rules.nodes, was.kind)?.item ?? '')) continue;
+      const near = (x: ResourceNode): boolean => distance(ch.pos, tile(x.pos)) <= reach, n = was.amount > 0 && near(was) ? was : open(s, ch, x => x.kind === was.kind && !x.tilled && near(x));
+      next = n ? can({ type: 'gather', targetId: n.id }) : null;
+    } else if (a.type === 'craft') { const r = own(s.rules.recipes, a.recipe); next = r && !full(r.out) && close(own(s.buildings, a.targetId)) ? can(a) : null; }
+    else if (a.type === 'build' && (('siteId' in a && !a.inviteId && close(own(s.buildings, a.siteId))) || ('pave' in a && reach === NEAR_BY))) next = can(a);
+    if (next) return next;
+  }
+  return null;
+}

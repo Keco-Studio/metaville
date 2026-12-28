@@ -62,8 +62,8 @@ function readPlan(s: WorldState, id: Id, json: Loose): Reply {
   if (awake.length === 0) return { ok: false, why: `It is only ${hourOf(s.tick)}:00 and you are not tired. Do something else than sleep.` };
   const out = (a: Action): string => (a.type === 'craft' ? own(s.rules.recipes, a.recipe)?.out ?? '' : ''), fresh = awake.filter(a => !plenty(s, me, out(a)));
   if (fresh.length === 0) return { ok: false, why: `You have ${plenty(s, me, out(awake[0]!))} ${out(awake[0]!)} unsold. Do something else than make more of it.` };
-  const sensible = fresh.filter(a => !enough(s, me, paidFor(s, me, a)));
-  if (sensible.length === 0) { const item = paidFor(s, me, fresh[0]!); return { ok: false, why: `You have ${enough(s, me, item)} ${item} already. Do something else than buy more.` }; }
+  const more = (a: Action): string => paidFor(s, me, a) || gathered(s, a), sensible = fresh.filter(a => !enough(s, me, more(a)));
+  if (sensible.length === 0) { const item = more(fresh[0]!); return { ok: false, why: `You have ${enough(s, me, item)} ${item} already. Do something else than ${paidFor(s, me, fresh[0]!) ? 'buy' : 'get'} more.` }; }
   const shut = (a: Action): Building | undefined => { const b = a.type === 'craft' ? own(s.buildings, a.targetId) : undefined; return b && barred(s, me, b) ? b : undefined; }, possible = sensible.filter(a => !shut(a));
   const keptOut = (b: Building): Wrong => ({ ok: false, why: `Only ${own(s.characters, b.ownerId)?.name ?? 'its owner'} may use ${placeName(s, b.id, id)}. Buy what is made there, or do something else.` });
   if (possible.length === 0) return keptOut(shut(sensible[0]!)!);
@@ -82,6 +82,8 @@ function readPlan(s: WorldState, id: Id, json: Loose): Reply {
     return { ok: false, why: `You have ${me.coins} coins and cannot give ${s.characters[a.targetId]!.name} ${me.coins - left}. Offer what you have, or say that you cannot pay yet.` };
   return { ok: true, thought: plainWords(s, id, line(json.thought, 200)), actions: real };
 }
+/** What they would get by gathering. Digging and sowing bring nothing yet. */
+function gathered(s: WorldState, a: Action): string { const n = a.type === 'gather' ? own(s.nodes, a.targetId) : undefined; return n && !n.tilled ? own(s.rules.nodes, n.kind)?.item ?? '' : ''; }
 /** What they would pay coins for by this, or nothing. */
 function paidFor(s: WorldState, me: Character, a: Action): string {
   if (a.type === 'post_offer') return a.side === 'buy' ? a.item : '';

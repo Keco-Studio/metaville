@@ -37,3 +37,14 @@ test('whoever is building may buy what the building still lacks', () => {
   have('plank', 12); expect(read()).toMatchObject({ ok: false }); s.buildings.b900 = { ...hut, id: 'b900', kind: 'mill', ownerId: me.id, site: { step: 0, has: {} } };
   expect(s.rules.buildings.mill!.cost.plank).toBeGreaterThan(0); expect(read()).toMatchObject({ ok: true });
 });
+// On the first day there was no market yet, and people with forty berries planned to pick three more, again and again.
+test('nobody plans to gather more of what they have a heap of, and a heap is smaller where nothing can be sold', () => {
+  const s = createWorld(7, 11, 'wild'), all = Object.values(s.characters), me = all.find(c => c.job === 'miller')!, bush = Object.values(s.nodes).find(n => s.rules.nodes[n.kind]!.item === 'berries' && n.amount > 3)!, tree = Object.values(s.nodes).find(n => s.rules.nodes[n.kind]!.item === 'wood' && n.amount > 3)!;
+  me.items = []; const pick = { type: 'gather', targetId: bush.id }, fell = { type: 'gather', targetId: tree.id }, read = (...actions: object[]) => readReply(s, me.id, JSON.stringify({ thought: 'x', actions })), get = (n: number): void => { createItem(s, { kind: 'character', id: me.id }, 'berries', n); }, told = (): string => observe(s, me.id, empty);
+  get(19); expect(read(pick)).toMatchObject({ ok: true }); expect(told()).not.toContain('berries unsold'); get(1);
+  expect(read(pick, pick)).toMatchObject({ ok: false, why: 'You have 20 berries already. Do something else than get more.' }); expect(read(pick, fell, pick)).toMatchObject({ ok: true, actions: [fell] }); expect(told()).toContain('You have 20 berries unsold. Get no more of it for now');
+  const hut = Object.values(s.buildings)[0]!; s.buildings.b900 = { ...hut, id: 'b900', kind: 'market', ownerId: null }; expect(read(pick)).toMatchObject({ ok: true }); expect(told()).not.toContain('berries unsold'); get(20); expect(read(pick)).toMatchObject({ ok: false });
+  // Digging and sowing a field is not getting more of anything, and neither is picking up what lies about.
+  const plot = Object.values(s.nodes).find(n => n.ownerId === me.id)!; createItem(s, { kind: 'character', id: me.id }, 'grain', 90); delete plot.tilled; expect(read({ type: 'gather', targetId: plot.id }).ok).toBe(false); plot.tilled = 'grass'; expect(read({ type: 'gather', targetId: plot.id })).toMatchObject({ ok: true });
+  s.piles.g900 = { id: 'g900', pos: { ...me.pos }, items: [], day: 1 }; createItem(s, { kind: 'pile', id: 'g900' }, 'berries', 2); expect(read({ type: 'gather', targetId: 'g900' })).toMatchObject({ ok: true });
+});

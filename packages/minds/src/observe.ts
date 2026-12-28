@@ -258,11 +258,14 @@ const stockOf = (s: WorldState, me: Character, item: string): number =>
 export const plenty = (s: WorldState, me: Character, item: string): number => { const n = stockOf(s, me, item); return n >= pileOf(s, item) ? n : 0; };
 /** A dozen gathered things are a morning's work; this many are more than anybody is buying. */
 const HEAP = 40;
+/** Before there is a market it can only be eaten, or handed to a neighbour. */
+const UNSOLD_HEAP = 20;
+const heapOf = (s: WorldState): number => (has(s, 'market') ? HEAP : UNSOLD_HEAP);
 /** How much they have of what they need no more of, or 0: neither to sell, nor for their trade, nor for what they are building. */
 export function enough(s: WorldState, me: Character, item: string): number {
   const n = stockOf(s, me, item), uses = (own(TRADES, me.job) ?? []).map(name => own(s.rules.recipes, name)).filter(r => r && own(r.in, item));
   const wanted = Object.values(s.buildings).filter(b => b.site && (b.ownerId === me.id || forAll(b))).flatMap(b => missing(s, b)).reduce((t, [i, q]) => t + (i === item ? q : 0), 0);
-  const most = uses.length > 0 ? Math.max(...uses.map(r => Math.ceil(pileOf(s, r!.out) / r!.qty) * r!.in[item]!)) : Object.values(s.rules.recipes).some(r => r.out === item) ? pileOf(s, item) : HEAP;
+  const most = uses.length > 0 ? Math.max(...uses.map(r => Math.ceil(pileOf(s, r!.out) / r!.qty) * r!.in[item]!)) : Object.values(s.rules.recipes).some(r => r.out === item) ? pileOf(s, item) : heapOf(s);
   return n >= most + wanted ? n : 0;
 }
 const PILE = 12, HUNGRY_ENOUGH = 70, WELL_OFF = 30;
@@ -287,7 +290,7 @@ function stocked(s: WorldState, me: Character): string | false {
 /** The same for what they gather. A woodcutter felled 388 logs, sold 45, and asked 14 each to the end. */
 function heaped(s: WorldState, me: Character): string | false {
   const used = new Set((own(TRADES, me.job) ?? []).flatMap(name => Object.keys(own(s.rules.recipes, name)?.in ?? {})));
-  const heaps = [...new Set(Object.values(s.rules.nodes).map(n => n.item))].filter(i => !used.has(i)).map(item => ({ item, n: stockOf(s, me, item) })).filter(x => x.n >= HEAP);
+  const heaps = [...new Set(Object.values(s.rules.nodes).map(n => n.item))].filter(i => !used.has(i)).map(item => ({ item, n: stockOf(s, me, item) })).filter(x => x.n >= heapOf(s));
   const text = heaps.map(({ item, n }) => {
     const asks = Object.values(s.offers).filter(o => o.by === me.id && o.side === 'sell' && o.item === item).map(o => o.unitPrice);
     return `You have ${n} ${item} unsold${asks.length > 0 ? `, and ask ${Math.min(...asks)} each` : ''}.`;
