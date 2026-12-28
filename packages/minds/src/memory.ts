@@ -17,7 +17,8 @@ export function retell(s: WorldState, e: WorldEvent, id: Id): string | null {
     case 'gave': return mine ? `You gave ${thing} to ${them}.` : `${them} gave you ${thing}.`;
     case 'traded': if (d.got === 'nothing') return mine ? `You gave ${them} ${d.gave}.` : `${them} gave you ${d.gave}.`;
       return `You and ${them} made a swap${d.got ? `: you gave ${mine ? d.gave : d.got} and got ${mine ? d.got : d.gave}` : ''}.`;
-    case 'trade_proposed': return mine ? 'You proposed a trade.' : `${them} proposed a trade to you.`;
+    case 'place_sold': return mine ? `You sold your ${kindName(String(d.kind))} to ${them} for ${d.coins} coins.` : `You bought the ${kindName(String(d.kind))} of ${them} for ${d.coins} coins.`;
+    case 'trade_proposed': if (d.kind) return mine ? `You offered ${them} ${d.coins} coins for their ${kindName(String(d.kind))}.` : `${them} offered you ${d.coins} coins for your ${kindName(String(d.kind))}.`; return mine ? 'You proposed a trade.' : `${them} proposed a trade to you.`;
     case 'builder_invited': return mine ? `You asked ${them} to come and build the ${kindName(String(d.kind))}.` : `${them} asked you to come and build their ${kindName(String(d.kind))}.`;
     case 'learned_building': return mine ? `You learned to build from ${them}.` : `${them} learned to build from you.`;
     case 'work_proposed': return mine ? `You asked ${them} for work at ${d.wage} coins.` : `${them} asked you for work at ${d.wage} coins.`;
@@ -99,11 +100,11 @@ export function actedMyself(s: WorldState, id: Id, from: number, to: number, eve
   const spoken: string[] = [], deals: string[] = [], chores = new Map<string, number>();
   for (const e of events) {
     if (e.tick < from || e.tick > to || e.data.hidden) continue;
-    if (e.actorId !== id && !(e.targetId === id && ['item_sold', 'traded', 'hired', 'worked', 'town_bought'].includes(e.type))) continue;
+    if (e.actorId !== id && !(e.targetId === id && ['item_sold', 'place_sold', 'traded', 'hired', 'worked', 'town_bought'].includes(e.type))) continue;
     const line = e.type === 'petitioned' && !e.data.office && !e.data.area ? 'You petitioned ' + e.data.stance + ' the law: "' + quoted(String(e.data.text)) + '".' : retell(s, e, id);
     if (!line) continue;
     if (e.type === 'talked' || e.type === 'petitioned') spoken.push(line);
-    else if (['item_sold', 'gave', 'traded', 'trade_proposed', 'work_proposed', 'hired', 'worked', 'offer_posted'].includes(e.type)) deals.push(line);
+    else if (['item_sold', 'place_sold', 'gave', 'traded', 'trade_proposed', 'work_proposed', 'hired', 'worked', 'offer_posted'].includes(e.type)) deals.push(line);
     else if (['item_gathered', 'item_crafted', 'item_eaten', 'picked_up', 'building_built', 'repaired', 'furnished', 'befriended', 'public_work', 'town_bought'].includes(e.type))
       chores.set(line, (chores.get(line) ?? 0) + 1);
   }

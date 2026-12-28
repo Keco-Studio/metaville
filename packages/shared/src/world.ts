@@ -73,6 +73,7 @@ export type Building = { id: Id; kind: string; pos: Pos; ownerId: Id | null; con
   /** Still being built: how many steps are done, and what has been brought. Gone once it is finished. */ site?: { step: number; has: Record<string, number>; /** The builder who was asked to raise it. */ builder?: Id; /** Who has brought something for it. */ hands?: Id[] };
   /** The ground it takes up, where the laws have since given its kind another size: what stands stays as it was built. */ size?: { w: number; h: number };
   /** What made somebody begin it. */ why?: string;
+  /** When something was last made in it. */ used?: number;
   /** Built for everyone, at the word of whoever decides for the town. */ forTown?: true };
 /** The tiles a building takes up, going by a table of kinds. */
 export const sizeOf = (kinds: Record<string, { w: number; h: number }>, b: Pick<Building, 'kind' | 'size'>): { w: number; h: number } => { const { w, h } = b.size ?? own(kinds, b.kind) ?? { w: 1, h: 1 }; return { w, h }; };
@@ -90,6 +91,8 @@ export type Bundle = { item: string | null; qty: number; coins: number };
 export type Proposal = {
   id: Id; kind: 'trade' | 'work'; from: Id; to: Id; give: Bundle; want: Bundle;
   items: Stack[]; coins: number; expiresTick: number;
+  /** The building that the coins are offered for. */
+  place?: Id;
 };
 export type Sale = { tick: number; item: string; qty: number; unitPrice: number };
 

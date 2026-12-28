@@ -34,6 +34,8 @@ const paysFor = (s: WorldState, b: Building, by: Character): Character | 'town' 
   b.site!.builder !== by.id || b.ownerId === by.id ? null : forAll(b) ? 'town' : own(s.characters, b.ownerId) ?? null;
 /** Built for everyone, whoever began it. */
 export const forAll = (b: Building): boolean => isShared(b.kind) || b.forTown === true;
+/** A place where something is made, as against somebody's home. */
+export const isWorkplace = (s: WorldState, b: Building): boolean => Object.values(s.rules.recipes).some(r => r.building === b.kind);
 export const isShared = (kind: string): boolean => kind === 'market' || kind === 'well';
 
 const purseOf = (s: WorldState, payer: Character | 'town'): number => (payer === 'town' ? s.treasury : payer.coins);

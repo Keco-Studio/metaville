@@ -35,6 +35,7 @@ export function townNews(s: WorldState, events: WorldEvent[]): string[] {
       case 'petitioned': if (d.area && !d.hidden) out.push(`${who(e.actorId)} speaks ${d.stance} ${quoted(String(d.title), 80)}: "${quoted(String(d.text), 120)}"`); if (d.office && !d.hidden) out.push(`${who(e.actorId)} wants ${quoted(String(d.title), 80)}: "${quoted(String(d.text), 120)}"`); break;
       case 'site_marked': out.push(`${who(e.actorId)} began a ${d.kind}${d.office ? ` for everyone, as ${quoted(String(d.office), 40)}` : ''}${d.why ? `, because ${quoted(String(d.why), 120)}` : ''}.`); break;
       case 'new_trade': out.push(`${who(e.actorId)} was a ${quoted(String(e.data.from), 30)} and is a ${quoted(String(e.data.to), 30)} from today.`); break;
+      case 'place_sold': out.push(`${who(e.actorId)} sold a ${d.kind} they no longer used to ${who(e.targetId)}, for ${d.coins} coins.`); break;
       case 'learned_building': out.push(`${who(e.actorId)} learned to build from ${who(e.targetId)}.`); break;
       case 'building_built': out.push(`${who(e.actorId)} built a ${d.kind}.`); break;
       case 'befriended': out.push(`${who(e.actorId)} made friends with a ${d.species}.`); break;

@@ -2,10 +2,10 @@ import { TICKS_PER_DAY, dayOf, own, type Building, type Bundle, type Character, 
 import { emit, note, relate } from './effects';
 import { RULE_WORK, WorkLimit, evalExpr, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, type Holder, type Purse } from './inventory';
-import { buildingReach, frontReach, holderOf, isWhole, personReach, usable, type ActionKind, type Reach } from './kinds';
+import { avoidKey, buildingReach, frontReach, holderOf, isWhole, personReach, usable, type ActionKind, type Reach } from './kinds';
 import { distance, footprint, tile, type Rect } from './path';
 import { isNewLand } from './needs';
-import { fee } from './sites';
+import { fee, isWorkplace } from './sites';
 
 // Goods and coins promised in an offer or proposal are moved into it at once, so nobody can
 // promise the same thing twice.
@@ -15,6 +15,8 @@ const PROPOSAL_TICKS = 1500;
 export const WORK_TICKS = 1500;
 /** Time to walk to the job on top of doing it. */
 const WORK_GRACE = 1500;
+/** Whoever got no answer about a place does not ask again before this. */
+const ASK_AGAIN = 5 * TICKS_PER_DAY;
 const MAX_SALES = 500;
 const PUBLIC_REPAIR = 10;
 const HIRED_YIELD = 3;
@@ -146,21 +148,34 @@ function settleBill(s: WorldState, payer: Id, seller: Id, paid: Bundle, got: Bun
 }
 const alike = (a: Bundle, b: Bundle): boolean => a.item === b.item && a.qty === b.qty && a.coins === b.coins;
 export const trade: ActionKind<'trade'> = {
-  reach: (s, _ch, a) => personReach(s, 'accept' in a ? own(s.proposals, a.accept)?.from ?? '' : a.targetId, 3),
+  reach: (s, _ch, a) => personReach(s, 'accept' in a ? own(s.proposals, a.accept)?.from ?? '' : 'buildingId' in a ? own(s.buildings, a.buildingId)?.ownerId ?? '' : a.targetId, 3),
   check: (s, ch, a) => {
     if ('accept' in a) {
       const p = own(s.proposals, a.accept);
       if (!p || p.to !== ch.id || agreed(p) || (p.kind === 'work' && (hired(s, p.from) || own(s.characters, p.from)?.lodged))) return 'bad_target';
+      if (p.place) return own(s.buildings, p.place)?.ownerId === ch.id ? null : 'bad_target';
       return has(s, ch, p.want);
+    }
+    if ('buildingId' in a) {
+      const b = own(s.buildings, a.buildingId), owner = own(s.characters, b?.ownerId ?? null);
+      return !b || b.site || !owner || owner === ch || owner.lodged || !isWorkplace(s, b) ? 'bad_target' : !isWhole(a.coins) ? 'invalid' : ch.coins < a.coins ? 'no_coins' : owner.status === 'asleep' ? 'asleep' : null;
     }
     if (!own(s.characters, a.targetId) || a.targetId === ch.id) return 'bad_target';
     if (!validBundle(s, a.give) || !validBundle(s, a.want)) return 'invalid';
     if (a.give.item === null && a.want.item === null && a.give.coins + a.want.coins === 0) return 'invalid';
     return has(s, ch, a.give);
   },
-  coins: (s, _ch, a) => ('accept' in a ? own(s.proposals, a.accept)?.want.coins ?? 0 : a.give.coins),
+  coins: (s, _ch, a) => ('accept' in a ? own(s.proposals, a.accept)?.want.coins ?? 0 : 'buildingId' in a ? a.coins : a.give.coins),
   finish: (c, ch, a) => {
     const s = c.state;
+    if ('buildingId' in a) {
+      const owner = s.buildings[a.buildingId]!.ownerId!, give = { item: null, qty: 0, coins: a.coins }, before = Object.values(s.proposals).find(p => p.place === a.buildingId && p.from === ch.id);
+      // Habit asks once, and leaves it at that for a good while.
+      if (ch.driver === 'routine') ch.avoid[avoidKey(a)] = s.tick + ASK_AGAIN;
+      if (before) closeProposal(s, before);
+      const id = propose(s, 'trade', ch.id, owner, give, { item: null, qty: 0, coins: 0 }); s.proposals[id]!.place = a.buildingId;
+      hand(s, holderOf(ch), { kind: 'proposal', id }, give); return note({ ...c, targetId: owner }, 'trade_proposed', { proposal: id, kind: s.buildings[a.buildingId]!.kind, coins: a.coins });
+    }
     let met: Proposal | undefined;
     if (!('accept' in a)) {
       // Nothing is asked for, so there is nothing to answer. Debts stood unpaid while the coins waited to be accepted.
@@ -170,10 +185,10 @@ export const trade: ActionKind<'trade'> = {
         return note(c, 'traded', { got: goodsText(a.want), gave: goodsText(a.give) });
       }
       // Said again, a proposal waits longer; they may be accepting it right now. On other terms it takes the place of the one before.
-      const before = Object.values(s.proposals).filter(p => p.kind === 'trade' && p.from === ch.id && p.to === a.targetId),
+      const before = Object.values(s.proposals).filter(p => p.kind === 'trade' && !p.place && p.from === ch.id && p.to === a.targetId),
         same = before.find(p => alike(p.give, a.give) && alike(p.want, a.want));
       // The other has offered the same or better already: that is a deal. Two people once took each other's offer, and one paid twice.
-      met = Object.values(s.proposals).find(p => p.kind === 'trade' && p.from === a.targetId && p.to === ch.id && mirrors(p, a.give, a.want) && a.give.coins >= p.want.coins && a.want.coins <= p.give.coins);
+      met = Object.values(s.proposals).find(p => p.kind === 'trade' && !p.place && p.from === a.targetId && p.to === ch.id && mirrors(p, a.give, a.want) && a.give.coins >= p.want.coins && a.want.coins <= p.give.coins);
       if (!met && same) { same.expiresTick = s.tick + PROPOSAL_TICKS; return note(c, 'trade_proposed', { proposal: same.id }); }
       for (const p of before) closeProposal(s, p);
       if (!met) {
@@ -194,10 +209,16 @@ export const trade: ActionKind<'trade'> = {
       if (from.status !== 'collapsed') from.plan = [job];
       return note({ ...c, targetId: from.id }, 'hired', { wage: p.want.coins });
     }
+    if (p.place) {
+      const b = s.buildings[p.place]!, paid = p.give.coins; hand(s, held, holderOf(ch), p.give); delete s.proposals[p.id]; b.ownerId = from.id; if (isNewLand(s)) b.used = s.tick;
+      // It is not theirs to sell any more, whoever else has asked.
+      for (const x of Object.values(s.proposals)) if (x.place === b.id) closeProposal(s, x);
+      if (isNewLand(s)) regulars(s, ch, from, 2); else likeOld(s, ch, from); return note({ ...c, targetId: from.id }, 'place_sold', { kind: b.kind, coins: paid });
+    }
     hand(s, held, holderOf(ch), p.give);
     hand(s, holderOf(ch), holderOf(from), p.want);
     delete s.proposals[p.id];
-    for (const x of Object.values(s.proposals)) if (x.kind === 'trade' && x.from === ch.id && x.to === from.id && mirrors(x, p.give, p.want)) closeProposal(s, x);
+    for (const x of Object.values(s.proposals)) if (x.kind === 'trade' && !x.place && x.from === ch.id && x.to === from.id && mirrors(x, p.give, p.want)) closeProposal(s, x);
     settleBill(s, from.id, ch.id, p.give, p.want); settleBill(s, ch.id, from.id, p.want, p.give);
     const goods = (b: Bundle): boolean => b.item !== null && b.coins === 0, money = (b: Bundle): boolean => b.item === null && b.coins > 0;
     if (goods(p.give) && money(p.want)) { likeOld(s, ch, from); recordSale(c, from.id, ch.id, p.give.item!, p.give.qty, p.want.coins); }

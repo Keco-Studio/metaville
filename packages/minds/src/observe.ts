@@ -1,5 +1,5 @@
 import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, piecesOf, type Action, type Building, type Character, type Id, type Law, type Offer, type Proposal, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { A_PILE, CURES, yieldOf, lacksFuel, stepTicks, builderOf, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, wantsPiece, USEFUL_PIECES, nextPiece, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
+import { idleRooms, worthOf, A_PILE, CURES, yieldOf, lacksFuel, stepTicks, builderOf, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, wantsPiece, USEFUL_PIECES, nextPiece, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
 import { tried } from './sense';
 
@@ -71,11 +71,12 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
     section('Waiting for your answer', Object.values(s.proposals).filter(p => p.to === id && !(p.kind === 'work' && p.coins > 0)).slice(0, REQUESTS).map(p => {
       const goodsShort = p.want.item ? Math.max(0, p.want.qty - have(p.want.item)) : 0, coinsShort = Math.max(0, p.want.coins - me.coins);
       const accept = goodsShort + coinsShort > 0 ? `You cannot accept: you are short of ${goods({ item: goodsShort ? p.want.item : null, qty: goodsShort, coins: coinsShort })}.` : `Accept: {"type":"trade","accept":"${p.id}"}`;
+      if (p.place) return `${nameOf(s, p.from)} (${p.from}) offers ${p.give.coins} coins for your ${kindName(own(s.buildings, p.place)?.kind ?? 'building')} (${p.place}). It would be theirs from then on. ${accept}`;
       return p.kind === 'work' ? `${nameOf(s, p.from)} (${p.from}) wants to work for you for ${p.want.coins} coins. ${accept}`
         : empty(p.give) ? `${nameOf(s, p.from)} (${p.from}) asks you for ${goods(p.want)} and gives nothing for it. ${accept}` : `${nameOf(s, p.from)} (${p.from}) offers ${goods(p.give)} for your ${goods(p.want)}. ${accept}`;
     })),
     section('Waiting for their answer', Object.values(s.proposals).filter(p => p.kind === 'trade' && p.from === id).slice(0, REQUESTS).map(p =>
-      empty(p.give) ? `You asked ${nameOf(s, p.to)} (${p.to}) for ${goods(p.want)} and offered nothing for it.` : `You offered ${nameOf(s, p.to)} (${p.to}) ${goods(p.give)} for ${goods(p.want)}. It is set aside until they answer, and comes back ${inTime(p.expiresTick - s.tick)} if they do not.`)),
+      p.place ? `You offered ${nameOf(s, p.to)} (${p.to}) ${p.give.coins} coins for the ${kindName(own(s.buildings, p.place)?.kind ?? 'building')} (${p.place}). They are set aside until they answer, and come back ${inTime(p.expiresTick - s.tick)} if they do not.` : empty(p.give) ? `You asked ${nameOf(s, p.to)} (${p.to}) for ${goods(p.want)} and offered nothing for it.` : `You offered ${nameOf(s, p.to)} (${p.to}) ${goods(p.give)} for ${goods(p.want)}. It is set aside until they answer, and comes back ${inTime(p.expiresTick - s.tick)} if they do not.`)),
     section('People near you', here.map(c => [`${nameOf(s, c.id)} (${c.id}), ${quoted(c.job, 30)}, ${far(c.pos)} tiles away`, c.status !== 'awake' && c.status, c.illUntil !== undefined && 'has a cold', c.hurtUntil !== undefined && 'wounded', feeling(own(me.relationships, c.id) ?? 0)].filter(Boolean).join(', '))),
     section('Others in town', [people.filter(c => !seen.has(c.id)).slice(0, 24).map(c => `${nameOf(s, c.id)} (${c.id}${c.status === 'asleep' ? ', asleep' : ''})`).join(', ')]),
     section('How people are', [inNeed(s, id)]),
@@ -140,6 +141,7 @@ function building(s: WorldState, me: Character): string {
   const lines: string[] = [], wage = fee(s), write = (a: object): string => JSON.stringify({ type: 'build', ...a });
   const reason = siteOf(s, me) ? null : reasonToBuild(s, me), at = reason && placeFor(s, me, reason.kind);
   if (reason && at) lines.push(`You have a reason to build ${aKind(reason.kind)}: ${reason.why}. It takes ${list(Object.entries(s.rules.buildings[reason.kind]!.cost))}, which can come later. Mark out the ground: ${write({ kind: reason.kind, at, why: reason.why })}`);
+  const free = reason && idleRooms(s, me, reason.kind)[0]; if (free && me.coins > 0) lines.push(`${nameOf(s, free.ownerId!)} no longer uses theirs (${free.id}) and may sell it: ${JSON.stringify({ type: 'trade', buildingId: free.id, coins: Math.min(me.coins, worthOf(s, free)) })}`);
   const sites = Object.values(s.buildings).filter(b => b.site && (b.ownerId === me.id || forAll(b) || b.site.builder === me.id)).slice(0, SITES);
   for (const b of sites) {
     const { step, builder } = b.site!, lacks = missing(s, b), no = siteRefusal(s, b, me), guest = builderOf(s, b), its = b.ownerId === me.id ? `Your ${kindName(b.kind)}` : forAll(b) || !b.ownerId ? `The ${kindName(b.kind)}` : `${nameOf(s, b.ownerId)}'s ${kindName(b.kind)}`;

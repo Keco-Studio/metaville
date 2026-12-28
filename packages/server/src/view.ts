@@ -82,7 +82,7 @@ function describe(s: WorldState, a: Action, by?: string, /** How often they go t
     case 'eat': { const x = some(a.item, 1), cure = !own(s.rules.items, a.item)?.feeds; return cure ? [`take ${x}`, `taking ${x}`] : [`eat ${x}`, `eating ${x}`]; }
     case 'sleep': return ['sleep', 'sleeping'];
     case 'give': return [`give ${who(a.targetId)} ${some(a.item, a.qty)}`, `giving ${who(a.targetId)} ${some(a.item, a.qty)}`];
-    case 'trade': return ['trade', 'trading'];
+    case 'trade': if ('buildingId' in a) { const b = own(s.buildings, a.buildingId), x = b ? `${who(b.ownerId ?? '')} for the ${(own(s.rules.buildings, b.kind)?.name ?? b.kind).toLowerCase()}` : 'about a building'; return [`ask ${x}`, `asking ${x}`]; } return ['trade', 'trading'];
     case 'post_offer': return a.side === 'sell' ? [`sell ${some(a.item, a.qty)}`, `selling ${some(a.item, a.qty)}`] : [`ask for ${some(a.item, a.qty)}`, `asking for ${some(a.item, a.qty)}`];
     case 'take_offer': {
       const o = own(s.offers, a.offerId), x = some(o?.item, a.qty);

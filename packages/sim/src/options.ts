@@ -3,6 +3,7 @@ import { FURNISH_PLANKS, PIECES, nextPiece, plainHome } from './furnish';
 import { actionError } from './actions';
 import { distance, footprint, isWalkable, tile } from './path';
 import { causeFor, isNewLand } from './needs';
+import { isIdle, worthOf } from './rooms';
 import { againstRoad, nextRoad, stonesWanted, tilePay } from './roads';
 import { STAKES, areasOf, nextArea, opposed } from './plan';
 import { SITE_STEPS, fee, forAll, isBuilder, missing } from './sites';
@@ -74,12 +75,13 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
   if (home && buildings.includes(home)) add('here', `Furnish your home with ${PIECES[nextPiece(home)]!} · ${FURNISH_PLANKS} planks`, { type: 'build', furnishId: home.id });
   for (const p of Object.values(s.proposals)) if (p.to === id && !(p.kind === 'work' && p.coins)) {
     const who = s.characters[p.from]?.name ?? 'someone';
-    add('people', p.kind === 'work' ? 'Hire ' + who + ' for ' + coins(p.want.coins) : 'Accept from ' + who + ' · receive ' + goods(p.give) + ', pay ' + goods(p.want), { type: 'trade', accept: p.id });
+    add('people', p.place ? `Sell ${who} your ${s.rules.buildings[own(s.buildings, p.place)?.kind ?? '']?.name.toLowerCase() ?? 'place'} for ${coins(p.give.coins)}` : p.kind === 'work' ? 'Hire ' + who + ' for ' + coins(p.want.coins) : 'Accept from ' + who + ' · receive ' + goods(p.give) + ', pay ' + goods(p.want), { type: 'trade', accept: p.id });
   }
   const job = hired(s, id);
   if (job) add('people', 'Finish hired work', { type: 'work_for', employerId: job.to, wage: job.coins });
   for (const p of nearby(s.characters)) if (p !== c) {
     const targetId = p.id;
+    for (const b of Object.values(s.buildings)) if (b.ownerId === p.id && isIdle(s, b)) add('people', `Offer ${p.name} ${coins(worthOf(s, b))} for the ${s.rules.buildings[b.kind]!.name.toLowerCase()} they no longer use`, { type: 'trade', buildingId: b.id, coins: worthOf(s, b) });
     add('people', 'Talk to ' + p.name, { type: 'talk', targetId, text: 'Hello' }, 'text');
     add('people', 'Trade with ' + p.name, { type: 'trade', targetId, give: { item: null, qty: 0, coins: 0 }, want: { item: null, qty: 0, coins: 1 } }, 'trade');
     for (const item of bag) add('people', 'Give ' + itemName(item) + ' to ' + p.name, { type: 'give', targetId, item, qty: 1 }, 'qty');

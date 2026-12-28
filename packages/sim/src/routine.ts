@@ -10,6 +10,7 @@ import { choosing, officeWith, townSite } from './offices';
 import { canPay, nextRoad, nextTile, paveRefusal, stonesWanted, tilePay } from './roads';
 import { STAKES, homeOn, meantFor, nextArea, useFor } from './plan';
 import { causeFor, has, isNewLand, reasonToBuild, siteOf } from './needs';
+import { idleRooms, isIdle, leastFor, worthOf } from './rooms';
 import { SITE_STEPS, builderOf, canWorkOn, fee, forAll, isBuilder, isShared, missing, ready } from './sites';
 import { int, pick } from './rng';
 import { greet, isWet, atInn, evening, shelter } from './shelter';
@@ -50,7 +51,7 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!;
-  for (const habit of [heal, feed, rest, equip, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, work, prepare, layRoad, helpTown, oddJob, errand, sideline, stay, shelter, evening, visit, shore, improve, stroll]) {
+  for (const habit of [heal, feed, rest, letGo, equip, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, work, prepare, layRoad, helpTown, oddJob, errand, sideline, stay, shelter, evening, visit, shore, improve, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
   }
@@ -337,13 +338,28 @@ const owed = (s: WorldState, ch: Character): number => {
   if (isBuilder(ch)) return 0;
   const b = Object.values(s.buildings).find(x => x.site && x.ownerId === ch.id && !forAll(x)); return b ? fee(s) * (SITE_STEPS - b.site!.step) : 0;
 };
+/** Rather than build another beside it: half of what they have, for a place that its owner no longer uses, or the least that would do. */
+function askFor(s: WorldState, ch: Character, kind: string): Action | null {
+  for (const b of idleRooms(s, ch, kind)) {
+    if (s.characters[b.ownerId!]!.status !== 'awake') continue;
+    const some = (coins: number): Action => ({ type: 'trade', buildingId: b.id, coins }), least = leastFor(s, b), coins = within(s, ch, Math.min(worthOf(s, b), Math.max(least, Math.floor(ch.coins / 2))), some, 1); if (coins >= least && willing(s, ch, some(coins))) return some(coins);
+  }
+  return null;
+}
+/** Somebody offers coins for a place they have no more use for. */
+function letGo(s: WorldState, ch: Character): Action[] | null {
+  const p = Object.values(s.proposals).filter(x => { const b = x.to === ch.id ? own(s.buildings, x.place ?? null) : undefined; return b && b.ownerId === ch.id && isIdle(s, b) && x.give.coins >= leastFor(s, b); }).sort((a, b) => b.give.coins - a.give.coins)[0];
+  return p ? [{ type: 'trade', accept: p.id }] : null;
+}
 /** Building: only ever for a reason, with what they have or can buy, and with a builder where they do not know how. */
 function raise(s: WorldState, ch: Character): Action[] | null {
   if (!isNewLand(s)) return null;
   if (isBuilder(ch)) for (const id in s.buildings) { const b = s.buildings[id]!; if (b.site?.builder === ch.id && ready(s, b) && canWorkOn(s, b, ch)) return [{ type: 'build', siteId: id }]; }
   const b = siteOf(s, ch);
   if (!b) {
-    const r = reasonToBuild(s, ch), at = r && placeFor(s, ch, r.kind);
+    if (Object.values(s.proposals).some(p => p.place && p.from === ch.id)) return null;
+    const r = reasonToBuild(s, ch), offer = r && askFor(s, ch, r.kind); if (offer) return [offer];
+    const at = r && placeFor(s, ch, r.kind);
     return r && at ? [{ type: 'build', kind: r.kind, at, why: r.why }] : null;
   }
   if (canWorkOn(s, b, ch)) return [{ type: 'build', siteId: b.id }];

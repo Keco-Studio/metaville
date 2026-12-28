@@ -29,6 +29,8 @@ export const ActionSchema = z.union([
   z.strictObject({ type: z.literal('give'), targetId: id, item: z.string().max(40), qty }),
   z.strictObject({ type: z.literal('trade'), targetId: id, give: bundle, want: bundle }),
   z.strictObject({ type: z.literal('trade'), accept: id }),
+  /** Coins for somebody's workplace, if they will let it go. */
+  z.strictObject({ type: z.literal('trade'), buildingId: id, coins: qty }),
   z.strictObject({ type: z.literal('post_offer'), side: z.enum(['sell', 'buy']), item: z.string().max(40), qty, unitPrice: qty }),
   z.strictObject({ type: z.literal('take_offer'), offerId: id, qty }),
   z.strictObject({ type: z.literal('talk'), targetId: id, text }),

@@ -65,6 +65,7 @@ function paidFor(s: WorldState, me: Character, a: Action): string {
   if (a.type === 'take_offer') { const o = own(s.offers, a.offerId); return o && o.side === 'sell' && o.by !== me.id ? o.item : ''; }
   if (a.type !== 'trade') return '';
   if ('want' in a) return a.give.coins > 0 ? a.want.item ?? '' : '';
+  if ('buildingId' in a) return '';
   const p = own(s.proposals, a.accept);
   return p?.kind === 'trade' && p.want.coins > 0 ? p.give.item ?? '' : '';
 }

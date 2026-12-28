@@ -116,6 +116,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       if (a.recipe.endsWith('_by_hand')) feel(ch, a.recipe);
       createItem(c.state, holderOf(ch), r.out, r.qty);
       if (!onlyTaught(c.state, r.skill)) learn(ch, r.skill);
+      const room = r.building && isNewLand(c.state) ? own(c.state.buildings, a.targetId) : undefined; if (room) room.used = c.state.tick;
       c.args = { item: r.out, qty: r.qty, recipe: a.recipe };
     },
   },
@@ -157,7 +158,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         const { goods, brought, stepped, learned } = workOn(s, b, ch);
         for (const id of learned) note({ ...c, actorId: id, targetId: ch.id }, 'learned_building', {});
         if (b.site!.step < SITE_STEPS) { note(c, 'site_worked', { kind: b.kind, step: b.site!.step, brought, stepped: stepped ? 1 : 0, goods: goods.join(' ') }); return 'reported'; }
-        delete b.site;
+        delete b.site; if (isNewLand(s)) b.used = s.tick;
         moveOn(Object.values(s.characters), b.kind, b.ownerId);
         const owner = own(s.characters, b.ownerId);
         const before = own(s.buildings, owner?.homeId ?? null);
