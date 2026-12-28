@@ -39,3 +39,9 @@ test('a hunter hears that the wild is empty, and when the beasts come back', () 
   expect(see(h.id)).not.toContain(says); for (const a of Object.values(s.creatures)) if (s.rules.species[a.species]!.fierce) delete s.creatures[a.id];
   expect(see(h.id)).toContain(says); expect(see(w.id)).not.toContain(says);
 });
+test('a wounded hunter is told what another wound would do', () => {
+  const s = createWorld(1, 11, 'wild'), h = Object.values(s.characters).find(c => c.job === 'hunter')!, says = 'Hunting is dangerous now: another wound could make you collapse.';
+  expect(observe(s, h.id, empty)).not.toContain(says); h.hurtUntil = s.tick + 9000; h.needs.health = 90; expect(observe(s, h.id, empty)).not.toContain(says);
+  h.needs.health = 15; expect(observe(s, h.id, empty)).toContain(says); delete h.hurtUntil; expect(observe(s, h.id, empty)).toContain(says);
+  const cook = Object.values(s.characters).find(c => c.job === 'cook')!; cook.needs.health = 15; expect(observe(s, cook.id, empty)).not.toContain(says);
+});

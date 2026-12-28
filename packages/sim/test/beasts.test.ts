@@ -98,3 +98,12 @@ test('seventy hunts make a hunter: fewer wounds and surer catches than on the fi
   const rate = (skill: number, type: string): number => { let n = 0; for (let seed = 1; seed <= 150; seed++) { const s = woods({ x: 3, y: 2 }); s.rng.s = seed * 7919; s.characters.c1!.skills.hunting = skill; give(s, 'c1', 'tool', 1); applyTick(s, [plan('c1', { type: 'hunt', targetId: 'a1' })]); n += run(s, 450).filter(e => e.type === type && (type !== 'wounded' || e.data.hunting)).length; } return n / 150; };
   expect(rate(7, 'wounded')).toBeLessThan(rate(0, 'wounded') * 0.6); expect(rate(7, 'hunted')).toBeGreaterThan(rate(0, 'hunted') + 0.15);
 });
+// Kell went on hunting at health 15, where another wound cost nothing more: four wounds in one morning.
+test('whoever hunts while badly hurt may be laid low by it, and a beast that comes by itself never does that', () => {
+  const s = woods({ x: 3, y: 2 }), c = s.characters.c1!; c.pos = { x: 5, y: 2 }; give(s, 'c1', 'tool', 9); let down = 0, bitten = 0;
+  for (let i = 0; i < 40 && !down; i++) {
+    s.creatures.a1 = { id: 'a1', species: 'tusker', pos: { x: 3, y: 2 }, ownerId: null }; c.hurtUntil = s.tick + 90000; c.needs = { fed: 100, energy: 100, health: 15 }; c.pos = { x: 5, y: 2 }; if (countItem(s, C('c1'), 'tool') === 0) give(s, 'c1', 'tool', 9);
+    applyTick(s, [plan('c1', { type: 'hunt', targetId: 'a1' })]); for (const e of run(s, 700)) { if (e.type === 'wounded') bitten++; if (e.type === 'character_collapsed') down++; }
+  }
+  expect([bitten, down]).toEqual([1, 1]); expect(audit(s)).toEqual([]);
+});

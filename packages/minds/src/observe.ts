@@ -1,5 +1,5 @@
 import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Action, type Building, type Character, type Id, type Law, type Offer, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { stepTicks, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
+import { stepTicks, huntsForLife, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
 
 export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[]; /** Coins and goods handed over for nothing back, within a day. */ paid?: string[] };
@@ -50,6 +50,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
       me.illUntil !== undefined && `You have a cold, which will pass ${inTime(me.illUntil - s.tick)}. Medicine cures it at once.${remedy(s, me)}`,
       me.hurtUntil !== undefined && `A beast wounded you. The wound will close ${inTime(me.hurtUntil - s.tick)}. Medicine heals it at once.${remedy(s, me)}`,
       getClear(s, me),
+      me.job === 'hunter' && s.rules.actions.hunt.enabled && huntsForLife(s, me) && 'Hunting is dangerous now: another wound could make you collapse. Heal first.',
       me.job === 'hunter' && s.rules.actions.hunt.enabled && !Object.values(s.creatures).some(a => a.ownerId === null && fierceness(s, a) > 0) && 'No beast is left in the wild. A few come back each dawn: do something else until then.',
       sickbedFor(s, me) && s.rules.actions.sleep.enabled && 'The bed at the healing house is free and costs nothing: sleep, and it passes three times as fast.',
       home && `Home: your ${home.kind} ${home.id}, at x ${home.pos.x}, y ${home.pos.y}, ${far(home.pos)} tiles away. You stand at x ${me.pos.x}, y ${me.pos.y}.${furnished(home)}`,

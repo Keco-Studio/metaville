@@ -15,7 +15,7 @@ const PROWL_EVERY = 250, STRIKES_WITHIN = 2, STRIKE_CHANCE = 0.5, STALKS_WITHIN 
 const CALM = 2 * TICKS_PER_HOUR;
 /** Beasts come no nearer to a building than this. */
 const SHY = 4;
-/** A wound never takes more than down to this, so no beast alone can lay anyone low. */
+/** A beast that comes on somebody never takes more than down to this. Whoever goes after one has no such luck: at fifteen a hunter could be wounded for ever at no cost. */
 const WOUND_LEAVES = 15, WOUND_DAYS = 2;
 /** How many of a kind the wild holds. Those hunted come back a few a day. */
 const HOLDS = 6;
@@ -78,7 +78,7 @@ export function runBeasts(s: WorldState, events: WorldEvent[]): void {
 }
 
 function wound(c: RuleContext, ch: Character, a: Creature, hunting: boolean): void {
-  ch.needs.health = Math.max(Math.min(ch.needs.health, WOUND_LEAVES), clampNeed(ch.needs.health - fierceness(c.state, a)));
+  const left = clampNeed(ch.needs.health - fierceness(c.state, a)); ch.needs.health = hunting ? left : Math.max(Math.min(ch.needs.health, WOUND_LEAVES), left);
   ch.hurtUntil = c.state.tick + WOUND_DAYS * TICKS_PER_DAY;
   note(c, 'wounded', { by: a.species, hunting: hunting ? 1 : 0 });
 }
@@ -103,6 +103,9 @@ export function release(s: WorldState, species: string): Id | null {
   s.creatures[id] = { id, species, pos: pick(s.rng, open), ownerId: null };
   return id;
 }
+
+/** Whether one more wound from a hunt could lay them low. */
+export const huntsForLife = (s: WorldState, ch: Character): boolean => ch.needs.health <= Math.max(0, ...Object.values(s.rules.species).map(k => k.fierce ?? 0));
 
 const practice = (ch: Character): number => own(ch.skills, 'hunting') ?? 0;
 
