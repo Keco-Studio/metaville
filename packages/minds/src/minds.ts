@@ -140,6 +140,7 @@ export class Minds {
       case 'elected': tell(e.actorId, `You were chosen as ${quoted(String(e.data.office), 40)}.`); break;
       case 'office_open': if (e.data.by === 'vote') for (const id in s.characters) tell(id, `The town is to choose a ${quoted(String(e.data.office), 40)}.`); break;
       case 'learned_building': tell(e.actorId, 'You have learned to build.'); break;
+      case 'wounded': tell(e.actorId, 'A beast has just wounded you.', true); break;
       case 'recovered': tell(e.actorId, 'You have just recovered from a collapse.'); break;
       case 'character_collapsed': {
         const at = own(s.characters, e.actorId);

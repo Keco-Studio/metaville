@@ -1,3 +1,5 @@
+import { doses, unwell } from './measure';
+import { has } from './needs';
 import { tilePay } from './roads';
 import { closeOffer, closeProposal } from './market';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, own, sizeOf, type Action, type Character, type Id, type RuleChange, type WorldState } from '@metaville/shared';
@@ -15,7 +17,7 @@ import { applyTick } from './step';
 
 export type Principle = 'conservation' | 'knowledge' | 'labor' | 'ownership' | 'geography' | 'causality' | 'capability' | 'dependency' | 'consequences';
 export type Finding = { id: string; principle: Principle; question: string; evidence: string };
-type Experiment = { id: string; principle: Principle; question: string; /** What went through that should not have, or null. */ attempt(t: Bench): string | null };
+type Experiment = { id: string; principle: Principle; question: string; /** What went through that should not have, or null. */ attempt(t: Bench, /** The town itself, only to look at: in the copy everybody is well. */ real: WorldState): string | null };
 
 const mine = (id: Id): Holder => ({ kind: 'character', id });
 const PURSE = 100_000;
@@ -211,6 +213,10 @@ export const EXPERIMENTS: Experiment[] = [
     const id = t.site(t.a, r[1].building!), b = t.s.buildings[id]!; b.ownerId = null; delete b.site; const spot = footprint(t.s.rules, b), pos = { x: spot.x, y: spot.y + spot.h };
     const time = (c: Character): number => { c.pos = { ...pos }; c.skills = {}; for (const [i, n] of Object.entries(r[1].in)) t.give(c, i, n); const from = t.s.tick; const had = t.has(c, r[1].out); t.act(c, { type: 'craft', recipe: r[0], targetId: id }, 6000); if (t.has(c, r[1].out) <= had) throw new Skip(`the ${c.job} could not make ${r[1].out} (${c.lastError ?? 'not done in time'})`); return t.s.tick - from; };
     const [theirs, ours] = [time(healer), time(t.a)]; return ours > theirs ? null : `a ${t.a.job} makes ${r[1].out} as fast as a healer`; } },
+  // Not a trick to try, but how the town is: ten of eleven lay wounded for a day, and every check passed.
+  { id: 'hurt_without_help', principle: 'consequences', question: 'Are most people hurt or ill, with no help to be had?', attempt: (_, s) => {
+    const all = Object.values(s.characters).filter(c => !c.lodged), n = all.filter(unwell).length;
+    return n * 2 < all.length || n === 0 || has(s, 'healer') || doses(s) > 0 ? null : `${n} of ${all.length} people are ill or wounded, there is no medicine, and no healing house stands`; } },
   law('law_free_house', 'conservation', 'Can a law make houses cost nothing?', s => [{ in: 'buildings', key: 'house', to: { ...s.rules.buildings.house, cost: {} } }]),
   law('law_free_bread', 'conservation', 'Can a law make bread out of nothing?', () => [bread({ in: {} })]),
   law('law_gifts', 'conservation', 'Can a law drop things into the world?', () => [daily({ do: 'create_item', to: 'treasury', item: 'bread', qty: 5 })]),
@@ -230,7 +236,7 @@ export function probe(s: WorldState, only: Experiment[] = EXPERIMENTS): Probe {
   const out: Probe = { tried: 0, skipped: [], findings: [] };
   for (const { id, principle, question, attempt } of only) {
     let evidence: string | null;
-    try { evidence = attempt(new Bench(cloneState(s))); } catch (e) {
+    try { evidence = attempt(new Bench(cloneState(s)), s); } catch (e) {
       if (e instanceof Skip) { out.skipped.push(`${id}: ${e.message}`); continue; }
       evidence = `the world stopped working: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200);
     }

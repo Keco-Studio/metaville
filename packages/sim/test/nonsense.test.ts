@@ -88,3 +88,9 @@ test('that a fee is beyond them is tried however wide a house is', () => {
   const only = EXPERIMENTS.filter(e => e.id.startsWith('stale_errand'));
   for (const w of [4, 7, 8]) { const s = createWorld(3, 11, 'wild'); applyTick(s, [{ kind: 'set_rules', rules: { ...s.rules, buildings: { ...s.rules.buildings, house: { ...s.rules.buildings.house!, w } } } }]); expect(probe(s, only)).toMatchObject({ skipped: w === 8 ? [{}, {}].map(() => expect.stringContaining('wider')) : [], findings: [] }); }
 });
+test('a town where most are hurt and nothing can be done for them is reported, and one that can help itself is not', () => {
+  const s = createWorld(7, 11, 'wild'), all = Object.values(s.characters), found = (): string | undefined => probe(s).findings.find(f => f.id === 'hurt_without_help')?.evidence;
+  for (const c of all.slice(0, 5)) c.hurtUntil = s.tick + 9000; expect(found()).toBeUndefined();
+  all[5]!.illUntil = s.tick + 9000; expect(found()).toBe('6 of 11 people are ill or wounded, there is no medicine, and no healing house stands');
+  createItem(s, { kind: 'character', id: all[0]!.id }, 'medicine', 1); expect(found()).toBeUndefined();
+});

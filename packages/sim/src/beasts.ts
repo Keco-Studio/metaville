@@ -3,7 +3,7 @@ import { clampNeed, note } from './effects';
 import { RULE_WORK, type RuleContext } from './expr';
 import { countItem, createItem, newId, wearTool } from './inventory';
 import { holderOf, type ActionKind } from './kinds';
-import { distance, footprint, isWalkable, tile, type Rect } from './path';
+import { distance, footprint, isWalkable, pathTo, tile, type Rect } from './path';
 import { next, pick } from './rng';
 import { HANDY, learn } from './trades';
 
@@ -27,6 +27,18 @@ const AT_BAY = 6;
 
 export const fierceness = (s: WorldState, a: Creature): number => own(s.rules.species, a.species)?.fierce ?? 0;
 export const nearHouses = (s: WorldState, p: Pos): boolean => Object.values(s.buildings).some(b => distance(p, footprint(s.rules, b)) <= SHY);
+
+/** The nearest place that somebody can walk to and no beast comes to. Null where they already are safe, or can reach none. */
+export function refuge(s: WorldState, from: Pos): Pos | null {
+  if (nearHouses(s, from)) return null;
+  const houses = Object.values(s.buildings).map(b => footprint(s.rules, b)).sort((p, q) => distance(from, p) - distance(from, q)), off = (p: Pos): number => Math.abs(p.x - from.x) + Math.abs(p.y - from.y);
+  for (const r of houses.slice(0, 3)) {
+    const by: Pos[] = [];
+    for (let y = r.y - 2; y < r.y + r.h + 2; y++) for (let x = r.x - 2; x < r.x + r.w + 2; x++) if (isWalkable(s, { x, y })) by.push({ x, y });
+    const p = by.sort((a, b) => off(a) - off(b))[0]; if (p && pathTo(s, from, tile(p), 0)) return p;
+  }
+  return null;
+}
 
 /** Closer than this to a beast, work is asking for a wound. */
 const WARY = 6;

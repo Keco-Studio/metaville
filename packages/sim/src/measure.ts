@@ -1,4 +1,4 @@
-import { TICKS_PER_DAY, type WorldState } from '@metaville/shared';
+import { TICKS_PER_DAY, type Character, type WorldState } from '@metaville/shared';
 import { recentPrice } from './market';
 
 /** One moment of the town in numbers. Needs are averages from 0 to 100. */
@@ -7,6 +7,8 @@ export type Measures = {
   coins: number; treasury: number;
   /** 0 when everyone has the same number of coins, near 1 when one person has them all. */
   gini: number;
+  /** Ill or wounded. Numbers kept from before this was counted lack it. */
+  unwell?: number;
   /** In the last in-game day. */
   sales: number;
   prices: Record<string, number>;
@@ -21,6 +23,11 @@ export function giniOf(xs: number[]): number {
 
 const round = (n: number): number => Math.round(n * 1000) / 1000;
 
+export const unwell = (c: Character): boolean => c.illUntil !== undefined || c.hurtUntil !== undefined;
+
+/** All the medicine that people have, or have up for sale. */
+export const doses = (s: WorldState): number => [...Object.values(s.characters), ...Object.values(s.offers)].flatMap(h => h.items).reduce((n, i) => n + (i.item === 'medicine' ? i.qty : 0), 0);
+
 export function measure(s: WorldState): Measures {
   // Whoever is lodged cannot go hungry, and would make the town look better or worse off than it is.
   const all = Object.values(s.characters), up = all.filter(c => !c.lodged), mean = (of: 'fed' | 'energy' | 'health'): number => (up.length ? round(up.reduce((n, c) => n + c.needs[of], 0) / up.length) : 0);
@@ -30,6 +37,6 @@ export function measure(s: WorldState): Measures {
   return {
     tick: s.tick, people: all.length, collapsed: all.filter(c => c.status === 'collapsed').length,
     fed: mean('fed'), energy: mean('energy'), health: mean('health'), coins: s.ledger.coins, treasury: s.treasury,
-    gini: round(giniOf(all.map(c => c.coins))), sales: s.sales.filter(x => x.tick > s.tick - TICKS_PER_DAY).length, prices, stocks,
+    unwell: up.filter(unwell).length, gini: round(giniOf(all.map(c => c.coins))), sales: s.sales.filter(x => x.tick > s.tick - TICKS_PER_DAY).length, prices, stocks,
   };
 }

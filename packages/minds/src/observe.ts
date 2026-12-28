@@ -1,5 +1,5 @@
-import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Building, type Character, type Id, type Law, type Offer, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { stepTicks, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
+import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, type Action, type Building, type Character, type Id, type Law, type Offer, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
+import { stepTicks, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, FURNISH_PLANKS, goodsText as goods, HANDY, hired, PIECES, plainHome, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
 
 export type Recall = { handover?: string; days: Memory[]; notes: Memory[]; recent: string[]; /** Coins and goods handed over for nothing back, within a day. */ paid?: string[] };
@@ -49,6 +49,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
       `You have ${me.coins} coins and carry ${items || 'nothing'}.`,
       me.illUntil !== undefined && `You have a cold, which will pass ${inTime(me.illUntil - s.tick)}. Medicine cures it at once.${remedy(s, me)}`,
       me.hurtUntil !== undefined && `A beast wounded you. The wound will close ${inTime(me.hurtUntil - s.tick)}. Medicine heals it at once.${remedy(s, me)}`,
+      getClear(s, me),
       me.job === 'hunter' && s.rules.actions.hunt.enabled && !Object.values(s.creatures).some(a => a.ownerId === null && fierceness(s, a) > 0) && 'No beast is left in the wild. A few come back each dawn: do something else until then.',
       sickbedFor(s, me) && s.rules.actions.sleep.enabled && 'The bed at the healing house is free and costs nothing: sleep, and it passes three times as fast.',
       home && `Home: your ${home.kind} ${home.id}, at x ${home.pos.x}, y ${home.pos.y}, ${far(home.pos)} tiles away. You stand at x ${me.pos.x}, y ${me.pos.y}.${furnished(home)}`,
@@ -144,10 +145,22 @@ function building(s: WorldState, me: Character): string {
       : no === 'no_coins' ? `${forAll(b) ? 'The town' : nameOf(s, b.ownerId!)} cannot pay you now.`
       : guest && b.ownerId === me.id && me.coins < wage ? `${nameOf(s, guest.id)} is to build it. You cannot pay them: each step costs ${wage} coins and you have ${me.coins}. Earn some first.`
       : guest ? `${nameOf(s, guest.id)} is to build it. Stay beside it while they work, and you learn to build.` : askBuilder(s, me, b, write);
-    lines.push(`${its} (${b.id}): ${step} of ${SITE_STEPS} steps done.${lacks.length > 0 ? ` It still needs ${list(lacks)}.` : ' Everything for it is there.'}${builder === me.id && b.ownerId !== me.id ? ` ${forAll(b) ? 'The town' : nameOf(s, b.ownerId!)} asked you to build it, for ${wage} coins a step.` : ''} ${next}`);
+    lines.push(`${its} (${b.id}): ${step} of ${SITE_STEPS} steps done.${lacks.length > 0 ? ` It still needs ${list(lacks)}.${b.ownerId === me.id ? buyIt(s, me, lacks) : ''}` : ' Everything for it is there.'}${builder === me.id && b.ownerId !== me.id ? ` ${forAll(b) ? 'The town' : nameOf(s, b.ownerId!)} asked you to build it, for ${wage} coins a step.` : ''} ${next}`);
   }
   return section('Building', lines);
 }
+/** Who sells what a building still lacks, or how to ask for it. A healing house stood still for eighteen hours for want of five planks, with fourteen on sale and its owner rich. */
+function buyIt(s: WorldState, me: Character, lacks: [string, number][]): string {
+  const [item, n] = lacks.find(([i, k]) => countItem(s, { kind: 'character', id: me.id }, i) < k) ?? []; if (item === undefined || n === undefined) return '';
+  const short = n - countItem(s, { kind: 'character', id: me.id }, item), some = (price: number, most: number): number => Math.min(short, most, price > 0 ? Math.floor(me.coins / price) : most), can = (a: Action): boolean => actionError(s, me.id, a) === null;
+  const all = Object.values(s.offers).filter(o => o.item === item), sold = all.filter(o => o.side === 'sell' && o.by !== me.id).sort((a, b) => a.unitPrice - b.unitPrice);
+  for (const o of sold) { const a: Action = { type: 'take_offer', offerId: o.id, qty: some(o.unitPrice, o.qty) }; if (a.qty > 0 && can(a)) return ` ${nameOf(s, o.by)} sells ${item} for ${o.unitPrice}: ${JSON.stringify(a)}`; }
+  if (sold.length > 0 || all.some(o => o.by === me.id)) return '';
+  const unitPrice = Math.max(1, Math.round(recentPrice(s, item) ?? UNKNOWN_PRICE)), a: Action = { type: 'post_offer', side: 'buy', item, qty: some(unitPrice, short), unitPrice };
+  return a.qty > 0 && can(a) ? ` Nobody sells ${item}. Ask for it: ${JSON.stringify(a)}` : '';
+}
+/** What to begin with for something never sold here. */
+const UNKNOWN_PRICE = 3;
 const list = (all: [string, number][]): string => all.map(([i, n]) => `${n} ${i}`).join(' and ');
 /** For who has all the materials and does not know how. */
 function askBuilder(s: WorldState, me: Character, b: Building, write: (a: object) => string): string {
@@ -289,6 +302,12 @@ const TOOL_TRADES: Record<string, string> = { miner: 'mining', woodcutter: 'wood
 /** How near a beast has to be for people to notice it. */
 const CLOSE = 6;
 const LAST_USES = 10;
+/** Four people saw a beast, went off "to get clear" to some spot in the same hills, and were wounded there. */
+function getClear(s: WorldState, me: Character): string | false {
+  if (!beastBy(s, me.pos) || (me.job === 'hunter' && me.hurtUntil === undefined) || !s.rules.actions.move.enabled) return false;
+  const to = refuge(s, me.pos);
+  return to !== null && `A beast is close to you. Beasts never come near a building. To be safe from it, go first: ${JSON.stringify({ type: 'move', to })}`;
+}
 /** A miner whose tool had worn out went on planning to dig for five hours, and picked herbs. */
 function ownTool(s: WorldState, me: Character): string | false {
   const nodes = Object.values(s.rules.nodes).filter(n => n.tool && n.skill === own(TOOL_TRADES, me.job)), hunts = me.job === 'hunter', tool = hunts ? HANDY : nodes[0]?.tool;

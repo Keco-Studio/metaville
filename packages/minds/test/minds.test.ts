@@ -265,3 +265,9 @@ test('an answer about something that has gone meanwhile is not held against it, 
   // One that was never there is still its own mistake.
   h.let(say({ type: 'take_offer', offerId: 'o901', qty: 1 })); await t.run(3); expect(t.store.calls[1]!.result).toBe('unusable');
 });
+
+test('whoever is wounded by a beast thinks again, whatever they were at', async () => {
+  const s = ai(), t = town(s, () => say(wait)); await t.run(3); const before = t.thoughts('c1').length; expect(before).toBe(1);
+  t.minds.onTick(s, [{ tick: s.tick, type: 'wounded', actorId: 'c1', data: { by: 'cragcat', hunting: 0 } }]); await t.run(4000);
+  expect(t.thoughts('c1').slice(before).some(c => c.messages[1]!.content.includes('A beast has just wounded you.'))).toBe(true);
+});
