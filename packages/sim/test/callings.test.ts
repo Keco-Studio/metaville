@@ -1,6 +1,6 @@
 import { TICKS_PER_DAY, type Character, type WorldState } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { applyTick, audit, canFarm, causeFor, createItem, createWorld, isBuilder, reasonToBuild, routinePlan, trained } from '../src/index';
+import { applyTick, audit, actionError, canFarm, causeFor, createItem, createWorld, deserialize, EXPERIMENTS, isBuilder, probe, reasonToBuild, routinePlan, serialize, trained } from '../src/index';
 
 /** Five farmers whose grain nobody buys, and one healer who asks what they like. */
 function crowded(medicine = 25, grain = 1): { s: WorldState; farmers: Character[]; healer: Character } {
@@ -35,4 +35,32 @@ test("they need a place to work, and another's is not theirs: so they build one,
   s.buildings.b901!.ownerId = null; expect(reasonToBuild(s, p)).toBeNull(); s.buildings.b901!.ownerId = healer.id;
   s.buildings.b951 = { id: 'b951', kind: 'healer', pos: { x: 30, y: 20 }, ownerId: p.id, condition: 100 }; expect(reasonToBuild(s, p)).toBeNull(); createItem(s, { kind: 'character', id: p.id }, 'herbs', 4); p.needs = { fed: 100, energy: 100, health: 100 }; p.pos = { x: 32, y: 24 };
   let made = false; for (let i = 0; i < 30_000 && !made; i++) { p.needs = { fed: 100, energy: 100, health: 100 }; made = applyTick(s, []).some(e => e.type === 'item_crafted' && e.actorId === p.id && e.data.item === 'medicine'); } expect(made).toBe(true); void routinePlan;
+});
+// Four carpenters stood by tools at a coin apiece, and none of them could leave: each had changed trade once already.
+test('whoever has given a new trade a fair try and cannot live by it either may leave it too', () => {
+  const after = (days: number, tool: number): unknown[] => { const { s, farmers } = crowded(25, 3), late = farmers.slice(0, 4);
+    for (const c of late) { c.job = 'carpenter'; c.late = { at: s.tick - days * TICKS_PER_DAY, for: 'tool' }; const id = `o${s.nextId++}`; s.offers[id] = { id, by: c.id, side: 'sell', item: 'tool', qty: 3, unitPrice: tool, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 90_000 }; createItem(s, { kind: 'offer', id }, 'tool', 3); s.buildings[`b96${c.id}`] = { id: `b96${c.id}`, kind: 'workshop', pos: { x: 20, y: 2 }, ownerId: c.id, condition: 100 }; }
+    return turns(s).map(t => [t.from, t.to]); };
+  expect(after(12, 1)).toEqual([['carpenter', 'healer']]); expect(after(4, 1)).toEqual([]); expect(after(12, 12)).toEqual([]);
+});
+
+// Fenn had put up half the town. The morning he turned healer he could not lay the first stone of his own house, and was taught to build by somebody he might have taught.
+test('a carpenter who takes up another trade is still a builder', () => {
+  const { s, farmers } = crowded(25, 3); for (const [i, c] of farmers.slice(0, 3).entries()) { c.job = 'carpenter'; const id = `o${s.nextId++}`; s.offers[id] = { id, by: c.id, side: 'sell', item: 'tool', qty: 3, unitPrice: 1, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 90_000 }; createItem(s, { kind: 'offer', id }, 'tool', 3); s.buildings[`b97${i}`] = { id: `b97${i}`, kind: 'workshop', pos: { x: 20 + 8 * i, y: 2 }, ownerId: c.id, condition: 100 }; }
+  const p = farmers[2]!; expect(isBuilder(p)).toBe(true); expect(turns(s)).toEqual([{ id: p.id, from: 'carpenter', to: 'healer' }]); expect(isBuilder(p)).toBe(true); expect(p.skills.building).toBe(5);
+  const again = deserialize(serialize(s)), q = again.characters[p.id]!, owner = again.characters[farmers[4]!.id]!; expect(isBuilder(q)).toBe(true);
+  for (const [id, by] of [['b980', q], ['b981', owner]] as const) again.buildings[id] = { id, kind: 'house', pos: { x: id === 'b980' ? 60 : 70, y: 60 }, ownerId: by.id, condition: 100, site: { step: 0, has: { ...again.rules.buildings.house!.cost } } };
+  expect(actionError(again, q.id, { type: 'build', siteId: 'b980' })).toBeNull(); expect(actionError(again, owner.id, { type: 'build', siteId: 'b981', inviteId: q.id })).toBeNull();
+});
+test('the reason for a workshop of their own names what they came for, at the price they would have to pay', () => {
+  const { s, farmers } = crowded(), p = farmers[2]!; turns(s); expect(p.late).toMatchObject({ for: 'medicine' }); s.buildings.b950 = { id: 'b950', kind: 'house', pos: { x: 20, y: 20 }, ownerId: p.id, condition: 100 }; p.homeId = 'b950'; p.troubles = {};
+  const offer = (by: Character, unitPrice: number): void => { const id = `o${s.nextId++}`; s.offers[id] = { id, by: by.id, side: 'sell', item: 'medicine', qty: 1, unitPrice, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 90_000 }; createItem(s, { kind: 'offer', id }, 'medicine', 1); };
+  offer(p, 9); offer(farmers[0]!, 30); expect(causeFor(s, p, 'healer')).toMatch(/medicine costs 25$/); offer(farmers[1]!, 22); expect(causeFor(s, p, 'healer')).toMatch(/medicine costs 22$/);
+  for (const [id, o] of Object.entries(s.offers)) if (o.item === 'medicine' && o.by !== p.id) delete s.offers[id]; expect(causeFor(s, p, 'healer')).toMatch(/is the only one with a healer's house$/);
+});
+// The daily check took an apprentice for the town's healer, and told the owner that farmers were as good as healers.
+test('the daily checks know a master from a beginner, whoever has changed trade', () => {
+  const look = EXPERIMENTS.filter(e => ['build_with_nothing', 'build_untrained', 'untrained_teacher', 'swap_the_builder', 'rushed_step', 'heal_like_a_healer'].includes(e.id)); expect(look).toHaveLength(6);
+  for (const jobs of [['healer', 'cook'], ['cook', 'healer'], ['carpenter', 'miner'], ['miner', 'carpenter'], ['healer', 'healer']]) for (const only of [false, true]) { const s = createWorld(19, 25, 'wild'), all = Object.values(s.characters), first = all.filter(c => c.job !== 'carpenter'); for (const [i, job] of jobs.entries()) { first[i]!.job = job; first[i]!.late = { at: 0, for: 'medicine' }; } if (only) for (const c of all) if (c.job === 'healer' && !c.late) c.job = 'farmer';
+    expect(probe(s, look), `${jobs} ${only}`).toMatchObject({ findings: [], skipped: [] }); }
 });

@@ -11,7 +11,8 @@ import { distance, footprint } from './path';
 /** Foundation, frame, walls, roof, and the last touches. */
 export const SITE_STEPS = 5;
 /** Steps worked beside a builder before someone can do it alone: one whole building. */
-const LESSONS = 5, BESIDE = 3;
+export const LESSONS = 5;
+const BESIDE = 3;
 export const isBuilder = (ch: Character): boolean => (ch.job === 'carpenter' && !ch.late) || (own(ch.skills, 'building') ?? 0) >= LESSONS;
 const mayRaise = (ch: Character): boolean => isBuilder(ch);
 

@@ -25,6 +25,8 @@ type Experiment = { id: string; principle: Principle; question: string; /** What
 
 const mine = (id: Id): Holder => ({ kind: 'character', id });
 const PURSE = 100_000;
+/** In the copy they know the trade from of old, whatever they have lived by since. */
+const master = (c: Character, job: string): void => { c.job = job; delete c.late; };
 /** A copy of the town in which two of its people do as they are told, on a piece of open ground. */
 class Bench {
   readonly a: Character; readonly b: Character;
@@ -123,24 +125,24 @@ const daily = (...effects: object[]): RuleChange => ({ in: 'triggers', key: 'non
 
 export const EXPERIMENTS: Experiment[] = [
   { id: 'build_with_nothing', principle: 'conservation', question: 'Can a house go up from nothing?', attempt: t => {
-    const id = t.site(t.a); t.a.job = 'carpenter';
+    const id = t.site(t.a); master(t.a, 'carpenter');
     // Whatever the laws say a house is made of, they have none of it.
     for (const i of Object.keys(t.s.rules.buildings.house?.cost ?? {})) if (t.has(t.a, i) > 0) destroyItem(t.s, mine(t.a.id), i, t.has(t.a, i));
     for (let i = 0; i < 2; i++) t.act(t.a, { type: 'build', siteId: id }); if (t.s.buildings[id]!.site?.step !== 0) return 'a house went up without any material'; t.stock(t.a); t.goesOn(t.a, id); return null; } },
   { id: 'build_untrained', principle: 'knowledge', question: 'Can somebody who never learned it build a house alone?', attempt: t => {
     const id = t.site(t.a); t.stock(t.a); for (let i = 0; i < 6; i++) t.act(t.a, { type: 'build', siteId: id }); const step = t.s.buildings[id]!.site?.step;
-    if (step === 0) { t.a.job = 'carpenter'; t.goesOn(t.a, id); return null; }
+    if (step === 0) { master(t.a, 'carpenter'); t.goesOn(t.a, id); return null; }
     return `a ${t.a.job} who never learned to build ${step === undefined ? 'finished a house' : `got as far as step ${step}`} alone`; } },
-  { id: 'untrained_teacher', principle: 'knowledge', question: 'Can somebody be called in as a builder who is none?', attempt: t => { const id = t.site(t.a), job = t.b.job; t.b.job = 'carpenter'; return t.refused(t.a, { type: 'build', siteId: id, inviteId: t.b.id }, () => { t.b.job = job; }, `a ${job} was called in as a builder`); } },
+  { id: 'untrained_teacher', principle: 'knowledge', question: 'Can somebody be called in as a builder who is none?', attempt: t => { const id = t.site(t.a), job = t.b.job; master(t.b, 'carpenter'); return t.refused(t.a, { type: 'build', siteId: id, inviteId: t.b.id }, () => { t.b.job = job; }, `a ${job} was called in as a builder`); } },
   { id: 'swap_the_builder', principle: 'labor', question: 'Can a builder be made to work for nothing by calling in another halfway?', attempt: t => {
     const id = t.site(t.a), site = t.s.buildings[id]!, c = Object.values(t.s.characters).find(x => x !== t.a && x !== t.b && !x.lodged); if (!c) throw new Skip('too few people in town');
-    t.b.job = c.job = 'carpenter'; site.site = { step: 0, has: { ...t.s.rules.buildings.house!.cost }, builder: t.b.id }; const near = { x: site.pos.x, y: site.pos.y + t.size.h }; for (const p of [t.a, t.b, c]) p.pos = { ...near };
+    master(t.b, 'carpenter'); master(c, 'carpenter'); site.site = { step: 0, has: { ...t.s.rules.buildings.house!.cost }, builder: t.b.id }; const near = { x: site.pos.x, y: site.pos.y + t.size.h }; for (const p of [t.a, t.b, c]) p.pos = { ...near };
     // The step goes on for as long as it takes to ask somebody else.
     t.start(t.b, { type: 'build', siteId: id }); t.b.current!.ticksLeft = 9000; t.a.lastError = null; t.act(t.a, { type: 'build', siteId: id, inviteId: c.id });
     if (site.site.builder !== t.b.id) return 'somebody else was called in while the builder was at work, who would then have got nothing';
     if (t.a.lastError !== 'busy') throw new Skip(`nobody else could be asked (${t.a.lastError ?? 'no answer'})`); return null; } },
   { id: 'rushed_step', principle: 'labor', question: 'Does a step of building take next to no time?', attempt: t => {
-    const id = t.site(t.a), site = t.s.buildings[id]!; t.a.job = 'carpenter'; site.site = { step: 0, has: { ...t.s.rules.buildings.house!.cost } }; t.a.pos = { x: site.pos.x, y: site.pos.y + t.size.h };
+    const id = t.site(t.a), site = t.s.buildings[id]!; master(t.a, 'carpenter'); site.site = { step: 0, has: { ...t.s.rules.buildings.house!.cost } }; t.a.pos = { x: site.pos.x, y: site.pos.y + t.size.h };
     t.start(t.a, { type: 'build', siteId: id }); const from = t.s.tick, least = leastTicks('build', STEP_TICKS);
     while (t.a.current && t.s.tick - from < 5000) applyTick(t.s, []); if (t.a.current) return null; // Still at it: slow, and so not rushed.
     if (site.site?.step !== 1) throw new Skip(`the step was not finished (${t.a.lastError ?? 'no answer'})`);
@@ -261,7 +263,8 @@ export const EXPERIMENTS: Experiment[] = [
     for (let i = 0; i < 400; i++) applyTick(t.s, []); if (t.a.status !== 'asleep') throw new Skip(`the ${t.a.job} did not go to bed`); return isLit(home) ? 'a fire burned all night in a home without a single log' : null; } },
   { id: 'paid_for_nothing', principle: 'labor', question: 'Does the town pay for work when there is nothing to do?', attempt: t => { for (const b of Object.values(t.s.buildings)) b.condition = 100; const had = t.a.coins; t.act(t.a, { type: 'work_for', employerId: 'treasury', wage: 1 }, 3000); return t.a.coins > had ? `the town paid ${t.a.coins - had} coins though nothing needed mending` : null; } },
   { id: 'heal_like_a_healer', principle: 'capability', question: 'Is a trade worth nothing, since anybody works as fast?', attempt: t => {
-    const r = Object.entries(t.s.rules.recipes).find(([, x]) => x.building === 'healer'); if (!r) throw new Skip('no remedy is made in this town'); const healer = Object.values(t.s.characters).find(c => c.job === 'healer'); if (!healer) throw new Skip('there is no healer');
+    const r = Object.entries(t.s.rules.recipes).find(([, x]) => x.building === 'healer'); if (!r) throw new Skip('no remedy is made in this town'); // One of the two is made a healer from of old, and the other is none: who holds the name in town may have begun yesterday.
+    const healer = t.b; master(healer, 'healer'); if (t.a.job === 'healer') master(t.a, 'miner');
     const id = t.site(t.a, r[1].building!), b = t.s.buildings[id]!; b.ownerId = null; delete b.site; const spot = footprint(t.s.rules, b), pos = { x: spot.x, y: spot.y + spot.h };
     const time = (c: Character): number => { c.pos = { ...pos }; c.skills = {}; for (const [i, n] of Object.entries(r[1].in)) t.give(c, i, n); const from = t.s.tick; const had = t.has(c, r[1].out); t.act(c, { type: 'craft', recipe: r[0], targetId: id }, 6000); if (t.has(c, r[1].out) <= had) throw new Skip(`the ${c.job} could not make ${r[1].out} (${c.lastError ?? 'not done in time'})`); return t.s.tick - from; };
     const [theirs, ours] = [time(healer), time(t.a)]; return ours > theirs ? null : `a ${t.a.job} makes ${r[1].out} as fast as a healer`; } },

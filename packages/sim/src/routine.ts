@@ -36,7 +36,7 @@ export const FIRST_PRICE: Record<string, number> = {
 const SPARE_TO_SELL = 4;
 const ENOUGH_STOCK = 16;
 /** What sells slowly: a few are enough, and even one is worth offering. */
-const SLOW: Record<string, number> = { tool: 3, medicine: 4 };
+export const SLOW: Record<string, number> = { tool: 3, medicine: 4 };
 /** Of what they make themselves, this much is a pile: people are told so, and habit stops there as well. */
 export const A_PILE = 12;
 const enough = (s: WorldState, item: string): number => own(SLOW, item) ?? (isNewLand(s) && Object.values(s.rules.recipes).some(r => r.out === item && r.building) ? A_PILE : ENOUGH_STOCK);

@@ -39,9 +39,10 @@ function called(s: WorldState, kind: string): string | null {
 /** Whoever takes up a trade that has its place needs one: another's is not theirs to work in. */
 function apart(s: WorldState, ch: Character, kind: string): string | null {
   if (!ch.late) return null; const there = Object.values(s.buildings).filter(b => b.kind === kind); if (there.length === 0 || there.some(b => b.ownerId === null || b.ownerId === ch.id || b.forTown)) return null;
-  const made = new Set(Object.values(s.rules.recipes).flatMap(r => (r.building === kind ? [r.out] : []))), dear = Object.values(s.offers).filter(o => o.side === 'sell' && made.has(o.item)).sort((a, b) => b.unitPrice - a.unitPrice)[0];
+  // What they came for, at the least that anybody else asks for it.
+  const item = ch.late.for, ask = Object.values(s.rules.recipes).some(r => r.building === kind && r.out === item) ? Object.values(s.offers).reduce((n, o) => (o.side === 'sell' && o.item === item && o.by !== ch.id ? Math.min(n, o.unitPrice) : n), Infinity) : Infinity;
   const who = own(s.characters, there[0]!.ownerId)?.name ?? 'somebody else', name = (own(s.rules.buildings, kind)?.name ?? kind).toLowerCase(), place = kind === 'healer' ? "a healer's house" : /^[aeiou]/.test(name) ? `an ${name}` : `a ${name}`;
-  return `${there.length === 1 ? `${who} is the only one with ${place}` : `the others have ${place} each`}${dear ? `, and ${(own(s.rules.items, dear.item)?.name ?? dear.item).toLowerCase()} costs ${dear.unitPrice}` : ''}`;
+  return `${there.length === 1 ? `${who} is the only one with ${place}` : `the others have ${place} each`}${ask < Infinity ? `, and ${(own(s.rules.items, item)?.name ?? item).toLowerCase()} costs ${ask}` : ''}`;
 }
 
 const badNights = (nights: number, wet: number): string => `${nights} bad nights in a hut${wet ? `, ${wet} of them with the rain coming in` : ''}`;

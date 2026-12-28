@@ -215,6 +215,8 @@ export function showDetail(d: Detail | null, doing: string, name: (id: Id | unde
     at.replaceChildren(card);
     fresh = true;
   }
+  // They may take up another trade while they are watched.
+  const head = card.querySelector('h2')!, title = `${c.name}, ${c.job}`; if (head.textContent !== title) head.textContent = title;
   const goods = new Map<string, number>();
   for (const k of c.items) goods.set(k.item, (goods.get(k.item) ?? 0) + k.qty);
   const thought = el('p'); thought.append(el('em', c.thought));
