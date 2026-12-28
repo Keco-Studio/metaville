@@ -53,6 +53,10 @@ Robin offered three coins for one wood. The news shows the sale, and the panel s
 
 In a village that started **settled**, filled orders go straight into the buyer's bag. See [Village life](Village-Life.md#who-can-sell) for the rules behind the counter.
 
+## Collect food or medicine from the town
+
+On `main` after 0.2.0, open **Actions → Market** and choose **Fetch**. Your character walks to the named counter and collects the item. The town covers the trip. When you are beside the counter, choose **Take**. [See the phone menu](Market-Orders.md#when-the-town-pays).
+
 ## If something seems wrong
 
 - **No Join in link** — the owner may have closed sign-ups. Existing players can still sign in at `/join.html`.
