@@ -55,8 +55,8 @@ test('gatherers without a tool hear what one would do for them, if they can affo
 });
 test('the ill hear who sells medicine, and the healer that herbs grow wild', () => {
   const s = createWorld(1, 10), by = (job: string) => Object.values(s.characters).find(c => c.job === job)!, me = by('farmer'), h = by('healer'); me.illUntil = s.tick + 9000; me.coins = 30;
-  s.offers.o7 = { id: 'o7', by: h.id, side: 'sell', item: 'medicine', qty: 2, unitPrice: 9, expiresTick: s.tick + 900 } as never;
-  expect(observe(s, me.id, none)).toContain(`${h.name} sells some for 9: {"type":"take_offer","offerId":"o7","qty":1}`); me.coins = 5; expect(observe(s, me.id, none)).not.toContain('sells some for 9');
+  s.offers.o7 = { id: 'o7', by: h.id, side: 'sell', item: 'medicine', qty: 2, unitPrice: 9, items: [], coins: 0, expiresTick: s.tick + 9000 } as never; createItem(s, { kind: 'offer', id: 'o7' }, 'medicine', 2);
+  expect(observe(s, me.id, none)).toContain(`${h.name} sells some for 9: {"type":"take_offer","offerId":"o7","qty":1}`); me.coins = 5; expect(observe(s, me.id, none)).toContain(`${h.name} sells some for 9, more than you have.`);
   h.items = h.items.filter(k => k.item !== 'herbs'); expect(observe(s, h.id, none)).toMatch(/herbs grow wild, free to gather/);
 });
 test('whoever has plenty hears that their home could be nicer', () => {
@@ -64,5 +64,5 @@ test('whoever has plenty hears that their home could be nicer', () => {
   me.coins = 90; expect(see()).not.toContain('furnish'); me.coins = 200; s.offers.o6 = { id: 'o6', by: by('carpenter').id, side: 'sell', item: 'plank', qty: 9, unitPrice: 3, expiresTick: s.tick + 900 } as never;
   expect(see()).toContain(`You could furnish your home with 8 planks`); expect(see()).toContain('"offerId":"o6","qty":8'); createItem(s, { kind: 'character', id: me.id }, 'plank', 8);
   expect(see()).toContain(`{"type":"build","furnishId":"${me.homeId}"}`); s.buildings[me.homeId!]!.comfort = 3; expect(see()).not.toContain('You could furnish');
-  const read = readReply(s, me.id, JSON.stringify({ thought: 'x', actions: [{ type: 'build', furnishId: me.homeId }] })); expect(JSON.stringify(read)).toContain('furnishId');
+  delete s.buildings[me.homeId!]!.comfort; const read = readReply(s, me.id, JSON.stringify({ thought: 'x', actions: [{ type: 'build', furnishId: me.homeId }] })); expect(JSON.stringify(read)).toContain('furnishId');
 });

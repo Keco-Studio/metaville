@@ -74,7 +74,7 @@ function runEffect(c: RuleContext, f: Effect, most = Infinity): number {
     }
     case 'change_skill': {
       const p = whoCharacter(c, f.who), by = evalExpr(c, f.by);
-      if (p && f.skill !== 'building') p.skills[f.skill] = clampNeed((own(p.skills, f.skill) ?? 0) + by);
+      if (p && !(by > 0 && onlyTaught(s, f.skill))) p.skills[f.skill] = clampNeed((own(p.skills, f.skill) ?? 0) + by);
       return 0;
     }
     case 'change_relationship': {
@@ -179,3 +179,9 @@ export function checkRulesAgainstWorld(s: WorldState, r: RuleSet): string[] {
   for (const a of Object.values(s.creatures)) need('species', r.species, a.species);
   return [...missing];
 }
+
+/** Learned beside somebody who knows it, and in no other way, whatever a law says: building, and farming where people began with nothing. */
+export const onlyTaught = (s: WorldState, skill: string): boolean => skill === 'building' || (skill === 'farming' && own(s.rules.buildings, 'hut') !== undefined);
+
+/** Whether any of these takes coins away, from whoever `from` says. */
+export const takesCoins = (list: Effect[], from: (who: string) => boolean = () => true): boolean => list.some(f => (f.do === 'transfer_coins' || f.do === 'burn_coins') && from(f.from));

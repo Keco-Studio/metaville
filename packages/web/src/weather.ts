@@ -1,4 +1,4 @@
-import type { Building, Disaster, ResourceNode, Season, Terrain, Weather } from '@metaville/shared';
+import { sizeOf, type Building, type Disaster, type ResourceNode, type Season, type Terrain, type Weather } from '@metaville/shared';
 import { P, Sprite, at, cl, fl, hash, noise, rgb } from './art/pixels';
 
 type Kind = Weather['kind'];
@@ -47,7 +47,7 @@ export function marksOf(kind: Disaster['kind'], w: Place): Mark[] {
   const loose = (x: number, y: number, chance: number): void => { if (hash(x, y, 121) < chance) put(x + 0.3 + hash(x, y, 123) * 0.4, y + 0.3 + hash(x, y, 124) * 0.4); };
   if (kind === 'blight') for (const n of w.nodes) { if (n.kind === 'field') for (let i = -2; i < 3; i++) put(n.pos.x + i + 0.5, n.pos.y + (i & 1) + 0.95); }
   if (kind === 'wildfire') for (const n of w.nodes) if (n.kind === 'tree' && n.amount <= 0) put(n.pos.x + 0.5, n.pos.y + 0.6);
-  if (kind === 'quake') for (const b of w.buildings) { const d = w.sizes[b.kind] ?? { w: 1, h: 1 }; for (let y = b.pos.y; y <= b.pos.y + d.h + 1; y++) for (let x = b.pos.x - 2; x <= b.pos.x + d.w + 1; x++) if (x < b.pos.x || x >= b.pos.x + d.w || y >= b.pos.y + d.h) loose(x, y, 0.3); }
+  if (kind === 'quake') for (const b of w.buildings) { const d = sizeOf(w.sizes, b); for (let y = b.pos.y; y <= b.pos.y + d.h + 1; y++) for (let x = b.pos.x - 2; x <= b.pos.x + d.w + 1; x++) if (x < b.pos.x || x >= b.pos.x + d.w || y >= b.pos.y + d.h) loose(x, y, 0.3); }
   if (kind === 'flood') for (let y = 0; y < w.height; y++) for (let x = 0; x < w.width; x++) if (ground(x, y) !== 'water' && [-3, -2, -1, 1, 2, 3].some(n => ground(x + n, y) === 'water' || ground(x, y + n) === 'water')) loose(x, y, 0.3);
   // When there are too many, a fair share from all over town rather than only its top.
   return out.length <= MOST ? out : out.sort((a, b) => hash(fl(a.x), fl(a.y), 125) - hash(fl(b.x), fl(b.y), 125)).slice(0, MOST);

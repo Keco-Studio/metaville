@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { createWorld, footprint } from '@metaville/sim';
 import type { Pos } from '@metaville/shared';
-import { characterView } from '../src/view';
+import { characterView, detailOf } from '../src/view';
 
 function idle() {
   const s = createWorld(1, 11), [c, other] = Object.values(s.characters) as [typeof s.characters[string], typeof s.characters[string]];
@@ -42,4 +42,27 @@ test('beside any other building the caption names it, and a creature close by is
   const oren = Object.values(s.characters).find(x => x.job === 'baker')!; rest(c, below({ id: oren.homeId! }, 2)); expect(seen(s, c)[0]).toBe(`resting outside ${oren.name}'s home`);
   const at = c.pos, kindOf = Object.keys(s.rules.species)[0]!; s.creatures = { a1: { id: 'a1', species: kindOf, pos: { x: at.x + 1, y: at.y }, ownerId: null } as never };
   expect(seen(s, c)).toEqual([`watching a ${s.rules.species[kindOf]!.name.toLowerCase()}`, 'right']);
+});
+// "Walking. Then: rest", said the card, and nobody could tell where to or why.
+test('whoever walks somewhere is said to walk to what is there', () => {
+  const { s, c, other, rest } = idle(), mill = Object.values(s.buildings).find(b => b.kind === 'mill')!, theirs = s.buildings[other.homeId!]!; s.terrain = s.terrain.map(() => 'grass'); rest(c, { x: 5, y: 5 }); c.driver = 'ai';
+  const by = (b: typeof mill): Pos => { const r = footprint(s.rules, b); return { x: r.x, y: r.y + r.h }; }, going = (to: Pos): string => { c.current = { action: { type: 'move', to }, path: [to], phase: 'walking', ticksLeft: 5, repaths: 0 }; return characterView(s, c).doing; };
+  expect(going({ x: 1, y: 40 })).toBe('walking'); expect(going(by(mill))).toBe('walking to the mill'); expect(going(by(s.buildings[c.homeId!]!))).toBe('walking home'); expect(going(by(theirs))).toBe(`walking to ${other.name}'s home`);
+  mill.site = { step: 1, has: {} }; expect(going(by(mill))).toBe('walking to where a mill is being built'); mill.kind = 'inn'; expect(going(by(mill))).toBe('walking to where an inn is being built'); mill.kind = 'mill'; delete mill.site;
+  c.plan = [{ type: 'wait', ticks: 90 }]; expect(going({ x: 1, y: 40 })).toBe('out for a walk'); expect(going(by(mill))).toBe('walking to the mill'); c.plan = [];
+  theirs.kind = 'hut'; expect(going(by(theirs))).toBe(`walking to ${other.name}'s home`);
+  s.terrain[40 * s.width] = 'water'; expect(going({ x: 1, y: 40 })).toBe('walking to the water');
+  // Whoever happens to stand there does not change where they said they were going.
+  rest(other, { x: 2, y: 40 }); expect(going({ x: 1, y: 40 })).toBe('walking to the water');
+  // Said of what comes next as well; and whoever is steered by a person goes where that person likes.
+  c.plan = [{ type: 'move', to: by(mill) }]; expect(detailOf(s, c, { feelings: () => [], days: () => [], eventsAbout: () => [] } as never).plan).toContain('walk to the mill'); c.driver = 'human'; expect(going(by(mill))).toBe('walking');
+});
+test('whoever gets out of the way of a beast is said to, and whoever walks towards one or among houses is not', () => {
+  const s = createWorld(7, 11, 'wild'), c = Object.values(s.characters)[0]!; c.driver = 'routine'; s.terrain = s.terrain.map(() => 'forest'); for (const b of Object.values(s.buildings)) b.pos = { x: 4, y: 4 }; c.pos = { x: 40, y: 60 }; s.creatures = { a900: { id: 'a900', species: 'tusker', pos: { x: 44, y: 60 }, ownerId: null } } as never;
+  const says = (to: { x: number; y: number }) => { c.current = { action: { type: 'move', to }, path: [to], phase: 'walking', ticksLeft: 5, repaths: 0 }; return characterView(s, c).doing; };
+  expect(says({ x: 20, y: 60 })).toMatch(/^walking away from a \w+/); expect(says({ x: 42, y: 60 })).not.toContain('away'); for (const b of Object.values(s.buildings)) b.pos = { x: 40, y: 58 }; expect(says({ x: 20, y: 60 })).not.toContain('away');
+});
+test('digging and sowing a plot are not called gathering', () => {
+  const { s, c, rest } = idle(); rest(c, { x: 5, y: 5 }); const at = (tilled?: 'grass' | 'dug', plan = 0): string[] => { s.nodes = { n900: { id: 'n900', kind: 'field', pos: { x: 5, y: 6 }, amount: 3, ownerId: c.id, ...(tilled ? { tilled } : {}) } as never }; const a = { type: 'gather' as const, targetId: 'n900' }; c.current = { ...c.current!, action: a }; c.plan = Array.from({ length: plan }, () => a); return [characterView(s, c).doing, ...detailOf(s, c, { days: () => [], eventsAbout: () => [] } as never).plan]; };
+  expect(at('grass')[0]).toBe('digging over their plot'); expect(at('dug')[0]).toBe('sowing grain'); expect(at()[0]).toBe('gathering grain'); expect(at('grass', 2).join('; ')).toBe('digging over their plot; sow grain; gather grain');
 });

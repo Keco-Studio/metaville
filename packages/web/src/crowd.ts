@@ -21,13 +21,15 @@ export function keepPlaces(had: ReadonlyMap<Id, number>, here: Id[]): Map<Id, nu
 }
 
 type Name = { id: Id; /** Its middle. */ x: number; /** Its lower edge. */ y: number; w: number; h: number; walks?: boolean };
-/** How far each name goes up so that none lies over another. Those who stand keep theirs in place before those who walk by, and whoever is in front before those behind. */
-export function stackNames(names: Name[]): Map<Id, number> {
+/** How far each name goes up so that none lies over another. Those who stand keep theirs in place before those who walk by, and whoever is in front before those behind.
+ * They keep clear of the faces of others too, unless that would take a name further up than `most`: then nobody could tell whose it is. */
+export function stackNames(names: Name[], faces: Name[] = [], most = Infinity): Map<Id, number> {
   const set: Name[] = [], out = new Map<Id, number>();
   for (const n of [...names].sort((a, b) => Number(a.walks ?? false) - Number(b.walks ?? false) || b.y - a.y || (a.id < b.id ? -1 : 1))) {
-    let y = n.y;
     // Going up past one may bring it to another.
-    for (let under: Name | undefined; (under = set.find(o => Math.abs(o.x - n.x) < (o.w + n.w) / 2 && y > o.y - o.h && o.y > y - n.h)); ) y = under.y - under.h;
+    const clear = (of: Name[]): number => { let y = n.y; for (let under: Name | undefined; (under = of.find(o => Math.abs(o.x - n.x) < (o.w + n.w) / 2 && y > o.y - o.h && o.y > y - n.h)); ) y = under.y - under.h; return y; };
+    let y = clear([...set, ...faces.filter(f => f.id !== n.id)]);
+    if (n.y - y > most) y = clear(set);
     set.push({ ...n, y }); out.set(n.id, n.y - y);
   }
   return out;

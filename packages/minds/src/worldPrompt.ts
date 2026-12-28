@@ -60,17 +60,17 @@ Each change is {"in":section,"key":name,"to":the whole new entry}. "to":null rem
 - items: name, tags, feeds (at most 60), heals (at most 60), wearLimit (uses before it breaks, or null)
 - nodes, things to gather from: item, max (at most 24), regrowPerDay (at most 12), ticks, skill, tool (an item, or null)
 - recipes: in, out, qty (at most 5), building (or null), ticks (at least 50), skill
-- buildings: name, w (at most 6), h (at most 4), cost, decayPerDay
+- buildings: name, w (at most 6), h (at most 4), cost, decayPerDay. What already stands keeps its size
 - species: name, habitat (${TERRAINS.filter(t => t !== 'wall' && t !== 'water').join(', ')}), eats, drops, helps (a skill), and for a beast fierce (health it takes, at most 60)
 - actions: only these exist: ${ACTION_NAMES.join(', ')}. Each has enabled, ticks, requires, coins, effects.
 - triggers: {"id":same as key,"on":event,"when":condition,"effects":[...]}. Events: ${TRIGGER_EVENTS.join(', ')}.
-- offices: who decides for the town, if anybody should: name, chosenBy (vote or lot), seats (at most 5), days (at most 30), powers (only ["build"]: to have things built for everyone, one at a time, the builder paid by the town), about. Whether there is one, what it is called and how it is chosen is up to you. People vote and give reasons; more than half can replace whoever holds a single seat.
+- offices: who decides for the town, if anybody should: name, chosenBy (vote or lot), seats (at most 5), days (at most 30), powers ("build": to have things built for everyone, one at a time, the builder paid by the town; "plan": to set ground aside for a square, homes, workshops or fields, where nothing else may then be built), about. Whether there is one, what it is called and how it is chosen is up to you. People vote and give reasons; more than half can replace whoever holds a single seat.
 New items, nodes, buildings and species should say what they are in "about" (at most 160 letters). New nodes, buildings and species also have a "look": {"shape":..,"colour":"#rrggbb","accent":"#rrggbb"}. Shapes of nodes: ${LOOKS.nodes.join(', ')}; of buildings: ${LOOKS.buildings.join(', ')}; of species: ${LOOKS.species.join(', ')}.
 In all at most 60 items, 40 recipes, 20 species and 20 kinds of building. 5 ticks are a second, 3000 an hour of the town, 72000 a day.
 
 Numbers can be worked out: 5, {"val":"tax.sale_percent"}, {"arg":"total"}, {"stat":"coins","of":who}, {"count":"bread","of":who}, {"op":"+","a":..,"b":..} with + - * / min max. Stats: coins, fed, energy, health. who: actor, target, target_owner, treasury. An event brings "arg"s: item_sold has qty, unitPrice and total; item_gathered and item_crafted have qty.
 Conditions: true, {"flag":"property.enforced"}, {"cmp":"<","a":..,"b":..} with < <= = >= >, {"all":[..]}, {"any":[..]}, {"not":..}, {"may_use":"target"}.
-Effects: {"do":"transfer_coins","from":who,"to":who,"amount":n}, {"do":"transfer_item","from":who,"to":who,"item":"bread","qty":n}, {"do":"create_item","to":who,"item":"bread","qty":n}, {"do":"destroy_item","from":who,"item":"bread","qty":n}, {"do":"mint_coins","to":who,"amount":n}, {"do":"burn_coins","from":who,"amount":n}, {"do":"change_need","who":who,"need":"energy","by":n}, {"do":"change_skill","who":who,"skill":"farming","by":n}, {"do":"change_relationship","a":who,"b":who,"by":n}, {"do":"change_owner","to":who or "nobody"}, {"do":"change_node","by":n}, {"do":"set_value","key":"mood","to":n}, {"do":"announce","text":"..."}.`;
+Effects: {"do":"transfer_coins","from":who,"to":who,"amount":n}, {"do":"transfer_item","from":who,"to":who,"item":"bread","qty":n}, {"do":"create_item","to":who,"item":"bread","qty":n}, {"do":"destroy_item","from":who,"item":"bread","qty":n}, {"do":"mint_coins","to":who,"amount":n}, {"do":"burn_coins","from":who,"amount":n}, {"do":"change_need","who":who,"need":"energy","by":n}, {"do":"change_skill","who":who,"skill":"baking","by":n}, {"do":"change_relationship","a":who,"b":who,"by":n}, {"do":"change_owner","to":who or "nobody"}, {"do":"change_node","by":n}, {"do":"set_value","key":"mood","to":n}, {"do":"announce","text":"..."}.`;
 
 export function reviewPrompt(s: WorldState, d: Digest): Message[] {
   return [{ role: 'system', content: MANUAL }, { role: 'user', content: `${digestText(s, d)}\n\n${d.rhythm}\n\nWhat do you change now, if anything? Reply in json.` }];
@@ -83,12 +83,13 @@ export function revisePrompt(before: Message[], answer: string, why: string): Me
 
 /** For the law being decided, whatever else is waiting. */
 const OWN_ROOM = 5000;
-export function decisionPrompt(s: WorldState, law: Law, d: Digest): Message[] {
+/** `warning` is what its trial showed it to cost, if that was much. */
+export function decisionPrompt(s: WorldState, law: Law, d: Digest, warning?: string): Message[] {
   return [{ role: 'system', content: MANUAL }, {
     role: 'user', content: `${digestText(s, d)}
 
 Now decide only about the coming law "${quoted(law.title, 60)}" (${law.id}), which takes effect within the hour. As it stands: ${JSON.stringify(law.changes).slice(0, 3000)}
-${lawLines(s, law, OWN_ROOM).join('\n')}
+${lawLines(s, law, OWN_ROOM).join('\n')}${warning ? `\nOn a copy of the town, before you announced it: ${quoted(warning, 400)}` : ''}
 Weigh what people said about it, and what has changed since you announced it. Reply in json with one of:
 {"do":"proceed","reason":"..."}
 {"do":"withdraw","reason":"..."}

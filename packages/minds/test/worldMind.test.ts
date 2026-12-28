@@ -122,3 +122,11 @@ test('each review hears how long nothing has changed, and what was refused does 
   const t = town([law(tax(90)), { do: 'nothing', reason: 'Rest.' }, { do: 'nothing', reason: 'Rest.' }, { do: 'nature', reason: 'Dry.', input: { kind: 'set_weather', weather: 'rain', hours: 3 } }, { do: 'nothing', reason: 'Rest.' }], [no('worse')]);
   await t.step(2); await t.hour(); expect(t.asked(2)).toMatch(/not changed anything yet/); await t.hour(); await t.hour(); expect(t.asked(4)).toContain('last change was 6 hours ago');
 });
+
+test('a law that would leave people poor is announced, and the figures are before it when it decides, however much it noted since', async () => {
+  const warning = 'after 6 days people had 249 coins left between them, and 1134 without it; the treasury held 900, and 15 without it';
+  const t = town([law(), { do: 'proceed', reason: 'Yes' }], [{ ...good, warning } as TrialResult]); await t.hour(); const l = t.laws()[0]!; expect(l.title).toBe('Fee'); expect(t.h.notes.map(n => n.text).join()).toContain(warning);
+  for (let i = 0; i < 20; i++) t.h.addReview(t.s.tick, 'Did nothing: x'); t.s.tick = l.effectTick - 3001; const n = t.calls.length; await t.step(2); expect(t.calls.length).toBeGreaterThan(n);
+  const asked = t.asked(n); expect(asked.slice(asked.indexOf('Now decide only'))).toContain(warning);
+  const u = await announced([{ do: 'proceed', reason: 'Yes' }]), m = u.calls.length; await u.step(2); expect(u.asked(m)).not.toContain('left between them');
+});

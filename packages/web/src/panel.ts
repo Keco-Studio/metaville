@@ -1,3 +1,4 @@
+import { AREA_NAMES, type AreaUse } from '@metaville/shared';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, type CharacterView, type Detail, type Id, type ServerMessage, type WorldEvent } from '@metaville/shared';
 import type { Line } from './dialogue';
 
@@ -12,8 +13,12 @@ export function el(tag: string, text = '', className = ''): HTMLElement {
   return e;
 }
 const pretty = (id: unknown): string => String(id ?? 'something').replaceAll('_', ' ');
-const COUNTED = new Set(['tool', 'meal', 'plank']);
-const some = (n: unknown, item: unknown): string => `${n} ${pretty(item)}${Number(n) !== 1 && COUNTED.has(String(item)) ? 's' : ''}`;
+/** What people call a building. */
+const place = (kind: unknown): string => (kind === 'healer' ? 'healing house' : pretty(kind)), aPlace = (kind: unknown): string => `${/^[aeiou]/.test(place(kind)) ? 'an' : 'a'} ${place(kind)}`;
+const COUNTED = new Set(['tool', 'meal', 'plank', 'pie']);
+/** Things whose name already means many. */
+const ONE: Record<string, string> = { berries: 'berry', herbs: 'herb' };
+const some = (n: unknown, item: unknown): string => `${n} ${(Number(n) === 1 && ONE[String(item)]) || pretty(item)}${Number(n) !== 1 && COUNTED.has(String(item)) ? 's' : ''}`;
 const coins = (n: unknown): string => `${Math.round(Number(n))} ${Math.round(Number(n)) === 1 ? 'coin' : 'coins'}`;
 
 const WEATHER: Record<string, string> = { clear: 'The sky is clear again', rain: 'It starts to rain', storm: 'A storm breaks over the town', drought: 'A drought begins', snow: 'It starts to snow' };
@@ -32,18 +37,27 @@ export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): s
     case 'hired': return `${a} hired ${b} for ${coins(d.wage)}`;
     case 'worked': return `${a} finished work for ${b} and earned ${coins(d.wage)}`;
     case 'town_bought': return `The town bought ${some(d.qty, d.item)} from ${a} for ${coins(d.total)}${d.use === 'repair' ? ', for repairs' : ` and gave ${Number(d.qty) === 1 ? 'it' : 'them'} to ${b}`}`;
-    case 'public_work': return `${a} fixed up the town ${pretty(d.kind)} for ${coins(d.wage)}`;
+    case 'public_work': return `${a} fixed up the town ${place(d.kind)} for ${coins(d.wage)}`;
     case 'office_open': return d.by === 'vote' ? `The town is to choose a ${d.office}` : `A ${d.office} is to be drawn by lot`;
     case 'office_closed': return `There is no ${d.office} any more`;
     case 'nobody_chosen': return `Nobody was put forward as ${d.office}. The town is asked again`;
     case 'elected': return `${a} is now the ${d.office}, ${d.votes ? `with ${d.votes} ${d.votes === 1 ? 'vote' : 'votes'}` : 'drawn by lot'}`;
-    case 'site_marked': return `${a} marked out ground for a ${pretty(d.kind)}${d.office ? ` for everyone, as ${d.office}` : ''}${d.why ? `, because ${d.why}` : ''}`;
-    case 'builder_invited': return `${a} asked ${b} to come and build the ${pretty(d.kind)}`;
+    case 'area_marked': return `${a} set ground aside for ${AREA_NAMES[d.use as AreaUse]}, because ${d.why}`;
+    case 'area_lifted': return `The ground for ${AREA_NAMES[d.use as AreaUse]} is free again: ${d.by === 'many' ? 'more than half of the town was against it' : 'whoever plans the town thought better of it'}`;
+    case 'road_begun': return `${a} is having ${d.to === 'market' ? `the ground round the market paved with ${d.tiles} stones` : `a road of ${d.tiles} stones laid from the market towards the ${pretty(d.to)}`}, because ${d.why}`;
+    case 'road_finished': return d.to === 'market' ? `${a} laid the last stone round the market` : `${a} laid the last stone of the road towards the ${pretty(d.to)}`;
+    case 'road_stopped': return `No more is laid of the road: ${d.by === 'many' ? 'more than half of the town was against it' : d.by === 'planner' ? 'whoever plans the town thought better of it' : d.by === 'square' ? 'there is no ground left for it in the square' : 'nobody may plan the town any more, or there is no way on'}`;
+    case 'plan_ended': return 'No ground is set aside any more';
+    case 'site_marked': return `${a} marked out ground for ${aPlace(d.kind)}${d.office ? ` for everyone, as ${d.office}` : ''}${d.why ? `, because ${d.why}` : ''}`;
+    case 'builder_invited': return `${a} asked ${b} to come and build the ${place(d.kind)}`;
+    case 'new_trade': return `${a} was a ${d.from} and is a ${d.to} from today`;
+    case 'place_sold': return `${a} sold ${b} the ${place(d.kind)} they no longer used, for ${coins(d.coins)}`;
     case 'learned_building': return `${a} learned how to build from ${b}`;
-    case 'building_built': return `${a} built a ${pretty(d.kind)}`;
+    case 'building_built': return `${a} built ${aPlace(d.kind)}`;
     case 'first_made': return `${a} made the first ${pretty(d.item)}`;
+    case 'furniture_broke': return `${d.thing} in ${a}'s home fell to pieces`;
     case 'furnished': return `${a} put ${d.thing} in their home`;
-    case 'repaired': return `${a} repaired a ${pretty(d.kind)}`;
+    case 'repaired': return `${a} repaired ${aPlace(d.kind)}`;
     case 'befriended': return `${a} made friends with a ${pretty(d.species)}`;
     case 'character_collapsed': return `${a} collapsed`;
     case 'arrived': return d.visiting ? `${d.name}, a visiting ${d.visiting}, has arrived` : `${d.name} has come to live in town`;
@@ -53,6 +67,7 @@ export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): s
     case 'fell_ill': return `${a} has caught a cold`;
     case 'got_well': return `${a} is well again`;
     case 'wounded': return `${a} was wounded by a ${pretty(d.by)}`;
+    case 'backed_off': return `${a} saw a ${pretty(d.by)} coming and tried to get away`;
     case 'healed': return d.by ? `${a}'s wound was healed by ${pretty(d.by)}` : `${a}'s wound has closed`;
     case 'hunted': return `${a} hunted down a ${pretty(d.species)}`;
     case 'hunt_failed': return `The ${pretty(d.species)} got away from ${a}`;
@@ -127,7 +142,7 @@ export function showComing(m: Extract<ServerMessage, { t: 'laws' }>, tick: numbe
 let decided = '';
 /** Who decides for the town, once the laws let somebody. */
 export function showDeciding(m: Extract<ServerMessage, { t: 'laws' }>, tick: number, name: (id: Id | undefined) => string): void {
-  const items = (m.offices ?? []).map(o => [`${o.name}: ${o.holders.map(name).join(', ') || 'nobody yet'}`, `${o.holders.length > 0 ? 'Chosen again' : 'The votes are counted'} ${until(o.until - tick)}`, ...(o.votes.length > 0 ? [o.votes.map(([id, n]) => `${n} for ${name(id)}`).join(', ')] : [])]), text = JSON.stringify(items);
+  const items = (m.offices ?? []).map(o => [`${o.name}: ${o.holders.map(name).join(', ') || 'nobody yet'}`, `${o.holders.length > 0 ? 'Chosen again' : 'The votes are counted'} ${until(o.until - tick)}`, ...(o.votes.length > 0 ? [o.votes.map(([id, n]) => `${n} for ${name(id)}`).join(', ')] : [])]).concat((m.areas ?? []).map(a => [`Ground for ${AREA_NAMES[a.use]}`, `When it was marked out: ${a.why}${a.against > 0 ? `. ${a.against} ${a.against === 1 ? 'speaks' : 'speak'} against it` : ''}`]), (m.areas ?? []).length > 0 ? [['On that ground', 'Only what belongs there is built. What stands there already may stay and be repaired, but not built anew.']] : []), text = JSON.stringify(items);
   if (text === decided) return;
   decided = text;
   let box = document.getElementById('deciding');
@@ -187,7 +202,7 @@ export function showDetail(d: Detail | null, doing: string, name: (id: Id | unde
   const at = $('detail');
   if (!d) { at.replaceChildren(); return; }
   const c = d.character;
-  let card = at.querySelector<HTMLElement>('#card');
+  let card = at.querySelector<HTMLElement>('#card'), fresh = false;
   if (!card || card.dataset.id !== c.id) {
     // Built once per person, so the button keeps its focus and their past stays open while the numbers change.
     card = el('section', '', 'box'); card.id = 'card'; card.dataset.id = c.id; card.setAttribute('aria-label', c.name);
@@ -199,7 +214,10 @@ export function showDetail(d: Detail | null, doing: string, name: (id: Id | unde
     top.append(el('h2', `${c.name}, ${c.job}`), button);
     card.append(top, el('div'), past);
     at.replaceChildren(card);
+    fresh = true;
   }
+  // They may take up another trade while they are watched.
+  const head = card.querySelector('h2')!, title = `${c.name}, ${c.job}`; if (head.textContent !== title) head.textContent = title;
   const goods = new Map<string, number>();
   for (const k of c.items) goods.set(k.item, (goods.get(k.item) ?? 0) + k.qty);
   const thought = el('p'); thought.append(el('em', c.thought));
@@ -220,6 +238,8 @@ export function showDetail(d: Detail | null, doing: string, name: (id: Id | unde
     ...c.goals.slice(0, 2).map(g => el('p', `Wants to ${g.charAt(0).toLowerCase()}${g.slice(1)}`)),
     ...(d.feelings.length > 0 ? [el('p', `Others: ${d.feelings.map(f => `${f.name}: ${f.how}`).join('; ')}`)] : []),
   );
+  // Whoever tapped a name far down the panel would otherwise see nothing happen. On a phone only the panel scrolls, and only a filled card is as high as it will be.
+  if (fresh) { const panel = $('panel'); panel.scrollTop += card.getBoundingClientRect().top - panel.getBoundingClientRect().top - 8; }
   const lines = [...d.diary.map(t => `Diary: ${t}`), ...d.past.flatMap(e => { const x = sentence(e, name); return x ? [`${when(e.tick)}: ${x}`] : []; })], box = card.children[2]!.children[1] as HTMLElement, key = JSON.stringify(lines);
   if (box.dataset.key === key) return;
   box.dataset.key = key;

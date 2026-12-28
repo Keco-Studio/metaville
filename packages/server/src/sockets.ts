@@ -1,9 +1,9 @@
 import type { IncomingMessage, Server } from 'node:http';
 import { isIP, isIPv6 } from 'node:net';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { tally } from '@metaville/sim';
+import { areasOf, opposed, tally } from '@metaville/sim';
 import { speedOf } from './night';
-import { ClientMessageSchema, TICKS_PER_DAY, TICKS_PER_SECOND, own, type Disaster, type Id, type Look, type ServerMessage, type WorldEvent, type WorldState } from '@metaville/shared';
+import { ClientMessageSchema, TICKS_PER_DAY, TICKS_PER_SECOND, own, type Disaster, type Id, type Look, type ServerMessage, type WorldEvent, type WorldState, type RoadView } from '@metaville/shared';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
 import type { Controls } from './controls';
 import { Director } from './director';
@@ -78,12 +78,31 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
     return true;
   });
   // However many follow someone, their life is put into words once a second.
-  const book = new MemoryBook(store), lives = new Map<Id, string>();
+  const book = new MemoryBook(store), lives = new Map<Id, { tick: number; text: string }>();
   const detail = (ws: WebSocket, id: Id | null): void => {
     const character = own(s.characters, id);
     if (!character) return;
-    if (!lives.has(character.id)) lives.set(character.id, JSON.stringify({ t: 'detail', ...detailOf(s, character, book) } satisfies ServerMessage));
-    send(ws, lives.get(character.id)!);
+    let life = lives.get(character.id);
+    // In a town that stands still nothing newer would follow, so an older one will not do.
+    if (!life || (loop.paused && life.tick !== s.tick)) lives.set(character.id, life = { tick: s.tick, text: JSON.stringify({ t: 'detail', ...detailOf(s, character, book) } satisfies ServerMessage) });
+    send(ws, life.text);
+  };
+
+  const tellThings = (): void => {
+    const now = JSON.stringify({ t: 'things', nodes: Object.values(s.nodes), buildings: Object.values(s.buildings), piles: Object.values(s.piles), ...roadOf(s) } satisfies ServerMessage);
+    if (now !== things) { things = now; allText(now); }
+  };
+
+  /** All that is told once a second of the town itself. */
+  const tellTown = (): void => {
+    tellThings();
+    // The map and building sizes only travel with the whole world, so a change to either sends it all again. Last, because it holds this tick's news.
+    const ground = landOf(s);
+    if (ground !== land) { land = ground; anew(); }
+    // Too old to be given to anyone, so there is nothing more to add to it.
+    if (picture && s.tick - picture.tick >= TICKS_PER_SECOND) picture = null;
+    const coming = lawsOf(s);
+    if (coming !== laws) { laws = coming; for (const ws of following.keys()) send(ws, coming); }
   };
 
   const silent = new Set<WebSocket>();
@@ -118,16 +137,19 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
   });
 
   // Ticks stop with the world, but viewers must still hear from us, or they would think the line is dead.
-  let paused = loop.paused;
+  let paused = loop.paused, /** Up to when everything has been told. A town may go on for a moment between two looks. */ stood = loop.paused ? s.tick : -1;
   const beat = setInterval(() => {
+    // What would have been told a moment later, had it gone on.
+    if (loop.paused && stood !== s.tick) { stood = s.tick; tellTown(); lives.clear(); for (const [ws, id] of following) detail(ws, id); }
     // Not kept for newcomers, who are told when they come.
     if (loop.paused || paused) { const m = JSON.stringify({ t: 'paused', paused: loop.paused } satisfies ServerMessage); for (const ws of following.keys()) send(ws, m); }
-    paused = loop.paused;
+    paused = loop.paused; if (!paused) stood = -1;
   }, 1000);
   loop.onLoad(() => {
     sent.clear(); lives.clear(); things = ''; land = landOf(s); laws = lawsOf(s); director = new Director(); director.onTick(s, []);
     anew();
     for (const [ws, id] of following) { send(ws, laws); send(ws, sceneNow()); send(ws, STILL); detail(ws, id); }
+    stood = s.tick;
   });
 
   const off = loop.onTick((_, events) => {
@@ -144,15 +166,7 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
     const scene = director.onTick(s, events);
     if (scene) all({ t: 'scene', scene });
     if (s.tick % TICKS_PER_SECOND !== 0) return;
-    const now = JSON.stringify({ t: 'things', nodes: Object.values(s.nodes), buildings: Object.values(s.buildings), piles: Object.values(s.piles) } satisfies ServerMessage);
-    if (now !== things) { things = now; allText(now); }
-    // The map and building sizes only travel with the whole world, so a change to either sends it all again. Last, because it holds this tick's news.
-    const ground = landOf(s);
-    if (ground !== land) { land = ground; anew(); }
-    // Too old to be given to anyone, so there is nothing more to add to it.
-    if (picture && s.tick - picture.tick >= TICKS_PER_SECOND) picture = null;
-    const coming = lawsOf(s);
-    if (coming !== laws) { laws = coming; for (const ws of following.keys()) send(ws, coming); }
+    tellTown();
     // About once a second, however fast the night goes by.
     if (s.tick % (TICKS_PER_SECOND * speedOf(s, loop.speed)) !== 0) return;
     lives.clear();
@@ -165,20 +179,23 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
 }
 
 const STILL = JSON.stringify({ t: 'paused', paused: true } satisfies ServerMessage);
+/** What is laid of the roads, and what is still to come. */
+const roadOf = (s: WorldState): { road?: RoadView } => (s.roads ? { road: { laid: s.roads.laid, coming: (s.roads.going?.tiles ?? []).map(p => p.y * s.width + p.x), ...(s.roads.worn ? { worn: s.roads.worn } : {}) } } : {});
 const landOf = (s: WorldState): string => `${s.ruleVersion} ${s.terrain.join()}`;
 /** Thoughts travel with the character instead. */
 const newsworthy = (e: WorldEvent): boolean => e.type !== 'action_failed' && e.type !== 'thought' && e.type !== 'arrival_refused';
 
 const looksOf = (kinds: Record<string, { look?: Look | undefined }>): Record<string, Look> => Object.fromEntries(Object.entries(kinds).flatMap(([k, x]) => (x.look ? [[k, x.look]] : [])));
 const lawsOf = (s: WorldState): string => JSON.stringify({ t: 'laws', laws: Object.values(s.laws), weather: s.weather, season: s.season, disasters: Object.values(s.disasters),
-  offices: Object.entries(s.offices ?? {}).flatMap(([k, o]) => { const r = own(s.rules.offices, k); return r ? [{ name: r.name, holders: o.holders, until: o.until, votes: tally(s, o).slice(0, 4) }] : []; }) } satisfies ServerMessage);
+  offices: Object.entries(s.offices ?? {}).flatMap(([k, o]) => { const r = own(s.rules.offices, k); return r ? [{ name: r.name, holders: o.holders, until: o.until, votes: tally(s, o).slice(0, 4) }] : []; }),
+  areas: areasOf(s).map(([use, a]) => ({ use, x: a.x, y: a.y, w: a.w, h: a.h, why: a.why, against: opposed(s, a).length })) } satisfies ServerMessage);
 
 function wholeWorld(s: WorldState, store: Store): ServerMessage {
   const sizes = Object.fromEntries(Object.entries(s.rules.buildings).map(([k, b]) => [k, { name: b.name, w: b.w, h: b.h, ...(b.look ? { look: b.look } : {}) }]));
   return {
     t: 'world', world: store.worldId(), tick: s.tick, width: s.width, height: s.height, terrain: s.terrain, sizes, looks: { nodes: looksOf(s.rules.nodes), species: looksOf(s.rules.species) },
     season: s.season, scars: store.since(s.tick - TICKS_PER_DAY, ['disaster_struck']).map(e => ({ kind: e.data.disaster as Disaster['kind'], tick: e.tick })),
-    buildings: Object.values(s.buildings), nodes: Object.values(s.nodes), piles: Object.values(s.piles),
+    buildings: Object.values(s.buildings), nodes: Object.values(s.nodes), piles: Object.values(s.piles), ...roadOf(s),
     characters: Object.values(s.characters).map(c => characterView(s, c)), creatures: Object.values(s.creatures),
     events: store.recentEvents(NEWS_ON_ARRIVAL),
   };

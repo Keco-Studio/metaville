@@ -11,7 +11,8 @@ export type ActionKind<T extends ActionName = ActionName> = {
   /** Where the character has to stand. Omitted when anywhere will do. */
   reach?(s: WorldState, ch: Character, a: Of<T>): Reach | null;
   /** The built-in reasons it cannot be done. */
-  check(s: WorldState, ch: Character, a: Of<T>): ActionError | null;
+  /** `later`: whoever stands in the way now will have moved on by then. */
+  check(s: WorldState, ch: Character, a: Of<T>, later?: boolean): ActionError | null;
   /** Coins it will hand over, which must be there on top of any fee. */
   coins?(s: WorldState, ch: Character, a: Of<T>): number;
   /** The time it takes, for rules that leave it to the node, recipe or building. */
@@ -40,3 +41,15 @@ export const personReach = (s: WorldState, id: string, range: number): Reach | n
 };
 export const usable = (s: WorldState, b: { condition: number; site?: unknown }): boolean =>
   !b.site && b.condition > 0 && b.condition >= num(s.rules, 'property.min_condition');
+
+/** Five minutes before habit tries the same thing again. */
+export const AVOID_TICKS = 1500;
+/** What to stay away from after this action fails: its target, or the whole kind if it has none. */
+export function avoidKey(a: Action): string {
+  if ('targetId' in a && a.targetId) return `${a.type} ${a.targetId}`;
+  if (a.type === 'take_offer') return `${a.type} ${a.offerId}`;
+  if (a.type === 'work_for' && a.employerId !== 'treasury') return `${a.type} ${a.employerId}`;
+  if ('buildingId' in a) return `${a.type} ${a.buildingId}`;
+  if (a.type === 'move') return `${a.type} ${a.to.x},${a.to.y}`;
+  return a.type === 'eat' ? `${a.type} ${a.item}` : a.type;
+}

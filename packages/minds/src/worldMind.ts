@@ -30,6 +30,8 @@ const DECIDE_BEFORE = TICKS_PER_HOUR;
 /** A first answer and two revisions. */
 const TRIES = 3;
 const REVIEW_TOKENS = 3000, DECISION_TOKENS = 1500;
+/** How a note begins that says what a law cost people on the copy of the town. */
+const triedOut = (title: string): string => `Tried "${title}": `;
 const PAST = 40, REVIEWS = 12, /** Enough for eight days of the town. */ NOTES = 60, EVENTS = 4000;
 
 /** Looks at the town every real hour and may change one thing; and decides about each coming law in its last hour. */
@@ -113,6 +115,7 @@ export class WorldMind {
     if (no) return no;
     submit({ kind: 'announce_law', title, reason, prediction, changes, ...(place ? { place } : {}) });
     this.note(s, `Announced "${title}": ${reason}`);
+    if (r.warning) this.note(s, `${triedOut(title)}${r.warning}.`);
     return null;
   }
 
@@ -120,7 +123,7 @@ export class WorldMind {
     const { history, submit } = this.o;
     const settled = (): void => { if (gone()) return; this.deciding.delete(l.id); history.decide(l.id, s.tick); };
     try {
-      const failure = await this.ask(s, 'decision', DECISION_TOKENS, decisionPrompt(s, l, this.digest(s)), gone, async (text, reservation) => {
+      const failure = await this.ask(s, 'decision', DECISION_TOKENS, decisionPrompt(s, l, this.digest(s), history.reviews(NOTES).filter(n => n.tick >= l.announcedTick - TICKS_PER_HOUR && n.text.startsWith(triedOut(l.title))).at(-1)?.text), gone, async (text, reservation) => {
         const r = readDecision(s, l, text);
         if (!r.ok) { this.o.unusable(reservation); return r.why; }
         const d = r.decision;

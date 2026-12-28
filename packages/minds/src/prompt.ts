@@ -41,7 +41,7 @@ ${several ? `{"plans":[${ONE}]}
 
 Give up to ${MOST_PLANS} plans that differ in what they are after, each one good on its own. Only one of them will be used. In each plan give` : `${ONE}
 
-Give`} 1 to ${MAX_PLAN} actions, done in order. One that cannot be done is skipped. You are asked about every two minutes, so plan enough: several gathers in a row, for example.
+Give`} 1 to ${MAX_PLAN} actions, done in order. One that cannot be done is skipped. You are asked about every two minutes, so plan enough. Done early, you keep at its last work.
 
 ## Actions
 ${LESSONS.filter(([a]) => on(a.type)).map(([a, what]) => `- ${JSON.stringify(a)}: ${what}`).join('\n')}

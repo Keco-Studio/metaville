@@ -1,3 +1,4 @@
+import type { AreaUse } from '@metaville/shared';
 import { FALL, RISE, plan } from './angle';
 import { EDGE, masonry, place, shape, slab, type Painted, type To } from './buildings';
 import { P, Sprite, at, cl, fl, hash, noise, ramp, type Ramp } from './pixels';
@@ -90,7 +91,7 @@ const THATCH = [
 ];
 
 /** Sticks leaned together under a thick coat of straw: just room to lie down. */
-export function hut(w: number, h: number, seed: number, snow: boolean, open = false): Painted & { bed: [number, number]; floor: [number, number][] } {
+export function hut(w: number, h: number, seed: number, snow: boolean, open = false, lit = true): Painted & { bed: [number, number]; floor: [number, number][] } {
   const roof = THATCH[fl(hash(seed, 7, 1) * THATCH.length)]!, cloth = [P.red, P.blue, P.teal, P.violet][fl(hash(seed, 4, 33) * 4)]!;
   const { front, side } = plan(w, h), W = fl(front * (0.6 + hash(seed, 1) * 0.18)), D = fl(side * 0.8);
   const eaves = 10 + fl(hash(seed, 2) * 17), high = 56 + fl(hash(seed, 3) * 14) + eaves, over = 6;
@@ -137,11 +138,10 @@ export function hut(w: number, h: number, seed: number, snow: boolean, open = fa
   for (const y of [-2, D + 2]) pole(s, to, [-over, D / 2, high + 7], [-over, y, eaves], 4);
   pole(s, to, [-over - 5, D / 2, high + 2], [W + over + 4, D / 2, high + 2], 4);
   for (const x of [W * 0.3, W * 0.66]) { pole(s, to, [x, D / 2, high + 4], [x, D + 2, eaves], 2, P.wood, 0.1); }
-  // A ring of stones with a small fire, and a little firewood.
+  // A ring of stones, and a small fire while there is wood for one.
   const [X, Y] = to(W * 0.36, D + 24, 0); for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; s.ball(X + Math.cos(a) * 11, Y + Math.sin(a) * 6, 3.4, 2.8, P.stone, 0.8); }
-  s.ball(X, Y, 6, 3, P.wood, 0.12); for (let i = -1; i < 2; i++) for (let j = 0; j < 9 - Math.abs(i) * 3; j++) s.rect(fl(X) + i * 3 - (j > 5 ? 0 : 1), fl(Y) - j, j > 5 ? 1 : 3, 1, j < 3 ? P.gold[4]! : P.red[3]!);
-  s.light(fl(X) - 6, fl(Y) - 8, 12, 10, '#ffb050');
-  for (let i = 0; i < 3; i++) { const [U, V] = to(W * 0.78 + i * 5, D + 14, 0); s.ball(U, V - 3, 4, 3.4, P.wood, 0.5); s.ball(U, V - 3, 2.6, 2.2, P.wood, 0.95); }
+  s.ball(X, Y, 6, 3, P.wood, 0.12); if (lit) for (let i = -1; i < 2; i++) for (let j = 0; j < 9 - Math.abs(i) * 3; j++) s.rect(fl(X) + i * 3 - (j > 5 ? 0 : 1), fl(Y) - j, j > 5 ? 1 : 3, 1, j < 3 ? P.gold[4]! : P.red[3]!);
+  if (lit) s.light(fl(X) - 6, fl(Y) - 8, 12, 10, '#ffb050');
   return { sprite: s.outline(0.4), base: to(W / 2, D / 2, 0), shadow: new Sprite(s.w, s.h), door: to(0, D / 2, 0), smoke: [X, Y - 10],
     bed: to(bx + bw / 2, by + bd * 0.4, 9).map(Math.round) as [number, number], floor: [to(W * 0.24, D * 0.6, 0), to(W * 0.2, D * 0.86, 0)].map(p => p.map(Math.round) as [number, number]) };
 }
@@ -155,4 +155,14 @@ export function pegged(i: number, j: number): Sprite {
   }
   if (i === -2) peg(4); if (i === 2) peg(49);
   return s;
+}
+
+const CLOTH: Record<AreaUse, Ramp> = { square: P.gold, homes: P.red, works: P.stone, farms: P.hay };
+/** What marks the edge of ground that is set aside: a tall post with a coloured cloth at the corners, a low peg between. */
+export function post(use: AreaUse, tall: boolean): Sprite {
+  const s = new Sprite(26, tall ? 50 : 16), foot = s.h - 2, high = tall ? 44 : 11;
+  for (let j = 0; j < 4; j++) for (let z = 0; z < high; z++) s.px(4 + j, foot - z, at(P.wood, cl(0.88 - j * 0.17 + (hash(fl(z / 6), j, 7) - 0.5) * 0.14)));
+  if (tall) for (let x = 0; x < 17; x++) { const drop = fl(Math.sin(x / 4) * 1.6), deep = 12 - (x > 12 ? (x - 12) * 1.4 : 0); for (let y = 0; y < deep; y++) s.px(8 + x, foot - high + 3 + y + drop, at(CLOTH[use], cl(0.84 - y * 0.03 - (Math.sin(x / 4) + 1) * 0.1))); }
+  else s.rect(4, foot - high, 4, 3, CLOTH[use][3] ?? CLOTH[use][2]!);
+  return s.outline(0.4);
 }

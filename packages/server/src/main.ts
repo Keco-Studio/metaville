@@ -76,7 +76,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const keeper = new LawKeeper({ history, trial: runTrial, submit: i => loop.submit(i) });
   loop.keep(keeper);
   const auditor = new Auditor({ history, probe: runProbe });
-  loop.onTick(s => auditor.onTick(s)); loop.onLoad(() => auditor.reset());
+  loop.onTick((s, events) => auditor.onTick(s, events)); loop.onLoad(() => auditor.reset());
   const whence = o.addressOf ?? (o.trustProxy ? behindProxy : addressOf);
   if (o.accounts?.master) store.keepPrivate();
   const master = o.accounts?.master ?? randomBytes(32);

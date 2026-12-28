@@ -1,5 +1,5 @@
 import type { WorldState } from '@metaville/shared';
-import { createWorld } from '@metaville/sim';
+import { applyTick, createWorld, optionsFor, placeFor } from '@metaville/sim';
 import { expect, test } from 'vitest';
 import { readReply, retell, thoughtPrompt } from '../src/index';
 import { give } from '../../sim/test/helpers';
@@ -42,6 +42,7 @@ test('what happens while building is remembered in words', () => {
   const { s, by } = town(), miner = by('miner'), carpenter = by('carpenter'); s.buildings.b900 = { id: 'b900', kind: 'house', pos: { x: 48, y: 47 }, ownerId: miner.id, condition: 100, site: { step: 0, has: {} } };
   const e = (type: string, a: string, b: string | undefined, data: object) => ({ tick: s.tick, type, actorId: a, ...(b ? { targetId: b } : {}), data }) as never;
   expect(retell(s, e('builder_invited', miner.id, carpenter.id, { kind: 'house' }), carpenter.id)).toBe(`${miner.name} asked you to come and build their house.`);
+  expect(retell(s, { type: 'new_trade', tick: 1, actorId: miner.id, data: { from: 'miner', to: 'healer' } } as never, miner.id)).toBe('You gave up being a miner and took up the trade of a healer.'); expect(retell(s, { type: 'new_trade', tick: 1, actorId: miner.id, data: { from: 'miner', to: 'healer' } } as never, carpenter.id)).toBeNull();
   expect(retell(s, e('learned_building', miner.id, carpenter.id, {}), miner.id)).toBe(`You learned to build from ${carpenter.name}.`);
   expect(retell(s, e('site_marked', miner.id, 'b900', { kind: 'house', why: '3 bad nights in a hut' }), miner.id)).toBe('You marked out ground for a house: 3 bad nights in a hut.');
   expect(retell(s, e('site_worked', miner.id, 'b900', { kind: 'house', step: 1, brought: 5, stepped: 0 }), miner.id)).toBe('You brought 5 things for the house.');
@@ -50,5 +51,19 @@ test('what happens while building is remembered in words', () => {
 test('in a settled town a building goes up in steps too', () => {
   const { s, by } = town('settled'), c = by('carpenter'), rules = thoughtPrompt(s, c.id, { days: [], notes: [], recent: [] }, 'x')[0]!.content;
   expect(rules).toMatch(/5 steps/); expect(rules).toContain('"siteId"'); expect(rules).toContain('"inviteId"');
-  expect(reply(s, c.id, { type: 'build', kind: 'house', at: { x: 3, y: 3 }, why: 'c1 needs room' })).toMatchObject({ ok: true });
+  expect(reply(s, c.id, { type: 'build', kind: 'house', at: placeFor(s, c, 'house')!, why: 'c1 needs room' })).toMatchObject({ ok: true });
+});
+
+test('somebody with a mind of their own hears of a place that stands empty, can bid for it, and the owner is told and can sell it', () => {
+  const { s, by } = town(), miller = by('miller'), miner = by('miner'), baker = by('baker'); s.tick += 72_000 * 9; const at = { ...miller.pos }; miner.pos = { ...at, x: at.x + 1 };
+  s.buildings.b900 = { id: 'b900', kind: 'house', pos: { x: 30, y: 30 }, ownerId: baker.id, condition: 100 }; baker.homeId = 'b900'; s.buildings.b901 = { id: 'b901', kind: 'bakery', pos: { x: 40, y: 30 }, ownerId: miller.id, condition: 50 };
+  baker.late = { at: 0, for: 'bread' }; baker.pos = { ...at, x: at.x + 2 }; const bid = { type: 'trade', buildingId: 'b901', coins: 10 };
+  expect(told(s, baker.id)).toContain(`${miller.name} no longer uses theirs (b901) and may sell it: ${JSON.stringify(bid)}`); expect(told(s, miner.id)).not.toContain('no longer uses'); expect(optionsFor(s, baker.id).map(o => o.label)).toContain(`Offer ${miller.name} 10 coins for the bakery they no longer use`);
+  const r = reply(s, baker.id, bid); expect(r).toMatchObject({ ok: true, actions: [bid] }); expect(JSON.stringify(reply(s, baker.id, { ...bid, buildingId: 'b777' }))).toContain('b777');
+  const before = baker.coins, heard = []; for (let i = 0; i < 200; i++) heard.push(...applyTick(s, i === 0 ? [{ kind: 'plan', characterId: baker.id, actions: [bid as never] }] : []));
+  const [p] = Object.values(s.proposals); expect(told(s, miller.id)).toContain(`${baker.name} (${baker.id}) offers 10 coins for your bakery (b901). It would be theirs from then on. Accept: {"type":"trade","accept":"${p!.id}"}`); expect(told(s, baker.id)).toContain(`You offered ${miller.name} (${miller.id}) 10 coins for the bakery (b901).`);
+  const sale = optionsFor(s, miller.id).find(o => 'accept' in o.action)!; expect(sale.label).toBe(`Sell ${baker.name} your bakery at ${s.buildings.b901!.pos.x}, ${s.buildings.b901!.pos.y} for 10 coins`); expect(sale.needs).toBe('sure');
+  const free = s.rules; s.rules = { ...free, actions: { ...free.actions, trade: { ...free.actions.trade, coins: 13 } } }; expect(told(s, miller.id)).toContain('It would be theirs from then on. The laws take 13 for it, so you would lose 3. Accept:'); s.rules = free;
+  for (let i = 0; i < 200; i++) heard.push(...applyTick(s, i === 0 ? [{ kind: 'plan', characterId: miller.id, actions: [{ type: 'trade', accept: p!.id }] }] : [])); expect(s.buildings.b901!.ownerId).toBe(baker.id); expect(baker.coins).toBe(before - 10);
+  const words = heard.flatMap(e => (['trade_proposed', 'place_sold'].includes(e.type) ? [retell(s, e, miller.id), retell(s, e, baker.id)] : [])); expect(words).toEqual([`${baker.name} offered you 10 coins for your bakery.`, `You offered ${miller.name} 10 coins for their bakery.`, `You sold your bakery to ${baker.name} for 10 coins.`, `You bought the bakery of ${miller.name} for 10 coins.`]);
 });

@@ -80,19 +80,19 @@ function styled({ shape: s, colour, accent }: Look): Style {
   return s === 'tower' ? { ...o, storeys: 2, walls: 'stone' } : s === 'hall' ? { ...o, walls: 'stone' } : { ...o, vines: P.leaf };
 }
 /** Any kind at any size: kinds invented later get a plain cottage. `trade` is the work of whoever lives there. */
-export function building(kind: string, w: number, h: number, seed: number, look?: Look, season: Season = 'summer', trade?: string): Painted {
+export function building(kind: string, w: number, h: number, seed: number, look?: Look, season: Season = 'summer', trade?: string, lit = true): Painted {
   bare = season === 'winter'; leaves = GREENS[season].leaf;
-  const made = raise(kind, w, h, seed, look, bare, trade);
+  const made = raise(kind, w, h, seed, look, bare, trade, lit);
   bare = false; leaves = GREENS.summer.leaf;
   // What climbs the walls and stands in tubs turns with the season too.
   seasoned(made.sprite, season, seed);
   return made;
 }
-function raise(kind: string, w: number, h: number, seed: number, look: Look | undefined, snow: boolean, trade?: string): Painted {
+function raise(kind: string, w: number, h: number, seed: number, look: Look | undefined, snow: boolean, trade?: string, lit = true): Painted {
   const roofed = (o: Style): Style => (snow ? { ...o, roof: snowed(o.roof), snow } : o);
   const { front, side } = plan(w, h);
   if (kind === 'well') { const sprite = well(snow), at = place(24 - front / 2 + side / 2, sprite.h - 10 + (front * RISE + side * FALL) / 2, side); return { sprite, base: [24, sprite.h - 10], shadow: cast(sprite, at, front, side, 34, 0) }; }
-  if (kind === 'hut') return hut(w, h, seed, snow);
+  if (kind === 'hut') return hut(w, h, seed, snow, false, lit);
   if (kind === 'market') return market(front, side, undefined, snow);
   if (look?.shape === 'stall') return market(front, side, [tones(look.colour), tones(look.accent)], snow);
   if (look) return cottage(roofed(styled(look)), kind, h, front, side, seed);

@@ -1,9 +1,10 @@
-import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, own, type Character, type Pos, type WorldEvent, type WorldState } from '@metaville/shared';
+import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, own, piecesOf, type Character, type Pos, type WorldEvent, type WorldState } from '@metaville/shared';
 import { clampNeed, emit, note } from './effects';
 import { RULE_WORK, num, type RuleContext } from './expr';
 import { countItem, destroyItem, moveItem, newId, type Holder } from './inventory';
 import { closeOffer, closeProposal } from './market';
-import { homeCold } from './furnish';
+import { HOLDS, ONE_IN, PIECES, homeCold, setPiece, usefulIn } from './furnish';
+import { burnOut, chill, stoke } from './hearth';
 import { breed } from './beasts';
 import { growthFactor } from './nature';
 import { distance, footprint, isWalkable, type Rect } from './path';
@@ -12,10 +13,15 @@ import { isWet } from './shelter';
 import { mend } from './sickbed';
 import { feel, has, isNewLand, siteOf } from './needs';
 import { runOffices } from './offices';
+import { runPlan } from './plan';
+import { runRoads } from './roads';
 import { townBuys } from './town';
+import { yieldOf } from './trades';
 
 const NEEDS_EVERY = 50;
-const DAWN = 5, TOWN_SHOPS = 9;
+const DAWN = 5;
+/** The hour at which the town goes to the market. */
+export const TOWN_SHOPS = 9;
 const PILE_DAYS = 3;
 const HEALTH_PER_DAY = 20;
 /** A cold is a nuisance: it takes this much health a day, but never more than down to what it leaves. */
@@ -28,18 +34,27 @@ const context = (s: WorldState, events: WorldEvent[], actorId?: string): RuleCon
 export function runUpkeep(s: WorldState, events: WorldEvent[]): void {
   if (s.tick % NEEDS_EVERY === 0) for (const ch of Object.values(s.characters)) tireAndHunger(s, events, ch);
   if (s.tick % TICKS_PER_HOUR !== 0) return;
-  emit(context(s, events), 'hour_start', { hour: hourOf(s.tick) });
-  runOffices(s, events);
-  if (hourOf(s.tick) === DAWN) dawn(s, events);
+  onTheHour(s, events);
   if (hourOf(s.tick) === TOWN_SHOPS) townBuys(context(s, events));
 }
+/** What the clock brings, but for what the town buys: nobody can count on that. */
+export function onTheHour(s: WorldState, events: WorldEvent[]): void {
+  emit(context(s, events), 'hour_start', { hour: hourOf(s.tick) });
+  runOffices(s, events);
+  runPlan(s, events);
+  runRoads(s, events);
+  if (hourOf(s.tick) === DAWN) dawn(s, events);
+}
 
+/** Whatever goes on in somebody who only lies there. */
+export const ageABit = (s: WorldState, ch: Character): void => { if (s.tick % NEEDS_EVERY === 0) tireAndHunger(s, [], ch); };
 function tireAndHunger(s: WorldState, events: WorldEvent[], ch: Character): void {
   if (ch.status === 'collapsed' || ch.lodged) return;
   const part = NEEDS_EVERY / TICKS_PER_DAY, n = ch.needs;
   // Checked before a good meal can heal it away.
   if (n.health === 0) return collapse(s, events, ch);
   n.fed = clampNeed(n.fed - num(s.rules, 'needs.fed_per_day') * part);
+  stoke(s, ch);
   if (ch.status !== 'asleep') n.energy = clampNeed(n.energy - num(s.rules, 'needs.energy_per_day') * part);
   mend(s, ch, NEEDS_EVERY);
   if (ch.illUntil !== undefined && s.tick >= ch.illUntil) { delete ch.illUntil; note(context(s, events, ch.id), 'got_well'); }
@@ -53,7 +68,8 @@ function tireAndHunger(s: WorldState, events: WorldEvent[], ch: Character): void
   }
 }
 
-function collapse(s: WorldState, events: WorldEvent[], ch: Character): void {
+export function collapse(s: WorldState, events: WorldEvent[], ch: Character): void {
+  if (ch.status === 'collapsed') return;
   ch.status = 'collapsed'; ch.plan = []; ch.current = null;
   if (ch.items.length > 0) {
     const id = newId(s, 'g'), me: Holder = { kind: 'character', id: ch.id };
@@ -73,14 +89,23 @@ function dawn(s: WorldState, events: WorldEvent[]): void {
     delete s.piles[p.id];
   }
   for (const ch of Object.values(s.characters)) if (ch.status === 'collapsed') revive(s, events, ch);
-  if (isNewLand(s)) remember(s);
+  if (isNewLand(s)) { wearOut(s, events); remember(s); }
   catchColds(s, events);
+  burnOut(s);
   emit(context(s, events), 'day_start', { day: dayOf(s.tick) });
   for (const ch of Object.values(s.characters)) emit(context(s, events, ch.id), 'character_day');
 }
 
 /** How much of the usual risk of a cold is left under a roof of straw, and how much of one thing is more than anyone can use. */
 const HUT_COLD = 0.5, TOO_MUCH = 8;
+/** Chairs, shelves and clocks do not last for ever, but what was put up in the last few days does not break. */
+function wearOut(s: WorldState, events: WorldEvent[]): void {
+  for (const b of Object.values(s.buildings)) for (const i of piecesOf(b)) {
+    const since = b.pieces?.[i] ?? -1, days = Math.floor((s.tick - since) / TICKS_PER_DAY);
+    if ((since >= 0 && days < HOLDS) || next(s.rng) * ONE_IN >= 1) continue;
+    setPiece(b, i, null); note(context(s, events, b.ownerId ?? undefined), 'furniture_broke', { thing: PIECES[i]!, ...(since >= 0 ? { days } : {}) });
+  }
+}
 /** What the last day was like, for those who might do something about it. */
 function remember(s: WorldState): void {
   const wet = isWet(s), market = has(s, 'market'), healer = has(s, 'healer');
@@ -100,7 +125,7 @@ function catchColds(s: WorldState, events: WorldEvent[]): void {
   for (const ch of Object.values(s.characters)) {
     if (ch.lodged || ch.illUntil !== undefined) continue;
     const home = own(s.buildings, ch.homeId), rough = ch.status === 'asleep' && !(home && distance(ch.pos, footprint(s.rules, home)) <= 1);
-    if (next(s.rng) * 100 >= percent * (rough ? 1 : home?.kind === 'hut' ? HUT_COLD : homeCold(home?.comfort)) * (wet ? 2 : 1)) continue;
+    if (next(s.rng) * 100 >= percent * (rough ? 1 : (home?.kind === 'hut' ? HUT_COLD : homeCold(usefulIn(home))) * chill(s, ch)) * (wet ? 2 : 1)) continue;
     ch.illUntil = s.tick + COLD_DAYS * TICKS_PER_DAY;
     note(context(s, events, ch.id), 'fell_ill', { rough: rough ? 1 : 0 });
   }
@@ -135,7 +160,7 @@ function regrow(s: WorldState): void {
     const rule = own(s.rules.nodes, n.kind);
     if (!rule || n.tilled) continue;
     // A part of a unit becomes a chance of a whole one.
-    const by = rule.regrowPerDay * growth, whole = Math.floor(by);
+    const by = rule.regrowPerDay * growth * yieldOf(s, n), whole = Math.floor(by);
     const extra = by > whole && next(s.rng) < by - whole ? 1 : 0;
     n.amount = Math.min(rule.max, n.amount + whole + extra);
   }

@@ -2,9 +2,11 @@ import { TICKS_PER_DAY, dayOf, own, type Building, type Bundle, type Character, 
 import { emit, note, relate } from './effects';
 import { RULE_WORK, WorkLimit, evalExpr, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, type Holder, type Purse } from './inventory';
-import { buildingReach, frontReach, holderOf, isWhole, personReach, usable, type ActionKind, type Reach } from './kinds';
+import { avoidKey, buildingReach, frontReach, holderOf, isWhole, personReach, usable, type ActionKind, type Reach } from './kinds';
 import { distance, footprint, tile, type Rect } from './path';
-import { fee } from './sites';
+import { isNewLand } from './needs';
+import { moveOn } from './residents';
+import { canBeSold, fee } from './sites';
 
 // Goods and coins promised in an offer or proposal are moved into it at once, so nobody can
 // promise the same thing twice.
@@ -14,9 +16,11 @@ const PROPOSAL_TICKS = 1500;
 export const WORK_TICKS = 1500;
 /** Time to walk to the job on top of doing it. */
 const WORK_GRACE = 1500;
+/** Whoever got no answer about a place does not ask again before this. */
+const ASK_AGAIN = 5 * TICKS_PER_DAY;
 const MAX_SALES = 500;
 const PUBLIC_REPAIR = 10;
-const HIRED_YIELD = 3;
+export const HIRED_YIELD = 3;
 
 /** What an item has been selling for lately. */
 export function recentPrice(s: WorldState, item: string): number | null {
@@ -34,7 +38,15 @@ function recordSale(c: RuleContext, sellerId: Id, buyerId: Id, item: string, qty
   s.sales.push({ tick: s.tick, item, qty, unitPrice });
   if (s.sales.length > MAX_SALES) s.sales.shift();
   emit({ ...c, actorId: sellerId, targetId: buyerId }, 'item_sold', { item, qty, unitPrice, total });
+  if (isNewLand(s)) regulars(s, own(s.characters, sellerId), own(s.characters, buyerId), 1);
 }
+/** Whoever deals with somebody day after day gets to like them. Once a day, however many things change hands. */
+function regulars(s: WorldState, a: Character | undefined, b: Character | undefined, by: number): void {
+  const today = dayOf(s.tick); if (!a || !b || a === b || own(a.dealt, b.id) === today) return;
+  (a.dealt ??= {})[b.id] = today; (b.dealt ??= {})[a.id] = today; relate(a.relationships, b.id, by); relate(b.relationships, a.id, by);
+}
+/** In towns of old every deal from hand to hand counts. */
+function likeOld(s: WorldState, a: Character, b: Character): void { if (!isNewLand(s)) { relate(a.relationships, b.id, 2); relate(b.relationships, a.id, 2); } }
 
 /** The part of an offer that has to sell for its price to stand, and to rise. */
 const SOLD_WELL = 0.25, SOUGHT = 0.35;
@@ -137,21 +149,34 @@ function settleBill(s: WorldState, payer: Id, seller: Id, paid: Bundle, got: Bun
 }
 const alike = (a: Bundle, b: Bundle): boolean => a.item === b.item && a.qty === b.qty && a.coins === b.coins;
 export const trade: ActionKind<'trade'> = {
-  reach: (s, _ch, a) => personReach(s, 'accept' in a ? own(s.proposals, a.accept)?.from ?? '' : a.targetId, 3),
+  reach: (s, _ch, a) => personReach(s, 'accept' in a ? own(s.proposals, a.accept)?.from ?? '' : 'buildingId' in a ? own(s.buildings, a.buildingId)?.ownerId ?? '' : a.targetId, 3),
   check: (s, ch, a) => {
     if ('accept' in a) {
       const p = own(s.proposals, a.accept);
       if (!p || p.to !== ch.id || agreed(p) || (p.kind === 'work' && (hired(s, p.from) || own(s.characters, p.from)?.lodged))) return 'bad_target';
+      if (p.place) return !stands(s, p) ? 'bad_target' : atWork(s, s.buildings[p.place]!) ? 'busy' : null;
       return has(s, ch, p.want);
+    }
+    if ('buildingId' in a) {
+      const b = own(s.buildings, a.buildingId), owner = own(s.characters, b?.ownerId ?? null);
+      return !b || !owner || owner === ch || owner.lodged || !canBeSold(s, b) ? 'bad_target' : !isWhole(a.coins) ? 'invalid' : ch.coins < a.coins ? 'no_coins' : owner.status === 'asleep' ? 'asleep' : null;
     }
     if (!own(s.characters, a.targetId) || a.targetId === ch.id) return 'bad_target';
     if (!validBundle(s, a.give) || !validBundle(s, a.want)) return 'invalid';
     if (a.give.item === null && a.want.item === null && a.give.coins + a.want.coins === 0) return 'invalid';
     return has(s, ch, a.give);
   },
-  coins: (s, _ch, a) => ('accept' in a ? own(s.proposals, a.accept)?.want.coins ?? 0 : a.give.coins),
+  coins: (s, _ch, a) => ('accept' in a ? own(s.proposals, a.accept)?.want.coins ?? 0 : 'buildingId' in a ? a.coins : a.give.coins),
   finish: (c, ch, a) => {
     const s = c.state;
+    if ('buildingId' in a) {
+      const owner = s.buildings[a.buildingId]!.ownerId!, give = { item: null, qty: 0, coins: a.coins }, before = Object.values(s.proposals).find(p => p.place === a.buildingId && p.from === ch.id);
+      // Habit asks once, and leaves it at that for a good while.
+      if (ch.driver === 'routine') ch.avoid[avoidKey(a)] = s.tick + ASK_AGAIN;
+      if (before) closeProposal(s, before);
+      const id = propose(s, 'trade', ch.id, owner, give, { item: null, qty: 0, coins: 0 }); s.proposals[id]!.place = a.buildingId;
+      hand(s, holderOf(ch), { kind: 'proposal', id }, give); return note({ ...c, targetId: owner }, 'trade_proposed', { proposal: id, kind: s.buildings[a.buildingId]!.kind, coins: a.coins });
+    }
     let met: Proposal | undefined;
     if (!('accept' in a)) {
       // Nothing is asked for, so there is nothing to answer. Debts stood unpaid while the coins waited to be accepted.
@@ -161,10 +186,10 @@ export const trade: ActionKind<'trade'> = {
         return note(c, 'traded', { got: goodsText(a.want), gave: goodsText(a.give) });
       }
       // Said again, a proposal waits longer; they may be accepting it right now. On other terms it takes the place of the one before.
-      const before = Object.values(s.proposals).filter(p => p.kind === 'trade' && p.from === ch.id && p.to === a.targetId),
+      const before = Object.values(s.proposals).filter(p => p.kind === 'trade' && !p.place && p.from === ch.id && p.to === a.targetId),
         same = before.find(p => alike(p.give, a.give) && alike(p.want, a.want));
       // The other has offered the same or better already: that is a deal. Two people once took each other's offer, and one paid twice.
-      met = Object.values(s.proposals).find(p => p.kind === 'trade' && p.from === a.targetId && p.to === ch.id && mirrors(p, a.give, a.want) && a.give.coins >= p.want.coins && a.want.coins <= p.give.coins);
+      met = Object.values(s.proposals).find(p => p.kind === 'trade' && !p.place && p.from === a.targetId && p.to === ch.id && mirrors(p, a.give, a.want) && a.give.coins >= p.want.coins && a.want.coins <= p.give.coins);
       if (!met && same) { same.expiresTick = s.tick + PROPOSAL_TICKS; return note(c, 'trade_proposed', { proposal: same.id }); }
       for (const p of before) closeProposal(s, p);
       if (!met) {
@@ -185,16 +210,21 @@ export const trade: ActionKind<'trade'> = {
       if (from.status !== 'collapsed') from.plan = [job];
       return note({ ...c, targetId: from.id }, 'hired', { wage: p.want.coins });
     }
+    if (p.place) {
+      const b = s.buildings[p.place]!, paid = p.give.coins; hand(s, held, holderOf(ch), p.give); delete s.proposals[p.id]; b.ownerId = from.id; if (isNewLand(s)) { b.used = s.tick; moveOn([from], b.kind, from.id); }
+      // It is not theirs to sell any more, whoever else has asked.
+      for (const x of Object.values(s.proposals)) if (x.place === b.id) closeProposal(s, x);
+      if (isNewLand(s)) regulars(s, ch, from, 2); else likeOld(s, ch, from); return note({ ...c, targetId: from.id }, 'place_sold', { kind: b.kind, coins: paid });
+    }
     hand(s, held, holderOf(ch), p.give);
     hand(s, holderOf(ch), holderOf(from), p.want);
     delete s.proposals[p.id];
-    for (const x of Object.values(s.proposals)) if (x.kind === 'trade' && x.from === ch.id && x.to === from.id && mirrors(x, p.give, p.want)) closeProposal(s, x);
+    for (const x of Object.values(s.proposals)) if (x.kind === 'trade' && !x.place && x.from === ch.id && x.to === from.id && mirrors(x, p.give, p.want)) closeProposal(s, x);
     settleBill(s, from.id, ch.id, p.give, p.want); settleBill(s, ch.id, from.id, p.want, p.give);
-    relate(ch.relationships, from.id, 2); relate(from.relationships, ch.id, 2);
     const goods = (b: Bundle): boolean => b.item !== null && b.coins === 0, money = (b: Bundle): boolean => b.item === null && b.coins > 0;
-    if (goods(p.give) && money(p.want)) recordSale(c, from.id, ch.id, p.give.item!, p.give.qty, p.want.coins);
-    else if (money(p.give) && goods(p.want)) recordSale(c, ch.id, from.id, p.want.item!, p.want.qty, p.give.coins);
-    else note({ ...c, targetId: from.id }, 'traded', { got: goodsText(p.give), gave: goodsText(p.want) });
+    if (goods(p.give) && money(p.want)) { likeOld(s, ch, from); recordSale(c, from.id, ch.id, p.give.item!, p.give.qty, p.want.coins); }
+    else if (money(p.give) && goods(p.want)) { likeOld(s, ch, from); recordSale(c, ch.id, from.id, p.want.item!, p.want.qty, p.give.coins); }
+    else { likeOld(s, ch, from); if (isNewLand(s)) regulars(s, ch, from, 2); note({ ...c, targetId: from.id }, 'traded', { got: goodsText(p.give), gave: goodsText(p.want) }); }
   },
 };
 
@@ -221,17 +251,25 @@ function workTicks(s: WorldState, actorId: Id, a: { employerId: Id; wage: number
 }
 
 /** Where hired help is useful: a field with something left, or a workshop with ingredients to hand. Whoever is at one already stays there. */
-function workplace(s: WorldState, employerId: Id, at: Pos): { node: ResourceNode } | { building: Building; recipe: string } | null {
+export function workplace(s: WorldState, employerId: Id, at: Pos): { node: ResourceNode } | { building: Building; recipe: string } | null {
   const here = (r: Rect): number => (distance(at, r) <= 1 ? 1 : 0);
   const node = Object.values(s.nodes).filter(n => n.ownerId === employerId && n.amount > 0).sort((a, b) => here(tile(b.pos)) - here(tile(a.pos)) || b.amount - a.amount)[0];
-  if (node) return { node };
+  // Whoever has work in their workshop did not hire anybody to cut their grain.
+  if (node && (!isNewLand(s) || here(tile(node.pos)))) return { node };
   for (const building of Object.values(s.buildings).sort((a, b) => here(footprint(s.rules, b)) - here(footprint(s.rules, a)))) {
     if (building.ownerId !== employerId || !usable(s, building)) continue;
     const recipe = Object.keys(s.rules.recipes).find(r => canMake(s, employerId, building.kind, r));
     if (recipe) return { building, recipe };
   }
-  return null;
+  return node ? { node } : null;
 }
+/** Whether what was offered for a place can still be accepted: it is theirs, and one that can be sold. */
+const stands = (s: WorldState, p: Proposal): boolean => { const b = own(s.buildings, p.place ?? null); return !!b && b.ownerId === p.to && canBeSold(s, b); };
+/** Whether somebody is making something in there, for themselves or for its owner, or has been taken on to. */
+export const atWork = (s: WorldState, b: Building): boolean => Object.values(s.characters).some(c => c.current?.phase === 'doing' && c.current.action.type === 'craft' && c.current.action.targetId === b.id)
+  || Object.values(s.proposals).some(p => { if (!agreed(p) || p.to !== b.ownerId) return false; const w = own(s.characters, p.from) && workplace(s, p.to, s.characters[p.from]!.pos); return !!w && 'building' in w && w.building === b; });
+/** What somebody has up for sale of this. */
+export const listedBy = (s: WorldState, id: Id, item: string): number => Object.values(s.offers).reduce((n, o) => (o.side === 'sell' && o.by === id && o.item === item ? n + o.qty : n), 0);
 /** Where someone hired works, once they have been taken on. */
 export const jobSite = (s: WorldState, ch: Character, employerId: Id): ReturnType<typeof workplace> => (agreement(s, ch.id, employerId) ? workplace(s, employerId, ch.pos) : null);
 function canMake(s: WorldState, id: Id, building: string, recipe: string): boolean {
@@ -269,6 +307,7 @@ export const workFor: ActionKind<'work_for'> = {
     }
     const p = agreement(s, ch.id, a.employerId);
     if (!p) {
+      if (ch.driver === 'routine') ch.avoid[avoidKey(a)] = s.tick + TICKS_PER_DAY;
       const none = { item: null, qty: 0, coins: 0 };
       const id = propose(s, 'work', ch.id, a.employerId, none, { ...none, coins: a.wage });
       return note({ ...c, targetId: a.employerId }, 'work_proposed', { proposal: id, wage: a.wage });
@@ -282,7 +321,7 @@ export const workFor: ActionKind<'work_for'> = {
       const r = s.rules.recipes[w.recipe]!;
       for (let i = 0; i < HIRED_YIELD && canMake(s, a.employerId, w.building.kind, w.recipe); i++) {
         for (const [item, n] of Object.entries(r.in)) destroyItem(s, boss, item, n);
-        createItem(s, boss, r.out, r.qty);
+        createItem(s, boss, r.out, r.qty); if (isNewLand(s)) w.building.used = s.tick;
       }
     }
     const wage = p.coins;
@@ -319,7 +358,7 @@ export function expireOffers(s: WorldState, events: WorldEvent[]): void {
     endOffers(s, events);
     nextEnd.set(s.offers, { nextId: s.nextId, tick: Object.values(s.offers).reduce((t, o) => Math.min(t, o.expiresTick), Infinity) });
   }
-  for (const p of Object.values(s.proposals)) if (p.expiresTick <= s.tick) closeProposal(s, p);
+  for (const p of Object.values(s.proposals)) if (p.expiresTick <= s.tick || (p.place && !stands(s, p))) closeProposal(s, p);
 }
 function endOffers(s: WorldState, events: WorldEvent[]): void {
   for (const o of Object.values(s.offers)) if (o.expiresTick <= s.tick) {

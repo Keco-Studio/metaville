@@ -1,6 +1,6 @@
 import { parseRules, TICKS_PER_DAY, type Pos, type WorldState } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { breed, applyTick, audit, countItem, createWorld, deserialize, distance, footprint, optionsFor, routinePlan, serialize } from '../src/index';
+import { breed, applyTick, audit, countItem, createWorld, deserialize, distance, footprint, isWalkable, nearHouses, optionsFor, routinePlan, serialize } from '../src/index';
 import { C, give, plan, run, runToDawn, testWorld } from './helpers';
 
 /** A clearing in the woods, with c1 in it and c2 far off. */
@@ -97,4 +97,31 @@ test('where few are left the beasts come back faster, so that hunting stays a li
 test('seventy hunts make a hunter: fewer wounds and surer catches than on the first day', () => {
   const rate = (skill: number, type: string): number => { let n = 0; for (let seed = 1; seed <= 150; seed++) { const s = woods({ x: 3, y: 2 }); s.rng.s = seed * 7919; s.characters.c1!.skills.hunting = skill; give(s, 'c1', 'tool', 1); applyTick(s, [plan('c1', { type: 'hunt', targetId: 'a1' })]); n += run(s, 450).filter(e => e.type === type && (type !== 'wounded' || e.data.hunting)).length; } return n / 150; };
   expect(rate(7, 'wounded')).toBeLessThan(rate(0, 'wounded') * 0.6); expect(rate(7, 'hunted')).toBeGreaterThan(rate(0, 'hunted') + 0.15);
+});
+// Kell went on hunting at health 15, where another wound cost nothing more: four wounds in one morning.
+test('whoever hunts while badly hurt may be laid low by it, and a beast that comes by itself never does that', () => {
+  const s = woods({ x: 3, y: 2 }), c = s.characters.c1!; c.pos = { x: 5, y: 2 }; give(s, 'c1', 'tool', 9); let down = 0, bitten = 0;
+  for (let i = 0; i < 40 && !down; i++) {
+    s.creatures.a1 = { id: 'a1', species: 'tusker', pos: { x: 3, y: 2 }, ownerId: null }; c.hurtUntil = s.tick + 90000; c.needs = { fed: 100, energy: 100, health: 15 }; c.pos = { x: 5, y: 2 }; if (countItem(s, C('c1'), 'tool') === 0) give(s, 'c1', 'tool', 9);
+    applyTick(s, [plan('c1', { type: 'hunt', targetId: 'a1' })]); for (const e of run(s, 700)) { if (e.type === 'wounded') bitten++; if (e.type === 'character_collapsed') down++; }
+  }
+  expect([bitten, down]).toEqual([1, 1]); expect(audit(s)).toEqual([]);
+});
+// A house went up beside a cragcat, which then stood at its wall for five days: every step away was still too near a house.
+test('a beast that a house was built beside goes away, and stays away', () => {
+  for (const seed of [7, 11, 23]) {
+    const s = createWorld(seed, 11, 'wild'); for (const c of Object.values(s.characters)) { c.driver = 'human'; c.status = 'asleep'; c.needs.energy = 0; }
+    const hut = Object.values(s.buildings)[0]!, r = footprint(s.rules, hut), spot = [{ x: r.x + r.w, y: r.y + 1 }, { x: r.x - 1, y: r.y + 1 }].find(p => isWalkable(s, p))!; s.creatures = { a1: { id: 'a1', species: 'cragcat', pos: spot, ownerId: null } }; expect(nearHouses(s, spot)).toBe(true);
+    let out = -1; for (let i = 0; i < 6000; i++) { applyTick(s, []); const near = nearHouses(s, s.creatures.a1!.pos); if (!near && out < 0) out = i; if (out >= 0) expect(near).toBe(false); }
+    expect(out, `${seed}`).toBeGreaterThan(-1); expect(out).toBeLessThan(3000);
+  }
+});
+test('a hunter whose health runs out falls right there, with what they carry beside them', () => {
+  const s = woods({ x: 3, y: 2 }), c = s.characters.c1!; give(s, 'c1', 'tool', 60); give(s, 'c1', 'bread', 3); let checked = 0;
+  for (let i = 0; i < 60 && !checked; i++) {
+    s.creatures.a1 = { id: 'a1', species: 'tusker', pos: { x: 3, y: 2 }, ownerId: null }; c.hurtUntil = s.tick + 90000; c.needs = { fed: 100, energy: 100, health: 15 }; c.pos = { x: 5, y: 2 };
+    applyTick(s, [plan('c1', { type: 'hunt', targetId: 'a1' }, { type: 'move', to: { x: 8, y: 2 } })]);
+    for (let j = 0; j < 700 && !checked; j++) { const ev = applyTick(s, []); if (c.needs.health > 0) continue; checked++; expect(ev.map(e => e.type)).toEqual(expect.arrayContaining(['wounded', 'character_collapsed'])); expect(c.status).toBe('collapsed'); expect(c.items).toEqual([]); expect(Object.values(s.piles).some(p => p.pos.x === c.pos.x && p.pos.y === c.pos.y && p.items.some(k => k.item === 'bread'))).toBe(true); const at = { ...c.pos }; expect(run(s, 120).filter(e => e.type === 'character_collapsed')).toEqual([]); expect(c.pos).toEqual(at); }
+  }
+  expect(checked).toBe(1); expect(audit(s)).toEqual([]);
 });

@@ -2,7 +2,7 @@ import { ActionSchema, type Action } from './actions';
 import { z } from 'zod';
 import type { Disaster, Law, Season, Weather } from './laws';
 import type { Look } from './rules';
-import type { Building, Character, Creature, Id, Pile, ResourceNode, Terrain, WorldEvent } from './world';
+import type { AreaUse, Building, Character, Creature, Id, Pile, ResourceNode, Terrain, WorldEvent } from './world';
 
 /** What everyone can see of a character. */
 export type CharacterView = Pick<Character, 'id' | 'name' | 'look' | 'pos' | 'facing' | 'status' | 'driver' | 'job' | 'thought'> & { visiting?: true; doing: string; /** The building they are asleep or at work in. */ indoors?: Id; /** What they are making, and whether that has just begun, is under way or is nearly done. */ making?: { item: Id; part: 0 | 1 | 2; /** How many they have of it, at most 20. */ stock: number }; ill?: true; /** Wounded, and bandaged for it. */ hurt?: true };
@@ -27,7 +27,8 @@ export type Direction = Character['facing'];
 export type Option = {
   group: 'here' | 'people' | 'market' | 'bag' | 'town';
   label: string; action: Action; why?: string;
-  needs?: 'text' | 'qty' | 'price' | 'trade' | 'wage' | 'site';
+  /** What is still to be filled in, or that it is asked once more. */
+  needs?: 'text' | 'qty' | 'price' | 'trade' | 'wage' | 'site' | 'sure';
 };
 export type ControlStatus = {
   t: 'control'; state: 'yours' | 'ended' | 'elsewhere' | 'free'; id?: Id; /** To come back with after the line was lost. */ lease?: string; /** Milliseconds until control ends without input. Not a time of day: clocks differ. */ idleIn?: number; message?: string;
@@ -36,6 +37,9 @@ export type Dashboard = {
   t: 'options'; options: Option[]; items: string[]; bag: Record<string, number>; coins: number;
   needs: Character['needs']; doing: string; remaining: number; idleIn: number;
 };
+export type AreaView = { use: AreaUse; x: number; y: number; w: number; h: number; why: string; against: number };
+/** Tiles by number: those that are paved, and those where stones are still to be laid, or lie loose. */
+export type RoadView = { laid: number[]; coming: number[]; worn?: number[] };
 export type ServerMessage =
   | ControlStatus | Dashboard | { t: 'feedback'; message: string }
   /** Everything, on connecting. */
@@ -49,7 +53,7 @@ export type ServerMessage =
     season: Season;
     /** Disasters of the last day, whose traces can still be seen. */
     scars: { kind: Disaster['kind']; tick: number }[];
-    buildings: Building[]; nodes: ResourceNode[]; characters: CharacterView[]; creatures: Creature[]; piles: Pile[]; events: WorldEvent[];
+    buildings: Building[]; nodes: ResourceNode[]; characters: CharacterView[]; creatures: Creature[]; piles: Pile[]; road?: RoadView; events: WorldEvent[];
   }
   /** Those that changed since the last frame. */
   | { t: 'frame'; tick: number; characters: CharacterView[]; creatures: Creature[] }
@@ -58,10 +62,10 @@ export type ServerMessage =
   /** Something they said or thought is not to be shown any more. */
   | { t: 'hidden'; id: Id; tick: number; what: 'talked' | 'petitioned' | 'thought' }
   /** Full lists, at most once a second. */
-  | { t: 'things'; nodes: ResourceNode[]; buildings: Building[]; piles: Pile[] }
+  | { t: 'things'; nodes: ResourceNode[]; buildings: Building[]; piles: Pile[]; road?: RoadView }
   | { t: 'events'; events: WorldEvent[] }
   /** On connecting, and when any of it changes. */
-  | { t: 'laws'; laws: Law[]; weather: Weather; season: Season; disasters: Disaster[]; /** Who decides for the town, and how many want whom. */ offices?: { name: string; holders: Id[]; until: number; votes: [Id, number][] }[] }
+  | { t: 'laws'; laws: Law[]; weather: Weather; season: Season; disasters: Disaster[]; /** Who decides for the town, and how many want whom. */ offices?: { name: string; holders: Id[]; until: number; votes: [Id, number][] }[]; /** Ground set aside, and how many speak against it. */ areas?: AreaView[] }
   /** On connecting, and when it changes. */
   | { t: 'scene'; scene: Scene }
   /** Every second while the world stands still, and once when it goes on. */

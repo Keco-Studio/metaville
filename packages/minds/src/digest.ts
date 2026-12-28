@@ -1,5 +1,5 @@
-import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, own, type Law, type RuleChange, type WorldState } from '@metaville/shared';
-import { lacks, townSite, type Measures } from '@metaville/sim';
+import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, own, type Law, type RuleChange, type WorldState } from '@metaville/shared';
+import { RESERVE, againstRoad, areasOf, opposed, doses, has, lacks, townSite, unwell, type Measures } from '@metaville/sim';
 import { kindName, oneLine, quoted } from './observe';
 
 export type PastLaw = {
@@ -27,7 +27,15 @@ function part(title: string, lines: string[], room: number, none = 'None.'): str
 const latest = <T>(xs: T[]): T[] => [...xs].reverse();
 const span = (ticks: number): string => (ticks >= TICKS_PER_DAY ? `${Math.round(ticks / TICKS_PER_DAY)} days` : `${Math.max(1, Math.round(ticks / TICKS_PER_HOUR))} hours`);
 
-function numbers(d: Digest): string[] {
+/** From this share of all coins on, what lies in the town's purse is worth a word. */
+const HOARD = 0.15;
+/** Coins that the town takes in and does not spend. What to do about it, if anything, is for the world mind to think of. */
+function hoard(s: WorldState, { now, threeDaysAgo: was }: Digest): string[] {
+  if (!was || now.treasury <= was.treasury || now.treasury < now.coins * HOARD) return [];
+  const { 'tax.sale_percent': tax, 'town.spend_percent': spends } = s.rules.values, known = [...(typeof tax === 'number' ? [`The tax on sales is ${tax}%`] : []), ...(typeof spends === 'number' ? [`each morning it spends up to ${spends}% of what it has over ${RESERVE}, if there is a need`] : [])].join('; ');
+  return [`The town holds ${now.treasury} of all ${now.coins} coins, ${now.treasury - was.treasury} more than three days ago, and nobody can use those while it does.${known ? ` ${known[0]!.toUpperCase()}${known.slice(1)}.` : ''}`];
+}
+function numbers(s: WorldState, d: Digest): string[] {
   const { now, dayAgo, threeDaysAgo } = d;
   const line = (what: string, of: (m: Measures) => number | undefined): string => {
     const was = [[dayAgo, 'a day ago'], [threeDaysAgo, 'three days ago']].flatMap(([m, when]) => { const n = m && of(m as Measures); return typeof n === 'number' ? [`${when as string} ${n}`] : []; });
@@ -35,16 +43,16 @@ function numbers(d: Digest): string[] {
   };
   const table = (of: (m: Measures) => Record<string, number>): string => Object.keys(of(now)).map(k => line(`${k} `, m => own(of(m), k))).join('; ') || 'none';
   return [
-    line('people: ', m => m.people), line('collapsed now: ', m => m.collapsed),
+    line('people: ', m => m.people), line('collapsed now: ', m => m.collapsed), line('ill or wounded now: ', m => m.unwell),
     line('average food, of 100: ', m => m.fed), line('average energy: ', m => m.energy), line('average health: ', m => m.health),
-    line('all coins: ', m => m.coins), line('coins in the treasury: ', m => m.treasury), line('inequality of coins, 0 to 1: ', m => m.gini),
-    line('sales in the last day: ', m => m.sales), `prices: ${table(m => m.prices)}`.slice(0, 1200), `owned by people: ${table(m => m.stocks)}`.slice(0, 1200),
+    line('all coins: ', m => m.coins), line('coins in the treasury: ', m => m.treasury), ...hoard(s, d), line('inequality of coins, 0 to 1: ', m => m.gini),
+    line('sales in the last day: ', m => m.sales), `prices: ${table(m => m.prices)}`.slice(0, 1050), `owned by people: ${table(m => m.stocks)}`.slice(0, 1050),
   ];
 }
 
-const FOLLOWED = ['collapsed', 'fed', 'health', 'sales', 'gini', 'treasury'] as const;
+const FOLLOWED = ['collapsed', 'unwell', 'fed', 'health', 'sales', 'gini', 'treasury'] as const;
 function pastLine({ law, outcome, tick, before, after }: PastLaw): string {
-  const change = (m: Measures): string => FOLLOWED.map(k => `${k} ${before![k]} → ${m[k]}`).join(', ');
+  const change = (m: Measures): string => FOLLOWED.filter(k => before![k] !== undefined && m[k] !== undefined).map(k => `${k} ${before![k]} → ${m[k]}`).join(', ');
   const seen = before ? ([['After a day', after.day1], ['After three days', after.day3]] as const).flatMap(([when, m]) => (m ? [` ${when}: ${change(m)}.`] : [])).join('') : '';
   return `- "${quoted(law.title, 60)}", ${outcome} on day ${dayOf(tick)}. You promised: "${quoted(law.prediction)}"${seen}`;
 }
@@ -115,22 +123,31 @@ export function rhythm(s: WorldState, reviews: { tick: number; text: string }[],
   ].join(' ');
 }
 
+/** How many are ill or hurt, and what help there is. A town where ten of eleven were wounded was called healthy, for only single wounds were told of. */
+function care(s: WorldState): string[] {
+  const all = Object.values(s.characters).filter(c => !c.lodged), n = all.filter(unwell).length; if (n === 0) return [];
+  const begun = Object.values(s.buildings).find(b => b.kind === 'healer' && b.site);
+  return [`${n * 2 >= all.length ? 'Many are in trouble: ' : ''}${n} of ${all.length} people ${n === 1 ? 'is' : 'are'} ill or wounded. There is ${doses(s) || 'no'} medicine in town, and ${has(s, 'healer') ? 'a healing house to make more' : 'no healing house stands'}.${begun ? ` The healing house is only begun: ${begun.site!.step} of 5 steps done.` : ''}`];
+}
+
 function deciding(s: WorldState): string[] {
   const held = Object.entries(s.offices ?? {}).map(([k, o]) => `${quoted(own(s.rules.offices, k)?.name ?? k, 40)}: ${o.holders.map(id => quoted(own(s.characters, id)?.name ?? 'someone', 30)).join(', ') || 'nobody yet'}, until ${span(Math.max(0, o.until - s.tick))} from now; ${Object.keys(o.votes).length} have said whom they want.`), site = townSite(s);
-  return [...(held.length > 0 ? held : ['Nobody decides for the town. What everyone would use is only built when one person wants it for themselves.']),
+  return [...care(s), ...(held.length > 0 ? held : ['Nobody decides for the town. What everyone would use is only built when one person wants it for themselves.']),
+    ...areasOf(s).map(([use, a]) => `Ground for ${AREA_NAMES[use]}: ${a.w} by ${a.h} tiles, set aside because ${a.why}; ${opposed(s, a).length} speak against it.`),
+    ...(s.roads ? [`Roads: ${s.roads.laid.length} tiles are paved${s.roads.going ? `, ${s.roads.going.tiles.length} more are being laid because ${s.roads.going.why}; ${againstRoad(s, s.roads.going).length} speak against it` : ''}.`] : []),
     ...(site ? [`Being built for everyone: a ${kindName(site.kind)}, ${site.site!.step} of 5 steps done.`] : []), ...lacks(s).map(x => `- ${x}`)];
 }
 
 /** Everything the world mind is told of the town, in at most 40,000 letters. What changes least comes first, so DeepSeek can reuse it. */
 export function digestText(s: WorldState, d: Digest): string {
-  const people = Object.values(s.characters).map(c => `${quoted(c.name, 30)} (${c.id}), ${quoted(c.job, 30)}: food ${Math.round(c.needs.fed)}, health ${Math.round(c.needs.health)}, ${c.coins} coins${c.status === 'collapsed' ? ', collapsed' : ''}`);
+  const people = Object.values(s.characters).map(c => `${quoted(c.name, 30)} (${c.id}), ${quoted(c.job, 30)}: food ${Math.round(c.needs.fed)}, health ${Math.round(c.needs.health)}, ${c.coins} coins${c.status === 'collapsed' ? ', collapsed' : ''}${c.hurtUntil !== undefined ? ', wounded' : ''}${c.illUntil !== undefined ? ', ill' : ''}`);
   const coming = Object.values(s.disasters).map(x => `A ${x.kind} strikes in ${span(x.strikesTick - s.tick)}.`);
   return [
     part('The rules now', rules(s), ROOM.rules),
     part('Past laws', latest(d.past.map(pastLine)), ROOM.past),
     part('Your last reviews', latest(d.lastReviews.map(r => `- ${oneLine(r, 300)}`)), ROOM.reviews),
     part('Now', [`Day ${dayOf(s.tick)}, ${hourOf(s.tick)}:00. It is ${s.season}, and the weather is ${s.weather.kind}.`, ...coming], 500),
-    part('The town in numbers', numbers(d), ROOM.numbers),
+    part('The town in numbers', numbers(s, d), ROOM.numbers),
     part('Land', land(s), ROOM.land),
     part('Who decides, and what people do without', deciding(s), ROOM.deciding),
     part('People', people, ROOM.people),

@@ -1,4 +1,5 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR, type Action, type Character, type Pos, type WorldEvent, type WorldState } from '@metaville/shared';
+import { mayChat, type Talk } from './costs';
 import { newId } from './inventory';
 import { foldName, leave } from './newcomers';
 import { distance, findPath, flood, footprint, tile } from './path';
@@ -77,8 +78,11 @@ export function visitPlan(s: WorldState, ch: Character, events: WorldEvent[]): A
   const locals = Object.values(s.characters).filter(c => !c.visit && c.status === 'awake' && !c.lodged);
   if (!v.greeted && locals.length && s.rules.actions.talk.enabled) {
     const peer = locals.find(c => c.job === (ch.job === 'baker' ? 'farmer' : ch.job)) ?? pick(rng, locals);
-    v.greeted = true;
-    return [{ type: 'talk', targetId: peer.id, text: journeys.find(j => j.job === ch.job)!.ask }, pause];
+    const greeting: Talk = { type: 'talk', targetId: peer.id, text: journeys.find(j => j.job === ch.job)!.ask, small: true };
+    if (mayChat(s, ch, greeting)) {
+      v.greeted = true;
+      return [greeting, pause];
+    }
   }
   const stops = Object.values(s.buildings).filter(b => !b.site && b.condition > 0);
   const to = stops.length && beside(s, footprint(s.rules, pick(rng, stops)));

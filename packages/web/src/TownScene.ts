@@ -1,17 +1,19 @@
 import { Footways } from './art/footways';
-import { TICKS_PER_DAY, own, type CharacterView, type Creature, type Disaster, type Id, type Look, type Pile, type Pos, type Season, type ServerMessage, type Weather } from '@metaville/shared';
+import { AREA_NAMES, type AreaView } from '@metaville/shared';
+import { TICKS_PER_DAY, own, piecesOf, sizeOf, type CharacterView, type Creature, type Disaster, type Id, type Look, type Pile, type Pos, type Season, type ServerMessage, type Weather } from '@metaville/shared';
 import Phaser from 'phaser';
 import { densityFor, fitTown } from './frame';
 import { leap, roost } from './pets';
 import { TH, TW, inFront, spot } from './art/angle';
 import { CHUNK, Land, groundJobs } from './art/ground';
+import { covers, type Pane } from './cover';
 import { keepPlaces, spread, stackNames } from './crowd';
-import { eaten, CHIN, FOOT, SEAT, toward, turned, type Pose, type Tool } from './art/people';
+import { eaten, sitsDown, CHIN, FOOT, LOW, SEAT, toward, turned, type Pose, type Tool } from './art/people';
 import { stocked, type Room } from './art/rooms';
 import { PASS_MS, along, type Passing } from './exchange';
 import { hash, seedOf } from './art/pixels';
 import { decorate } from './decor';
-import { hoursOf, lightAt } from './light';
+import { hoursOf, lightAt, unlit } from './light';
 import { Pictures, extraOf, lights } from './textures';
 import { cloudOf, fallOf, hazeOf, marksOf, burning } from './weather';
 
@@ -34,10 +36,12 @@ type Open = { of: Standing; image: Image; x: number; y: number; room: Omit<Room,
 /** The ground a building covers, and how near the viewer it counts as being. */
 type Block = { x: number; y: number; w: number; h: number; depth: number };
 /** Something that stands still. `draw` gives its picture for the wind of the moment. */
-type Standing = { glow?: Image; key: string; image: Image; parts: Phaser.GameObjects.GameObject[]; draw: (wind: number) => string; moves: boolean; bare: boolean; tall: boolean; /** What it looks like inside, if it has an inside. */ within?: (night: boolean) => { name: string; room: Omit<Room, 'sprite'> } };
+type Standing = { glow?: Image; key: string; image: Image; parts: Phaser.GameObjects.GameObject[]; draw: (wind: number) => string; moves: boolean; bare: boolean; tall: boolean; /** No fire burns at home. */ cold?: boolean; /** What it looks like inside, if it has an inside. */ within?: (night: boolean) => { name: string; room: Omit<Room, 'sprite'> } };
 /** An animal of no importance to the world, there to make it feel lived in. */
 type Pet = { sprite: Image; at: Pos; home: Pos; to: Pos; wait: number; /** The house a cat goes into when it is wet. */ house?: Id };
 
+const capital = (x: string): string => x.charAt(0).toUpperCase() + x.slice(1);
+const AREA_COLOURS: Record<AreaView['use'], number> = { square: 0xf4c542, homes: 0xe2553f, works: 0xb9b4c4, farms: 0xf0dc82 };
 const TILES_ACROSS = 12;
 const DRAG = 6;
 /** How long someone standing about looks the same way. */
@@ -48,12 +52,14 @@ const TURN_MS = 9000;
  */
 /** More than this in the air at once and nobody could follow it. */
 const CROWDED = 12;
+/** A head as it is drawn, and how far up a name goes to keep off one, in pixels on the screen. */
+const FACE = { w: 26, h: 32 }, FURTHEST = 44;
 const DEPTH = { water: -4, land: -2, shadow: -1, sky: 1, standing: 1000, glow: 91_000, fall: 92_000, label: 100_000 };
 const SHADOW = 0.34;
 const WIND = [0, 1, 0, -1];
 const TOOLS: Record<string, Tool> = { wood: 'axe', stone: 'pick', ore: 'pick', fish: 'rod', grain: 'sickle', planks: 'hammer', plank: 'hammer', tools: 'hammer', tool: 'hammer' };
 /** What people hold while they make things, by what comes of it. */
-const CRAFTS: Record<string, Tool> = { meal: 'spoon', medicine: 'spoon', bread: 'peel', plank: 'saw', tool: 'hammer' };
+const CRAFTS: Record<string, Tool> = { meal: 'spoon', medicine: 'spoon', bread: 'peel', pie: 'peel', plank: 'saw', tool: 'hammer' };
 /** How long people stay inside after they stop, so that nobody pops in and out between two loaves. */
 const LINGER = 1600, GAZE = 6000, STEP_IN = 380;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -89,7 +95,7 @@ export class TownScene extends Phaser.Scene {
   private jobs: (() => void)[] = [];
   private scars: { kind: Disaster['kind']; tick: number }[] = [];
   private light = lightAt(12);
-  private last: Pick<Things, 'nodes' | 'buildings' | 'piles'> | null = null;
+  private last: Pick<Things, 'nodes' | 'buildings' | 'piles' | 'road'> | null = null;
   private wind = 0;
   private followed: Id | null = null;
   private close = true;
@@ -126,10 +132,11 @@ export class TownScene extends Phaser.Scene {
   setWorld(w: World): void {
     if (!this.world) this.pics.season = this.goal = w.season;
     this.world = w; this.scars = w.scars; this.tick = w.tick; this.jobs = []; this.fall = []; this.drops = [];
-    this.children.removeAll(true);
+    // `removeAll` only takes them off the list: they would go on being tapped, and keep the pictures of their names.
+    for (const o of [...this.children.list]) o.destroy();
     this.movers.clear(); this.things.clear(); this.chunks.clear(); this.shades.clear();
     this.opened.clear(); this.noteRooms(); this.passing = []; this.notePassing(); this.fires = [];
-    this.lamps = []; this.turning = []; this.smoke = []; this.motes = []; this.pets = [];
+    this.lamps = []; this.turning = []; this.smoke = []; this.motes = []; this.pets = []; this.signs = []; this.outlines = [];
     const key = `${w.width} ${w.terrain.join()} ${w.buildings.map(b => [b.kind, b.pos.x, b.pos.y, !!b.site]).join()}`, W = w.width * TW, H = w.height * TH;
     if (key !== this.landKey) {
       for (const k of this.painted) this.pics.drop(k);
@@ -202,9 +209,15 @@ export class TownScene extends Phaser.Scene {
     if (this.last) this.setThings(this.last);
   }
 
+  /** Puts the lights out where nobody needs them. Goes by the clock too, so it is looked at whenever that moves on. */
+  private darken(): void {
+    const dark = new Set([...unlit(hoursOf(this.tick), (this.last ?? this.world)?.buildings.map(b => b.id) ?? [], [...this.movers.values()].flatMap(m => m.view ?? []))].map(b => `building-${b}`));
+    if (dark.size !== this.dark.size || [...dark].some(d => !this.dark.has(d))) { this.dark = dark; document.body.dataset.dark = [...dark].map(d => d.replace('building-', '')).join(' '); this.setLight(); }
+  }
   setTime(tick: number): void {
     const before = this.light.sky;
     this.tick = tick;
+    this.darken();
     this.light = lightAt(hoursOf(tick), hazeOf(this.weather, this.pics.season), cloudOf(this.weather));
     this.sky?.setFillStyle(this.light.sky);
     if (this.light.sky !== before) for (const i of [...[...this.things.values()].map(o => o.image), ...this.turning, ...this.pets.map(p => p.sprite)]) this.shine(i);
@@ -212,7 +225,15 @@ export class TownScene extends Phaser.Scene {
     for (const s of this.shades) s.setAlpha(SHADOW * this.light.shadows);
   }
 
-  setThings(t: Pick<Things, 'nodes' | 'buildings' | 'piles'>): void {
+  /** Ground that is set aside. */
+  setAreas(areas: AreaView[]): void { const now = JSON.stringify(areas.map(a => [a.use, a.x, a.y, a.w, a.h])); if (now === this.shownAreas) return; this.shownAreas = now; this.areas = areas; if (this.last) this.setThings(this.last); }
+  /** The names of those, as big on the screen from near as from afar. */
+  private signs: Phaser.GameObjects.Text[] = [];
+  private outlines: Phaser.GameObjects.Rectangle[] = [];
+  private areas: AreaView[] = [];
+  private shownAreas = '[]';
+
+  setThings(t: Pick<Things, 'nodes' | 'buildings' | 'piles' | 'road'>): void {
     const w = this.world;
     if (!w) return;
     const seen = new Set<string>();
@@ -240,21 +261,52 @@ export class TownScene extends Phaser.Scene {
         { flat: n.kind === 'fishing_spot', moves: ['tree', 'herb_patch', 'fishing_spot'].includes(n.kind) && !(n.kind === 'tree' && part === 0), tall: n.kind === 'tree', note: String(part), foot: n.kind === 'rock' || n.kind === 'ore_vein' ? 7 : 3 });
     }
     for (const b of t.buildings) {
-      const d = own(w.sizes, b.kind) ?? { w: 1, h: 1, look: undefined }, id = `building-${b.id}`, broken = b.condition <= 0, block = this.blocks.find(k => k.x === b.pos.x && k.y === b.pos.y)!;
+      const d = { ...sizeOf(w.sizes, b), look: own(w.sizes, b.kind)?.look }, id = `building-${b.id}`, broken = b.condition <= 0, block = this.blocks.find(k => k.x === b.pos.x && k.y === b.pos.y)!;
       seen.add(id);
       const trade = b.kind === 'house' ? w.characters.find(c => c.id === b.ownerId)?.job : undefined;
-      const step = b.site?.step, draw = (): string => step !== undefined ? this.pics.site(b.kind, d.w, d.h, step) : this.pics.building(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade), { base, smoke, sails, door } = (draw(), extraOf(draw()));
-      const o = this.stand(id, b.pos.x + d.w / 2, b.pos.y + d.h / 2, draw, { tall: true, note: `${broken} ${step}`, base, depth: block.depth });
+      // Where people begin with a hut, a fire at home burns only as long as there is a log on it.
+      const lit = !['house', 'hut'].includes(b.kind) || !own(w.sizes, 'hut') || b.fire !== undefined;
+      const step = b.site?.step, draw = (): string => step !== undefined ? this.pics.site(b.kind, d.w, d.h, step) : this.pics.building(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, lit), { base, smoke, sails, door } = (draw(), extraOf(draw()));
+      const o = this.stand(id, b.pos.x + d.w / 2, b.pos.y + d.h / 2, draw, { tall: true, note: `${broken} ${step} ${lit}`, base, depth: block.depth });
+      // The inside changes while the outside stays as it is: a new chair, or a clock that fell to pieces.
+      const here = this.things.get(id); if (here && step === undefined && !broken && b.kind !== 'market' && b.kind !== 'well' && d.look?.shape !== 'stall') here.within = night => this.pics.room(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, night, piecesOf(b), lit);
       if (!o) continue;
       if (step !== undefined) continue;
       if (broken) { this.shine(o.image, 0x8f86a0); continue; }
-      if (b.kind !== 'market' && b.kind !== 'well' && d.look?.shape !== 'stall') o.within = night => this.pics.room(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, night, b.comfort);
+      if (b.kind !== 'market' && b.kind !== 'well' && d.look?.shape !== 'stall') o.cold = !lit;
       const x = o.image.x - o.image.width / 2, y = o.image.y - o.image.height;
       if (sails) { const s = this.add.image(x + sails[0], y + sails[1], this.pics.sails(0)).setDepth(o.image.depth + 0.02); this.shine(s); this.turning.push(s); o.parts.push(s); }
-      if (smoke) for (let i = 0; i < 5; i++) { const s = this.add.image(0, 0, this.pics.puff()).setDepth(o.image.depth + 0.03); this.smoke.push({ image: s, x: x + smoke[0], y: y + smoke[1], at: i / 5 + hash(b.pos.x, i, 3) * 0.1 }); o.parts.push(s); }
+      if (smoke && lit) for (let i = 0; i < 5; i++) { const s = this.add.image(0, 0, this.pics.puff()).setDepth(o.image.depth + 0.03); this.smoke.push({ image: s, x: x + smoke[0], y: y + smoke[1], at: i / 5 + hash(b.pos.x, i, 3) * 0.1 }); o.parts.push(s); }
       if (!door) continue;
       const street = this.toStreet(Math.floor((x + door[0]) / TW), b.pos.y + d.h), long = Math.round((b.pos.y + d.h + street) * TH - y - door[1]);
       if (street && long > 8) { const p = this.add.image(x + door[0], y + door[1], this.pics.slabs(long)).setOrigin(0.5, 0).setDepth(DEPTH.shadow - 0.5).setData('stays', true); o.parts.push(p); }
+    }
+    if (t.road) {
+      const all = new Set([...t.road.laid, ...t.road.coming, ...(t.road.worn ?? [])]), width = w.width;
+      const lay = (i: number, laid: boolean | 'worn', n: number): void => {
+        const x = i % width, y = Math.floor(i / width), open = [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([dx, dy]) => !all.has((y + dy!) * width + x + dx!)), id = `road-${i}`, v = (x * 7 + y * 3) % 4;
+        seen.add(id); this.stand(id, x + 0.5, y + 0.5, () => (laid ? this.pics.paving(v, open, laid === 'worn') : this.pics.roadbed(v, open, n % 2 === 0)), { flat: true, note: `${laid}` })?.image.setDepth(DEPTH.shadow - 0.55);
+      };
+      t.road.laid.forEach((i, n) => lay(i, true, n)); t.road.coming.forEach((i, n) => lay(i, false, n)); t.road.worn?.forEach((i, n) => lay(i, 'worn', n));
+    }
+    for (const a of this.areas) {
+      const right = a.x + a.w, low = a.y + a.h, edge: [number, number, boolean][] = [];
+      for (const [x, y] of [[a.x, a.y], [right, a.y], [a.x, low], [right, low]] as const) edge.push([x, y, true]);
+      for (let x = a.x + 2; x < right - 1; x += 2) edge.push([x, a.y, false], [x, low, false]);
+      for (let y = a.y + 2; y < low - 1; y += 2) edge.push([a.x, y, false], [right, y, false]);
+      // The whole of it, faintly, so that its size can be told from afar.
+      const whole = `area-${a.use}`; seen.add(whole); const o = this.stand(whole, a.x, low, () => this.pics.post(a.use, true), { shade: false, note: `${a.w} ${a.h}` });
+      if (o) {
+        // One name for each, however its posts change or whatever lies under them.
+        const sign = this.add.text(o.image.x, o.image.y + 2, capital(AREA_NAMES[a.use].replace('the town ', '')), { fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: '12px', color: '#fff3d6', backgroundColor: '#5a3a2ee6', padding: { x: 5, y: 2 } }).setOrigin(0.3, 0).setResolution(2).setDepth(DEPTH.label - 1);
+        sign.setName(a.use).setData('y', sign.y); this.signs.push(sign); o.parts.push(sign); o.image.setVisible(false);
+        // Near by, the posts are enough.
+        const line = this.add.rectangle(a.x * TW, a.y * TH, a.w * TW, a.h * TH, AREA_COLOURS[a.use], 0.1).setOrigin(0).setStrokeStyle(5, AREA_COLOURS[a.use], 0.75).setDepth(DEPTH.shadow - 0.6); const under = this.add.rectangle(line.x, line.y, line.width, line.height).setOrigin(0).setStrokeStyle(11, 0x3a2418, 0.45).setDepth(line.depth - 0.01); this.outlines.push(under, line); o.parts.push(under, line);
+      }
+      for (const [x, y, tall] of edge) {
+        const id = `area-${a.use}-${x}-${y}`; if (w.terrain[Math.min(y, w.height - 1) * w.width + Math.min(x, w.width - 1)] === 'water') continue;
+        seen.add(id); this.stand(id, x, y, () => this.pics.post(a.use, tall), { shade: tall, note: `${tall}` });
+      }
     }
     t.piles.forEach((p: Pile, i) => { const id = `pile-${i}-${p.pos.x}-${p.pos.y}`; seen.add(id); this.stand(id, p.pos.x + 0.5, p.pos.y + 0.5, () => this.pics.pile(), {}); });
     for (const [id, o] of this.things) if (!id.startsWith('decor') && !seen.has(id)) { this.clear(o); this.things.delete(id); }
@@ -266,8 +318,8 @@ export class TownScene extends Phaser.Scene {
     const sky = i.getData('flat') ? 0xffffff : this.light.sky, part = (n: number): number => Math.round((((own >> n) & 255) * ((sky >> n) & 255)) / 255) << n;
     i.setData('own', own).setTint(part(16) | part(8) | part(0));
   }
-  private placeBlocks(t: Pick<Things, 'buildings'>): void {
-    this.blocks = t.buildings.map(b => { const d = this.world!.sizes[b.kind] ?? { w: 1, h: 1 }; return { ...b.pos, w: d.w, h: d.h, depth: DEPTH.standing + (b.pos.y + d.h / 2) * TH }; });
+  private placeBlocks(t: Pick<Things, 'buildings' | 'road'>): void {
+    this.blocks = t.buildings.map(b => { const d = sizeOf(this.world!.sizes, b); return { ...b.pos, w: d.w, h: d.h, depth: DEPTH.standing + (b.pos.y + d.h / 2) * TH }; });
   }
   /** What is nearer the viewer is drawn later. Beside a building that depends on which side of it you are, not only on how far down. */
   private depthAt(x: number, y: number): number {
@@ -320,7 +372,7 @@ export class TownScene extends Phaser.Scene {
     return made;
   }
   private clear(o: Standing): void {
-    const gone = new Set<unknown>(o.parts);
+    const gone = new Set<unknown>(o.parts); this.signs = this.signs.filter(l => !gone.has(l)); this.outlines = this.outlines.filter(l => !gone.has(l));
     this.lamps = this.lamps.filter(l => !gone.has(l)); this.turning = this.turning.filter(l => !gone.has(l)); this.smoke = this.smoke.filter(l => !gone.has(l.image));
     for (const p of o.parts) { this.shades.delete(p as Image); p.destroy(); }
     o.image.destroy();
@@ -328,7 +380,7 @@ export class TownScene extends Phaser.Scene {
 
   private addPets(w: World): void {
     w.buildings.filter(b => b.kind === 'house').slice(0, 7).forEach((b, i) => {
-      const d = w.sizes.house ?? { w: 4, h: 3 }, home = { x: b.pos.x + d.w / 2, y: b.pos.y + d.h + 1 };
+      const d = sizeOf(w.sizes, b), home = { x: b.pos.x + d.w / 2, y: b.pos.y + d.h + 1 };
       for (let n = 0; n < (i % 3 === 0 ? 3 : i % 3 === 1 ? 1 : 0); n++) this.pets.push({ sprite: this.add.image(0, 0, this.pics.chicken(0)).setOrigin(0.5, 1), at: { x: home.x + n * 0.6 - 0.6, y: home.y }, home, to: home, wait: n * 900 });
       if (i % 3 === 2) { const at = { x: home.x + 1.6, y: home.y - 0.5 }, [x, y] = spot(at.x, at.y); this.pets.push({ sprite: this.add.image(x, y, this.pics.cat(0)).setOrigin(0.5, 1).setDepth(this.depthAt(at.x, at.y)), at, home, to: home, wait: Infinity, house: b.id }); }
     });
@@ -338,8 +390,6 @@ export class TownScene extends Phaser.Scene {
   move(characters: CharacterView[], creatures: Creature[]): void {
     for (const c of characters) this.place(c.id, c.pos, c);
     for (const a of creatures) this.place(a.id, a.pos, undefined, a.species);
-    const dark = new Set([...this.movers.values()].flatMap(m => (m.view?.indoors && m.view.status === 'asleep' ? [`building-${m.view.indoors}`] : [])));
-    if (dark.size !== this.dark.size || [...dark].some(d => !this.dark.has(d))) { this.dark = dark; this.setLight(); }
   }
 
   private lookOf(species: string): Look | undefined { return this.world && own(this.world.looks.species, species); }
@@ -402,7 +452,7 @@ export class TownScene extends Phaser.Scene {
     const o = this.game.canvas.getBoundingClientRect(), d = this.density;
     return [...document.querySelectorAll('#top > .box, #doors > .box')].map(e => e.getBoundingClientRect()).filter(r => r.width > 0).map(r => ({ x: (r.x - o.x) * d, y: (r.y - o.y) * d, w: r.width * d, h: r.height * d }));
   }
-  private houses(w: World): { x: number; y: number; w: number; h: number }[] { return w.buildings.map(b => { const d = w.sizes[b.kind] ?? { w: 1, h: 1 }; return { x: b.pos.x * TW, y: b.pos.y * TH, w: d.w * TW, h: d.h * TH }; }); }
+  private houses(w: World): { x: number; y: number; w: number; h: number }[] { return w.buildings.map(b => { const d = sizeOf(w.sizes, b); return { x: b.pos.x * TW, y: b.pos.y * TH, w: d.w * TW, h: d.h * TH }; }); }
 
   private whole = false;
   /** Whole-number zoom keeps the pixels square. */
@@ -459,9 +509,9 @@ export class TownScene extends Phaser.Scene {
     for (const o of this.things.values()) {
       const i = o.image, near = i.x + i.width > v.x && i.x - i.width < v.right && i.y > v.y && i.y - i.height < v.bottom;
       if (gust && o.moves && near) i.setTexture(o.draw(wind));
-      // Whoever is being followed can always be seen, even behind a tree.
+      // Whoever is being followed can always be seen, even behind a tree, and so can a room that is open.
       if (!o.tall) continue;
-      i.setAlpha(near && seen && i.visible && i.depth > seen.depth && this.hides(i, seen) ? 0.42 : 1);
+      i.setAlpha(near && i.visible && ((seen && i.depth > seen.depth && this.hides(i, seen)) || this.inTheWay(i)) ? 0.42 : 1);
       o.glow?.setAlpha(i.alpha * this.light.lamps * 0.95);
     }
     for (const o of this.opened.values()) o.image.setAlpha(seen && o.image.depth > seen.depth && this.hides(o.image, seen) ? 0.42 : 1);
@@ -476,6 +526,17 @@ export class TownScene extends Phaser.Scene {
   }
 
   /** Whether a picture really covers a good part of someone, and is not only beside them. */
+  /** Whether it stands in front of a room that is open. Neither of them moves, so each pair of pictures is looked at once. */
+  private inTheWay(i: Image): boolean {
+    for (const { image: room } of this.opened.values()) {
+      if (i.depth <= room.depth) continue;
+      const key = `${i.x} ${i.y} ${i.texture.key} ${room.x} ${room.y} ${room.texture.key}`, old = i.getData('covers') as { key: string; is: boolean } | undefined;
+      if (old?.key !== key) i.setData('covers', { key, is: covers(this.pane(i), this.pane(room)) });
+      if ((i.getData('covers') as { is: boolean }).is) return true;
+    }
+    return false;
+  }
+  private pane(i: Image): Pane { return { x: i.x - i.width * i.originX, y: i.y - i.height * i.originY, w: i.width, h: i.height, solid: (x, y) => !!this.textures.getPixelAlpha(Math.floor(x), Math.floor(y), i.texture.key) }; }
   private hides(i: Image, who: Image): boolean {
     const x = Math.round(who.x - i.x + i.width * i.originX), y = Math.round(who.y - i.y + i.height * i.originY);
     if (x < -14 || y < 0 || x > i.width + 14 || y - 60 > i.height) return false;
@@ -522,7 +583,7 @@ export class TownScene extends Phaser.Scene {
     }
     document.body.dataset.fires = String(this.fires.filter(f => f.flame.visible).length);
   }
-  private noteRooms(): void { document.body.dataset.rooms = [...this.opened.keys()].map(k => k.replace('building-', '')).join(' '); }
+  private noteRooms(): void { document.body.dataset.looks = [...this.opened.values()].map(o => o.image.texture.key).join(' '); document.body.dataset.rooms = [...this.opened.keys()].map(k => k.replace('building-', '')).join(' '); }
 
   /** Takes the roof off wherever there is something to see: work close by, or whoever is being followed. */
   private openRooms(now: number, still: boolean): void {
@@ -547,7 +608,7 @@ export class TownScene extends Phaser.Scene {
     for (const [id, o] of this.opened) {
       const who = (inside.get(id) ?? []).sort((a, b) => (a.view!.id < b.view!.id ? -1 : 1)), made = who.find(m => m.inside!.making)?.inside?.making;
       const lit = made ? evening * 0.8 : evening * 0.22, tint = part(16, lit) | part(8, lit) | part(0, lit), busy = !!made && !still;
-      o.image.setTint(tint).setTexture(o.of.within!(evening > 0.5).name);
+      const look = o.of.within!(evening > 0.5).name; o.image.setTint(tint); if (o.image.texture.key !== look) { o.image.setTexture(look); this.noteRooms(); }
       // Makers stand at their work, guests keep to the table.
       // Whoever has no work here takes the seat, or a place to stand, and keeps it.
       const idle = who.filter(m => !m.inside!.making && m.view!.status === 'awake'), sit = o.room.sit;
@@ -572,7 +633,7 @@ export class TownScene extends Phaser.Scene {
     const put = (p: readonly [number, number], pic: string, up: number): Image => this.add.image(x + p[0], y + p[1], pic).setDepth(d + up);
     const o: Open = { of, x, y, room, until: now + LINGER, places: new Map(), image: this.add.image(x, y, name).setOrigin(0).setDepth(d), steam: [], stock: room.stock.map(p => put(p, this.pics.good(''), 0.003).setOrigin(0.5, 16 / 18).setVisible(false)), ware: put(room.work, this.pics.wares('', 0), 0.01) };
     if (room.stone) o.stone = put(room.stone, this.pics.millstone(0), 0.005).setOrigin(0.5, 13 / 28);
-    if (room.fire) { o.fire = put(room.fire, this.pics.flames(0), 0.006).setOrigin(0.5, 1); o.glow = put(room.fire, this.pics.glow(), 0).setDepth(DEPTH.glow).setBlendMode(Phaser.BlendModes.ADD).setScale(0.7); }
+    if (room.fire && !of.cold) { o.fire = put(room.fire, this.pics.flames(0), 0.006).setOrigin(0.5, 1); o.glow = put(room.fire, this.pics.glow(), 0).setDepth(DEPTH.glow).setBlendMode(Phaser.BlendModes.ADD).setScale(0.7); }
     if (room.steam) for (let n = 0; n < 4; n++) o.steam.push(put(room.steam, this.pics.puff(), 0.008));
     this.opened.set(id, o); this.noteRooms();
     i.setVisible(false); for (const p of of.parts) if (!p.getData('stays')) (p as Image).setVisible(false);
@@ -596,14 +657,25 @@ export class TownScene extends Phaser.Scene {
   }
   /** People close together would hide each other's names. */
   private clearNames(time: number, zoom: number, ease: number): void {
+    for (const l of this.signs) l.setScale(1 / zoom);
+    for (const l of this.outlines) l.setVisible(!this.close);
     const shown = [...this.movers].flatMap(([id, m]) => (m.label?.visible ? [{ id, m, l: m.label }] : []));
-    const up = stackNames(shown.map(({ id, m, l }) => ({ id, x: l.x, y: l.y + (m.lift ?? 0), w: l.displayWidth + 2 / zoom, h: l.displayHeight + (m.feather ? 26 : 2) / zoom, walks: time < m.start + m.ms + 400 })));
+    // Whoever walks by is soon gone: a name does not make way for them.
+    const faces = shown.length === 0 ? [] : [...this.movers].flatMap(([id, m]) => (m.view?.status === 'awake' && m.sprite.visible && time >= m.start + m.ms + 400 ? [{ id, x: m.sprite.x, y: m.sprite.y - (FOOT.y - CHIN), w: FACE.w, h: FACE.h }] : []));
+    const up = stackNames(shown.map(({ id, m, l }) => ({ id, x: l.x, y: l.y + (m.lift ?? 0), w: l.displayWidth + 2 / zoom, h: l.displayHeight + (m.feather ? 26 : 2) / zoom, walks: time < m.start + m.ms + 400 })), faces, FURTHEST / zoom);
     for (const { id, m, l } of shown) {
       const was = m.lift ?? 0, want = up.get(id)!;
       // Up at once, so that it is never over the other. Down again gently.
       const now = want > was || was - want < 0.5 ? want : was + (want - was) * ease;
       m.lift = now; l.y += was - now; if (m.feather) m.feather.y += was - now;
     }
+    // The names of the grounds make way for the names of people.
+    // A name whose corner is in sight is not cut off by the edge of the picture.
+    const sight = this.cameras.main.worldView, high = (l: Phaser.GameObjects.Text): number => { const y = l.getData('y') as number; return y > sight.bottom ? y : Math.min(y, sight.bottom - l.displayHeight - 4 / zoom); };
+    const apart = stackNames(this.signs.map(l => ({ id: l.name, x: l.x + l.displayWidth * (0.5 - l.originX), y: high(l) + l.displayHeight, w: l.displayWidth + 2 / zoom, h: l.displayHeight + 2 / zoom })), shown.map(({ id, l }) => ({ id: `name ${id}`, x: l.x, y: l.y, w: l.displayWidth, h: l.displayHeight })), FURTHEST / zoom);
+    for (const l of this.signs) l.setY(high(l) - (apart.get(l.name) ?? 0));
+    const told = JSON.stringify(this.signs.map(l => ({ of: l.name, x: Math.round((l.x - l.displayWidth * l.originX - sight.x) * zoom), y: Math.round((l.y - sight.y) * zoom), w: Math.round(l.displayWidth * zoom), h: Math.round(l.displayHeight * zoom) })));
+    if (told !== document.body.dataset.signs) document.body.dataset.signs = told;
   }
   private drawMover(m: Mover, now: number, zoom: number): void {
     const k = Math.min(1, (now - m.start) / m.ms), v = m.view;
@@ -624,8 +696,9 @@ export class TownScene extends Phaser.Scene {
     // A new angle at every stop, and now and then while standing about. Sleepers and workers keep theirs.
     const turn = doing === 'rest' && v.status === 'awake' ? Math.floor((now + m.seed % TURN_MS) / TURN_MS) : 0, to = m.gaze && now < m.gaze.until ? this.movers.get(m.gaze.id) : undefined;
     const seat = room && v.status === 'awake' && (pose.kind === 'still' || pose.kind === 'blink') ? m.sprite.getData('sit') as boolean | null : null;
-    const { view, flip } = typeof seat === 'boolean' ? { view: 'front' as const, flip: seat } : room ? { view: 'side' as const, flip: m.sprite.getData('left') as boolean } : to && doing === 'rest' && v.status === 'awake' && (to.at.x !== m.at.x || to.at.y !== m.at.y) ? toward((to.at.x - m.at.x) * TW, (to.at.y - m.at.y) * TH) : turned(v.facing, doing, hash(m.to.x * 2 + m.seed % 9973, m.to.y * 2, turn)), abed = !!room?.room.bed && v.status === 'asleep';
-    m.sprite.setTexture(this.pics.person(v, abed ? 'down' : view, abed ? { kind: 'bed' } : typeof seat === 'boolean' ? { kind: pose.kind as 'still' | 'blink', sit: true } : pose)).setFlipX(flip && !abed)
+    const low = !m.inside && doing === 'rest' && sitsDown(v, now - m.start - m.ms, this.weather);
+    const { view, flip } = low ? { view: 'front' as const, flip: hash(m.to.x, m.to.y, m.seed % 9973) < 0.5 } : typeof seat === 'boolean' ? { view: 'front' as const, flip: seat } : room ? { view: 'side' as const, flip: m.sprite.getData('left') as boolean } : to && doing === 'rest' && v.status === 'awake' && (to.at.x !== m.at.x || to.at.y !== m.at.y) ? toward((to.at.x - m.at.x) * TW, (to.at.y - m.at.y) * TH) : turned(v.facing, doing, hash(m.to.x * 2 + m.seed % 9973, m.to.y * 2, turn)), abed = !!room?.room.bed && v.status === 'asleep';
+    m.sprite.setTexture(this.pics.person(v, abed ? 'down' : view, abed ? { kind: 'bed' } : low ? { kind: pose.kind as 'still' | 'blink', sit: 'ground' } : typeof seat === 'boolean' ? { kind: pose.kind as 'still' | 'blink', sit: true } : pose)).setFlipX(flip && !abed)
       .setAlpha(v.status === 'awake' ? 1 : 0.9);
     // At home they are out of sight. Out of doors they lie on the ground.
     const inside = !!m.inside && !room, lying = v.status !== 'awake' && !m.inside, own = blow?.red ? 0xff7a6a : v.status === 'collapsed' ? 0x8888aa : v.ill ? 0xd2ecc4 : 0xffffff;
@@ -658,7 +731,7 @@ export class TownScene extends Phaser.Scene {
     const text = v.status === 'asleep' ? `${v.name} z z` : v.name;
     if (m.label.text !== text) m.label.setText(text);
     // Names stay the same size on screen at any zoom.
-    m.label.setPosition(lx, ly - 72 - (m.lift ?? 0)).setScale(1 / zoom).setVisible(!(inside && v.status === 'awake') && (this.close || v.id === this.followed));
+    m.label.setPosition(lx, ly - 72 + (low ? LOW * 1.5 : 0) - (m.lift ?? 0)).setScale(1 / zoom).setVisible(!(inside && v.status === 'awake') && (this.close || v.id === this.followed));
   }
 
   private pose(v: CharacterView, moving: boolean, t: number, making?: CharacterView['making']): Pose {
@@ -667,7 +740,7 @@ export class TownScene extends Phaser.Scene {
     if (making ?? v.making) { const tool = own(CRAFTS, (making ?? v.making)!.item) ?? 'hands'; return { kind: 'work', tool, frame: Math.floor(t / (tool === 'hammer' ? 190 : 320)) % 4 }; }
     const [verb, what] = v.doing.split(' ');
     if (verb === 'hunting') return { kind: 'work', tool: 'spear', frame: Math.floor(t / 230) % 4 };
-    if (['gathering', 'making', 'repairing', 'building', 'working'].includes(verb)) {
+    if (['gathering', 'making', 'repairing', 'building', 'working', 'laying'].includes(verb)) {
       const tool = verb === 'gathering' || verb === 'making' ? TOOLS[what] ?? 'hands' : 'hammer';
       return { kind: 'work', tool, frame: Math.floor(t / (tool === 'rod' ? 900 : 210)) % 4 };
     }

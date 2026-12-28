@@ -1,4 +1,4 @@
-import { own, type Id, type WorldEvent, type WorldState } from '@metaville/shared';
+import { AREA_NAMES, type AreaUse, own, type Id, type WorldEvent, type WorldState } from '@metaville/shared';
 import { quoted } from './observe';
 
 const TALK = 8;
@@ -7,6 +7,7 @@ const WEATHER: Record<string, string> = { clear: 'The sky cleared.', rain: 'It b
 const TOTALS: Record<string, string> = { item_gathered: 'Gathered', item_crafted: 'Made', item_eaten: 'Eaten', item_sold: 'Sold', town_bought: 'Bought by the town', offer_expired: 'Offered without a buyer' };
 
 /** What happened in town, in words, for the world mind. */
+const areaName = (use: unknown): string => AREA_NAMES[use as AreaUse] ?? 'something';
 export function townNews(s: WorldState, events: WorldEvent[]): string[] {
   const who = (id: Id | undefined): string => quoted(own(s.characters, id)?.name ?? 'someone', 30), out: string[] = [], talk: string[] = [], totals = new Map<string, Map<string, number>>();
   for (const e of events) {
@@ -25,8 +26,16 @@ export function townNews(s: WorldState, events: WorldEvent[]): string[] {
       case 'office_closed': out.push(`There is no ${quoted(String(d.office), 40)} any more.`); break;
       case 'nobody_chosen': out.push(`Nobody was put forward as ${quoted(String(d.office), 40)}.`); break;
       case 'elected': out.push(`${who(e.actorId)} was chosen as ${quoted(String(d.office), 40)}${d.votes ? ` with ${d.votes} ${d.votes === 1 ? 'vote' : 'votes'}` : ' by lot'}.`); break;
-      case 'petitioned': if (d.office && !d.hidden) out.push(`${who(e.actorId)} wants ${quoted(String(d.title), 80)}: "${quoted(String(d.text), 120)}"`); break;
+      case 'area_marked': out.push(`${who(e.actorId)} set ground aside for ${areaName(d.use)}, because ${quoted(String(d.why), 120)}.`); break;
+      case 'area_lifted': out.push(`The ground for ${areaName(d.use)} is free again: ${d.by === 'many' ? 'more than half of the town was against it' : 'whoever plans the town thought better of it'}.`); break;
+      case 'road_begun': out.push(`${who(e.actorId)} is having ${d.to === 'market' ? 'the ground round the market paved' : `a road laid from the market towards the ${d.to}`}, because ${quoted(String(d.why), 120)}.`); break;
+      case 'road_finished': out.push(d.to === 'market' ? 'The ground round the market is paved.' : `The road towards the ${d.to} is finished.`); break;
+      case 'road_stopped': out.push('No more is laid of the road.'); break;
+      case 'plan_ended': out.push('No ground is set aside any more.'); break;
+      case 'petitioned': if (d.area && !d.hidden) out.push(`${who(e.actorId)} speaks ${d.stance} ${quoted(String(d.title), 80)}: "${quoted(String(d.text), 120)}"`); if (d.office && !d.hidden) out.push(`${who(e.actorId)} wants ${quoted(String(d.title), 80)}: "${quoted(String(d.text), 120)}"`); break;
       case 'site_marked': out.push(`${who(e.actorId)} began a ${d.kind}${d.office ? ` for everyone, as ${quoted(String(d.office), 40)}` : ''}${d.why ? `, because ${quoted(String(d.why), 120)}` : ''}.`); break;
+      case 'new_trade': out.push(`${who(e.actorId)} was a ${quoted(String(e.data.from), 30)} and is a ${quoted(String(e.data.to), 30)} from today.`); break;
+      case 'place_sold': out.push(`${who(e.actorId)} sold a ${d.kind} they no longer used to ${who(e.targetId)}, for ${d.coins} coins.`); break;
       case 'learned_building': out.push(`${who(e.actorId)} learned to build from ${who(e.targetId)}.`); break;
       case 'building_built': out.push(`${who(e.actorId)} built a ${d.kind}.`); break;
       case 'befriended': out.push(`${who(e.actorId)} made friends with a ${d.species}.`); break;

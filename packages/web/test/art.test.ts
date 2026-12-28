@@ -4,7 +4,7 @@ import { building } from '../src/art/buildings';
 import { CHUNK, Land, waterSheet } from '../src/art/ground';
 import { creature } from '../src/art/nature';
 import { decorate } from '../src/decor';
-import { eaten, FOOT, outfit, person, type Pose, type View } from '../src/art/people';
+import { eaten, FOOT, outfit, person, type Pose, type View, sitsDown } from '../src/art/people';
 import { rgb, tones, type Sprite } from '../src/art/pixels';
 
 const painted = (s: Sprite): number => { let n = 0; for (let k = 3; k < s.d.length; k += 4) if (s.d[k]) n++; return n; };
@@ -91,4 +91,13 @@ test('whoever sits is lower than whoever stands, with their feet on the same flo
       const a = rows(person(o, view, up)), b = rows(person(o, view, down)); expect(b[0] - a[0]).toBeGreaterThanOrEqual(6); expect(Math.abs(b[1] - a[1])).toBeLessThanOrEqual(6);
     }
   }
+});
+test('whoever rests out of doors sits down on the grass once they have stopped, but not in the wet, nor whom a person is playing', () => {
+  const who = { status: 'awake', driver: 'ai', doing: 'resting' } as const, long = 5000;
+  expect(sitsDown(who, long, 'clear')).toBe(true); expect(sitsDown({ ...who, doing: "resting outside Mira's home" }, long, 'clear')).toBe(true);
+  expect(sitsDown(who, 300, 'clear')).toBe(false); for (const w of ['rain', 'storm', 'snow']) expect(sitsDown(who, long, w)).toBe(false);
+  expect(sitsDown({ ...who, driver: 'human' }, long, 'clear')).toBe(false); expect(sitsDown({ ...who, status: 'asleep' }, long, 'clear')).toBe(false);
+  for (const doing of ['walking', 'thinking', 'standing with Oren', 'watching the water', 'gathering wood']) expect(sitsDown({ ...who, doing }, long, 'clear')).toBe(false);
+  const o = outfit({ id: 'c1', name: 'Mira', job: 'cook', look, pos: { x: 0, y: 0 }, facing: 'down', status: 'awake', driver: 'routine', thought: '', doing: 'resting' } as never), top = (s: Sprite): number => s.d.findIndex((x, i) => i % 4 === 3 && x > 0) / 4 / s.w | 0;
+  expect(top(person(o, 'front', { kind: 'still', sit: 'ground' }))).toBeGreaterThan(top(person(o, 'front', { kind: 'still', sit: true })));
 });

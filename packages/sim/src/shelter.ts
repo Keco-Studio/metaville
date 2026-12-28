@@ -1,6 +1,8 @@
-import { hourOf, own, type Action, type Building, type Character, type Disaster, type Pos, type WorldState } from '@metaville/shared';
+import { TICKS_PER_HOUR, hourOf, own, type Action, type Building, type Character, type Disaster, type Offer, type Pos, type WorldState } from '@metaville/shared';
 import { usable } from './kinds';
-import { distance, footprint, isWalkable } from './path';
+import { mayChat, type Talk } from './costs';
+import { isNewLand } from './needs';
+import { distance, footprint, isWalkable, tile } from './path';
 import { int, pick } from './rng';
 
 export const isWet = (s: WorldState): boolean => ['rain', 'storm', 'snow'].includes(s.weather.kind);
@@ -43,27 +45,42 @@ const OF_WEATHER: Record<WorldState['weather']['kind'], string> = {
 const OF_SEASON: Record<WorldState['season'], string> = {
   spring: 'Everything is in bloom again.', summer: 'These summer evenings are the best.', autumn: 'Have you seen the colours in the woods?', winter: 'A warm fire is the best thing in winter.',
 };
+/** What is said otherwise before the evening. */
+const BY_DAY: Record<string, string> = { clear: 'It is a fine day.', summer: 'I like these long summer days.' };
 const ASKING = 'How are things with you';
+/** Two people who have just had a word need not have the same one again. */
+const LATELY = 2 * TICKS_PER_HOUR;
+export const spokenLately = (s: WorldState, a: Character, b: Character): boolean => s.tick - (own(a.spoke, b.id) ?? -LATELY) < LATELY;
+/** Something to say in passing, if they may say it for nothing. */
+const small = (s: WorldState, ch: Character, a: Talk): Talk | null => (mayChat(s, ch, a) ? { ...a, small: true } : null);
 /** Whoever is asked that at the inn, and lives by habit, turns round and says how it is. */
 export function answer(s: WorldState, by: Character, asked: Character, text: string): void {
-  if (by.driver !== 'routine' || asked.driver !== 'routine' || !text.startsWith(ASKING) || asked.current?.action.type !== 'wait' || shelterOf(s, asked)?.kind !== 'inn') return;
+  if (asked.driver !== 'routine' || !text.startsWith(ASKING) || asked.current?.action.type !== 'wait' || (shelterOf(s, asked)?.kind !== 'inn' && !isNewLand(s))) return;
   const how = asked.hurtUntil !== undefined ? 'Not so well. I have a wound that will not close.' : asked.illUntil !== undefined ? 'I have been better. It is this cold.' : asked.needs.fed < 40 ? 'I could do with a meal, to be honest.'
     : asked.coins < 10 ? 'I have hardly a coin left, to be honest.' : asked.needs.energy < 40 ? 'Tired, but well.' : asked.coins >= 150 ? 'Very well. I cannot complain about business.' : 'Well enough, thank you.';
-  asked.current = null; asked.plan.unshift({ type: 'talk', targetId: by.id, text: how });
+  const reply = small(s, asked, { type: 'talk', targetId: by.id, text: how }); if (!reply) return;
+  asked.current = null; asked.plan.unshift(reply);
 }
 const OF_WORK: Record<string, string> = {
   farmer: 'I have been thinking about the fields.', miller: 'I still hear the millstones turning.', baker: 'The oven will want lighting early again.', fisher: 'You need patience for fish, I always say.',
   woodcutter: 'My arms know every tree in that forest.', miner: 'It is good to see the sky after the mine.', carpenter: 'I look at every table and see how it was made.', cook: 'A good soup cannot be hurried.',
   healer: 'I would rather see people here than in my sickbed.', forager: 'You would not believe what grows out there.', hunter: 'You have to be quiet out there, with the beasts.',
 };
-const MANY: Record<string, string> = { plank: 'planks', tool: 'tools', meal: 'hot meals' };
+/** Where some of them have to stand before anybody can say so. */
+const WORKS_AT: Record<string, string> = { miller: 'mill', baker: 'bakery', healer: 'healer' };
+const MANY: Record<string, string> = { plank: 'planks', tool: 'tools', meal: 'hot meals', pie: 'pies' };
 const COMING: Record<Disaster['kind'], string> = { blight: 'A blight', flood: 'A flood', wildfire: 'A wildfire', quake: 'An earthquake' };
+const SELLING = 'I am selling ';
+const selling = (s: WorldState, o: Offer): string => `${SELLING}${own(MANY, o.item) ?? (own(s.rules.items, o.item)?.name ?? o.item).toLowerCase()} at the market, ${o.unitPrice} coin${o.unitPrice === 1 ? '' : 's'} apiece.`;
+const greeting = (s: WorldState, other: Character): string => `Good ${hourOf(s.tick) >= 5 && !isEvening(s) && hourOf(s.tick) < 21 ? 'day' : 'evening'}, ${other.name}.`;
+/** What they were going to say, or only a greeting if what they wanted to sell is gone by now. */
+export const stillSo = (s: WorldState, ch: Character, other: Character, text: string): string => (text.startsWith(SELLING) && !Object.values(s.offers).some(o => o.by === ch.id && o.side === 'sell' && o.expiresTick > s.tick && selling(s, o) === text) ? greeting(s, other) : text);
 /** What there is to tell besides: what they sell, who is unwell, how their house is, what is on its way. */
 function tidings(s: WorldState, ch: Character, other: Character): string[] {
-  const out: string[] = [], work = own(OF_WORK, ch.job), home = own(s.buildings, ch.homeId);
+  const out: string[] = [], at = own(WORKS_AT, ch.job), work = !at || Object.values(s.buildings).some(b => b.kind === at && usable(s, b)) ? own(OF_WORK, ch.job) : undefined, home = own(s.buildings, ch.homeId);
   if (work) out.push(work);
   const sells = Object.values(s.offers).find(o => o.by === ch.id && o.side === 'sell');
-  if (sells) out.push(`I am selling ${own(MANY, sells.item) ?? (own(s.rules.items, sells.item)?.name ?? sells.item).toLowerCase()} at the market, ${sells.unitPrice} coin${sells.unitPrice === 1 ? '' : 's'} apiece.`);
+  if (sells) out.push(selling(s, sells));
   const unwell = Object.values(s.characters).find(c => c.id !== ch.id && c.id !== other.id && (c.hurtUntil !== undefined || c.illUntil !== undefined));
   if (unwell) out.push(`Poor ${unwell.name} has ${unwell.hurtUntil !== undefined ? 'a wound to heal' : 'a cold'}, I hear.`);
   if (home && home.ownerId === ch.id && home.condition < 50) out.push('The roof at home wants mending.');
@@ -74,8 +91,16 @@ function tidings(s: WorldState, ch: Character, other: Character): string[] {
 }
 /** A few words between two people who live by habit. Only what is so. */
 function smallTalk(s: WorldState, ch: Character, other: Character): string {
-  const felt = [ch.hurtUntil !== undefined && 'That wound of mine still hurts.', ch.illUntil !== undefined && 'I cannot shake off this cold.', ch.needs.energy < 40 && 'I am tired tonight.', ch.coins < 10 && 'I am short of coins again.'].filter(x => x !== false);
-  return pick(s.rng, [`Good ${isEvening(s) ? 'evening' : 'day'}, ${other.name}.`, OF_WEATHER[s.weather.kind], OF_SEASON[s.season], `${ASKING}, ${other.name}?`, ...felt, ...tidings(s, ch, other)]);
+  const late = isEvening(s), felt = [ch.hurtUntil !== undefined && 'That wound of mine still hurts.', ch.illUntil !== undefined && 'I cannot shake off this cold.', ch.needs.energy < 40 && (late ? 'I am tired tonight.' : 'I am tired today.'), ch.coins < 10 && 'I am short of coins again.'].filter(x => x !== false);
+  return pick(s.rng, [greeting(s, other), (own(late || isWet(s) ? {} : BY_DAY, s.weather.kind) ?? OF_WEATHER[s.weather.kind]), (own(late ? {} : BY_DAY, s.season) ?? OF_SEASON[s.season]), ...(isNewLand(s) && spokenLately(s, ch, other) ? [] : [`${ASKING}, ${other.name}?`]), ...felt, ...tidings(s, ch, other)]);
+}
+
+/** By day: a word to whoever stands beside them with nothing to do either. Not every time, or nobody would ever be done. */
+export function greet(s: WorldState, ch: Character): Action | null {
+  const h = hourOf(s.tick); if (h < 5 || h >= 21) return null;
+  const idle = Object.values(s.characters).filter(c => c.id !== ch.id && !spokenLately(s, ch, c) && c.driver === 'routine' && c.status === 'awake' && c.current?.phase === 'doing' && c.current.action.type === 'wait' && distance(ch.pos, tile(c.pos)) <= 2);
+  if (idle.length === 0 || int(s.rng, 1, 2) > 1) return null;
+  const other = pick(s.rng, idle); return small(s, ch, { type: 'talk', targetId: other.id, text: smallTalk(s, ch, other) });
 }
 
 /** The building someone is resting, thinking or having a bite in: until the rain or snow is over, or of an evening at the inn. */
@@ -90,7 +115,7 @@ function sit(s: WorldState, ch: Character, here: Building, wait: Action): Action
   const company = Object.values(s.characters).filter(c => c.id !== ch.id && c.driver !== 'ai' && shelterOf(s, c) === here && c.current?.action.type !== 'talk');
   if (company.length === 0 || int(s.rng, 1, 3) > 1) return [wait];
   const other = pick(s.rng, company);
-  return [{ type: 'talk', targetId: other.id, text: smallTalk(s, ch, other) }, wait];
+  const word = small(s, ch, { type: 'talk', targetId: other.id, text: smallTalk(s, ch, other) }); return word ? [word, wait] : [wait];
 }
 
 /** Habit: with nothing to do in wet weather, go in, and look out again after a while. */

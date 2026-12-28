@@ -1,9 +1,10 @@
-import { TICKS_PER_DAY, TICKS_PER_HOUR, own, type Character, type Creature, type Id, type Pos, type WorldEvent, type WorldState } from '@metaville/shared';
+import { TICKS_PER_DAY, TICKS_PER_HOUR, own, type Action, type Character, type Creature, type Id, type Pos, type WorldEvent, type WorldState } from '@metaville/shared';
 import { clampNeed, note } from './effects';
 import { RULE_WORK, type RuleContext } from './expr';
 import { countItem, createItem, newId, wearTool } from './inventory';
-import { holderOf, type ActionKind } from './kinds';
-import { distance, footprint, isWalkable, tile, type Rect } from './path';
+import { AVOID_TICKS, avoidKey, holderOf, type ActionKind } from './kinds';
+import { isNewLand } from './needs';
+import { distance, footprint, isWalkable, pathTo, tile, type Rect } from './path';
 import { next, pick } from './rng';
 import { HANDY, learn } from './trades';
 
@@ -15,24 +16,59 @@ const PROWL_EVERY = 250, STRIKES_WITHIN = 2, STRIKE_CHANCE = 0.5, STALKS_WITHIN 
 const CALM = 2 * TICKS_PER_HOUR;
 /** Beasts come no nearer to a building than this. */
 const SHY = 4;
-/** A wound never takes more than down to this, so no beast alone can lay anyone low. */
+/** A beast that comes on somebody never takes more than down to this. Whoever goes after one has no such luck: at fifteen a hunter could be wounded for ever at no cost. */
 const WOUND_LEAVES = 15, WOUND_DAYS = 2;
 /** How many of a kind the wild holds. Those hunted come back a few a day. */
 const HOLDS = 6;
-const HUNT_WEAR = 2, CATCH = 3;
+const HUNT_WEAR = 2;
+/** What one beast gives. */
+export const CATCH = 3;
 /** How far apart hunter and beast stand. */
 export const SPEAR = 2;
 /** A beast turns to face a hunter who has come this near, and stands its ground. */
 const AT_BAY = 6;
 
 export const fierceness = (s: WorldState, a: Creature): number => own(s.rules.species, a.species)?.fierce ?? 0;
-export const nearHouses = (s: WorldState, p: Pos): boolean => Object.values(s.buildings).some(b => distance(p, footprint(s.rules, b)) <= SHY);
+/** Asked for every beast and everybody about, over and over, so it makes nothing that has to be thrown away. */
+export function nearHouses(s: WorldState, p: Pos): boolean {
+  for (const id in s.buildings) {
+    const b = s.buildings[id]!, z = b.size ?? own(s.rules.buildings, b.kind), dx = p.x - b.pos.x, dy = p.y - b.pos.y;
+    if (Math.max(-dx, 0, dx - (z?.w ?? 1) + 1) + Math.max(-dy, 0, dy - (z?.h ?? 1) + 1) <= SHY) return true;
+  }
+  return false;
+}
+
+/** Beasts creep nearer while somebody walks by, so they are passed at more than a leap. */
+const BERTH = STRIKES_WITHIN + 2, WAYS_OUT = 48, STEPS = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
+/** Where to go to be out of reach of beasts: the way there that passes the fewest of them, and of those the shortest. Null where they already are safe, or can reach none. */
+export function refuge(s: WorldState, from: Pos): Pos | null {
+  if (nearHouses(s, from)) return null;
+  const beasts = Object.values(s.creatures).filter(a => a.ownerId === null && fierceness(s, a) > 0), off = (p: Pos): number => beasts.reduce((n, a) => Math.min(n, Math.abs(a.pos.x - p.x) + Math.abs(a.pos.y - p.y)), Infinity);
+  /** What a step there is worth in others: where it could strike at once, a very long way round. */
+  const toll = (p: Pos): number => { const d = off(p); return d <= STRIKES_WITHIN ? 1000 : d <= BERTH ? 10 : 1; };
+  /** The first safe spots that can be reached, the nearest first. */
+  const edge = (wary: boolean): Pos[] => {
+    const seen = new Set([from.y * s.width + from.x]), next = [from], out: Pos[] = [];
+    for (let i = 0; i < next.length && out.length < WAYS_OUT; i++) for (const [dx, dy] of STEPS) {
+      const q = { x: next[i]!.x + dx, y: next[i]!.y + dy }, k = q.y * s.width + q.x; if (seen.has(k) || !isWalkable(s, q)) continue;
+      seen.add(k); if (nearHouses(s, q)) out.push(q); else if (!wary || off(q) > STRIKES_WITHIN) next.push(q);
+    }
+    return out;
+  };
+  let best: Pos | null = null, least = Infinity;
+  for (const p of [...edge(false), ...edge(true)]) {
+    // By the way they will really walk, up to where nothing can follow.
+    const way = pathTo(s, from, tile(p), 0); if (!way) continue;
+    const open = way.slice(0, way.findIndex(q => nearHouses(s, q))), cost = open.reduce((n, q) => n + toll(q), 0); if (cost < least) { best = p; least = cost; }
+  }
+  return best;
+}
 
 /** Closer than this to a beast, work is asking for a wound. */
 const WARY = 6;
 /** A beast beside a place, if there is one. */
-export const beastBy = (s: WorldState, p: Pos): Creature | undefined => {
-  for (const id in s.creatures) { const a = s.creatures[id]!; if (a.ownerId === null && Math.abs(a.pos.x - p.x) + Math.abs(a.pos.y - p.y) <= WARY && fierceness(s, a) > 0) return a; }
+export const beastBy = (s: WorldState, p: Pos, within = WARY): Creature | undefined => {
+  for (const id in s.creatures) { const a = s.creatures[id]!; if (a.ownerId === null && Math.abs(a.pos.x - p.x) + Math.abs(a.pos.y - p.y) <= within && fierceness(s, a) > 0) return a; }
   return undefined;
 };
 
@@ -53,7 +89,27 @@ export const atBay = (s: WorldState): Id[] => Object.values(s.characters).flatMa
   return a && distance(c.pos, tile(a.pos)) <= AT_BAY ? [a.id] : [];
 });
 
+/** From this near a beast is seen by whoever is at work or resting, though not every time they might have looked up. */
+const HAUNT = 20, HAUNTED = TICKS_PER_HOUR, LOOK_EVERY = 50, SEEN_WITHIN = 6, LOOKS_UP = 0.6;
+/** Who sees a beast come leaves off and goes to where it does not follow. Hunters after one stand their ground, and whoever is played by a person decides alone. */
+function lookUp(s: WorldState, events: WorldEvent[]): void {
+  if (s.tick % LOOK_EVERY !== 0 || !isNewLand(s) || !s.rules.actions.move.enabled) return;
+  for (const c of Object.values(s.characters)) {
+    const at = c.current; if (c.driver === 'human' || c.status !== 'awake' || c.lodged || c.hurtUntil !== undefined || at?.phase === 'walking' || at?.action.type === 'hunt') continue;
+    let by: Creature | undefined, near = SEEN_WITHIN + 1;
+    for (const id in s.creatures) { const a = s.creatures[id]!, d = Math.abs(a.pos.x - c.pos.x) + Math.abs(a.pos.y - c.pos.y); if (d < near && a.ownerId === null && (a.calmUntil ?? 0) <= s.tick && fierceness(s, a) > 0) { by = a; near = d; } }
+    if (!by || nearHouses(s, c.pos) || next(s.rng) >= LOOKS_UP) continue;
+    const to = refuge(s, c.pos); if (!to) continue;
+    // Not straight back to the same place: the beast would only come along again.
+    if (at) c.avoid[avoidKey(at.action)] = s.tick + AVOID_TICKS;
+    for (const id in s.nodes) if (Math.abs(s.nodes[id]!.pos.x - by.pos.x) + Math.abs(s.nodes[id]!.pos.y - by.pos.y) <= HAUNT) c.avoid[`gather ${id}`] = s.tick + HAUNTED;
+    c.current = null; c.plan = [{ type: 'move', to }];
+    note({ state: s, events, actorId: c.id, args: {}, work: { left: RULE_WORK }, depth: 0 }, 'backed_off', { by: by.species });
+  }
+}
+
 export function runBeasts(s: WorldState, events: WorldEvent[]): void {
+  lookUp(s, events);
   if (s.tick % PROWL_EVERY !== 0) return;
   const hunted = new Set(Object.values(s.characters).map(c => (c.current?.phase === 'doing' && c.current.action.type === 'hunt' ? c.current.action.targetId : null)));
   for (const a of Object.values(s.creatures)) {
@@ -66,9 +122,20 @@ export function runBeasts(s: WorldState, events: WorldEvent[]): void {
 }
 
 function wound(c: RuleContext, ch: Character, a: Creature, hunting: boolean): void {
-  ch.needs.health = Math.max(Math.min(ch.needs.health, WOUND_LEAVES), clampNeed(ch.needs.health - fierceness(c.state, a)));
+  const left = clampNeed(ch.needs.health - fierceness(c.state, a)); ch.needs.health = hunting ? left : Math.max(Math.min(ch.needs.health, WOUND_LEAVES), left);
   ch.hurtUntil = c.state.tick + WOUND_DAYS * TICKS_PER_DAY;
   note(c, 'wounded', { by: a.species, hunting: hunting ? 1 : 0 });
+  // Struck on the way to another beast they turn back, if the next wound could lay them low. Whoever is played by a person decides that alone.
+  if (ch.driver !== 'human' && huntsForLife(c.state, ch)) dropHunt(ch, hunting);
+}
+const LEADS_THERE = new Set<Action['type']>(['move', 'wait', 'hunt']);
+/** Gives up the first hunt still to come, with what was to follow it and the way or the wait that led only to it. What they do before that goes on. */
+function dropHunt(ch: Character, fighting: boolean): void {
+  // A fight that has just been fought is over by itself.
+  const all = ch.current && !fighting ? [ch.current.action, ...ch.plan] : [...ch.plan]; let n = all.findIndex(a => a.type === 'hunt'); if (n < 0) return;
+  while (n > 0 && LEADS_THERE.has(all[n - 1]!.type)) n--;
+  if (ch.current && !fighting) { if (n === 0) ch.current = null; else n--; }
+  ch.plan.length = n;
 }
 
 /** Each dawn one more of every kind that has grown scarce, and two where few are left. One hunter emptied the woods in a morning and had no living the day after. */
@@ -91,6 +158,9 @@ export function release(s: WorldState, species: string): Id | null {
   s.creatures[id] = { id, species, pos: pick(s.rng, open), ownerId: null };
   return id;
 }
+
+/** Whether one more wound from a hunt could lay them low. */
+export const huntsForLife = (s: WorldState, ch: Character): boolean => ch.needs.health <= Math.max(0, ...Object.values(s.rules.species).map(k => k.fierce ?? 0));
 
 const practice = (ch: Character): number => own(ch.skills, 'hunting') ?? 0;
 

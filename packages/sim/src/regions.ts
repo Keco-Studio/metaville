@@ -1,6 +1,6 @@
 import { own, type Pos, type Region, type Terrain, type WorldState } from '@metaville/shared';
 import { newId } from './inventory';
-import { flood, footprint, isWalkable } from './path';
+import { flood, footprint, isWalkable, paved } from './path';
 import { int } from './rng';
 import { beside } from './upkeep';
 import { area, chance, spread } from './worldgen';
@@ -82,7 +82,7 @@ export function place(s: WorldState, what: { node: string } | { species: string 
     const t = at(p)!;
     // Fishing spots are in the water, within reach of the shore.
     if (t === 'water') return ground.has(t) && !taken.has(key(p)) && NEXT_TO.some(d => near[key(beyond(p, d))] === 1);
-    if (near[key(p)] !== 1 || taken.has(key(p)) || !isWalkable(s, p)) return false;
+    if (near[key(p)] !== 1 || taken.has(key(p)) || !isWalkable(s, p) || paved(s)?.[key(p)]) return false;
     if (!plant) return t === habitat;
     if (alike.length > 0 ? !ground.has(t) : !OPEN_GROUND.has(t)) return false;
     // What is worked with a tool also stands in the way, so it needs open ground all around.

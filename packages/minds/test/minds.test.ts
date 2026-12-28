@@ -265,3 +265,25 @@ test('an answer about something that has gone meanwhile is not held against it, 
   // One that was never there is still its own mistake.
   h.let(say({ type: 'take_offer', offerId: 'o901', qty: 1 })); await t.run(3); expect(t.store.calls[1]!.result).toBe('unusable');
 });
+
+test('whoever is wounded by a beast thinks again, whatever they were at', async () => {
+  const s = ai(), t = town(s, () => say(wait)); await t.run(3); const before = t.thoughts('c1').length; expect(before).toBe(1);
+  t.minds.onTick(s, [{ tick: s.tick, type: 'wounded', actorId: 'c1', data: { by: 'cragcat', hunting: 0 } }]); await t.run(4000);
+  expect(t.thoughts('c1').slice(before).some(c => c.messages[1]!.content.includes('A beast has just wounded you.'))).toBe(true);
+});
+// In the paid run people were done with their plan long before they could think again, and stood about for a third of the first day.
+const berries = (amount: number): WorldState => { const s = ai(); s.tick = 30_000; s.nodes.n1 = field('n1', 5, 5, amount); s.characters.c1!.needs = { fed: 90, energy: 90, health: 100 }; return s; };
+const lapses = (inputs: Input[]): number => inputs.filter(i => i.kind === 'set_driver' && i.driver === 'routine').length;
+test('between two thoughts they keep at the work they chose, and no thought is spent on it', async () => {
+  const t = town(berries(50), () => say({ type: 'gather', targetId: 'n1' })), ev = await t.run(560), got = ev.filter(e => e.type === 'item_gathered' && e.actorId === 'c1').length;
+  expect(t.thoughts('c1').length).toBeLessThanOrEqual(2); expect(got).toBeGreaterThan(t.thoughts('c1').length); expect(lapses(t.logged)).toBe(0);
+  // They think again as soon as they may, though they are not idle.
+  await t.run(700); expect(t.thoughts('c1').length).toBeGreaterThan(1);
+  // A plan with no work in it is over when it is over.
+  const u = town(berries(50), () => say({ type: 'wait', ticks: 1 })); await u.run(560); expect(lapses(u.logged)).toBeGreaterThan(0);
+});
+test('when no more thoughts can be had, nobody works on at one old plan for ever', async () => {
+  let n = 0; const t = town(berries(5000), () => (n++ === 0 ? say({ type: 'gather', targetId: 'n1' }) : bad('down')));
+  const c = t.s.characters.c1!; for (let i = 0; i < 12; i++) { c.items = []; c.needs.fed = 90; await t.run(100); } expect(c.driver).toBe('ai');
+  for (let i = 0; i < 24; i++) { c.items = []; c.needs.fed = 90; await t.run(100); } expect(c.driver).toBe('routine');
+});

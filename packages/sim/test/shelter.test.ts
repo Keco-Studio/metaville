@@ -60,8 +60,8 @@ test('guests at the inn exchange a few words, and are inside while they do', () 
 });
 test('what is said by habit is marked as small talk', () => {
   const s = createWorld(3, 11), [a, b] = Object.values(s.characters); b!.pos = { ...a!.pos }; b!.driver = 'ai';
-  const said = (who: typeof a, to: typeof a) => { for (const c of [a!, b!]) { c.plan = []; c.current = null; } who!.plan = [{ type: 'talk', targetId: to!.id, text: 'Hello' }]; for (let i = 0; i < 40; i++) { const e = applyTick(s, []).find(e => e.type === 'talked' && e.actorId === who!.id); if (e) return e.data; } return null; };
-  expect(said(a, b)).toEqual({ text: 'Hello', smalltalk: 1 }); expect(said(b, a)).toEqual({ text: 'Hello' });
+  const said = (who: typeof a, to: typeof a, small = {}) => { for (const c of [a!, b!]) { c.plan = []; c.current = null; } who!.plan = [{ type: 'talk', targetId: to!.id, text: 'Hello', ...small }]; for (let i = 0; i < 40; i++) { const e = applyTick(s, []).find(e => e.type === 'talked' && e.actorId === who!.id); if (e) return e.data; } return null; };
+  expect(said(a, b, { small: true })).toEqual({ text: 'Hello', smalltalk: 1 }); expect(said(a, b)).toEqual({ text: 'Hello' }); expect(said(b, a)).toEqual({ text: 'Hello' });
 });
 test('whoever is asked how things are answers, and truly', () => {
   const answers = (change: (s: WorldState) => void) => { const { said } = words(change), out: string[] = []; let asked = 0; said.forEach((x, i) => { if (!x.text.startsWith('How are things')) return; asked++; const back = said.slice(i + 1, i + 6).find(y => y.by === x.to && y.to === x.by); if (back) out.push(back.text); }); expect(asked).toBeGreaterThan(2); expect(out.length / asked).toBeGreaterThan(0.7); return out.join(' '); };

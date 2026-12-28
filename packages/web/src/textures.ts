@@ -1,5 +1,7 @@
+import type { AreaUse } from '@metaville/shared';
 import type { CharacterView, Disaster, Look, Season } from '@metaville/shared';
-import { pegged, site } from './art/sites';
+import { pegged, post, site } from './art/sites';
+import { paving, roadbed } from './art/road';
 import type Phaser from 'phaser';
 import { SAIL_FRAMES, building, lamp, sack, sails, type Painted } from './art/buildings';
 import { CHUNK, waterSheet } from './art/ground';
@@ -86,19 +88,22 @@ export class Pictures {
   dot(): string { return this.raw('dot', 1, 1, () => new Uint8ClampedArray([255, 255, 255, 255])); }
   puff(): string { return this.raw('puff', 16, 16, () => { const d = new Uint8ClampedArray(1024); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if ((x - 7.5) ** 2 + (y - 7.5) ** 2 < 58) d.set(x + y < 15 ? [255, 252, 244, 255] : [226, 214, 226, 255], (y * 16 + x) * 4); return d; }); }
 
-  building(kind: string, w: number, h: number, seed: number, look?: Look, trade?: string): string {
-    const key = `building-${kind}-${w}x${h}-${kind === 'house' || kind === 'hut' ? `${trade ?? ''}${seed % 20}` : 0}${tag(look)}${this.suffix}`;
-    return this.make(key, () => { const { sprite, shadow, ...rest } = building(kind, w, h, kind === 'house' || kind === 'hut' ? seed % 20 : seed, look, this.season, trade); extras.set(key, rest); this.textures.addCanvas(`shadow-${key}`, canvas(shadow.w, shadow.h, shadow.d)); return sprite; });
+  building(kind: string, w: number, h: number, seed: number, look?: Look, trade?: string, lit = true): string {
+    const key = `building-${kind}-${w}x${h}-${kind === 'house' || kind === 'hut' ? `${trade ?? ''}${seed % 20}` : 0}${tag(look)}${kind === 'hut' && !lit ? '-out' : ''}${this.suffix}`;
+    return this.make(key, () => { const { sprite, shadow, ...rest } = building(kind, w, h, kind === 'house' || kind === 'hut' ? seed % 20 : seed, look, this.season, trade, lit); extras.set(key, rest); this.textures.addCanvas(`shadow-${key}`, canvas(shadow.w, shadow.h, shadow.d)); return sprite; });
   }
   site(kind: string, w: number, h: number, step: number): string {
     const key = `site-${kind}-${w}x${h}-${step}`;
     return this.make(key, () => { const { sprite, shadow, ...rest } = site(kind, w, h, step, w * 7 + step); extras.set(key, rest); this.textures.addCanvas(`shadow-${key}`, canvas(shadow.w, shadow.h, shadow.d)); return sprite; });
   }
+  paving(v: number, open: readonly boolean[], worn = false): string { return this.make(`paving-${v}-${open.map(Number).join('')}-${worn}`, () => paving(v, open, worn)); }
+  roadbed(v: number, open: readonly boolean[], peg: boolean): string { return this.make(`roadbed-${v}-${open.map(Number).join('')}-${peg}`, () => roadbed(v, open, peg)); }
+  post(use: AreaUse, tall: boolean): string { return this.make(`post-${use}-${tall}`, () => post(use, tall)); }
   pegged(i: number, j: number): string { return this.make(`pegged-${i}-${j}`, () => pegged(i, j)); }
   /** The same building opened up, and where everything in it is. */
-  room(kind: string, w: number, h: number, seed: number, look?: Look, trade?: string, night = false, comfort = 0): { name: string; room: Omit<Room, 'sprite'> } {
-    const home = kind === 'house' || kind === 'hut', name = `room-${kind}-${w}x${h}-${home ? `${trade ?? ''}${seed % 20}` : 0}${tag(look)}${night ? '-night' : ''}${comfort ? `-${comfort}` : ''}`;
-    this.make(name, () => { const { sprite, ...rest } = room(kind, w, h, home ? seed % 20 : seed, trade, !!look, night, comfort); this.rooms.set(name, rest); return sprite; });
+  room(kind: string, w: number, h: number, seed: number, look?: Look, trade?: string, night = false, comfort: readonly number[] = [], lit = true): { name: string; room: Omit<Room, 'sprite'> } {
+    const home = kind === 'house' || kind === 'hut', name = `room-${kind}-${w}x${h}-${home ? `${trade ?? ''}${seed % 20}` : 0}${tag(look)}${night ? '-night' : ''}${comfort.length ? `-p${comfort.join('')}` : ''}${lit ? '' : '-out'}`;
+    this.make(name, () => { const { sprite, ...rest } = room(kind, w, h, home ? seed % 20 : seed, trade, !!look, night, comfort, lit); this.rooms.set(name, rest); return sprite; });
     return { name, room: this.rooms.get(name)! };
   }
   wares(item: string, part: Part): string { return this.make(`wares-${item}-${part}`, () => wares(item, part)); }
@@ -146,7 +151,7 @@ export class Pictures {
   splash(): string { return this.make('splash', splash); }
   fall(kind: Parameters<typeof fallOf>[0]): string { return this.raw(`fall-${kind}`, FALL, FALL, () => fallSheet(fallOf(kind, false))); }
   person(c: CharacterView, view: View, pose: Pose | { kind: 'bed' }): string {
-    const who = `${c.id}-${c.name}-${c.job}-${c.look.hair}-${c.look.shirt}${c.hurt ? '-hurt' : ''}`, act = pose.kind === 'eat' ? `eat${pose.up ? '-up' : ''}` : pose.kind === 'work' ? `${pose.tool}${pose.frame}` : pose.kind === 'walk' ? `walk${pose.frame}` : pose.kind, seat = 'sit' in pose && pose.sit ? '-sit' : '';
+    const who = `${c.id}-${c.name}-${c.job}-${c.look.hair}-${c.look.shirt}${c.hurt ? '-hurt' : ''}`, act = pose.kind === 'eat' ? `eat${pose.up ? '-up' : ''}` : pose.kind === 'work' ? `${pose.tool}${pose.frame}` : pose.kind === 'walk' ? `walk${pose.frame}` : pose.kind, seat = 'sit' in pose && pose.sit ? `-sit-${pose.sit}` : '';
     return this.make(`person-${who}-${view}-${act}${seat}`, () => {
       let o = this.outfits.get(who);
       if (!o) this.outfits.set(who, o = outfit(c));

@@ -27,3 +27,11 @@ test('whoever walks past someone standing takes their own name over the other, a
   // From behind to in front: the one who stands keeps theirs where it is all the way.
   for (let y = 60; y <= 140; y += 2) { const up = stackNames([{ id: 'stands', x: 0, y: 100, w: 100, h: 18 }, { id: 'walks', x: 60, y, w: 50, h: 18, walks: true }]), at = y - up.get('walks')!; expect(up.get('stands')).toBe(0); expect(at <= 82 || at >= 118).toBe(true); }
 });
+test('a name goes up past the faces of others, never past its own, and stays where it is if that would take it too far', () => {
+  const name = { id: 'a', x: 0, y: 100, w: 60, h: 18 }, face = (id: string, x: number, y: number) => ({ id, x, y, w: 26, h: 34 });
+  expect(stackNames([name], [face('a', 0, 100)]).get('a')).toBe(0); expect(stackNames([name], [face('b', 60, 100)]).get('a')).toBe(0);
+  expect(stackNames([name], [face('b', 20, 110)]).get('a')).toBe(24); expect(stackNames([name], [face('b', 20, 110), face('c', -20, 80)], 60).get('a')).toBe(54);
+  expect(stackNames([name], [face('b', 20, 110), face('c', -20, 80)], 40).get('a')).toBe(0);
+  // Even then no name lies over another.
+  const two = stackNames([name, { ...name, id: 'z', y: 90 }], [face('b', 20, 110), face('c', -20, 80)], 40); expect(two.get('a')).toBe(0); expect(90 - two.get('z')!).toBeLessThanOrEqual(82);
+});

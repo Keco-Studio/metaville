@@ -1,4 +1,4 @@
-import { TICKS_PER_HOUR, TICKS_PER_SECOND, dayOf, hourOf, isNight, own, type Character, type Id, type Law, type Scene, type WorldEvent, type WorldState } from '@metaville/shared';
+import { AREA_NAMES, type AreaUse, TICKS_PER_HOUR, TICKS_PER_SECOND, dayOf, hourOf, isNight, own, type Character, type Id, type Law, type Scene, type WorldEvent, type WorldState } from '@metaville/shared';
 import { doing } from './view';
 
 const seconds = (n: number): number => n * TICKS_PER_SECOND;
@@ -77,6 +77,9 @@ export class Director {
       case 'arrived': return this.add(s, a, 40, () => `${name(a)} has just come to town`);
       case 'recovered': if (a) this.collapsed.delete(a); return this.add(s, a, 15, () => `${name(a)} is back on their feet`);
       case 'petitioned': return this.add(s, a, 40, () => (d.office ? `${name(a)} wants ${d.title}` : `${name(a)} speaks ${d.stance} "${d.title}"`), true);
+      case 'area_marked': return this.add(s, a, 40, () => `${name(a)} set ground aside for ${AREA_NAMES[d.use as AreaUse]}: ${d.why}`);
+      case 'road_begun': return this.add(s, a, 40, () => `${name(a)} is having ${d.to === 'market' ? 'the ground round the market paved' : 'a road laid'}: ${d.why}`);
+      case 'road_finished': return this.add(s, a, 30, () => `${name(a)} laid the last stone ${d.to === 'market' ? 'round the market' : 'of a road'}`);
       case 'elected': return this.add(s, a, 45, () => `${name(a)} is now the ${d.office}`);
       case 'law_announced': {
         const l = own(s.laws, String(d.law));
@@ -89,8 +92,11 @@ export class Director {
       case 'traded': return both(15, d.got === 'nothing' ? `${name(a)} gave ${name(b)} ${d.gave}` : `${name(a)} and ${name(b)} made a swap`);
       case 'gave': return both(15, `${name(a)} gave ${name(b)} ${d.qty} ${thing('items', d.item)}`);
       case 'site_marked': return this.add(s, a, 25, () => `${name(a)} is starting a ${thing('buildings', d.kind)}${d.why ? `: ${d.why}` : ''}`);
+      case 'new_trade': return this.add(s, a, 25, () => `${name(a)} was a ${d.from} and is a ${d.to} from today`);
+      case 'place_sold': return both(30, `${name(a)} sold ${name(b)} the ${thing('buildings', d.kind)} for ${coins(d.coins)}`);
       case 'learned_building': return this.add(s, a, 25, () => `${name(a)} has learned how to build from ${name(b)}`);
       case 'building_built': return this.add(s, a, 15, () => `${name(a)} has built a ${thing('buildings', d.kind)}`);
+      case 'furniture_broke': return this.add(s, a, 12, () => `${d.thing} in ${name(a)}'s home has fallen to pieces`);
       case 'furnished': return this.add(s, a, 15, () => `${name(a)} has put ${d.thing} in their home`);
       case 'repaired': return this.add(s, a, 15, () => `${name(a)} has repaired a ${thing('buildings', d.kind)}`);
       case 'wounded': return this.add(s, a, 45, () => `${name(a)} was wounded by a ${thing('species', d.by)}`);

@@ -1,39 +1,33 @@
-import { hourOf, own, type Action, type Building, type Character, type Id, type Offer, type Pos, type ResourceNode, type WorldState } from '@metaville/shared';
-import { WALKING, actionError, avoidKey } from './actions';
-import { fierceness, nearHouses } from './beasts';
+import { MAX_PLAN, hourOf, own, type Action, type Building, type Character, type Id, type Offer, type Pos, type Proposal, type ResourceNode, type WorldState } from '@metaville/shared';
+import { WALKING, actionError, earns, feeFor, mostLeaving, mostOf, purseAfter, pursesThere } from './actions';
+import { beastBy, fierceness, nearHouses } from './beasts';
 import { mayUse, num } from './expr';
 import { countItem } from './inventory';
-import { holderOf, usable } from './kinds';
-import { distance, footprint, isWalkable, tile, type Rect } from './path';
+import { holderOf, usable, avoidKey } from './kinds';
+import { distance, footprint, inField, isWalkable, tile, type Rect } from './path';
 import { recentPrice } from './market';
 import { choosing, officeWith, townSite } from './offices';
+import { canPay, nextRoad, nextTile, paveRefusal, stonesWanted, tilePay } from './roads';
+import { STAKES, homeOn, meantFor, nextArea, useFor } from './plan';
 import { causeFor, has, isNewLand, reasonToBuild, siteOf } from './needs';
-import { canWorkOn, fee, isBuilder, isShared, missing, ready } from './sites';
+import { wageFor } from './hands';
+import { mayNow } from './costs';
+import { aim, loadOf, lotOf } from './may';
+import { idleRooms, isIdle, leastFor, worthOf } from './rooms';
+import { SITE_STEPS, builderOf, canWorkOn, fee, forAll, isBuilder, isShared, missing, ready } from './sites';
 import { int, pick } from './rng';
-import { atInn, evening, shelter } from './shelter';
+import { greet, isWet, atInn, evening, shelter } from './shelter';
 import { beside } from './upkeep';
-import { FURNISH_PLANKS, PLENTY, plainHome } from './furnish';
-import { CURES, HANDY, mendsWith } from './trades';
+import { FURNISH_PLANKS, PLENTY, wantsPiece } from './furnish';
+import { coinsAfter, gainAt, gainFrom } from './foresee';
+import { FUEL, lacksFuel } from './hearth';
+import { HANDY, mendsWith, needsRemedy } from './trades';
+import { A_PILE, ENOUGH_STOCK, FIRST_PRICE, JOBS, OWN_FOOD, SLOW, SPARE_TO_SELL, askingPrice, reserve, type Job } from './stock';
+export { A_PILE, FIRST_PRICE, JOBS, SLOW, askingPrice } from './stock';
 
 // Plain habits, used when no AI is driving. It looks after a character and does its job,
 // reading the rules as they are now rather than assuming the ones the world began with.
 
-type Job = { gather?: string[]; craft?: string[]; hunt?: true };
-const JOBS: Record<string, Job> = {
-  farmer: { gather: ['field'] }, miller: { craft: ['flour'] }, baker: { craft: ['bread'] },
-  fisher: { gather: ['fishing_spot'] }, woodcutter: { gather: ['tree'] }, miner: { gather: ['ore_vein', 'rock'] },
-  carpenter: { craft: ['tool', 'plank'] }, cook: { craft: ['stew', 'meal'] }, healer: { gather: ['herb_patch'], craft: ['medicine'] },
-  forager: { gather: ['berry_bush', 'herb_patch'] }, hunter: { hunt: true },
-};
-/** First asking prices, before the market has an opinion. */
-export const FIRST_PRICE: Record<string, number> = {
-  grain: 2, flour: 5, bread: 8, berries: 3, fish: 4, meal: 12, wood: 3, plank: 3, stone: 3, ore: 5, tool: 15, herbs: 2, medicine: 10, meat: 6,
-};
-const SPARE_TO_SELL = 4;
-const ENOUGH_STOCK = 16;
-/** What sells slowly: a few are enough, and even one is worth offering. */
-const SLOW: Record<string, number> = { tool: 3, medicine: 4 };
-const enough = (item: string): number => own(SLOW, item) ?? ENOUGH_STOCK;
 const BATCH = 6;
 /** The health a hunter wants before facing a beast. */
 const FIT = 60;
@@ -42,16 +36,17 @@ const MARGIN = 1.3;
 const HANDY_WORTH = 25, PLANK_WORTH = 10;
 /** Coins for each point of food that are still worth paying: 18 for a hot meal, not quite 5 for a fish. */
 const FAIR_FOOD = 0.4;
-const OWN_FOOD = 3;
 /** What counts as a proper dish. */
 const PROPER = 30;
+/** And as one of the best, which people with plenty go by turns as well. */
+const BEST = 40;
 const COMFORTABLE = 60;
 /** What can be done without taking a step. */
 const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!;
-  for (const habit of [heal, feed, rest, equip, sell, tend, choose, lead, raise, restock, repair, furnish, work, prepare, helpTown, oddJob, stay, shelter, evening, visit, shore, stroll]) {
+  for (const habit of [heal, feed, rest, letGo, takeOn, equip, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, work, prepare, layRoad, helpTown, askWork, oddJob, errand, sideline, stay, shelter, evening, visit, shore, improve, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
   }
@@ -60,7 +55,7 @@ export function routinePlan(s: WorldState, id: Id): Action[] {
 
 /** Allowed at all, and not something that just went wrong. */
 const willing = (s: WorldState, ch: Character, a: Action): boolean =>
-  s.rules.actions[a.type].enabled && ![avoidKey(a), ...(ON_THE_SPOT.has(a.type) ? [] : [WALKING])].some(k => (own(ch.avoid, k) ?? 0) > s.tick);
+  s.rules.actions[a.type].enabled && (own(ch.avoid, avoidKey(a)) ?? 0) <= s.tick && (ON_THE_SPOT.has(a.type) || (own(ch.avoid, WALKING) ?? 0) <= s.tick) && (a.type !== 'post_offer' || !isNewLand(s) || mayNow(s, ch, a));
 
 const holds = (s: WorldState, ch: Character, item: string): number => countItem(s, holderOf(ch), item);
 const nearest = <T extends { pos: Pos }>(ch: Character, xs: T[]): T | undefined => {
@@ -81,44 +76,75 @@ function forSale(s: WorldState, item: string): Offer[] {
 }
 
 function cheapest(s: WorldState, ch: Character, item: string, value = 1): Offer | undefined {
-  let best: Offer | undefined;
+  let best: Offer | undefined, purses: number[] | undefined;
   if (!s.rules.actions.take_offer.enabled) return undefined;
   for (const o of forSale(s, item))
-    if (o.by !== ch.id && o.unitPrice <= ch.coins && (!best || o.unitPrice / value < best.unitPrice / value) && willing(s, ch, { type: 'take_offer', offerId: o.id, qty: 1 })) best = o;
+    if (o.by !== ch.id && o.unitPrice <= ch.coins && (!best || o.unitPrice / value < best.unitPrice / value) && willing(s, ch, { type: 'take_offer', offerId: o.id, qty: 1 })) {
+      // Every offer is at the same market.
+      const one: Action = { type: 'take_offer', offerId: o.id, qty: 1 }; purses ??= pursesThere(s, ch, one); if (mostOf(s, ch, 1, () => one, purses) > 0) best = o;
+    }
   return best;
 }
-const buy = (ch: Character, o: Offer, want: number): Action[] =>
-  [{ type: 'take_offer', offerId: o.id, qty: Math.max(1, Math.min(want, o.qty, Math.floor(ch.coins / o.unitPrice))) }];
+/** Whether they can pay what a law asks for it, and the way there. */
+const affords = (s: WorldState, ch: Character, a: Action): boolean => willing(s, ch, a) && mostOf(s, ch, 1, () => a) > 0;
+/** Some of what they have up for sale themselves, taken back. In towns of old they never thought of it. */
+function takeBack(s: WorldState, ch: Character, item: string, want: number, under = Infinity): Action[] | null {
+  if (!isNewLand(s)) return null;
+  const o = Object.values(s.offers).find(x => x.by === ch.id && x.side === 'sell' && x.item === item && x.unitPrice <= under), a: Action | null = o ? { type: 'take_offer', offerId: o.id, qty: Math.min(want, o.qty) } : null;
+  return a && affords(s, ch, a) ? [a] : null;
+}
+/** As many as they want and can pay for, with the walk there and the fee. Their own come first, unless they ask more for them. */
+function buy(s: WorldState, ch: Character, o: Offer, want: number): Action[] {
+  const mine = takeBack(s, ch, o.item, want, o.unitPrice); if (mine) return mine;
+  const some = (qty: number): Action => ({ type: 'take_offer', offerId: o.id, qty });
+  return [some(Math.max(1, mostOf(s, ch, Math.min(want, o.qty, o.unitPrice > 0 ? Math.floor(ch.coins / o.unitPrice) : want), some)))];
+}
 
+/** The same for what can wait: only out of what is left over once the builder is paid. */
+function spend(s: WorldState, ch: Character, o: Offer, want: number): Action[] | null {
+  const keep = owed(s, ch); if (keep === 0) return buy(s, ch, o, want);
+  const qty = within(s, ch, Math.min(want, o.qty), n => ({ type: 'take_offer', offerId: o.id, qty: n }), keep); return qty > 0 ? buy(s, ch, o, qty) : null;
+}
+/** The most that leaves this much, whatever the laws take for it and however they take it. One fewer may cost far less, where a levy begins at some price: so each is tried. */
+function within(s: WorldState, ch: Character, want: number, some: (qty: number) => Action, keep: number): number {
+  let qty = mostLeaving(s, ch, want, some, keep);
+  while (qty > 0) { const left = coinsAfter(s, ch.id, some(qty)); if (left === undefined || (left !== null && left >= keep)) break; qty--; }
+  return Math.max(0, qty);
+}
+
+const inBag = (s: WorldState, ch: Character): boolean => ch.items.some(i => (own(s.rules.items, i.item)?.feeds ?? 0) > 0);
 function heal(s: WorldState, ch: Character): Action[] | null {
-  const sick = (ch.illUntil ?? ch.hurtUntil) !== undefined;
-  if (ch.needs.health >= 40 && !sick) return null;
-  const best = Object.entries(s.rules.items).filter(([i, d]) => d.heals >= (sick ? CURES : 1) && holds(s, ch, i) > 0).sort((a, b) => b[1].heals - a[1].heals)[0];
+  const need = needsRemedy(s, ch); if (need === null) return null;
+  const best = Object.entries(s.rules.items).filter(([i, d]) => d.heals >= need && holds(s, ch, i) > 0).sort((a, b) => b[1].heals - a[1].heals)[0];
   if (best) return [{ type: 'eat', item: best[0] }];
-  const o = own(s.rules.items, 'medicine') && cheapest(s, ch, 'medicine');
-  return o ? buy(ch, o, 1) : null;
+  // With an empty stomach and something in the bag there is no going anywhere first.
+  if (starving(s, ch) && inBag(s, ch)) return null;
+  const o = (own(s.rules.items, 'medicine')?.heals ?? 0) >= need && cheapest(s, ch, 'medicine');
+  return o ? buy(s, ch, o, 1) : null;
 }
 
 function feed(s: WorldState, ch: Character): Action[] | null {
   if (ch.needs.fed >= 50) return null;
   const foods = Object.entries(s.rules.items).filter(([, d]) => d.feeds > 0);
-  // A proper dish they did not have last time comes first, then whatever feeds best.
-  const change = ([i, d]: typeof foods[number]): boolean => i !== ch.ate && d.feeds >= PROPER;
+  // A proper dish they did not have last time comes first, then whatever feeds best. Whoever has plenty has only the best dishes, but not the same one twice running.
+  const plenty = isNewLand(s) && ch.coins >= PLENTY, change = ([i, d]: typeof foods[number]): boolean => i !== ch.ate && d.feeds >= (plenty ? BEST : PROPER);
   foods.sort((a, b) => Number(change(b)) - Number(change(a)) || b[1].feeds - a[1].feeds);
   const carried = foods.find(([i]) => holds(s, ch, i) > 0);
-  if (carried && ch.ate && change(carried)) return [{ type: 'eat', item: carried[0] }];
+  if (carried && (starving(s, ch) || (ch.ate && change(carried)))) return [{ type: 'eat', item: carried[0] }];
   // People with money to spare would rather buy a proper meal than live on what they gather.
   const fair = (o: Offer | undefined): boolean => !!o && o.unitPrice <= FAIR_FOOD * (own(s.rules.items, o.item)?.feeds ?? 0);
-  const treat = ch.coins >= COMFORTABLE && foods.filter(f => (f[1].feeds > (carried?.[1].feeds ?? 0) || change(f)) && !products(s, ch).includes(f[0]))
+  const treat = ch.coins - owed(s, ch) >= COMFORTABLE && foods.filter(f => (f[1].feeds > (carried?.[1].feeds ?? 0) || change(f)) && !products(s, ch).includes(f[0]))
     .map(([i]) => cheapest(s, ch, i)).find(fair);
-  if (treat) return buy(ch, treat, OWN_FOOD);
+  const dish = treat && spend(s, ch, treat, OWN_FOOD); if (dish) return dish;
   if (carried) return [{ type: 'eat', item: carried[0] }];
   const offers = foods.flatMap(([i, d]) => { const o = cheapest(s, ch, i); return o ? [{ o, per: o.unitPrice / d.feeds }] : []; });
   offers.sort((a, b) => a.per - b.per);
-  if (offers[0] && fair(offers[0].o)) return buy(ch, offers[0].o, OWN_FOOD);
+  // One meal at any rate, and some for later if the builder is paid for.
+  if (offers[0] && fair(offers[0].o)) return spend(s, ch, offers[0].o, OWN_FOOD) ?? buy(s, ch, offers[0].o, 1);
   const wild = open(s, ch, n => (own(s.rules.items, own(s.rules.nodes, n.kind)?.item)?.feeds ?? 0) > 0);
-  if (wild) return gatherAt(wild, 3);
-  return offers[0] ? buy(ch, offers[0].o, OWN_FOOD) : null;
+  // Near their end nobody fills a basket first.
+  if (wild) return gatherAt(wild, starving(s, ch) ? 1 : 3);
+  return offers[0] ? spend(s, ch, offers[0].o, OWN_FOOD) ?? buy(s, ch, offers[0].o, 1) : null;
 }
 
 function rest(s: WorldState, ch: Character): Action[] | null {
@@ -132,10 +158,10 @@ const jobOf = (ch: Character): Job => own(JOBS, ch.job) ?? {};
 const jobTool = (s: WorldState, ch: Character): string | null => jobOf(ch).hunt ? HANDY : jobOf(ch).gather?.map(k => own(s.rules.nodes, k)?.tool).find(t => t) ?? null;
 
 function equip(s: WorldState, ch: Character): Action[] | null {
-  const tool = jobTool(s, ch), handy = !tool && jobOf(ch).gather !== undefined && !jobOf(ch).craft && ch.coins >= COMFORTABLE;
+  const tool = jobTool(s, ch), handy = !tool && jobOf(ch).gather !== undefined && !jobOf(ch).craft && ch.coins - owed(s, ch) >= COMFORTABLE;
   if ((!tool && !handy) || holds(s, ch, tool ?? HANDY) > 0) return null;
   const o = cheapest(s, ch, tool ?? HANDY);
-  return o && (tool || o.unitPrice <= HANDY_WORTH) ? buy(ch, o, 1) : null;
+  return !o ? null : tool ? buy(s, ch, o, 1) : o.unitPrice <= HANDY_WORTH ? spend(s, ch, o, 1) : null;
 }
 
 /** What this job makes, in the order it is worth making. */
@@ -149,44 +175,61 @@ const products = (s: WorldState, ch: Character): string[] => {
 };
 function keep(s: WorldState, ch: Character, item: string): number {
   if (item === jobTool(s, ch)) return 1;
-  if ((own(s.rules.items, item)?.feeds ?? 0) > 0) return OWN_FOOD;
-  // Planks the carpenter still needs for tools.
-  return (jobOf(ch).craft ?? []).some(r => own(own(s.rules.recipes, r)?.in ?? {}, item)) ? 2 : 0;
+  return item === FUEL && isNewLand(s) ? 1 : reserve(s, ch.job, item);
 }
 const listed = (s: WorldState, ch: Character, item: string): number =>
   forSale(s, item).reduce((n, o) => (o.by === ch.id ? n + o.qty : n), 0);
-export const askingPrice = (ch: Character, item: string): number => own(ch.asking, item) ?? own(FIRST_PRICE, item) ?? 5;
 
 function sell(s: WorldState, ch: Character): Action[] | null {
   if (isNewLand(s) && !has(s, 'market')) return null;
+  const b = isNewLand(s) ? siteOf(s, ch) : undefined, wanted = b?.ownerId === ch.id ? missing(s, b) : [];
   for (const item of products(s, ch)) {
-    const spare = holds(s, ch, item) - keep(s, ch, item);
-    if (spare > (own(SLOW, item) ? 0 : SPARE_TO_SELL) && listed(s, ch, item) === 0)
-      return [{ type: 'post_offer', side: 'sell', item, qty: spare, unitPrice: askingPrice(ch, item) }];
+    // Their own building comes first.
+    const spare = holds(s, ch, item) - keep(s, ch, item) - (wanted.find(([i]) => i === item)?.[1] ?? 0);
+    if (spare <= (own(SLOW, item) ? 0 : SPARE_TO_SELL) || listed(s, ch, item) > 0) continue;
+    const qty = loadOf(s, ch, item, spare); if (qty > 0) return [{ type: 'post_offer', side: 'sell', item, qty, unitPrice: askingPrice(ch, item) }];
   }
   return null;
 }
 
 /** The recipe to work on next: whichever product is shortest in stock. */
 function nextRecipe(s: WorldState, ch: Character): string | undefined {
-  const stock = (r: string): number => { const out = s.rules.recipes[r]!.out; return (holds(s, ch, out) + listed(s, ch, out)) / enough(out); };
+  const stock = (r: string): number => { const out = s.rules.recipes[r]!.out; return (holds(s, ch, out) + listed(s, ch, out)) / aim(s, ch, out); };
   return (jobOf(ch).craft ?? []).filter(r => own(s.rules.recipes, r) && stock(r) < 1).sort((a, b) => stock(a) - stock(b))[0];
+}
+
+type Recipe = WorldState['rules']['recipes'][string];
+/** What all of it would cost together has to leave something to live on. What they carry was paid for too. */
+const pays = (s: WorldState, ch: Character, r: Recipe): boolean => Object.entries(r.in).reduce((sum, [item, n]) => sum + n * (cheapest(s, ch, item)?.unitPrice ?? own(FIRST_PRICE, item) ?? 0), 0) * MARGIN <= askingPrice(ch, r.out) * r.qty;
+/** Whether the same goods make something better, which they could do right now. Flour bought for pies went into bread that sold for less than the flour. */
+const spoils = (s: WorldState, ch: Character, r: Recipe): boolean => isNewLand(s) && !pays(s, ch, r) && (jobOf(ch).craft ?? []).some(k => { const x = own(s.rules.recipes, k); return !!x && x !== r && Object.keys(x.in).some(i => own(r.in, i)) && holds(s, ch, x.out) + listed(s, ch, x.out) < aim(s, ch, x.out) && Object.entries(x.in).every(([i, n]) => toUse(s, ch, i) >= n) && pays(s, ch, x); });
+
+/** With an empty purse nobody buys what goes into their work. What grows, swims or lies about they fetch, for the next few pieces. */
+function supply(s: WorldState, ch: Character): Action[] | null {
+  if (!isNewLand(s) || ch.coins >= COMFORTABLE || (ch.illUntil ?? ch.hurtUntil) !== undefined) return null;
+  for (const name of jobOf(ch).craft ?? []) {
+    const r = own(s.rules.recipes, name); if (!r || (r.building && !Object.values(s.buildings).some(b => b.kind === r.building && usable(s, b) && mayUse(s, ch.id, b.id))) || holds(s, ch, r.out) + listed(s, ch, r.out) >= aim(s, ch, r.out)) continue;
+    // What can only be bought has to be there first, or the rest is fetched for nothing.
+    const grows = (i: string): boolean => Object.values(s.rules.nodes).some(n => n.item === i && (n.tool === null || holds(s, ch, n.tool) > 0)), lacks = Object.entries(r.in).filter(([i, n]) => toUse(s, ch, i) < n);
+    if (lacks.length === 0 || lacks.some(([i, n]) => !grows(i) && (cheapest(s, ch, i)?.unitPrice ?? Infinity) * n > ch.coins)) continue;
+    for (const [i, n] of lacks) { const at = grows(i) ? open(s, ch, x => own(s.rules.nodes, x.kind)?.item === i && x.amount >= SPARED && !spokenFor(s, ch, x)) : undefined; if (at) return gatherAt(at, Math.min(4, n * 2)); }
+  }
+  return null;
 }
 
 function restock(s: WorldState, ch: Character): Action[] | null {
   for (const name of jobOf(ch).craft ?? []) {
     const r = own(s.rules.recipes, name);
-    if (!r || (holds(s, ch, r.out) + listed(s, ch, r.out)) >= enough(r.out)) continue;
-    // What all of it would cost together has to leave something to live on. What they carry was paid for too.
-    const cost = Object.entries(r.in).reduce((sum, [item, n]) => sum + n * (cheapest(s, ch, item)?.unitPrice ?? own(FIRST_PRICE, item) ?? 0), 0);
+    if (!r || (holds(s, ch, r.out) + listed(s, ch, r.out)) >= aim(s, ch, r.out)) continue;
     if (r.building && isNewLand(s) && !has(s, r.building)) continue;
-    if (cost * MARGIN > askingPrice(ch, r.out) * r.qty) continue;
+    if (!pays(s, ch, r)) continue;
     // Half of what a dish needs is no use while nobody sells the other half.
     if (Object.entries(r.in).some(([item, n]) => holds(s, ch, item) < n && !products(s, ch).includes(item) && !cheapest(s, ch, item))) continue;
     for (const [item, n] of Object.entries(r.in)) {
       if (holds(s, ch, item) >= n || products(s, ch).includes(item)) continue;
       const o = cheapest(s, ch, item);
-      if (o) return buy(ch, o, BATCH * n);
+      // For no more than there is still room for.
+      if (o) return buy(s, ch, o, isNewLand(s) ? Math.min(BATCH, Math.ceil((aim(s, ch, r.out) - holds(s, ch, r.out) - listed(s, ch, r.out)) / r.qty)) * n - holds(s, ch, item) : BATCH * n);
     }
   }
   return null;
@@ -200,7 +243,7 @@ function repair(s: WorldState, ch: Character): Action[] | null {
   const fit = mendsWith(s, b);
   if (fit.some(i => holds(s, ch, i) > 0)) return [{ type: 'build', repairId: b.id }];
   const o = fit.flatMap(i => cheapest(s, ch, i) ?? []).sort((x, y) => x.unitPrice - y.unitPrice)[0];
-  return o ? buy(ch, o, 2) : null;
+  return o ? buy(s, ch, o, 2) : null;
 }
 
 /** Their own plot: dug, sown, and cut when it is ripe. */
@@ -215,21 +258,33 @@ function tend(s: WorldState, ch: Character): Action[] | null {
   }
   if (ripe && seed < RIPE && willing(s, ch, { type: 'gather', targetId: ripe.id })) return gatherAt(ripe, RIPE);
   // Bread over one's own fire, while nobody bakes.
-  return seed >= 3 && holds(s, ch, 'bread') < LOAVES && !cheapest(s, ch, 'bread') ? [{ type: 'craft', recipe: 'bread_by_hand', targetId: null }] : null;
+  return seed >= 3 && Object.entries(own(s.rules.recipes, 'bread_by_hand')?.in ?? {}).every(([i, n]) => holds(s, ch, i) >= n) && holds(s, ch, 'bread') < LOAVES && !cheapest(s, ch, 'bread') ? [{ type: 'craft', recipe: 'bread_by_hand', targetId: null }] : null;
 }
 
 /** Room around whatever is built, and how far from home people look for a place. */
-const ROOM = 2, FAR = 16;
+const ROOM = 2, FAR = 16, /** Where the ground is planned there is room to walk between the houses, and to see each of them. */ ROOMY = 3;
 export function placeFor(s: WorldState, ch: Character, kind: string, central = isShared(kind)): Pos | undefined {
   const d = s.rules.buildings[kind]!, homes = Object.values(s.characters).flatMap(c => own(s.buildings, c.homeId) ?? []), home = own(s.buildings, ch.homeId);
   const mean = (f: (b: Building) => number): number => Math.round(homes.reduce((n, b) => n + f(b), 0) / Math.max(1, homes.length));
   // What everyone uses goes in the middle of them all.
   const from = central || !home ? { x: mean(b => b.pos.x), y: mean(b => b.pos.y) } : home.pos;
-  const taken: Rect[] = [...Object.values(s.buildings).map(b => footprint(s.rules, b)), ...Object.values(s.nodes).filter(n => n.kind === 'field').map(n => ({ x: n.pos.x - 2, y: n.pos.y, w: 5, h: 2 }))];
+  const meant = useFor(kind), area = meant && s.plan?.areas[meant];
+  const plots: Rect[] = Object.values(s.nodes).filter(n => n.kind === 'field').map(n => ({ x: n.pos.x - 2, y: n.pos.y, w: 5, h: 2 })), by = (r: Rect, at: Pos): boolean => at.x < r.x + r.w + ROOM && r.x < at.x + d.w + ROOM && at.y < r.y + r.h + ROOM && r.y < at.y + d.h + ROOM;
+  // Where ground is set aside for it they build there, as near as may be. If that is full, anywhere else that is free.
+  if (area) {
+    const spots: Pos[] = [];
+    for (let y = area.y; y + d.h <= area.y + area.h; y++) for (let x = area.x; x + d.w <= area.x + area.w; x++) spots.push({ x, y });
+    const all = Object.values(s.buildings).map(b => footprint(s.rules, b)), mid = central ? { x: area.x + area.w / 2, y: area.y + area.h / 2 } : from, off = (p: Pos): number => Math.max(Math.abs(p.x - mid.x), Math.abs(p.y - mid.y));
+    for (const at of spots.sort((a, b) => off(a) - off(b))) if (!all.some(r => at.x < r.x + r.w + ROOMY && r.x < at.x + d.w + ROOMY && at.y < r.y + r.h + ROOMY + 1 && r.y < at.y + d.h + ROOMY + 1) && !plots.some(r => by(r, at)) && actionError(s, ch.id, { type: 'build', kind, at, why: '-' }) === null) return at;
+  }
+  const built = Object.values(s.buildings).map(b => footprint(s.rules, b)), taken: Rect[] = [...built, ...plots];
   const near = taken.filter(r => Math.abs(r.x - from.x) < FAR + 12 && Math.abs(r.y - from.y) < FAR + 12);
-  for (let far = 0; far <= FAR; far++) for (let y = -far; y <= far; y++) for (let x = -far; x <= far; x += Math.abs(y) === far ? 1 : Math.max(1, 2 * far)) {
+  // Before a door they leave as much room as where the ground is planned, or no house could be seen for the next. Only if there is no such place do they build closer.
+  for (const front of [ROOMY + 1, ROOM]) for (let far = 0; far <= FAR; far++) for (let y = -far; y <= far; y++) for (let x = -far; x <= far; x += Math.abs(y) === far ? 1 : Math.max(1, 2 * far)) {
     const at = { x: from.x + x, y: from.y + y };
-    if (near.some(r => at.x < r.x + r.w + ROOM && r.x < at.x + d.w + ROOM && at.y < r.y + r.h + ROOM && r.y < at.y + d.h + ROOM)) continue;
+    if (near.some(r => by(r, at))) continue;
+    if (front > ROOM && built.some(r => at.x < r.x + r.w && r.x < at.x + d.w && at.y < r.y + r.h + front && r.y < at.y + d.h + front)) continue;
+    if (meantFor(s, kind, { ...at, w: d.w, h: d.h })) continue;
     if (actionError(s, ch.id, { type: 'build', kind, at, why: '-' }) === null) return at;
   }
   return undefined;
@@ -238,12 +293,15 @@ export function placeFor(s: WorldState, ch: Character, kind: string, central = i
 /** Whom they would have decide for the town: a friend, or else whoever has shown the most. Without a reason, nobody. */
 const TRUSTED = 5;
 function choose(s: WorldState, ch: Character): Action[] | null {
+  // Whoever lives where homes may no longer be built says so, once.
+  const on = homeOn(s, ch);
+  if (on && !s.plan!.areas[on]!.against.includes(ch.id) && !officeWith(s, ch.id, 'plan')) return [{ type: 'petition', area: on, stance: 'against', text: 'My home stands there, and I could never build it again.' }];
   for (const k in s.offices) {
     const o = s.offices[k]!, r = own(s.rules.offices, k);
     if (r?.chosenBy !== 'vote' || !choosing(s, o) || own(o.votes, ch.id)) continue;
     const others = Object.values(s.characters).filter(c => c !== ch && !c.lodged), liking = (c: Character): number => own(ch.relationships, c.id) ?? 0, built = (c: Character): number => c.built ?? 0;
     const friend = [...others].sort((a, b) => liking(b) - liking(a))[0], builder = [...others].sort((a, b) => built(b) - built(a))[0];
-    const [whom, text] = friend && liking(friend) >= TRUSTED ? [friend, `I trust ${friend.name}.`] : builder && built(builder) > 0 && r.powers.includes('build') ? [builder, `${builder.name} has built more of this town than anyone.`] : [null, ''];
+    const [whom, text] = friend && liking(friend) >= TRUSTED ? [friend, `I trust ${friend.name}.`] : builder && built(builder) > 0 ? [builder, `${builder.name} has built more of this town than anyone.`] : [null, ''];
     if (whom) return [{ type: 'petition', officeId: k, choiceId: whom.id, text }];
   }
   return null;
@@ -258,80 +316,179 @@ export function townPlan(s: WorldState, ch: Character): Extract<Action, { town?:
   }
   return null;
 }
-function lead(s: WorldState, ch: Character): Action[] | null { const a = townPlan(s, ch); return a && [a]; }
+function lead(s: WorldState, ch: Character): Action[] | null {
+  const a = townPlan(s, ch); if (a) return [a];
+  const m = nextArea(s, ch), road = m ? null : nextRoad(s, ch); if (road) return [{ type: 'build', roadTo: road.to, why: road.why }]; if (!m) return null;
+  const short = STAKES - holds(s, ch, 'wood');
+  if (short <= 0) return [{ type: 'build', area: m.use, at: { x: m.x, y: m.y }, w: m.w, h: m.h, why: m.why }];
+  const n = open(s, ch, x => own(s.rules.nodes, x.kind)?.item === 'wood');
+  return n ? gatherAt(n, short) : null;
+}
 
+/** What the steps still to come on their own building will cost them, if somebody else has to do them. */
+const owed = (s: WorldState, ch: Character): number => {
+  if (isBuilder(ch)) return 0;
+  const b = Object.values(s.buildings).find(x => x.site && x.ownerId === ch.id && !forAll(x)); return b ? fee(s) * (SITE_STEPS - b.site!.step) : 0;
+};
+/** Rather than build another beside it: half of what they have, for a place that its owner no longer uses, or the least that would do. */
+function askFor(s: WorldState, ch: Character, kind: string): Action | null {
+  for (const b of idleRooms(s, ch, kind)) {
+    if (s.characters[b.ownerId!]!.status !== 'awake') continue;
+    const some = (coins: number): Action => ({ type: 'trade', buildingId: b.id, coins }), least = leastFor(s, b), half = Math.floor(ch.coins / 2), gain = (coins: number): number | null => gainAt(s, ch.id, b.ownerId!, b.id, coins);
+    // What the laws take from the owner for it comes on top, or they would be a fool to say yes.
+    const first = Math.min(ch.coins, Math.max(least, half)), left = gain(first); if (left === null) continue;
+    const coins = within(s, ch, Math.min(worthOf(s, b), Math.max(least + first - left, half)), some, 1); if (coins >= least && (gain(coins) ?? 0) >= least && willing(s, ch, some(coins))) return some(coins);
+  }
+  return null;
+}
+/** Somebody offers coins for a place they have no more use for. What the sale itself costs comes off, and has to be paid first. */
+function letGo(s: WorldState, ch: Character): Action[] | null {
+  const all = Object.values(s.proposals).flatMap(p => { const b = p.to === ch.id ? own(s.buildings, p.place ?? null) : undefined, gain = b && b.ownerId === ch.id && isIdle(s, b) ? gainFrom(s, p) : null; return gain !== null && gain >= leastFor(s, b!) ? [{ p, gain }] : []; }).sort((a, b) => b.gain - a.gain);
+  return all[0] ? [{ type: 'trade', accept: all[0].p.id, atLeast: all[0].gain }] : null;
+}
+/** So little, and with nothing to do, that they ask others for work; and how far they go for that. */
+const NEEDY = 30, ASKING = 30;
+/** Nobody helps them yet, neither at it nor promised. */
+const helped = (s: WorldState, ch: Character): boolean => Object.values(s.proposals).some(p => p.kind === 'work' && p.to === ch.id && p.coins > 0);
+/** Somebody with little asks the best payer among those who have plenty, and something for them to do. */
+function askWork(s: WorldState, ch: Character): Action[] | null {
+  const h = hourOf(s.tick); if (!isNewLand(s) || ch.coins >= NEEDY || h < 6 || h >= DUSK || (ch.illUntil ?? ch.hurtUntil) !== undefined || Object.values(s.proposals).some(p => p.kind === 'work' && p.from === ch.id)) return null;
+  let best: Action | undefined, most = 0;
+  for (const c of Object.values(s.characters)) {
+    if (c === ch || c.coins < MODEST || c.status !== 'awake' || c.lodged || distance(ch.pos, tile(c.pos)) > ASKING || Object.values(s.proposals).some(p => p.kind === 'work' && p.to === c.id)) continue;
+    const wage = wageFor(s, c, ch.pos), a: Action | null = wage === null ? null : { type: 'work_for', employerId: c.id, wage }; if (a && wage! > most && willing(s, ch, a)) { best = a; most = wage!; }
+  }
+  return best ? [best] : null;
+}
+/** Somebody asks for work: gladly, if they have plenty, and what is asked is no more than fair. */
+function takeOn(s: WorldState, ch: Character): Action[] | null {
+  if (!isNewLand(s) || ch.coins < MODEST) return null; const asked = Object.values(s.proposals).filter(p => p.kind === 'work' && p.to === ch.id && p.coins === 0); if (asked.length === 0 || helped(s, ch)) return null;
+  const p = asked.filter(x => { const from = own(s.characters, x.from), wage = from && from.status === 'awake' ? wageFor(s, ch, from.pos) : null; return wage !== null && x.want.coins <= wage; }).sort((a, b) => a.want.coins - b.want.coins)[0];
+  return p ? [{ type: 'trade', accept: p.id }] : null;
+}
 /** Building: only ever for a reason, with what they have or can buy, and with a builder where they do not know how. */
 function raise(s: WorldState, ch: Character): Action[] | null {
   if (!isNewLand(s)) return null;
   if (isBuilder(ch)) for (const id in s.buildings) { const b = s.buildings[id]!; if (b.site?.builder === ch.id && ready(s, b) && canWorkOn(s, b, ch)) return [{ type: 'build', siteId: id }]; }
   const b = siteOf(s, ch);
   if (!b) {
-    const r = reasonToBuild(s, ch), at = r && placeFor(s, ch, r.kind);
+    if (Object.values(s.proposals).some(p => p.place && p.from === ch.id)) return null;
+    const r = reasonToBuild(s, ch), offer = r && askFor(s, ch, r.kind); if (offer) return [offer];
+    const at = r && placeFor(s, ch, r.kind);
     return r && at ? [{ type: 'build', kind: r.kind, at, why: r.why }] : null;
   }
   if (canWorkOn(s, b, ch)) return [{ type: 'build', siteId: b.id }];
   const lacks = missing(s, b);
   if (lacks.length === 0) {
-    const asked = own(s.characters, b.site!.builder ?? null);
+    const asked = builderOf(s, b);
     if (!asked) { const who = nearest(ch, Object.values(s.characters).filter(c => c !== ch && isBuilder(c) && c.status === 'awake')); return who ? [{ type: 'build', siteId: b.id, inviteId: who.id }] : null; }
     // Beside the builder, to lend a hand and to learn how it is done.
     const r = footprint(s.rules, b), at = distance(asked.pos, r) <= 4 && asked.status === 'awake' ? beside(s, r) : undefined;
     return !at ? null : distance(ch.pos, r) <= 2 ? [{ type: 'wait', ticks: 200 }] : [{ type: 'move', to: at }, { type: 'wait', ticks: 200 }];
   }
-  for (const [item, n] of lacks) { const o = cheapest(s, ch, item); if (o && o.unitPrice <= PLANK_WORTH && ch.coins > COMFORTABLE / 2) return buy(ch, o, n); }
+  for (const [item, n] of b.ownerId === ch.id ? lacks : []) { const back = takeBack(s, ch, item, n); if (back) return back; }
+  for (const [item, n] of lacks) {
+    const o = cheapest(s, ch, item), got = o && o.unitPrice <= PLANK_WORTH && ch.coins > COMFORTABLE / 2 ? spend(s, ch, o, n) : null; if (got) return got;
+  }
+  return null;
+}
+/** Their builder waits to be paid and they cannot: what they carry from outside their own trade and do not need goes on sale, if it is only one. */
+function cashIn(s: WorldState, ch: Character): Action[] | null {
+  const b = isNewLand(s) && has(s, 'market') ? siteOf(s, ch) : undefined, asked = b && builderOf(s, b)?.id;
+  if (!b || b.ownerId !== ch.id || forAll(b) || !asked || asked === ch.id || ch.coins >= fee(s) || missing(s, b).length > 0) return null;
+  for (const item of new Set(ch.items.map(k => k.item))) {
+    if (products(s, ch).includes(item)) continue;
+    const spare = holds(s, ch, item) - (item === HANDY ? 1 : keep(s, ch, item));
+    const lot = spare > 0 && listed(s, ch, item) === 0 ? lotOf(s, ch, { type: 'post_offer', side: 'sell', item, qty: spare, unitPrice: Math.max(1, Math.round(recentPrice(s, item) ?? askingPrice(ch, item))) }) : null; if (lot) return [lot];
+  }
   return null;
 }
 /** Whatever the building still lacks and nobody sells: fetched, or made by hand. */
 function prepare(s: WorldState, ch: Character): Action[] | null {
   const b = isNewLand(s) ? siteOf(s, ch) : undefined;
-  if (!b?.site) return null;
+  return b?.site ? fetch(s, ch, missing(s, b)) : null;
+}
+/** Others are on their way to take all that is left there. */
+const spokenFor = (s: WorldState, ch: Character, n: ResourceNode): boolean => {
+  let left = n.amount; const takes = (a: Action | undefined): void => { if (a?.type === 'gather' && a.targetId === n.id) left--; };
+  for (const id in s.characters) { const c = s.characters[id]!; if (c !== ch) { takes(c.current?.action); c.plan.forEach(takes); } }
+  return left <= 0;
+};
+/** One step towards having these: a tool first, then the wood or stone, then planks. */
+function fetch(s: WorldState, ch: Character, lacks: [string, number][], where: (n: ResourceNode) => boolean = () => true): Action[] | null {
+  /** Made if they have what it takes by the laws in force, or else the first thing it lacks is fetched. */
+  const make = (recipe: string, targetId: Id | null, times: number): Action[] | null => {
+    const r = own(s.rules.recipes, recipe); if (!r) return null;
+    const short = Object.entries(r.in).find(([i, n]) => toUse(s, ch, i) < n);
+    return short ? seek(short[0], times === 1 ? short[1] - toUse(s, ch, short[0]) : times) : [{ type: 'craft', recipe, targetId }];
+  };
+  const seek = (item: string, times: number): Action[] | null => { const n = open(s, ch, x => own(s.rules.nodes, x.kind)?.item === item && where(x) && !spokenFor(s, ch, x)); return n ? gatherAt(n, times) : null; };
+  // First a tool: one piece of wood, one stone, and patience.
   if (holds(s, ch, HANDY) === 0) {
-    // First a tool: one piece of wood, one stone, and patience.
-    const short = ['wood', 'stone'].find(i => holds(s, ch, i) === 0);
-    if (!short) return [{ type: 'craft', recipe: 'tool_by_hand', targetId: null }];
-    const n = open(s, ch, x => own(s.rules.nodes, x.kind)?.item === short);
-    return n ? gatherAt(n, 1) : null;
+    const o = holds(s, ch, STONE) === 0 && ch.coins >= BROKE ? cheapest(s, ch, STONE) : undefined, tool = (o && o.unitPrice <= fairPrice(STONE) ? spend(s, ch, o, 1) : null) ?? make('tool_by_hand', null, 1);
+    // A beast may lie by the rocks for days. Much can be done without one.
+    if (tool) return tool;
   }
-  for (const [item] of missing(s, b)) {
-    if (item === 'plank' && holds(s, ch, 'wood') >= 2) {
-      const shop = Object.values(s.buildings).find(x => x.kind === 'workshop' && usable(s, x) && mayUse(s, ch.id, x.id));
-      return [shop ? { type: 'craft', recipe: 'plank', targetId: shop.id } : { type: 'craft', recipe: 'plank_by_hand', targetId: null }];
-    }
-    const from = item === 'plank' ? 'wood' : item, n = open(s, ch, x => own(s.rules.nodes, x.kind)?.item === from);
-    if (n) return gatherAt(n, 4);
+  for (const [item] of lacks) {
+    const shop = item === 'plank' ? Object.values(s.buildings).find(x => x.kind === 'workshop' && usable(s, x) && mayUse(s, ch.id, x.id)) : undefined;
+    const next = item !== 'plank' ? seek(item, 4) : shop ? make('plank', shop.id, 4) : make('plank_by_hand', null, 4);
+    if (next) return next;
   }
   return null;
 }
 
+/** Wood for the fire at home, seen to in good time: bought if it is cheap, or else fetched, though not from among the beasts. */
+const NOON = 12, LATE = 17, LOGS = 3, /** What a warm night is worth: this much to anybody, and more to those with a full purse. */ LOG_WORTH = 6, OF_PURSE = 0.1;
+/** What of this may go into something else: late in the day the last log is for tonight, as there is no time to get another. */
+const toUse = (s: WorldState, ch: Character, item: string): number => {
+  const h = hourOf(s.tick), n = holds(s, ch, item);
+  return item === FUEL && isNewLand(s) && ch.homeId !== null && (h >= LATE || h < 5) ? Math.max(0, n - 1) : n;
+};
+function firewood(s: WorldState, ch: Character): Action[] | null {
+  const h = hourOf(s.tick); if (h < NOON || h >= 21 || !lacksFuel(s, ch)) return null;
+  const o = ch.coins >= BROKE ? cheapest(s, ch, FUEL) : undefined;
+  const got = o && o.unitPrice <= Math.max(LOG_WORTH, ch.coins * OF_PURSE) ? spend(s, ch, o, o.unitPrice <= LOG_WORTH && !products(s, ch).includes(FUEL) ? LOGS : 1) : null; if (got) return got;
+  // Who sells wood for a living would only put the rest up again.
+  const back = takeBack(s, ch, FUEL, products(s, ch).includes(FUEL) ? 1 : LOGS); if (back) return back;
+  const n = (ch.illUntil ?? ch.hurtUntil) === undefined ? open(s, ch, x => own(s.rules.nodes, x.kind)?.item === FUEL && nearHouses(s, x.pos) && !spokenFor(s, ch, x)) : undefined;
+  return n ? gatherAt(n, LOGS) : null;
+}
 /** Whoever has plenty makes their home nicer, once their own work has its tools. */
 function furnish(s: WorldState, ch: Character): Action[] | null {
-  const home = plainHome(s, ch), have = holds(s, ch, 'plank');
+  const home = wantsPiece(s, ch), have = holds(s, ch, 'plank');
   if (!home || ch.coins < PLENTY && have < FURNISH_PLANKS) return null;
   if (have >= FURNISH_PLANKS) return ch.coins >= PLENTY - 50 ? [{ type: 'build', furnishId: home.id }] : null;
   const o = cheapest(s, ch, 'plank');
-  return o && o.unitPrice <= PLANK_WORTH ? buy(ch, o, FURNISH_PLANKS - have) : null;
+  return o && o.unitPrice <= PLANK_WORTH && ch.coins - owed(s, ch) >= PLENTY ? spend(s, ch, o, FURNISH_PLANKS - have) : null;
 }
 
-// Keep live references in their original order, so equal distances still break the same way.
-// Like the walking grid, additions always allocate an id, and a restore replaces the table.
-const resources = new WeakMap<WorldState, { nodes: WorldState['nodes']; nextId: number; all: ResourceNode[]; kinds: Map<string, ResourceNode[]> }>();
-function candidates(s: WorldState, kind?: string): ResourceNode[] {
-  let now = resources.get(s);
-  if (!now || now.nodes !== s.nodes || now.nextId !== s.nextId) {
-    now = { nodes: s.nodes, nextId: s.nextId, all: Object.values(s.nodes), kinds: new Map() };
-    resources.set(s, now);
-  }
-  if (!kind) return now.all;
-  let found = now.kinds.get(kind);
-  if (!found) { found = now.all.filter(n => n.kind === kind); now.kinds.set(kind, found); }
-  return found;
+/** Whoever has the time but not the coins makes their home nicer with their own hands: a bare one is cold, and nobody sleeps well there. Not worth a walk among the beasts, though. */
+const DUSK = 18, /** What is left of a tree by the houses is for the fires. */ SPARED = 4;
+function improve(s: WorldState, ch: Character): Action[] | null {
+  const home = isNewLand(s) && !siteOf(s, ch) ? wantsPiece(s, ch) : undefined, h = hourOf(s.tick), have = holds(s, ch, 'plank');
+  if (!home || h >= DUSK || h < 5 || (ch.illUntil ?? ch.hurtUntil) !== undefined) return null;
+  return have >= FURNISH_PLANKS ? [{ type: 'build', furnishId: home.id }] : fetch(s, ch, [['plank', FURNISH_PLANKS - have]], n => n.amount >= SPARED && nearHouses(s, n.pos));
 }
 
-/** The nearest one to gather from. How far it is comes first: that is quick to tell, and rules out most of them. */
+const DETOUR = 60;
+/** From so far off a beast is seen by whoever looks for a place to work. Those who had just fled from one used to go to work seven tiles from the next. */
+const IN_SIGHT = 16, CLOSER = 11;
+/** So little food in them that there is no time left to look further. */
+const starving = (s: WorldState, ch: Character): boolean => isNewLand(s) && ch.needs.fed < 10;
 function open(s: WorldState, ch: Character, want: string | ((n: ResourceNode) => boolean)): ResourceNode | undefined {
+  // Whoever is starving takes the nearest that is safe: among the houses no beast comes after them, and elsewhere none may be right beside it.
+  if (starving(s, ch)) return openAt(s, ch, n => (typeof want === 'string' ? n.kind === want : want(n)) && (nearHouses(s, n.pos) || !beastBy(s, n.pos)), 0);
+  // Where every place has a beast in sight, one that is a little nearer has to do.
+  return isNewLand(s) ? openAt(s, ch, want, IN_SIGHT) ?? openAt(s, ch, want, CLOSER) : openAt(s, ch, want, 0);
+}
+function openAt(s: WorldState, ch: Character, want: string | ((n: ResourceNode) => boolean), off: number): ResourceNode | undefined {
   let best: ResourceNode | undefined, d = Infinity;
-  for (const n of candidates(s, typeof want === 'string' ? want : undefined)) {
+  for (const id in s.nodes) {
+    const n = s.nodes[id]!;
+    if (typeof want === 'string' && n.kind !== want) continue;
     const e = Math.abs(n.pos.x - ch.pos.x) + Math.abs(n.pos.y - ch.pos.y);
+    // Rather a longer walk than work beside a beast.
+    if (off > 0 && e < d && n.amount > 0 && beastBy(s, n.pos, off)) continue;
     if (e < d && n.amount > 0 && (typeof want === 'string' || want(n)) && mayUse(s, ch.id, n.id) && willing(s, ch, { type: 'gather', targetId: n.id })) { best = n; d = e; }
   }
   return best;
@@ -342,7 +499,7 @@ const gatherAt = (n: ResourceNode, times: number): Action[] =>
 /** Beasts are hunted one at a time, by someone sound and with a tool, and only while the meat still sells. */
 function chase(s: WorldState, ch: Character): Action[] | null {
   if (!jobOf(ch).hunt || ch.hurtUntil !== undefined || ch.needs.health < FIT || holds(s, ch, HANDY) === 0) return null;
-  if (products(s, ch).every(i => holds(s, ch, i) + listed(s, ch, i) >= ENOUGH_STOCK)) return null;
+  if (products(s, ch).every(i => holds(s, ch, i) + listed(s, ch, i) >= Math.max(ENOUGH_STOCK, aim(s, ch, i)))) return null;
   const a = nearest(ch, Object.values(s.creatures).filter(x => x.ownerId === null && fierceness(s, x) > 0 && willing(s, ch, { type: 'hunt', targetId: x.id })));
   return a ? [{ type: 'hunt', targetId: a.id }] : null;
 }
@@ -355,15 +512,17 @@ function work(s: WorldState, ch: Character): Action[] | null {
     // Whoever makes something of it takes only what the next few pieces need.
     const uses = (jobOf(ch).craft ?? []).filter(r => own(own(s.rules.recipes, r)?.in ?? {}, item ?? ''));
     if (uses.length > 0 && (!nextRecipe(s, ch) || holds(s, ch, item!) >= s.rules.recipes[uses[0]!]!.in[item!]! * 2)) continue;
-    if (!item || holds(s, ch, item) + listed(s, ch, item) >= ENOUGH_STOCK) continue;
+    if (!item || holds(s, ch, item) + listed(s, ch, item) >= Math.max(ENOUGH_STOCK, aim(s, ch, item))) continue;
     const n = open(s, ch, kind);
     if (n) return gatherAt(n, 4);
   }
+  // Whoever was taken on does that now.
+  if (isNewLand(s) && helped(s, ch)) return null;
   const recipe = nextRecipe(s, ch), order = [recipe, ...(jobOf(ch).craft ?? [])];
   for (const name of order) {
     const r = own(s.rules.recipes, name);
-    if (!name || !r || holds(s, ch, r.out) + listed(s, ch, r.out) >= enough(r.out)) continue;
-    if (!Object.entries(r.in).every(([i, n]) => holds(s, ch, i) >= n)) continue;
+    if (!name || !r || holds(s, ch, r.out) + listed(s, ch, r.out) >= aim(s, ch, r.out)) continue;
+    if (!Object.entries(r.in).every(([i, n]) => toUse(s, ch, i) >= n) || spoils(s, ch, r)) continue;
     const place = r.building === null ? null : nearest(ch, Object.values(s.buildings).filter(b => b.kind === r.building && usable(s, b) && mayUse(s, ch.id, b.id)));
     if (place !== undefined) return [{ type: 'craft', recipe: name, targetId: place?.id ?? null }];
   }
@@ -379,13 +538,166 @@ function oddJob(s: WorldState, ch: Character): Action[] | null {
     .sort((a, b) => b.price - a.price);
   for (const { item, price } of wanted) {
     const spare = holds(s, ch, item) - keep(s, ch, item);
-    if (spare > SPARE_TO_SELL) return [{ type: 'post_offer', side: 'sell', item, qty: spare, unitPrice: price }];
+    const lot = spare > SPARE_TO_SELL ? lotOf(s, ch, { type: 'post_offer', side: 'sell', item, qty: spare, unitPrice: price }) : null; if (lot) return [lot];
     const n = open(s, ch, x => own(s.rules.nodes, x.kind)?.item === item);
     if (n) return gatherAt(n, 4);
   }
   return null;
 }
 
+/** Something that anyone can gather counts as dear at this many times what it once cost. */
+const DEAR = 1.5, MODEST = 100, ENOUGH_HANDS = 2, LOAD_TO_SELL = 6;
+/** What others ask for it at least, whether or not one could pay that. Infinity where nobody sells any. */
+const asked = (s: WorldState, ch: Character, item: string): number => forSale(s, item).reduce((p, o) => (o.by === ch.id ? p : Math.min(p, o.unitPrice)), Infinity);
+/** What the cheapest seller asks for something that has become dear and that they do not live by. Null if it is not. */
+function dearPrice(s: WorldState, ch: Character, item: string, times = DEAR): number | null {
+  const price = products(s, ch).includes(item) ? Infinity : asked(s, ch, item);
+  return price < Infinity && price >= (own(FIRST_PRICE, item) ?? 5) * times ? price : null;
+}
+/** Bread and the like can be made by hand as well, slowly. That pays if it has become dear by this much and leaves this much over what goes into it. */
+const HAND_DEAR = 1.25, HAND_PAY = 3, HAND_LOAD = 3;
+const byHand = (s: WorldState): [string, WorldState['rules']['recipes'][string]][] => Object.entries(s.rules.recipes).filter(([, r]) => r.building === null);
+/** Makes something dear by hand and, where it takes, gets what goes into it in the same outing: taken back from the market, or bought. Only if the laws allow all of it and it pays, with every fee and step. */
+function handwork(s: WorldState, ch: Character): Action[] | null {
+  for (const [recipe, r] of byHand(s)) {
+    const price = listed(s, ch, r.out) > 0 ? null : dearPrice(s, ch, r.out, HAND_DEAR), make: Action = { type: 'craft', recipe, targetId: null }; if (price === null || !willing(s, ch, make)) continue;
+    let hands = 0; for (const id in s.characters) { const c = s.characters[id]!; if (c !== ch && [c.current?.action, ...c.plan].some(a => a?.type === 'craft' && a.recipe === recipe)) hands++; }
+    if (hands >= ENOUGH_HANDS) continue;
+    // With what they carry they go one piece at a time, and look again. What was fetched is worked up at once, or it would go straight back on sale.
+    const ready = Object.entries(r.in).every(([i, n]) => toUse(s, ch, i) >= n);
+    for (let n = ready ? 1 : HAND_LOAD; n > 0; n--) {
+      const get: Action[] = []; let worth = 0, bought = 0, all = true;
+      for (const [i, k] of Object.entries(r.in)) {
+        const short = Math.max(0, k * n - toUse(s, ch, i)), o = short ? cheapest(s, ch, i) : undefined, a = short ? takeBack(s, ch, i, short) ?? (o ? buy(s, ch, o, short) : null) : [];
+        const from = a?.[0]?.type === 'take_offer' ? s.offers[a[0].offerId]! : undefined; if (!a || (short > 0 && (a[0] as { qty: number }).qty < short)) { all = false; break; }
+        const each = Math.min(asked(s, ch, i), ...Object.values(s.offers).filter(x => x.by === ch.id && x.side === 'sell' && x.item === i).map(x => x.unitPrice));
+        get.push(...a); worth += k * n * (each < Infinity ? each : own(FIRST_PRICE, i) ?? 5); if (from && from.by !== ch.id) bought += short * from.unitPrice;
+      }
+      if (!all || get.length + n > MAX_PLAN) continue;
+      const post: Action = { type: 'post_offer', side: 'sell', item: r.out, qty: n * r.qty, unitPrice: price - 1 }, makes = Array.from({ length: n }, () => make), left = purseAfter(s, ch, [...get, ...makes, post]); if (left === null) continue;
+      if (n * r.qty * (price - 1) >= worth * MARGIN + (ch.coins - left - bought) + HAND_PAY * n) return [...get, ...makes];
+    }
+  }
+  return null;
+}
+/** Those of modest means who have a load of something dear sell it for a coin less than the others. */
+function undercut(s: WorldState, ch: Character): Action[] | null {
+  if (!isNewLand(s) || !has(s, 'market') || ch.coins >= MODEST) return null;
+  const made = new Set(byHand(s).map(([, r]) => r.out));
+  for (const item of new Set([...Object.values(s.rules.nodes).map(n => n.item), ...made])) {
+    const price = dearPrice(s, ch, item, made.has(item) ? HAND_DEAR : DEAR), n = spareOf(s, ch, item);
+    if (price !== null && n >= (own(SLOW, item) ? 1 : made.has(item) ? HAND_LOAD : LOAD_TO_SELL - 1) && listed(s, ch, item) === 0) { const a = lotOf(s, ch, { type: 'post_offer', side: 'sell', item, qty: n, unitPrice: price - 1 }); if (a && affords(s, ch, a)) return [a]; }
+  }
+  return null;
+}
+/** With nothing else to do they gather what has become dear, unless enough others who do not live by it are at that already. */
+function sideline(s: WorldState, ch: Character): Action[] | null {
+  if (!isNewLand(s) || !has(s, 'market') || ch.coins >= MODEST || (ch.illUntil ?? ch.hurtUntil) !== undefined) return null;
+  const dear = [...new Set(Object.values(s.rules.nodes).map(n => n.item))].flatMap(item => { const price = listed(s, ch, item) > 0 ? null : dearPrice(s, ch, item); return price === null ? [] : [{ item, price }]; }).sort((a, b) => b.price - a.price);
+  for (const { item } of dear) {
+    let hands = 0; for (const id in s.characters) { const c = s.characters[id]!; if (c !== ch && !products(s, c).includes(item) && [c.current?.action, ...c.plan].some(a => a?.type === 'gather' && own(s.rules.nodes, own(s.nodes, a.targetId)?.kind)?.item === item)) hands++; }
+    const n = hands < ENOUGH_HANDS ? open(s, ch, x => own(s.rules.nodes, x.kind)?.item === item && x.amount >= SPARED && !spokenFor(s, ch, x)) : undefined;
+    if (n) return gatherAt(n, 4);
+  }
+  return handwork(s, ch);
+}
+
+/** What is wanted on the board, in towns that begin with nothing: in the others the habits of old are kept. The best paid comes first. */
+function wantedBy(s: WorldState, ch: Character): Offer[] {
+  if (!isNewLand(s) || !has(s, 'market')) return [];
+  const all: Offer[] = []; for (const id in s.offers) { const o = s.offers[id]!; if (o.side === 'buy' && o.by !== ch.id && willing(s, ch, { type: 'take_offer', offerId: id, qty: 1 })) all.push(o); }
+  return all.sort((a, b) => b.unitPrice - a.unitPrice);
+}
+/** How much of something their home calls for: a week's logs, planks to furnish it, what a repair takes. */
+const WEEK = 6;
+function aimFor(s: WorldState, ch: Character, item: string): number {
+  if (products(s, ch).includes(item)) return 0;
+  const worn = Object.values(s.buildings).find(b => b.ownerId === ch.id && !b.site && b.condition < SHABBY);
+  return Math.max(item === FUEL && ch.homeId !== null ? WEEK : 0, item === 'plank' && wantsPiece(s, ch) ? FURNISH_PLANKS : 0, worn && mendsWith(s, worn)[0] === item ? 2 : 0);
+}
+/** What they can do without: not the log for tonight, nor a tool, nor what their own building still needs. */
+function spareOf(s: WorldState, ch: Character, item: string): number {
+  // Who has ordered some is short of it. Two who had did sell each other the same logs.
+  for (const id in s.offers) { const o = s.offers[id]!; if (o.by === ch.id && o.side === 'buy' && o.item === item) return 0; }
+  const b = siteOf(s, ch), needs = b ? missing(s, b).find(([i]) => i === item)?.[1] ?? 0 : 0;
+  // Without a tool, a stone and a piece of wood are for making one.
+  const tool = isNewLand(s) && (item === STONE || item === FUEL) && holds(s, ch, HANDY) === 0 ? 1 : 0;
+  // What they paid to have brought, they have a use for. Those with few coins would sooner sell it.
+  const aim = ch.coins >= (item === FUEL ? MODEST : COMFORTABLE) ? aimFor(s, ch, item) : 0;
+  return holds(s, ch, item) - Math.max(keep(s, ch, item), aim, tool, item === HANDY ? 1 : 0) - needs;
+}
+/** How much of an order nobody is bringing yet. */
+function stillWanted(s: WorldState, ch: Character, o: Offer): number {
+  let n = o.qty; const brings = (a: Action | undefined): void => { if (a?.type === 'take_offer' && a.offerId === o.id) n -= a.qty; };
+  for (const id in s.characters) { const c = s.characters[id]!; if (c !== ch) { brings(c.current?.action); c.plan.forEach(brings); } }
+  return n;
+}
+/** Somebody ordered what they have to spare: they bring it, if that leaves them something. What they live by does not go for next to nothing. */
+function deliver(s: WorldState, ch: Character): Action[] | null {
+  for (const o of wantedBy(s, ch)) {
+    const n = Math.min(stillWanted(s, ch, o), spareOf(s, ch, o.item)); if (n <= 0) continue;
+    const left = earns(s, ch, o, n); if (left > 0 && (!products(s, ch).includes(o.item) || left * 2 >= askingPrice(ch, o.item) * n)) return [{ type: 'take_offer', offerId: o.id, qty: n }];
+  }
+  return null;
+}
+/** With time on their hands they fetch what was ordered, or make it, if nobody else is at it already. */
+const BY_HAND_WORTH = 5;
+function errand(s: WorldState, ch: Character): Action[] | null {
+  if ((ch.illUntil ?? ch.hurtUntil) !== undefined) return null;
+  for (const o of wantedBy(s, ch)) {
+    // They would keep it.
+    if (ch.coins >= COMFORTABLE && aimFor(s, ch, o.item) > holds(s, ch, o.item)) continue;
+    if (o.item === 'plank' ? o.unitPrice < BY_HAND_WORTH : !Object.values(s.rules.nodes).some(n => n.item === o.item)) continue;
+    const from = o.item === 'plank' ? 'wood' : o.item; let wanted = stillWanted(s, ch, o);
+    // Those who live by it are at their own work. The others may well be fetching it for this.
+    for (const id in s.characters) { const c = s.characters[id]!; if (c !== ch && !products(s, c).includes(from)) for (const a of [c.current?.action, ...c.plan]) if (a?.type === 'gather' && own(s.rules.nodes, own(s.nodes, a.targetId)?.kind)?.item === from || a?.type === 'craft' && own(s.rules.recipes, a.recipe)?.out === o.item) wanted--; }
+    if (wanted <= 0) continue;
+    const go = fetch(s, ch, [[o.item, wanted]], n => nearHouses(s, n.pos)); if (go && earns(s, ch, o, wanted) > go.reduce((n, a) => n + feeFor(s, ch.id, a), 0)) return go;
+  }
+  return null;
+}
+/** Whoever has plenty has what they lack fetched, if nobody sells it: a week's logs, planks for the home, what a repair takes. */
+const FAIR: Record<string, number> = { wood: 4, plank: 7 };
+const fairPrice = (item: string): number => own(FAIR, item) ?? own(FIRST_PRICE, item) ?? 5;
+/** What they keep of their purse for the builder and for bread while they have materials brought. */
+const FOR_BUILDER = 40, STONE = 'stone';
+/** What the place they are building to work in still needs of this, beside what they carry. A home is their own affair and can wait. */
+const forSite = (s: WorldState, ch: Character): [string, number][] => {
+  const b = Object.values(s.buildings).find(x => x.site && x.ownerId === ch.id && x.kind !== 'house' && x.kind !== 'hut'); return b ? missing(s, b) : [];
+};
+function order(s: WorldState, ch: Character): Action[] | null {
+  if (!isNewLand(s) || !has(s, 'market')) return null;
+  const site = forSite(s, ch);
+  const home = wantsPiece(s, ch), worn = Object.values(s.buildings).find(b => b.ownerId === ch.id && !b.site && b.condition < SHABBY);
+  // Only where there is work for a tool: something to build, or a trade that needs one.
+  const handless = (siteOf(s, ch) !== undefined || jobTool(s, ch) !== null) && holds(s, ch, HANDY) + listed(s, ch, HANDY) + holds(s, ch, STONE) === 0 && !cheapest(s, ch, HANDY);
+  const lacks: [string, number][] = [...(lacksFuel(s, ch) ? [[FUEL, WEEK] as [string, number]] : []), ...(worn ? [[mendsWith(s, worn)[0]!, 2] as [string, number]] : []), ...(home ? [['plank', FURNISH_PLANKS - holds(s, ch, 'plank')] as [string, number]] : [])];
+  // An order for more than they still need is taken back, or the rest of it is.
+  for (const id in s.offers) {
+    const o = s.offers[id]!; if (o.by !== ch.id || o.side !== 'buy' || o.unitPrice !== fairPrice(o.item)) continue;
+    const over = Math.min(o.qty, holds(s, ch, o.item) + o.qty - Math.max(aimFor(s, ch, o.item), site.find(([i]) => i === o.item)?.[1] ?? 0, handless && o.item === STONE ? 1 : 0)), back: Action = { type: 'take_offer', offerId: id, qty: over };
+    if (over > 0 && willing(s, ch, back)) return [back];
+  }
+  const plenty = ch.coins >= PLENTY, wants = site.map(([i, n]): [string, number] => [i, Math.min(n - holds(s, ch, i), Math.floor((ch.coins - Math.max(FOR_BUILDER, owed(s, ch))) / fairPrice(i)))]);
+  // One stone for a tool, unless some are on their way already.
+  if (handless && ch.coins >= COMFORTABLE && !site.some(([i]) => i === STONE)) wants.push([STONE, 1]);
+  for (const [item, qty] of plenty ? [...wants, ...lacks] : wants) {
+    if (qty <= 0 || products(s, ch).includes(item) || Object.values(s.offers).some(o => o.by === ch.id && o.side === 'buy' && o.item === item)) continue;
+    const back = takeBack(s, ch, item, qty); if (back) return back;
+    const unitPrice = fairPrice(item), o = cheapest(s, ch, item); if (o && o.unitPrice <= unitPrice) continue;
+    const bid = (n: number): Extract<Action, { type: 'post_offer' }> => ({ type: 'post_offer', side: 'buy', item, qty: n, unitPrice }), keep = site.length > 0 ? Math.max(FOR_BUILDER, owed(s, ch)) : owed(s, ch), n = keep > 0 ? within(s, ch, qty, bid, keep) : mostLeaving(s, ch, qty, bid, 0), lot = n > 0 ? lotOf(s, ch, bid(n)) : null; if (lot) return [lot];
+  }
+  return null;
+}
+
+/** How many stones they carry to a road at once. */
+const LOAD = 4;
+/** The road the town pays for: with stones of their own, or bought for less than the town gives for them laid. */
+function layRoad(s: WorldState, ch: Character): Action[] | null {
+  if (!nextTile(s) || !canPay(s)) return null;
+  if (paveRefusal(s, ch) === null) return Array.from({ length: Math.min(LOAD, holds(s, ch, 'stone'), stonesWanted(s)) }, () => ({ type: 'build' as const, pave: true as const }));
+  const o = cheapest(s, ch, 'stone'); return o && o.unitPrice < tilePay(s) ? buy(s, ch, o, LOAD) : null;
+}
 function helpTown(s: WorldState, ch: Character): Action[] | null {
   if (s.treasury < fee(s)) return null;
   const worst = Math.min(...Object.values(s.buildings).filter(b => b.ownerId === null).map(b => b.condition));
@@ -399,10 +711,11 @@ const stay = (s: WorldState, ch: Character): Action[] | null =>
 const NEIGHBOURLY = 25;
 /** Now and then, over to somebody who is up and about, to stand beside them for a while. */
 function visit(s: WorldState, ch: Character): Action[] | null {
+  const word = isNewLand(s) && !isWet(s) ? greet(s, ch) : null; if (word) return [word, pause(s)];
   if (int(s.rng, 0, 2) > 0) return null;
   const people = Object.values(s.characters), near = people.filter(c => c.id !== ch.id && c.status === 'awake' && !c.lodged && distance(ch.pos, tile(c.pos)) <= NEIGHBOURLY);
   if (near.length === 0) return null;
-  const { x, y } = pick(s.rng, near).pos, beside = [{ x: x - 1, y }, { x: x + 1, y }, { x, y: y + 1 }].filter(p => isWalkable(s, p) && !atInn(s, p) && !isTucked(s, p) && !people.some(c => c.pos.x === p.x && c.pos.y === p.y));
+  const { x, y } = pick(s.rng, near).pos, beside = [{ x: x - 1, y }, { x: x + 1, y }, { x, y: y + 1 }].filter(p => isWalkable(s, p) && !inField(s, p) && !atInn(s, p) && !isTucked(s, p) && !people.some(c => c.pos.x === p.x && c.pos.y === p.y));
   return beside.length > 0 ? [{ type: 'move', to: pick(s.rng, beside) }, pause(s)] : null;
 }
 /** Behind a building nobody can be seen or met, and against the side of one they would stand under its eaves. */
@@ -426,7 +739,7 @@ function shore(s: WorldState, ch: Character): Action[] | null {
     for (let n = 0; n < SHORE; n++) {
       const q = { x: p.x + dx, y: p.y + dy };
       if (isWalkable(s, q)) { p = q; continue; }
-      if (n > 0 && s.terrain[q.y * s.width + q.x] === 'water' && nearHouses(s, p) && !atInn(s, p) && !isTucked(s, p)) banks.push(p);
+      if (n > 0 && s.terrain[q.y * s.width + q.x] === 'water' && nearHouses(s, p) && !inField(s, p) && !atInn(s, p) && !isTucked(s, p)) banks.push(p);
       break;
     }
   }
@@ -437,8 +750,30 @@ function stroll(s: WorldState): Action[] {
   const buildings: Building[] = Object.values(s.buildings);
   if (buildings.length === 0) return [wait];
   const r = footprint(s.rules, pick(s.rng, buildings)), free: Pos[] = [];
-  for (let y = r.y - 2; y < r.y + r.h + 2; y++) for (let x = r.x - 2; x < r.x + r.w + 2; x++) if (isWalkable(s, { x, y })) free.push({ x, y });
+  for (let y = r.y - 2; y < r.y + r.h + 2; y++) for (let x = r.x - 2; x < r.x + r.w + 2; x++) if (isWalkable(s, { x, y }) && !inField(s, { x, y })) free.push({ x, y });
   // Looked at one by one, since most will do.
   while (free.length > 0) { const to = pick(s.rng, free); if (!atInn(s, to) && !isTucked(s, to)) return [{ type: 'move', to }, wait]; free.splice(free.indexOf(to), 1); }
   return [wait];
+}
+
+/** How far they go for more of the same; and where somebody they have dealings with still finds them. */
+const NEAR_BY = 25, IN_CALL = 10;
+/** Somebody who has done what they set out to do, and has not thought of anything new yet, goes on with the last work in it that can still be done.
+    Not when they have enough of it or need to eat or rest: then habit knows better. While an offer between them and somebody waits, they stay close by. */
+export function keepOn(s: WorldState, id: Id, done: readonly Action[]): Action | null {
+  const ch = s.characters[id]!, h = hourOf(s.tick), full = (item: string): boolean => holds(s, ch, item) + listed(s, ch, item) >= aim(s, ch, item);
+  if (h >= 21 || h < 5 || ch.needs.fed < 50 || ch.needs.energy < 20) return null;
+  const reach = Object.values(s.proposals).some(p => p.from === id || p.to === id) ? IN_CALL : NEAR_BY, close = (at: Building | undefined): boolean => !at || distance(ch.pos, footprint(s.rules, at)) <= reach;
+  const can = (a: Action): Action | null => (willing(s, ch, a) && actionError(s, id, a) === null ? a : null);
+  for (const a of [...done].reverse()) {
+    let next: Action | null = null;
+    if (a.type === 'gather') {
+      const was = own(s.nodes, a.targetId); if (!was || was.tilled || full(own(s.rules.nodes, was.kind)?.item ?? '')) continue;
+      const near = (x: ResourceNode): boolean => distance(ch.pos, tile(x.pos)) <= reach, n = was.amount > 0 && near(was) ? was : open(s, ch, x => x.kind === was.kind && !x.tilled && near(x));
+      next = n ? can({ type: 'gather', targetId: n.id }) : null;
+    } else if (a.type === 'craft') { const r = own(s.rules.recipes, a.recipe); next = r && !full(r.out) && close(own(s.buildings, a.targetId)) ? can(a) : null; }
+    else if (a.type === 'build' && (('siteId' in a && !a.inviteId && close(own(s.buildings, a.siteId))) || ('pave' in a && reach === NEAR_BY))) next = can(a);
+    if (next) return next;
+  }
+  return null;
 }

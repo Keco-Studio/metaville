@@ -1,5 +1,5 @@
-import { TICKS_PER_DAY, dayOf, hourOf, own, type Character, type Id, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
-import { distance, hired, tile } from '@metaville/sim';
+import { TICKS_PER_DAY, dayOf, hourOf, own, type Action, type Character, type Id, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
+import { distance, hired, keepOn, tile } from '@metaville/sim';
 import type { MindStore } from './budget';
 import { eligible } from './inbox';
 import type { Line } from './line';
@@ -7,10 +7,13 @@ import { plainSummary, recall, tellAll } from './memory';
 import { quoted } from './observe';
 import type { Message } from './prices';
 import { plansPrompt, summaryPrompt, thoughtPrompt } from './prompt';
+import { pointless } from './sense';
 import { readPlans, readReply, readSummary, type Plan } from './reply';
 
 const REFUSED_MS = 600_000;
 const EARN_MS = 120_000, SAVED = 3, GAP_MS = 20_000;
+/** How long they keep at the same work without a new thought. */
+const KEEP_MS = 3 * EARN_MS;
 const THOUGHT_TOKENS = 500, PLANS_TOKENS = 1200, SUMMARY_TOKENS = 700;
 const LOW = 20, NEARBY = 8;
 const DIARY_HOUR = 22, DAY_EVENTS = 600, DAY_LINES = 60;
@@ -50,6 +53,12 @@ type Head = {
   forgotten: number;
   restUntil: number;
   writing: boolean;
+  /** What they last set out to do. */
+  did: readonly Action[];
+  /** And when. */
+  setOut: number;
+  /** Going on with that since it is done. */
+  keeping: boolean;
 };
 
 /** Decides who thinks and when, and passes on what they decide. The world never waits for it. */
@@ -97,7 +106,7 @@ export class Minds {
         if (!m.moment?.urgent) continue;
       } else if (free && c.driver === 'ai') idle.push(c);
       if (!minds.get(c.id)) { m.since = null; m.moment = null; continue; }
-      if (!free && c.driver === 'ai' && !m.moment) { m.since = null; continue; }
+      if (!free && c.driver === 'ai' && !m.moment && !m.keeping) { m.since = null; continue; }
       m.since ??= now;
       if (m.thoughts > 1 - 1e-9 && now - m.lastThought >= GAP_MS && now >= m.restUntil) ready.push(c);
     }
@@ -109,8 +118,13 @@ export class Minds {
       if (shut.has(mind.line)) continue;
       if (mind.line.state() === 'open') this.start(this.think(s, c, mind)); else shut.add(mind.line);
     }
-    // Whoever has nothing to do and cannot think yet lives by habit until they can.
-    for (const c of idle) if (!this.mind(c).thinking) this.submit(c.id, [{ kind: 'set_driver', characterId: c.id, driver: 'routine' }]);
+    // Whoever has nothing to do and cannot think yet keeps at the work they chose, or else lives by habit, until they can.
+    for (const c of idle) {
+      const m = this.mind(c), more = now - m.setOut < KEEP_MS ? this.goOn(s, c, m.did) : null;
+      m.keeping = more !== null;
+      if (more) this.submit(c.id, [{ kind: 'plan', characterId: c.id, actions: [more] }]);
+      else if (!m.thinking) this.submit(c.id, [{ kind: 'set_driver', characterId: c.id, driver: 'routine' }]);
+    }
 
     if (hourOf(s.tick) >= DIARY_HOUR) for (const c of Object.values(s.characters)) if (!c.lodged) this.diary(s, c, minds.get(c.id)?.line);
   }
@@ -119,12 +133,14 @@ export class Minds {
     let m = this.minds.get(c.id);
     if (!m) {
       const day = this.o.store.days(c.id, 1).at(-1);
-      m = { thoughts: 1, lastThought: -Infinity, thinking: false, moment: null, since: null, low: { fed: false, energy: false }, written: day ? dayOf(day.tick) : 0, writing: false, forgotten: 0, restUntil: 0 };
+      m = { thoughts: 1, lastThought: -Infinity, thinking: false, moment: null, since: null, low: { fed: false, energy: false }, written: day ? dayOf(day.tick) : 0, writing: false, forgotten: 0, restUntil: 0, did: [], setOut: -Infinity, keeping: false };
       this.minds.set(c.id, m);
     }
     return m;
   }
 
+  /** More of the same work, unless they would be told that there is no sense in it. */
+  private goOn(s: WorldState, c: Character, did: readonly Action[]): Action | null { const a = keepOn(s, c.id, did); return a && !pointless(s, c, a) ? a : null; }
   /** Marks everyone to whom something important just happened. */
   private notice(s: WorldState, events: WorldEvent[]): void {
     const tell = (id: Id | undefined, why: string, urgent = false): void => {
@@ -140,6 +156,7 @@ export class Minds {
       case 'elected': tell(e.actorId, `You were chosen as ${quoted(String(e.data.office), 40)}.`); break;
       case 'office_open': if (e.data.by === 'vote') for (const id in s.characters) tell(id, `The town is to choose a ${quoted(String(e.data.office), 40)}.`); break;
       case 'learned_building': tell(e.actorId, 'You have learned to build.'); break;
+      case 'wounded': tell(e.actorId, 'A beast has just wounded you.', true); break;
       case 'recovered': tell(e.actorId, 'You have just recovered from a collapse.'); break;
       case 'character_collapsed': {
         const at = own(s.characters, e.actorId);
@@ -180,6 +197,7 @@ export class Minds {
             if (changed) m.moment ??= { why: 'You thought better of saying it: what you wanted to say has no place in this town.', urgent: false };
             if (plan.actions.length === 0 && !plan.thought) return;
             const driver: Input[] = s.characters[id]!.driver === 'ai' ? [] : [{ kind: 'set_driver', characterId: id, driver: 'ai' }];
+            if (wanted()) { m.did = plan.actions; m.setOut = this.o.now(); m.keeping = false; }
             if (wanted()) this.o.submit(id, generation, [...driver, { kind: 'plan', characterId: id, actions: plan.actions, ...(plan.thought ? { thought: plan.thought } : {}) }]);
             return;
           }

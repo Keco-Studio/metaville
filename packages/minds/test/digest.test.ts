@@ -66,3 +66,11 @@ test('the review ends with the rhythm of the town, the decision about a law does
   // The manual is the same for everyone and always, so that DeepSeek can reuse it.
   expect(reviewPrompt(s, d)[0]!.content).toBe(decisionPrompt(s, law('l1'), digest(s))[0]!.content); expect(EXAMPLES[0]!.do).not.toBe('nothing');
 });
+// The purse of every town grew to a fifth of all coins in forty days, and the world mind was told a bare number.
+test('the world mind is told when coins pile up in the town\'s purse, and only then', () => {
+  const s = createWorld(19, 25, 'wild'), told = (now: number, was: number | null): string => { s.treasury = now; const m = measure(s); return digestText(s, digest(s, { now: { ...m, coins: 2700 }, threeDaysAgo: was === null ? null : { ...m, coins: 2700, treasury: was } })); };
+  expect(told(480, 370)).toContain('The town holds 480 of all 2700 coins, 110 more than three days ago, and nobody can use those while it does. The tax on sales is 5%; each morning it spends up to 30% of what it has over 100, if there is a need.');
+  for (const [now, was] of [[480, 480], [480, 520], [480, null], [260, 200]] as const) expect(told(now, was), `${now} after ${was}`).not.toContain('nobody can use those');
+  // Laws may do away with either.
+  s.rules = { ...s.rules, values: Object.fromEntries(Object.entries(s.rules.values).filter(([k]) => k !== 'tax.sale_percent' && k !== 'town.spend_percent')) }; const t = told(480, 370); expect(t).toContain('110 more than three days ago'); expect(t).not.toMatch(/tax on sales is|undefined|NaN/);
+});

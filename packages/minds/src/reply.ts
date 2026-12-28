@@ -1,6 +1,7 @@
-import { ACTION_NAMES, ActionSchema, MAX_PLAN, hourOf, own, type Action, type ActionName, type Building, type Character, type Id, type WorldState } from '@metaville/shared';
-import { distance, mayUse, tile, usable } from '@metaville/sim';
-import { barred, oneLine, placeName, plenty } from './observe';
+import { ACTION_NAMES, ActionSchema, MAX_PLAN, hourOf, own, type Action, type ActionError, type ActionName, type Building, type Character, type Id, type WorldState } from '@metaville/shared';
+import { feeFor, countItem, distance, explain, holderOf, mayUse, tile, usable } from '@metaville/sim';
+import { aKind, barred, enough, nowhereToHave, oneLine, placeName, plenty } from './observe';
+import { tried, workshop } from './sense';
 import { MOST_PLANS } from './prompt';
 
 export type Plan = { thought: string; actions: Action[] };
@@ -57,17 +58,16 @@ function readPlan(s: WorldState, id: Id, json: Loose): Reply {
     if ('missing' in got) return { ok: false, why: `actions.${i} (${type}): there is no "${got.missing}".`, missing: got.missing };
     actions.push(got);
   }
-  const me = s.characters[id]!, awake = bedtime(s, me) ? actions : actions.filter(a => a.type !== 'sleep');
+  const me = s.characters[id]!, bed = bedtime(s, me), awake: Action[] = []; let lost = false;
+  // What they say right after a sleep is about it.
+  for (const a of actions) { if (a.type === 'sleep' && !bed) lost = true; else if (!lost || a.type !== 'talk') { lost = false; awake.push(a); } }
   if (awake.length === 0) return { ok: false, why: `It is only ${hourOf(s.tick)}:00 and you are not tired. Do something else than sleep.` };
-  const out = (a: Action): string => (a.type === 'craft' ? own(s.rules.recipes, a.recipe)?.out ?? '' : ''), sensible = awake.filter(a => !plenty(s, me, out(a)));
-  if (sensible.length === 0) return { ok: false, why: `You have ${plenty(s, me, out(awake[0]!))} ${out(awake[0]!)} unsold. Do something else than make more of it.` };
-  const shut = (a: Action): Building | undefined => { const b = a.type === 'craft' ? own(s.buildings, a.targetId) : undefined; return b && barred(s, me, b) ? b : undefined; }, possible = sensible.filter(a => !shut(a));
-  if (possible.length === 0) { const b = shut(sensible[0]!)!; return { ok: false, why: `Only ${own(s.characters, b.ownerId)?.name ?? 'its owner'} may use ${placeName(s, b.id, id)}. Buy what is made there, or do something else.` }; }
-  // Coins that come in on the way are not foreseen. Tobin said "five coins, as promised" with three in the purse.
-  let left = me.coins;
-  for (const a of possible) if (a.type === 'trade' && 'give' in a && a.give.coins > 0 && (left -= a.give.coins) < 0)
-    return { ok: false, why: `You have ${me.coins} coins and cannot give ${s.characters[a.targetId]!.name} ${me.coins - left}. Offer what you have, or say that you cannot pay yet.` };
-  return { ok: true, thought: plainWords(s, id, line(json.thought, 200)), actions: possible };
+  const { real, broke, why } = tried(s, id, awake);
+  // Tobin said "five coins, as promised" with three in the purse.
+  if (broke?.a.type === 'trade' && 'give' in broke.a)
+    return { ok: false, why: `You ${broke.coins === me.coins ? 'have' : 'would have'} ${broke.coins} coins${broke.coins === me.coins ? '' : ' by then'} and cannot give ${s.characters[broke.a.targetId]!.name} ${broke.a.give.coins}${broke.coins < broke.a.give.coins ? '' : feeFor(s, id, broke.a) > 0 ? `, as handing it over costs ${feeFor(s, id, broke.a)} more` : ', as something else has to be paid before that'}. Offer what you have, or say that you cannot pay yet.` };
+  if (real.length === 0) return { ok: false, why };
+  return { ok: true, thought: plainWords(s, id, line(json.thought, 200)), actions: real };
 }
 /** A plan lasts about an hour, so one made at eight may end in bed. Whole evenings were slept away before. */
 const bedtime = (s: WorldState, c: Character): boolean => hourOf(s.tick) >= 20 || hourOf(s.tick) < 5 || c.needs.energy < 30 || (c.illUntil ?? c.hurtUntil) !== undefined;
@@ -90,7 +90,7 @@ const bundle = (x: unknown): unknown => (isObject(x) ? { item: x.item ?? null, q
 function readAction(s: WorldState, id: Id, raw: Loose & { type: ActionName }): Action | { missing: string } | string {
   if (!s.rules.actions[raw.type].enabled) return 'not allowed by the laws';
   // Two actions come in more than one form, told apart by one field.
-  const form = (['accept', 'officeId', 'siteId', 'repairId', 'furnishId'] as const).find(k => Object.hasOwn(raw, k)), forms = ActionSchema.options.filter(o => o.shape.type.value === raw.type);
+  const form = (['accept', 'pave', 'roadTo', 'road', 'area', 'officeId', 'siteId', 'repairId', 'furnishId', 'buildingId'] as const).find(k => Object.hasOwn(raw, k)), forms = ActionSchema.options.filter(o => o.shape.type.value === raw.type);
   const schema = forms.find(o => form && form in o.shape) ?? forms[0]!;
   const x: Loose = {};
   for (const k of Object.keys(schema.shape)) if (Object.hasOwn(raw, k)) x[k] = raw[k];
@@ -104,27 +104,21 @@ function readAction(s: WorldState, id: Id, raw: Loose & { type: ActionName }): A
   return missing === undefined ? a : { missing };
 }
 
-/** The nearest building where this recipe can be made. */
-function workshop(s: WorldState, id: Id, recipe: string): Id | null {
-  const kind = own(s.rules.recipes, recipe)?.building, me = tile(s.characters[id]!.pos);
-  return Object.values(s.buildings).filter(b => b.kind === kind && usable(s, b) && mayUse(s, id, b.id)).sort((a, b) => distance(a.pos, me) - distance(b.pos, me))[0]?.id ?? null;
-}
-
 /** The first thing an action names that is not there. */
 function unknownName(s: WorldState, a: Action): string | undefined {
   const r = s.rules, lacks = (name: string | null, ...tables: Record<string, unknown>[]): string | undefined => (name === null || tables.some(t => own(t, name) !== undefined) ? undefined : name);
   switch (a.type) {
     case 'gather': return lacks(a.targetId, s.nodes, s.piles);
     case 'craft': return lacks(a.recipe, r.recipes) ?? lacks(a.targetId, s.buildings);
-    case 'build': return 'siteId' in a ? lacks(a.siteId, s.buildings) ?? lacks(a.inviteId ?? null, s.characters) : 'repairId' in a ? lacks(a.repairId, s.buildings) : 'furnishId' in a ? lacks(a.furnishId, s.buildings) : lacks(a.kind, r.buildings);
+    case 'build': return 'pave' in a ? undefined : 'roadTo' in a ? lacks(a.roadTo, s.buildings) : 'siteId' in a ? lacks(a.siteId, s.buildings) ?? lacks(a.inviteId ?? null, s.characters) : 'repairId' in a ? lacks(a.repairId, s.buildings) : 'furnishId' in a ? lacks(a.furnishId, s.buildings) : 'area' in a ? undefined : lacks(a.kind, r.buildings);
     case 'eat': case 'post_offer': return lacks(a.item, r.items);
     case 'give': return lacks(a.targetId, s.characters) ?? lacks(a.item, r.items);
-    case 'trade': return 'accept' in a ? lacks(a.accept, s.proposals) : lacks(a.targetId, s.characters) ?? lacks(a.give.item, r.items) ?? lacks(a.want.item, r.items);
+    case 'trade': return 'accept' in a ? lacks(a.accept, s.proposals) : 'buildingId' in a ? lacks(a.buildingId, s.buildings) : lacks(a.targetId, s.characters) ?? lacks(a.give.item, r.items) ?? lacks(a.want.item, r.items);
     case 'take_offer': return lacks(a.offerId, s.offers);
     case 'talk': return lacks(a.targetId, s.characters);
     case 'work_for': return a.employerId === 'treasury' ? undefined : lacks(a.employerId, s.characters);
     case 'befriend': case 'hunt': return lacks(a.targetId, s.creatures);
-    case 'petition': return 'lawId' in a ? lacks(a.lawId, s.laws) : lacks(a.officeId, s.offices ?? {}) ?? lacks(a.choiceId, s.characters);
+    case 'petition': return 'road' in a ? undefined : 'lawId' in a ? lacks(a.lawId, s.laws) : 'area' in a ? lacks(a.area, s.plan?.areas ?? {}) : lacks(a.officeId, s.offices ?? {}) ?? lacks(a.choiceId, s.characters);
     default: return undefined;
   }
 }

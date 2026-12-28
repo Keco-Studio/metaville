@@ -1,7 +1,7 @@
 import type { MemoryStore } from '@metaville/minds';
-import { pastime } from './pastime';
+import { pastime, whereto } from './pastime';
 import { countItem, distance, footprint, holderOf, inSickbed, jobSite, shelterOf, sickbed, tile, WORK_TICKS } from '@metaville/sim';
-import { own, type Action, type Character, type CharacterView, type Detail, type WorldState } from '@metaville/shared';
+import { AREA_NAMES, own, type Action, type Character, type CharacterView, type Detail, type WorldState } from '@metaville/shared';
 
 export function characterView(s: WorldState, c: Character): CharacterView {
   const home = inSickbed(s, c) ? sickbed(s) : c.status === 'asleep' && !c.lodged ? own(s.buildings, c.homeId) : undefined, a = c.status === 'awake' && c.current?.phase === 'doing' ? c.current.action : undefined;
@@ -22,11 +22,19 @@ const FEELINGS = 6, DAYS = 3, PAST = 10, LOOK_BACK = 200;
 const SMALL = new Set(['item_gathered', 'item_crafted', 'item_eaten', 'action_failed', 'picked_up', 'offer_posted', 'offer_expired', 'offer_withdrawn', 'trade_proposed', 'work_proposed', 'character_day']);
 const feeling = (n: number): string => (n >= 30 ? 'a friend' : n >= 8 ? 'liked' : n <= -30 ? 'an enemy' : 'disliked');
 
+/** What they mean to do next. The same thing several times over is said once. */
+function intentions(s: WorldState, c: Character): string[] {
+  const all: { aim: string; stone: boolean; n: number }[] = [];
+  const at = (a: Action | undefined): string => (a?.type === 'gather' ? a.targetId : ''), gone = [at(c.current?.action)];
+  for (const a of c.plan) { const to = at(a), aim = describe(s, a, c.id, to ? gone.filter(x => x === to).length : 0)[0], last = all.at(-1); if (last?.aim === aim) last.n++; else all.push({ aim, stone: a.type === 'build' && 'pave' in a, n: 1 }); gone.push(to); }
+  return all.map(({ aim, stone, n }) => (n === 1 ? aim : stone ? `lay ${n} stones for the road` : `${aim} ${n === 2 ? 'twice' : `${n} times`}`));
+}
+
 export function detailOf(s: WorldState, c: Character, book: MemoryStore): Detail {
   const { id, name, job, driver, status, needs, items, coins, skills, goals, thought } = c;
   return {
     character: { id, name, job, driver, status, needs, items, coins, skills, goals, thought, ...(c.illUntil !== undefined ? { ill: true as const } : {}), ...(c.hurtUntil !== undefined ? { hurt: true as const } : {}) },
-    plan: c.plan.map(a => describe(s, a, c.id)[0]),
+    plan: intentions(s, c),
     feelings: Object.entries(c.relationships).flatMap(([who, n]) => { const other = own(s.characters, who); return other && Math.abs(n) >= 8 ? [{ n, name: other.name }] : []; })
       .sort((a, b) => Math.abs(b.n) - Math.abs(a.n)).slice(0, FEELINGS).map(x => ({ name: x.name, how: feeling(x.n) })),
     // Days that no AI wrote about are notes for its next thought ("You sold..."), not a diary. The events say the same.
@@ -50,36 +58,43 @@ export function doing(s: WorldState, c: Character): string {
     if (!site) return `asking ${boss} for work`;
     return `${'node' in site ? describe(s, { type: 'gather', targetId: site.node.id })[1] : describe(s, { type: 'craft', recipe: site.recipe, targetId: site.building.id })[1]} for ${boss}`;
   }
+  // Nobody and nothing is there: they stroll.
+  if (a.type === 'move' && c.driver !== 'human' && c.plan[0]?.type === 'wait' && !whereto(s, c, a.to)) return 'out for a walk';
   return c.current.phase === 'walking' && c.current.action.type !== 'move' ? `on the way to ${what[0]}` : what[1];
 }
 
+/** What people speak of one by one. */
+const COUNTED = new Set(['meal', 'tool', 'plank', 'pie']);
 /** The same action as an aim ("buy bread") and as something under way ("buying bread"). */
-function describe(s: WorldState, a: Action, by?: string): [aim: string, now: string] {
+function describe(s: WorldState, a: Action, by?: string, /** How often they go to the same place before that. */ before = 0): [aim: string, now: string] {
   const item = (id: string | undefined): string => (own(s.rules.items, id)?.name ?? 'something').toLowerCase();
+  const some = (id: string | undefined, qty: number): string => (id && COUNTED.has(id) ? (qty === 1 ? `a ${item(id)}` : `${item(id)}s`) : item(id));
   const who = (id: string): string => own(s.characters, id)?.name ?? 'someone';
   switch (a.type) {
-    case 'move': return ['go somewhere', 'walking'];
+    case 'move': { const c = own(s.characters, by), to = c ? whereto(s, c, a.to) : ''; return [to ? `walk${to}` : 'go somewhere', `walking${to}`]; }
     case 'gather': {
       const n = own(s.nodes, a.targetId), x = n ? item(own(s.rules.nodes, n.kind)?.item) : 'things left on the ground';
-      return [`gather ${x}`, `gathering ${x}`];
+      const stage = n?.tilled ? (n.tilled === 'grass' ? 0 : 1) + before : 2;
+      return stage === 0 ? ['dig over their plot', 'digging over their plot'] : stage === 1 ? [`sow ${x}`, `sowing ${x}`] : [`gather ${x}`, `gathering ${x}`];
     }
-    case 'craft': { const x = item(own(s.rules.recipes, a.recipe)?.out); return [`make ${x}`, `making ${x}`]; }
-    case 'build': return 'repairId' in a ? ['repair a building', 'repairing a building'] : 'furnishId' in a ? ['furnish their home', 'furnishing their home'] : ['build', 'building'];
-    case 'eat': { const x = item(a.item), cure = !own(s.rules.items, a.item)?.feeds; if (a.item === 'meal') return [`eat a ${x}`, `eating a ${x}`]; return cure ? [`take ${x}`, `taking ${x}`] : [`eat ${x}`, `eating ${x}`]; }
+    case 'craft': { const r = own(s.rules.recipes, a.recipe), x = some(r?.out, r?.qty ?? 1); return [`make ${x}`, `making ${x}`]; }
+    case 'build': return 'pave' in a ? ['lay a road', 'laying a road'] : 'roadTo' in a ? ['mark out a road', 'marking out a road'] : 'repairId' in a ? ['repair a building', 'repairing a building'] : 'furnishId' in a ? ['furnish their home', 'furnishing their home'] : 'area' in a ? [`mark out ground for ${AREA_NAMES[a.area]}`, `marking out ground for ${AREA_NAMES[a.area]}`] : ['build', 'building'];
+    case 'eat': { const x = some(a.item, 1), cure = !own(s.rules.items, a.item)?.feeds; return cure ? [`take ${x}`, `taking ${x}`] : [`eat ${x}`, `eating ${x}`]; }
     case 'sleep': return ['sleep', 'sleeping'];
-    case 'give': return [`give ${who(a.targetId)} ${item(a.item)}`, `giving ${who(a.targetId)} ${item(a.item)}`];
-    case 'trade': return ['trade', 'trading'];
-    case 'post_offer': return a.side === 'sell' ? [`sell ${item(a.item)}`, `selling ${item(a.item)}`] : [`ask for ${item(a.item)}`, `asking for ${item(a.item)}`];
+    case 'give': return [`give ${who(a.targetId)} ${some(a.item, a.qty)}`, `giving ${who(a.targetId)} ${some(a.item, a.qty)}`];
+    case 'trade': if ('buildingId' in a) { const b = own(s.buildings, a.buildingId), x = b ? `${who(b.ownerId ?? '')} for the ${(own(s.rules.buildings, b.kind)?.name ?? b.kind).toLowerCase()}` : 'about a building'; return [`ask ${x}`, `asking ${x}`]; } return ['trade', 'trading'];
+    case 'post_offer': return a.side === 'sell' ? [`sell ${some(a.item, a.qty)}`, `selling ${some(a.item, a.qty)}`] : [`ask for ${some(a.item, a.qty)}`, `asking for ${some(a.item, a.qty)}`];
     case 'take_offer': {
-      const o = own(s.offers, a.offerId), x = item(o?.item);
-      if (o && o.by === by) return [`take back ${x}`, `taking back ${x}`];
-      return o?.side === 'buy' ? [`sell ${x}`, `selling ${x}`] : [`buy ${x}`, `buying ${x}`];
+      const o = own(s.offers, a.offerId), x = some(o?.item, a.qty);
+      if (!o) return ['see what is at the market', 'looking over the market'];
+      if (o.by === by) return [`take back ${x}`, `taking back ${x}`];
+      return o.side === 'buy' ? [`sell ${x}`, `selling ${x}`] : [`buy ${x}`, `buying ${x}`];
     }
     case 'talk': return [`talk to ${who(a.targetId)}`, `talking to ${who(a.targetId)}`];
     case 'work_for': return a.employerId === 'treasury' ? ['work for the town', 'working for the town'] : [`work for ${who(a.employerId)}`, `working for ${who(a.employerId)}`];
     case 'befriend': return ['befriend a creature', 'befriending a creature'];
     case 'hunt': { const x = `hunt a ${(own(s.rules.species, own(s.creatures, a.targetId)?.species)?.name ?? 'beast').toLowerCase()}`; return [x, x.replace('hunt', 'hunting')]; }
-    case 'petition': { const whom = 'choiceId' in a ? `${who(a.choiceId)} as ${own(s.rules.offices, a.officeId)?.name ?? 'leader'}` : ''; return whom ? [`speak for ${whom}`, `speaking for ${whom}`] : ['petition', 'petitioning']; }
+    case 'petition': { const whom = 'choiceId' in a ? `${who(a.choiceId)} as ${own(s.rules.offices, a.officeId)?.name ?? 'leader'}` : ''; return whom ? [`speak for ${whom}`, `speaking for ${whom}`] : 'area' in a ? [`speak ${a.stance} the ground for ${AREA_NAMES[a.area]}`, `speaking ${a.stance} the ground for ${AREA_NAMES[a.area]}`] : 'road' in a ? [`speak ${a.stance} the road`, `speaking ${a.stance} the road`] : ['petition', 'petitioning']; }
     case 'wait': return ['rest', 'resting'];
   }
 }

@@ -25,6 +25,9 @@ export function toward(dx: number, dy: number): Angle {
   const a = Math.abs(dx), b = Math.abs(dy), left = dx < 0;
   return a > b * 2.4 ? facingTo('side', left) : b > a * 2.4 ? facingTo(dy < 0 ? 'up' : 'down') : facingTo(dy < 0 ? 'back' : 'front', left);
 }
+/** Whether somebody out of doors who has stood still for so many milliseconds has sat down: only to rest, and where it is dry. */
+export const sitsDown = (v: Pick<CharacterView, 'status' | 'driver' | 'doing'>, still: number, weather: string): boolean =>
+  v.status === 'awake' && v.driver !== 'human' && still > 1500 && /^resting\b/.test(v.doing) && !['rain', 'storm', 'snow'].includes(weather);
 /** What someone is putting in their mouth, if anything. Whoever takes wood back from the market is not eating it. */
 export const eaten = (doing: string): string | null => /^(eating|taking) (?!back )(.+ )?(\S+)$/.exec(doing)?.[3] ?? null;
 export type Tool = 'hands' | 'axe' | 'pick' | 'rod' | 'sickle' | 'hammer' | 'spoon' | 'peel' | 'saw' | 'spear';
@@ -36,9 +39,10 @@ export function sleeper(o: Outfit): Sprite {
 }
 /** How far down the picture of a person their head ends. */
 export const CHIN = 47;
-export type Pose = { kind: 'still' | 'blink'; sit?: true } | { kind: 'walk'; frame: number } | { kind: 'work'; frame: number; tool: Tool } | { kind: 'eat'; up: boolean; sit?: true };
+/** `ground`: on the grass with their knees drawn up, always half turned toward the viewer. */
+export type Pose = { kind: 'still' | 'blink'; sit?: true | 'ground' } | { kind: 'walk'; frame: number } | { kind: 'work'; frame: number; tool: Tool } | { kind: 'eat'; up: boolean; sit?: true };
 /** How much lower someone is while they sit, in dots of their picture. */
-export const SEAT = 6;
+export const SEAT = 6, LOW = 10;
 
 type Style = 'long' | 'short' | 'bob' | 'braid' | 'bun';
 export type Outfit = {
@@ -198,11 +202,11 @@ export function person(o: Outfit, view: View, pose: Pose): Sprite {
 
 /** The same person half turned, toward the viewer or away. */
 function quarter(o: Outfit, view: View, pose: Pose): Sprite {
-  const s = new Sprite(W, H), cx = AT.x, up = view === 'back', walking = pose.kind === 'walk', working = pose.kind === 'work', sit = 'sit' in pose && !!pose.sit;
+  const s = new Sprite(W, H), cx = AT.x, up = view === 'back', walking = pose.kind === 'walk', working = pose.kind === 'work', sit = 'sit' in pose && !!pose.sit, low = 'sit' in pose && pose.sit === 'ground';
   const ph = walking ? (pose.frame / 6) * Math.PI * 2 : 0, sw = walking ? Math.sin(ph) : 0;
   // 0 is the top of the swing and 1 the bottom.
   const hit = working ? [0, 0.35, 1, 0.8][pose.frame % 4] : 0;
-  const B = UP + (walking && Math.abs(Math.cos(ph)) > 0.6 ? -1 : 0) + (working && hit > 0.7 ? 1 : 0) + (sit ? SEAT : 0), foot = 47 + UP, { skin } = o, S = o.shirt;
+  const B = UP + (walking && Math.abs(Math.cos(ph)) > 0.6 ? -1 : 0) + (working && hit > 0.7 ? 1 : 0) + (low ? LOW : sit ? SEAT : 0), foot = 47 + UP, { skin } = o, S = o.shirt;
 
   const strand = (x: number, y: number, extra = 0): RGB => {
     const dx = x + 0.5 - cx, dy = y + 0.5 - (5 + B), d = Math.hypot(dx, dy * 0.9), L = Math.atan2(dx, Math.max(0.2, dy + 3)) * 3.1 + 40, u = L - fl(L);
@@ -222,9 +226,10 @@ function quarter(o: Outfit, view: View, pose: Pose): Sprite {
   };
   // Legs stride along the slant of the ground.
   const leg = (n: number, far = false): void => part(s, t => {
-    const rise = walking ? Math.max(0, Math.cos(ph) * n) * 2.6 : 0, hx = cx + n * 2.8, go = walking ? sw * n * 3.8 : working ? n * 1.2 : sit ? 6 : 0, fx = hx + go, fy = foot - rise + (up ? -1 : 1) * go * 0.4 + (far ? -0.6 : 0);
+    const rise = walking ? Math.max(0, Math.cos(ph) * n) * 2.6 : 0, hx = cx + n * 2.8, go = walking ? sw * n * 3.8 : working ? n * 1.2 : low ? 11.5 : sit ? 6 : 0, fx = hx + go, fy = foot - rise + (up ? -1 : 1) * go * 0.4 + (far ? -0.6 : 0);
     // Seated, the thigh lies forward and the shin hangs from the knee.
-    if (sit) { limb(t, hx, 37 + B, fx, 39 + B, 2.8, 2.6, o.pants, far ? 0.56 : 0.76); limb(t, fx, 39 + B, fx, fy - 1, 2.4, 2, o.pants, far ? 0.46 : 0.62); }
+    if (low) { const kx = hx + 6, ky = 37 + B + (far ? -1.6 : 0); limb(t, hx, 39.5 + B, kx, ky, 2.9, 2.5, o.pants, far ? 0.54 : 0.76); limb(t, kx, ky, fx, fy - 1, 2.4, 1.9, o.pants, far ? 0.44 : 0.62); }
+    else if (sit) { limb(t, hx, 37 + B, fx, 39 + B, 2.8, 2.6, o.pants, far ? 0.56 : 0.76); limb(t, fx, 39 + B, fx, fy - 1, 2.4, 2, o.pants, far ? 0.46 : 0.62); }
     else limb(t, hx, 37 + B, fx, fy - 1, 2.6, 2, o.pants, far ? 0.5 : 0.68);
     for (let y = -2; y < 3; y++) for (let x = -4; x < 5; x++) if (y < 0 ? Math.abs(x + 0.5) < 2.3 : Math.abs(x + 0.5 - (up ? 0 : 0.4)) < 2.9)
       t.px(Math.round(fx) + x, Math.round(fy + 1) + y, y === 2 ? o.boot[0] : y === -2 ? o.boot[4] : at(o.boot, (far ? 0.46 : 0.64) - x * 0.05 - y * 0.03));

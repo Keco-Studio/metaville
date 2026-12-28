@@ -1,4 +1,6 @@
-import { TICKS_PER_DAY, own, type Id, type Input, type Law, type RuleChange, type RuleSet, type WorldEvent, type WorldState } from '@metaville/shared';
+import { AREA_NAMES, TICKS_PER_DAY, own, sizeOf, type Id, type Input, type Law, type RuleChange, type RuleSet, type WorldEvent, type WorldState } from '@metaville/shared';
+import { settle } from './plan';
+import { settleRoad } from './roads';
 import { applyChanges, entryOf, isMajor, same, within } from './changes';
 import { checkRulesAgainstWorld, note } from './effects';
 import { newId } from './inventory';
@@ -18,6 +20,15 @@ export function lawful(s: WorldState, changes: RuleChange[]): { ok: true; rules:
   const parsed = applyChanges(s.rules, changes), errors: string[] = parsed.ok ? checkRulesAgainstWorld(s, parsed.rules) : parsed.errors;
   if (parsed.ok && errors.length === 0) errors.push(...unnatural(s, s.rules, parsed.rules));
   return parsed.ok && errors.length === 0 ? { ok: true, rules: parsed.rules } : { ok: false, reason: errors.slice(0, 5).join('; ').slice(0, 300) };
+}
+
+/** Puts other rules in force. What stands keeps the size it was built with: nobody has worked on it, and it would grow over what is round it. */
+export function takeRules(s: WorldState, rules: RuleSet): void {
+  for (const b of Object.values(s.buildings)) { const was = sizeOf(s.rules.buildings, b), now = sizeOf(rules.buildings, { kind: b.kind }); if (was.w === now.w && was.h === now.h) delete b.size; else b.size = was; }
+  // Whoever is still on the way to mark one out was going to the edge of the old size. They look again from where they are.
+  for (const c of Object.values(s.characters)) { const a = c.current?.phase === 'walking' ? c.current.action : undefined; if (a?.type !== 'build' || !('kind' in a)) continue; const was = sizeOf(s.rules.buildings, a), now = sizeOf(rules.buildings, a); if (was.w !== now.w || was.h !== now.h) c.current!.path = []; }
+  s.rules = rules; s.ruleVersion++;
+  releaseDisabled(s);
 }
 
 /** Why a law may not be announced now, or null. */
@@ -55,8 +66,7 @@ export function applyLaw(s: WorldState, events: WorldEvent[], input: LawInput): 
   if (input.kind === 'repeal_law') {
     const about = { law: input.lawId, title: input.title }, next = lawful(s, input.changes);
     if (!next.ok) return tell('law_refused', { ...about, reason: next.reason });
-    s.rules = next.rules; s.ruleVersion++;
-    releaseDisabled(s);
+    takeRules(s, next.rules);
     tell('law_repealed', about);
     return tell('rules_changed', { version: s.ruleVersion });
   }
@@ -86,8 +96,7 @@ export function applyLaw(s: WorldState, events: WorldEvent[], input: LawInput): 
       if (!l.major && isMajor(s.rules, next.rules)) return withdraw('it has become a major law since it was announced');
       delete s.laws[l.id];
       const old = s.rules;
-      s.rules = next.rules; s.ruleVersion++;
-      releaseDisabled(s);
+      takeRules(s, next.rules);
       tell('law_enacted', about);
       tell('rules_changed', { version: s.ruleVersion });
       if (l.place) bringIn(s, old, l.changes, l.place.count, tell);
@@ -99,10 +108,23 @@ export function applyLaw(s: WorldState, events: WorldEvent[], input: LawInput): 
 export const petition: ActionKind<'petition'> = {
   check: (s, ch, a) => {
     if ('lawId' in a) return own(s.laws, a.lawId) ? null : 'bad_target';
+    if ('area' in a) { const x = s.plan?.areas[a.area]; return !x ? 'bad_target' : x.against.includes(ch.id) === (a.stance === 'against') ? 'invalid' : null; }
+    if ('road' in a) { const g = s.roads?.going; return !g ? 'bad_target' : g.against.includes(ch.id) === (a.stance === 'against') ? 'invalid' : null; }
     const r = own(s.rules.offices, a.officeId), whom = own(s.characters, a.choiceId);
     return !r || r.chosenBy !== 'vote' || !own(s.offices, a.officeId) || !whom || whom.lodged ? 'bad_target' : whom === ch ? 'invalid' : null;
   },
   finish: (c, ch, a) => {
+    if ('area' in a) {
+      const x = c.state.plan!.areas[a.area]!;
+      x.against = [...x.against.filter(id => id !== ch.id), ...(a.stance === 'against' ? [ch.id] : [])];
+      note(c, 'petitioned', { area: a.area, title: `the ground for ${AREA_NAMES[a.area]}`, stance: a.stance, text: a.text });
+      return settle(c.state, a.area, (type, data) => note(c, type, data), ch.id);
+    }
+    if ('road' in a) {
+      const g = c.state.roads!.going!; g.against = [...g.against.filter(id => id !== ch.id), ...(a.stance === 'against' ? [ch.id] : [])];
+      note(c, 'petitioned', { road: g.to, title: 'the road being laid', stance: a.stance, text: a.text });
+      return settleRoad(c.state, (type, data) => note(c, type, data), ch.id);
+    }
     if (!('lawId' in a)) {
       c.state.offices![a.officeId]!.votes[ch.id] = a.choiceId;
       return note({ ...c, targetId: a.choiceId }, 'petitioned', { office: a.officeId, title: `${c.state.characters[a.choiceId]!.name} as ${c.state.rules.offices![a.officeId]!.name}`, stance: 'for', text: a.text });

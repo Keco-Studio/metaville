@@ -1,47 +1,52 @@
-import { type Building, TICKS_PER_DAY, isNight, own, type Action, type ActionError, type ActionName, type Character, type Cond, type Expr, type Id, type Pos, type Proposal, type WorldEvent, type WorldState } from '@metaville/shared';
+import { type Building, TICKS_PER_DAY, isNight, own, type Action, type ActionError, type ActionName, type Character, type Id, type Offer, type Pos, type Proposal, type WorldEvent, type WorldState } from '@metaville/shared';
 import { hunt } from './beasts';
+import { INVITE_TICKS, MARK_TICKS, makingTicks, allowed, isSmall, mayChat, number, price } from './costs';
 import { befriend, helpFactor } from './creatures';
 import { inSickbed, poorly, sickbedFor } from './sickbed';
-import { answer } from './shelter';
-import { FURNISH_PLANKS, PIECES, plainHome, sleepShare } from './furnish';
-import { CURES, HANDIER, HANDY, trained, UNTRAINED, learn, mendsWith } from './trades';
-import { clampNeed, emit, limitNote, note, relate, runEffects } from './effects';
-import { RULE_WORK, WorkLimit, evalCond, evalExpr, num, type RuleContext } from './expr';
+import { answer, shelterOf, spokenLately, stillSo } from './shelter';
+import { FURNISH_PLANKS, PIECES, nextPiece, plainHome, setPiece, sleepShare, usefulIn } from './furnish';
+import { CURES, HANDIER, HANDY, learnFarm, trained, UNTRAINED, learn, mendsWith } from './trades';
+import { clampNeed, emit, limitNote, note, onlyTaught, relate, runEffects } from './effects';
+import { RULE_WORK, WorkLimit, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, wearTool } from './inventory';
 import { officeWith, townSite } from './offices';
 import { SITE_STEPS, forAll, isBuilder, isShared, pullDown, siteRefusal, workOn } from './sites';
 import { causeFor, feel, has, isNewLand } from './needs';
-import { buildingReach, frontReach, holderOf, inFront, isWhole, personReach, usable, type ActionKind } from './kinds';
+import { AVOID_TICKS, avoidKey, buildingReach, frontReach, holderOf, inFront, isWhole, personReach, usable, type ActionKind } from './kinds';
 import { petition } from './laws';
+import { gainFrom } from './foresee';
+import { moveOn } from './residents';
+import { STAKES, markRefusal, meantFor, setAside } from './plan';
 import { STEP_TICKS, leastTicks } from './principles';
-import { walkFactor } from './nature';
 import { agreement, closeProposal, postOffer, takeOffer, trade, workFor } from './market';
-import { cutsOff, distance, footprint, isWalkable, pathTo, tile, type Rect } from './path';
+import { besideField, cutsOff, distance, footprint, inField, isRoad, mayDetour, isWalkable, pathTo, paved, stepTicks, tile, wayOff, type Rect } from './path';
+import { PAVE_TICKS, beginRoad, counts, nextTile, pave, paveRefusal, remember, roadComing, roadRefusal, tread } from './roads';
 
 // Every action goes: check it, walk into reach, do it for a while, check again, finish.
 // Nothing changes hands until the finish, so an interrupted action costs nothing.
 
 const UNREACHABLE_REST = 25;
+/** In towns that begin with nothing, gathering takes this many times as long as the rules say. A fish took four minutes, and a day's work an hour. */
+const GATHERING = 3;
 const MAX_REPATHS = 10;
-/** Five minutes before habit tries the same thing again. */
-const AVOID_TICKS = 1500;
 /** Whether the builder who was asked is doing a step there, or on the way to it: they are paid for that one before anybody takes their place. */
 const atWork = (s: WorldState, b: Building): boolean => { const a = own(s.characters, b.site?.builder ?? null)?.current?.action; return a?.type === 'build' && 'siteId' in a && a.siteId === b.id && !a.inviteId; };
 export const WALKING = 'walking';
-const REPAIR = 25;
+/** How much one plank or stone mends. */
+export const REPAIR = 25;
 
 /** The ground a field covers, turned over. */
 function dig(s: WorldState, p: Pos): void {
-  for (let y = p.y; y < p.y + 2; y++) for (let x = p.x - 2; x <= p.x + 2; x++) { const i = y * s.width + x; if (x >= 0 && x < s.width && ['grass', 'tall_grass', 'path'].includes(s.terrain[i] ?? '')) s.terrain[i] = 'soil'; }
+  for (let y = p.y; y < p.y + 2; y++) for (let x = p.x - 2; x <= p.x + 2; x++) { const i = y * s.width + x; if (x >= 0 && x < s.width && ['grass', 'tall_grass', 'path'].includes(s.terrain[i] ?? '') && !s.roads?.laid.includes(i)) s.terrain[i] = 'soil'; }
 }
 function buildingAt(s: WorldState, p: Pos): Rect | undefined {
   for (const id in s.buildings) { const r = footprint(s.rules, s.buildings[id]!); if (distance(p, r) === 0) return r; }
   return undefined;
 }
-function siteFree(s: WorldState, r: Rect): boolean {
+function siteFree(s: WorldState, r: Rect, later = false): boolean {
   for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++)
-    if (!isWalkable(s, { x, y }) || s.terrain[y * s.width + x] === 'path') return false;
-  const taken = [...Object.values(s.characters), ...Object.values(s.nodes), ...Object.values(s.piles)];
+    if (!isWalkable(s, { x, y }) || isRoad(s, y * s.width + x)) return false;
+  const taken = [...(later ? [] : Object.values(s.characters)), ...Object.values(s.nodes), ...Object.values(s.piles)];
   return !taken.some(t => distance(t.pos, r) === 0);
 }
 
@@ -69,7 +74,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     },
     baseTicks: (s, ch, a) => {
       const rule = own(s.rules.nodes, own(s.nodes, a.targetId)?.kind);
-      return rule ? rule.ticks * helpFactor(s, ch.id, rule.skill) * (countItem(s, holderOf(ch), rule.tool ?? HANDY) > 0 ? (rule.tool ? 1 : HANDIER) : rule.tool ? BARE_HANDS : 1) : 20;
+      return rule ? rule.ticks * (isNewLand(s) ? GATHERING : 1) * helpFactor(s, ch.id, rule.skill) * (countItem(s, holderOf(ch), rule.tool ?? HANDY) > 0 ? (rule.tool ? 1 : HANDIER) : rule.tool ? BARE_HANDS : 1) : 20;
     },
     finish: (c, ch, a) => {
       const s = c.state, me = holderOf(ch), pile = own(s.piles, a.targetId);
@@ -80,20 +85,21 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         note(c, 'picked_up');
         return 'reported';
       }
-      const n = s.nodes[a.targetId]!, rule = s.rules.nodes[n.kind]!;
-      if (n.tilled === 'grass') { n.tilled = 'dug'; dig(s, n.pos); learn(ch, rule.skill); note(c, 'plot_dug'); return 'reported'; }
-      if (n.tilled === 'dug') { destroyItem(s, me, rule.item, 1); delete n.tilled; learn(ch, rule.skill); note(c, 'plot_sown', { item: rule.item }); return 'reported'; }
+      const n = s.nodes[a.targetId]!, rule = s.rules.nodes[n.kind]!, practise = (): void => { if (n.kind === 'field' && rule.skill === 'farming') learnFarm(s, ch); else if (!onlyTaught(s, rule.skill)) learn(ch, rule.skill); };
+      if (n.tilled === 'grass') { n.tilled = 'dug'; dig(s, n.pos); practise(); note(c, 'plot_dug'); return 'reported'; }
+      if (n.tilled === 'dug') { destroyItem(s, me, rule.item, 1); delete n.tilled; practise(); note(c, 'plot_sown', { item: rule.item }); return 'reported'; }
       const qty = Math.min(n.amount, (own(ch.skills, rule.skill) ?? 0) >= 10 ? 2 : 1);
       n.amount -= qty;
       createItem(s, me, rule.item, qty);
       const tool = rule.tool ?? HANDY;
       if (countItem(s, me, tool) > 0) wearTool(s, me, tool, own(s.rules.items, tool)?.wearLimit ?? null);
-      learn(ch, rule.skill);
+      practise();
       c.args = { item: rule.item, qty };
     },
   },
   craft: {
-    reach: (s, _ch, a) => buildingReach(s, a.targetId),
+    // By hand anywhere, but not in the middle of somebody's crop.
+    reach: (s, ch, a) => { const p = a.targetId === null && inField(s, ch.pos) ? besideField(s, ch.pos) : null; return p ? { rect: tile(p), range: 0 } : buildingReach(s, a.targetId); },
     check: (s, ch, a) => {
       const r = own(s.rules.recipes, a.recipe);
       if (!r) return 'invalid';
@@ -104,19 +110,20 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       }
       return Object.entries(r.in).every(([i, n]) => countItem(s, holderOf(ch), i) >= n) ? null : 'no_item';
     },
-    baseTicks: (s, ch, a) => (own(s.rules.recipes, a.recipe)?.ticks ?? 1) * (trained(s, ch, a.recipe) ? 1 : UNTRAINED),
+    baseTicks: (s, ch, a) => makingTicks(s, ch, a.recipe),
     finish: (c, ch, a) => {
       const r = c.state.rules.recipes[a.recipe]!;
       for (const [i, n] of Object.entries(r.in)) destroyItem(c.state, holderOf(ch), i, n);
       if (a.recipe.endsWith('_by_hand')) feel(ch, a.recipe);
       createItem(c.state, holderOf(ch), r.out, r.qty);
-      learn(ch, r.skill);
-      c.args = { item: r.out, qty: r.qty };
+      if (!onlyTaught(c.state, r.skill)) learn(ch, r.skill);
+      const room = r.building && isNewLand(c.state) ? own(c.state.buildings, a.targetId) : undefined; if (room) room.used = c.state.tick;
+      c.args = { item: r.out, qty: r.qty, recipe: a.recipe };
     },
   },
   build: {
-    reach: (s, _ch, a) => ('siteId' in a ? (a.inviteId ? personReach(s, a.inviteId, 2) : frontReach(s, a.siteId)) : 'repairId' in a ? frontReach(s, a.repairId) : 'furnishId' in a ? buildingReach(s, a.furnishId) : { rect: footprint(s.rules, { kind: a.kind, pos: a.at }), range: 1 }),
-    check: (s, ch, a) => {
+    reach: (s, _ch, a) => ('siteId' in a ? (a.inviteId ? personReach(s, a.inviteId, 2) : frontReach(s, a.siteId)) : 'repairId' in a ? frontReach(s, a.repairId) : 'furnishId' in a ? buildingReach(s, a.furnishId) : 'roadTo' in a ? frontReach(s, a.roadTo) : 'pave' in a ? (p => (p ? { rect: tile(p), range: 1 } : null))(nextTile(s)) : 'area' in a ? { rect: { ...a.at, w: a.w, h: a.h }, range: 1 } : { rect: footprint(s.rules, { kind: a.kind, pos: a.at }), range: 1 }),
+    check: (s, ch, a, later) => {
       if ('siteId' in a) { const b = own(s.buildings, a.siteId); if (!b?.site) return 'bad_target';
         if (!a.inviteId) return siteRefusal(s, b, ch);
         const guest = own(s.characters, a.inviteId);
@@ -132,24 +139,28 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         if (!plainHome(s, ch)) return 'invalid';
         return countItem(s, holderOf(ch), 'plank') >= FURNISH_PLANKS ? null : 'no_item';
       }
+      if ('roadTo' in a) return roadRefusal(s, ch, a.roadTo);
+      if ('pave' in a) return paveRefusal(s, ch);
+      if ('area' in a) return markRefusal(s, ch, { ...a.at, w: a.w, h: a.h, use: a.area });
       const r = own(s.rules.buildings, a.kind);
       if (!r || (isNewLand(s) && !a.why)) return 'invalid';
       if (a.town) { if (a.kind === 'house' || a.kind === 'hut') return 'invalid'; if (!officeWith(s, ch.id, 'build')) return 'not_allowed'; if (townSite(s)) return 'invalid'; }
       const site = footprint(s.rules, { kind: a.kind, pos: a.at });
       // The builder may be standing on the site; they step off it before starting.
       const others = { ...s, characters: Object.fromEntries(Object.entries(s.characters).filter(([id]) => id !== ch.id)) };
-      return !siteFree(others, site) ? 'bad_target' : cutsOff(others, site) ? 'blocks_way' : isNewLand(s) && causeFor(s, ch, a.kind) === null ? 'no_reason' : null;
+      return !siteFree(others, site, later) ? 'bad_target' : meantFor(s, a.kind, site) || roadComing(s, site) ? 'planned' : cutsOff(others, site) ? 'blocks_way' : isNewLand(s) && causeFor(s, ch, a.kind) === null ? 'no_reason' : null;
     },
-    baseTicks: (_s, _ch, a) => ('repairId' in a ? 300 : 'furnishId' in a ? 600 : 'siteId' in a ? (a.inviteId ? 20 : STEP_TICKS) : 200),
+    baseTicks: (_s, _ch, a) => ('repairId' in a ? 300 : 'furnishId' in a ? 600 : 'pave' in a ? PAVE_TICKS : 'siteId' in a ? (a.inviteId ? INVITE_TICKS : STEP_TICKS) : MARK_TICKS),
     finish: (c, ch, a) => {
       const s = c.state;
       if ('siteId' in a) {
         const b = s.buildings[a.siteId]!;
         if (a.inviteId) { b.site!.builder = a.inviteId; note({ ...c, targetId: a.inviteId }, 'builder_invited', { kind: b.kind }); return 'reported'; }
-        const { brought, stepped, learned } = workOn(s, b, ch);
+        const { goods, brought, stepped, learned } = workOn(s, b, ch);
         for (const id of learned) note({ ...c, actorId: id, targetId: ch.id }, 'learned_building', {});
-        if (b.site!.step < SITE_STEPS) { note(c, 'site_worked', { kind: b.kind, step: b.site!.step, brought, stepped: stepped ? 1 : 0 }); return 'reported'; }
-        delete b.site;
+        if (b.site!.step < SITE_STEPS) { note(c, 'site_worked', { kind: b.kind, step: b.site!.step, brought, stepped: stepped ? 1 : 0, goods: goods.join(' ') }); return 'reported'; }
+        delete b.site; if (isNewLand(s)) b.used = s.tick;
+        moveOn(Object.values(s.characters), b.kind, b.ownerId);
         const owner = own(s.characters, b.ownerId);
         const before = own(s.buildings, owner?.homeId ?? null);
         if (b.kind === 'house' && owner && (before?.ownerId !== owner.id || before.kind === 'hut')) { owner.homeId = b.id; if (before?.ownerId === owner.id) pullDown(s, before); }
@@ -158,21 +169,30 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         // What everyone uses belongs to nobody, unless a town of the old kind has it otherwise.
         if (isNewLand(s) && isShared(b.kind)) b.ownerId = null;
         delete b.forTown;
-        c.targetId = b.id; c.args = { kind: b.kind };
+        c.targetId = b.id; c.args = { kind: b.kind, goods: goods.join(' ') };
         return;
       }
       if ('repairId' in a) {
         const b = s.buildings[a.repairId]!, have = (i: string): number => countItem(s, holderOf(ch), i);
-        destroyItem(s, holderOf(ch), mendsWith(s, b).sort((x, y) => have(y) - have(x))[0]!, 1);
+        const with_ = mendsWith(s, b).sort((x, y) => have(y) - have(x))[0]!; destroyItem(s, holderOf(ch), with_, 1);
         b.condition = Math.min(100, b.condition + REPAIR);
-        note(c, 'repaired', { kind: b.kind });
+        note(c, 'repaired', { kind: b.kind, goods: with_ });
         return 'reported';
       }
       if ('furnishId' in a) {
         destroyItem(s, holderOf(ch), 'plank', FURNISH_PLANKS);
-        const b = s.buildings[a.furnishId]!, had = b.comfort ?? 0;
-        b.comfort = had + 1;
-        note(c, 'furnished', { comfort: b.comfort, thing: PIECES[had]! });
+        const b = s.buildings[a.furnishId]!, had = nextPiece(b);
+        // Where nothing wears out they come in order, and nobody asks how old they are.
+        if (isNewLand(s)) setPiece(b, had, s.tick); else b.comfort = had + 1;
+        note(c, 'furnished', { comfort: b.comfort!, thing: PIECES[had]! });
+        return 'reported';
+      }
+      if ('roadTo' in a) { const r = beginRoad(s, ch, a.roadTo); note(c, 'road_begun', { to: s.buildings[a.roadTo]!.kind, tiles: r.tiles.length, why: r.why }); return 'reported'; }
+      if ('pave' in a) { const g = s.roads!.going; if (pave(s, ch) && g) note(c, 'road_finished', { to: own(s.buildings, g.to)?.kind ?? 'house', tiles: g.of }); return 'reported'; }
+      if ('area' in a) {
+        destroyItem(s, holderOf(ch), 'wood', STAKES);
+        const why = setAside(s, ch, { ...a.at, w: a.w, h: a.h, use: a.area });
+        note(c, 'area_marked', { use: a.area, why, office: s.rules.offices![officeWith(s, ch.id, 'plan')!]!.name });
         return 'reported';
       }
       // What really happened is written down, rather than what they say about it.
@@ -193,6 +213,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       const i = c.state.rules.items[a.item]!;
       destroyItem(c.state, holderOf(ch), a.item, 1);
       ch.needs.fed = clampNeed(ch.needs.fed + i.feeds * (ch.ate && ch.ate !== a.item ? CHANGE : 1));
+      if (i.feeds > 0 && ch.ate === a.item && isNewLand(c.state) && !has(c.state, 'inn')) feel(ch, 'same_meal');
       if (i.feeds > 0) ch.ate = a.item;
       ch.needs.health = clampNeed(ch.needs.health + i.heals);
       if (i.heals >= CURES && ch.illUntil !== undefined) { delete ch.illUntil; note(c, 'got_well', { by: a.item }); }
@@ -219,16 +240,24 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     reach: (s, _ch, a) => personReach(s, a.targetId, 3),
     check: (s, ch, a) => { const other = own(s.characters, a.targetId); return !other || other === ch ? 'bad_target' : other.status === 'asleep' ? 'asleep' : null; },
     finish: (c, ch, a) => {
-      const other = c.state.characters[a.targetId]!;
-      relate(other.relationships, ch.id, 1); relate(ch.relationships, other.id, 1);
-      answer(c.state, ch, other, a.text);
+      const other = c.state.characters[a.targetId]!, idle = isSmall(a);
+      // A passing word by habit makes nobody a friend. An evening together at the inn does, once and not with every sentence, and so do words of their own.
+      const habit = idle && isNewLand(c.state), before = spokenLately(c.state, ch, other), text = habit ? stillSo(c.state, ch, other, a.text) : a.text;
+      if (!habit || (!before && (shelterOf(c.state, other)?.kind === 'inn' || shelterOf(c.state, ch)?.kind === 'inn'))) { for (const [x, y] of [[other, ch], [ch, other]] as const) { const by = habit ? Math.min(AN_EVENING, ACQUAINTED - (own(x.relationships, y.id) ?? 0)) : 1; if (by > 0) relate(x.relationships, y.id, by); } }
+      if (habit) { (ch.spoke ??= {})[other.id] = c.state.tick; (other.spoke ??= {})[ch.id] = c.state.tick; }
+      if (idle) answer(c.state, ch, other, text);
       // Said by habit: seen and heard, but no news to anyone.
-      c.args = { text: a.text, ...(ch.driver === 'routine' ? { smalltalk: 1 } : {}) };
+      c.args = { text, ...(idle ? { smalltalk: 1 } : {}) };
     },
   },
   wait: { check: (_s, _ch, a) => (isWhole(a.ticks) ? null : 'invalid'), finish: () => {} },
   trade, post_offer: postOffer, take_offer: takeOffer, work_for: workFor, befriend, hunt, petition,
 };
+
+/** How much closer a talk at the inn brings two people. It counts once in a while and not with every sentence. */
+const AN_EVENING = 2;
+/** So far small talk brings them, and no further. To be friends takes something they did for each other, or words of their own. */
+const ACQUAINTED = 20;
 
 /** What finishing each action tells the rest of the world. */
 const EVENTS: Partial<Record<ActionName, string>> = {
@@ -243,36 +272,73 @@ function context(s: WorldState, events: WorldEvent[], ch: Character, a: Action):
   const targetId = 'targetId' in a ? a.targetId ?? undefined : 'repairId' in a ? a.repairId : 'furnishId' in a ? a.furnishId : undefined;
   return { state: s, events, actorId: ch.id, targetId, args, work: { left: RULE_WORK }, depth: 0 };
 }
-/** A requirement or price that runs out of work counts as refused or zero. */
-function guarded<T>(fallback: T, fn: () => T): T {
-  try { return fn(); } catch (e) { if (e instanceof WorkLimit) return fallback; throw e; }
+export const feeFor = (s: WorldState, id: string, a: Action): number => { const ch = s.characters[id]!; return price(context(s, [], ch, a), a); };
+/** What a sum comes to for somebody with this much in the purse. A price may depend on that. */
+function withPurse<T>(ch: Character, coins: number, fn: () => T): T { const own = ch.coins; ch.coins = coins; try { return fn(); } finally { ch.coins = own; } }
+/** The coins left over from bringing this much of what somebody ordered, after the tax, the fee and the way there. */
+export function earns(s: WorldState, ch: Character, o: Offer, qty: number): number {
+  const a: Action = { type: 'take_offer', offerId: o.id, qty }, total = qty * o.unitPrice;
+  return total - Math.floor((total * num(s.rules, 'tax.sale_percent')) / 100) - feeFor(s, ch.id, a) - (ch.coins - Math.max(...pursesThere(s, ch, a)));
 }
-const number = (c: RuleContext, e: Expr): number => guarded(0, () => evalExpr({ ...c, work: { left: RULE_WORK } }, e));
-const allowed = (c: RuleContext, x: Cond): boolean => guarded(false, () => evalCond({ ...c, work: { left: RULE_WORK } }, x));
-const price = (c: RuleContext, a: Action): number => Math.max(0, Math.floor(number(c, c.state.rules.actions[a.type].coins)));
-
+/** What is left in the purse after so many steps, each charged as it will be. Less than nothing if it runs out on the way. */
+function leftAfter(s: WorldState, ch: Character, steps: number): number {
+  const move: Action = { type: 'move', to: ch.pos }, set = s.rules.actions.move.coins; if (set === 0) return ch.coins;
+  if (typeof set === 'number') return ch.coins - steps * Math.max(0, Math.floor(set));
+  let left = ch.coins; for (let i = 0; i < steps && left >= 0; i++) left -= withPurse(ch, left, () => price(context(s, [], ch, move), move)); return left;
+}
+/** What may be left on arrival: by the quickest way, and by the one with the fewest steps if that is another. They take whichever they can pay with, the quickest first. */
+export function pursesThere(s: WorldState, ch: Character, a: Action): number[] {
+  if (s.rules.actions.move.coins === 0) return [ch.coins];
+  const reach = kindOf(a).reach?.(s, ch, a); if (!reach || inPlace(ch, a, reach)) return [ch.coins];
+  const steps = (direct: boolean): number => pathTo(s, ch.pos, reach.rect, reach.range, direct)?.length ?? 0, direct = steps(true), quick = mayDetour(s) ? steps(false) : direct;
+  return (quick === direct ? [direct] : [quick, direct]).map(n => leftAfter(s, ch, n));
+}
+/** The most of something they can pay for once they are there; 0 if not even one. */
+export function mostOf(s: WorldState, ch: Character, want: number, some: (qty: number) => Action, purses = pursesThere(s, ch, some(1))): number {
+  let qty = want; while (qty > 0 && !purses.some(left => canPayFor(s, ch, some(qty), left))) qty--; return qty;
+}
+/** Whether they can pay for it once they are there with this much. */
+const canPayFor = (s: WorldState, ch: Character, a: Action, left: number): boolean => left >= 0 && withPurse(ch, left, () => left >= due(context(s, [], ch, a), ch, a));
+/** The most of it that leaves this much in the purse, with the way there and the fee; 0 if not even one does. */
+export function mostLeaving(s: WorldState, ch: Character, want: number, some: (qty: number) => Action, keep: number): number {
+  if (want <= 0) return 0;
+  const purses = pursesThere(s, ch, some(1));
+  for (let qty = want; qty > 0; qty--) { const a = some(qty), there = purses.find(left => canPayFor(s, ch, a, left)); if (there !== undefined && withPurse(ch, there, () => there - due(context(s, [], ch, a), ch, a)) >= keep) return qty; }
+  return 0;
+}
+/** What would be left in the purse after all of this, with the way to where the first of it is done, or null if a law forbids any of it or it cannot be paid for. Each step is asked about with the coins and goods they will have by then. Whether the goods are there is not asked. */
+export function purseAfter(s: WorldState, ch: Character, list: Action[]): number | null {
+  const far = list.find(a => kindOf(a).reach?.(s, ch, a)); let left = far ? Math.max(...pursesThere(s, ch, far)) : ch.coins;
+  const bag = ch.items, change = (item: string, n: number): void => {
+    const now = ch.items.filter(k => k.item === item).reduce((t, k) => t + k.qty, 0) + n; ch.items = [...ch.items.filter(k => k.item !== item), ...(now > 0 ? [{ item, qty: now, bornDay: 0, wear: 0 }] : [])];
+  };
+  try {
+    for (const a of list) {
+      if (left < 0) return null;
+      const rest = left; left = withPurse(ch, rest, () => { const c = context(s, [], ch, a), rule = s.rules.actions[a.type]; return rule.enabled && allowed(c, rule.requires) ? rest - due(c, ch, a) : -1; });
+      const o = a.type === 'take_offer' ? own(s.offers, a.offerId) : undefined, r = a.type === 'craft' ? own(s.rules.recipes, a.recipe) : undefined;
+      if (o && a.type === 'take_offer') change(o.item, o.side === 'sell' || o.by === ch.id ? a.qty : -a.qty);
+      if (r) { for (const [i, n] of Object.entries(r.in)) change(i, -n); change(r.out, r.qty); }
+    }
+  } finally { ch.items = bag; }
+  return left < 0 ? null : left;
+}
 export function actionError(s: WorldState, id: string, a: Action): ActionError | null {
   const ch = own(s.characters, id);
   return ch && !ch.lodged && ch.status !== 'collapsed' ? refusal(context(s, [], ch, a), ch, a) : 'bad_target';
 }
 
-function refusal(c: RuleContext, ch: Character, a: Action): ActionError | null {
+function refusal(c: RuleContext, ch: Character, a: Action, later = false): ActionError | null {
   const rule = c.state.rules.actions[a.type];
   if (!rule.enabled) return 'not_enabled';
   if (!allowed(c, rule.requires)) return 'not_allowed';
-  const error = kindOf(a).check(c.state, ch, a);
+  const error = kindOf(a).check(c.state, ch, a, later);
   if (error) return error;
-  // Walking is paid for step by step instead.
-  return ch.coins >= (a.type === 'move' ? 0 : price(c, a)) + (kindOf(a).coins?.(c.state, ch, a) ?? 0) ? null : 'no_coins';
+  // A price may depend on the purse, so on the way there it can fall by more than the walk costs.
+  return ch.coins >= due(c, ch, a) || (c.state.rules.actions.move.coins !== 0 && pursesThere(c.state, ch, a).some(left => canPayFor(c.state, ch, a, left))) ? null : 'no_coins';
 }
-
-/** What to stay away from after this action fails: its target, or the whole kind if it has none. */
-export function avoidKey(a: Action): string {
-  if ('targetId' in a && a.targetId) return `${a.type} ${a.targetId}`;
-  if (a.type === 'take_offer') return `${a.type} ${a.offerId}`;
-  if (a.type === 'move') return `${a.type} ${a.to.x},${a.to.y}`;
-  return a.type === 'eat' ? `${a.type} ${a.item}` : a.type;
-}
+/** The coins it takes to do it once there: the fee, and what is bought or handed over. Walking is paid for step by step instead. */
+const due = (c: RuleContext, ch: Character, a: Action): number => (a.type === 'move' ? 0 : price(c, a)) + (kindOf(a).coins?.(c.state, ch, a) ?? 0);
 
 /** The funded job this action is for, if it is one. */
 const jobOf = (s: WorldState, ch: Character, a: Action): Proposal | undefined =>
@@ -305,7 +371,8 @@ function caller(s: WorldState, ch: Character, people: Character[]): Character | 
   if (now?.tick !== s.tick) { const who: Character[] = []; for (const c of people) if (wanted(c) !== null) who.push(c); callers.set(s, now = { tick: s.tick, who }); }
   if (now.who.length === 0 || ch.driver === 'human') return undefined;
   const a = ch.current?.action, busy = a?.type === 'talk' || a?.type === 'give' || a?.type === 'trade';
-  return now.who.find(c => c !== ch && wanted(c) === ch.id && distance(ch.pos, tile(c.pos)) <= EARSHOT && (!busy || c.id < ch.id));
+  for (const c of now.who) if (c !== ch && wanted(c) === ch.id && distance(ch.pos, tile(c.pos)) <= EARSHOT && (!busy || c.id < ch.id)) return c;
+  return undefined;
 }
 
 export function fail(s: WorldState, events: WorldEvent[], ch: Character, error: ActionError, a?: Action): void {
@@ -354,7 +421,12 @@ export function advance(s: WorldState, events: WorldEvent[], ch: Character, peop
   const calling = caller(s, ch, people);
   if (calling) { lookAt(ch, tile(calling.pos)); cur.ticksLeft = 1; return; }
   const next = cur.path[0];
-  if (!next || !isWalkable(s, next)) return approach(s, events, ch);
+  // A law or the town plan may have made the plot useless since they set out. They ask before every step, not only once they are there.
+  // So may whoever lays a stone: the road may have been given up, or the next stone belong somewhere else by now.
+  const laying = cur.action.type === 'build' && 'pave' in cur.action, gone = needsRoom(cur.action) || laying ? refusal(context(s, events, ch, cur.action), ch, cur.action, true) : tooLate(s, ch, cur.action) ? 'bad_target' : null;
+  if (gone) return fail(s, events, ch, gone, cur.action);
+  const stone = laying ? nextTile(s) : undefined, end = cur.path.at(-1);
+  if (!next || !isWalkable(s, next) || (stone && end && distance(end, tile(stone)) > 1)) return approach(s, events, ch);
   ch.facing = next.x > ch.pos.x ? 'right' : next.x < ch.pos.x ? 'left' : next.y > ch.pos.y ? 'down' : 'up';
   const no = step(s, events, ch, next);
   if (no) {
@@ -363,12 +435,13 @@ export function advance(s: WorldState, events: WorldEvent[], ch: Character, peop
     ch.avoid[WALKING] = s.tick + AVOID_TICKS;
     return fail(s, events, ch, no, cur.action);
   }
+  tread(s, next);
   cur.path.shift();
   if (cur.path.length === 0) approach(s, events, ch);
-  else cur.ticksLeft = stepTicks(s);
+  else cur.ticksLeft = ticksTo(s, cur.path[0]!);
 }
 
-const stepTicks = (s: WorldState): number => Math.max(1, Math.round(num(s.rules, 'move.ticks_per_tile') * walkFactor(s)));
+const ticksTo = (s: WorldState, to: Pos): number => stepTicks(s)[paved(s)?.[to.y * s.width + to.x] ? 'on' : 'off'];
 
 /** Enters the next tile. Each step counts the same, whatever the walk is for: it must be allowed, and is paid for on arrival. */
 function step(s: WorldState, events: WorldEvent[], ch: Character, to: Pos): ActionError | null {
@@ -390,30 +463,35 @@ function applyEffects(c: RuleContext, action: ActionName): void {
     limitNote(c, action);
   }
 }
+/** What they are on the way for is off the board, or so little of it is left that by habit they would rather not. */
+function tooLate(s: WorldState, ch: Character, a: Action): boolean {
+  if (a.type !== 'take_offer' || !isNewLand(s)) return false;
+  const o = own(s.offers, a.offerId); return !o || (ch.driver === 'routine' && o.side === 'buy' && o.by !== ch.id && o.qty < a.qty && earns(s, ch, o, o.qty) <= 0);
+}
+/** The laws take more for this sale than they did when its owner said yes to it. */
+function notAsAgreed(s: WorldState, a: Action): boolean {
+  const p = a.type === 'trade' && 'accept' in a && a.atLeast !== undefined ? own(s.proposals, a.accept) : undefined; if (!p?.place) return false;
+  const gain = gainFrom(s, p); return gain === null || gain < (a as { atLeast: number }).atLeast;
+}
 const needsRoom = (a: Action): a is Extract<Action, { at: Pos }> => a.type === 'build' && 'at' in a;
+/** Near enough to do it, and not standing on ground that has to be clear for it. Asked again at the end: a law may have made that ground larger. */
+const inPlace = (ch: Character, a: Action, at: { rect: Rect; range: number }): boolean => { const d = distance(ch.pos, at.rect); return d <= at.range && !(needsRoom(a) && d === 0); };
 
 /** Starts doing the action if close enough, or finds a way there. */
 function approach(s: WorldState, events: WorldEvent[], ch: Character): void {
   const cur = ch.current!, a = cur.action, kind = kindOf(a);
   const reach = kind.reach?.(s, ch, a) ?? null;
   const d = reach ? distance(ch.pos, reach.rect) : 0;
-  if (!reach || (d <= reach.range && !(needsRoom(a) && d === 0))) return begin(s, events, ch, a);
+  if (!reach || inPlace(ch, a, reach)) return begin(s, events, ch, a);
   if (cur.repaths++ >= MAX_REPATHS) return a.type === 'sleep' ? begin(s, events, ch, a) : fail(s, events, ch, 'unreachable', a);
-  const path = needsRoom(a) && d === 0 ? stepOff(s, ch.pos, reach.rect) : pathTo(s, ch.pos, reach.rect, reach.range);
+  let path = needsRoom(a) && d === 0 ? wayOff(s, ch.pos, reach.rect) : pathTo(s, ch.pos, reach.rect, reach.range);
+  // A road may be quicker and yet longer, and so is the way round a field. Where each step is paid for, whoever would have too little left for what they go there to do goes straight there.
+  if (path && mayDetour(s) && s.rules.actions.move.coins !== 0 && !(needsRoom(a) && d === 0) && !canPayFor(s, ch, a, leftAfter(s, ch, path.length))) { const direct = pathTo(s, ch.pos, reach.rect, reach.range, true); if (direct && direct.length < path.length) path = direct; }
   // Whoever cannot get to a bed lies down where they are.
   if (!path && a.type === 'sleep') return begin(s, events, ch, a);
   if (!path) return fail(s, events, ch, 'unreachable', a);
-  cur.path = path; cur.phase = 'walking'; cur.ticksLeft = stepTicks(s);
-}
-
-/** The way out of a building site the builder is standing on. */
-function stepOff(s: WorldState, from: Pos, r: Rect): Pos[] | null {
-  for (let x = r.x - 1; x <= r.x + r.w; x++) for (const y of [r.y - 1, r.y + r.h]) {
-    if (distance({ x, y }, r) !== 1 || !isWalkable(s, { x, y })) continue;
-    const p = pathTo(s, from, tile({ x, y }), 0);
-    if (p) return p;
-  }
-  return null;
+  if (!cur.from && counts(s, a)) cur.from = { ...ch.pos };
+  cur.path = path; cur.phase = 'walking'; cur.ticksLeft = path[0] ? ticksTo(s, path[0]) : 1;
 }
 
 /** Turns to whatever the action is about. */
@@ -424,6 +502,7 @@ function lookAt(ch: Character, r: Rect): void {
 
 function begin(s: WorldState, events: WorldEvent[], ch: Character, a: Action): void {
   if (a.type === 'move') return complete(s, events, ch, a);
+  if (keepsQuiet(s, ch, a)) return;
   const c = context(s, events, ch, a), error = refusal(c, ch, a);
   if (error) return fail(s, events, ch, error, a);
   if (a.type === 'sleep') ch.status = 'asleep';
@@ -463,7 +542,13 @@ function sleepScale(s: WorldState, ch: Character, a: Action): number {
   if (a.type !== 'sleep') return 1;
   const home = own(s.buildings, ch.homeId);
   if (inSickbed(s, ch)) return 1;
-  return home && distance(ch.pos, footprint(s.rules, home)) <= 1 ? (home.kind === 'hut' ? 1.3 : sleepShare(home.comfort)) : 2;
+  return home && distance(ch.pos, footprint(s.rules, home)) <= 1 ? (home.kind === 'hut' ? 1.3 : sleepShare(usefulIn(home))) : 2;
+}
+
+/** Small talk that a law has forbidden or put a price on since they thought of it is left unsaid. */
+function keepsQuiet(s: WorldState, ch: Character, a: Action): boolean {
+  if (!isSmall(a) || mayChat(s, ch, a)) return false;
+  ch.current = null; return true;
 }
 
 function complete(s: WorldState, events: WorldEvent[], ch: Character, a: Action): void {
@@ -480,10 +565,13 @@ function complete(s: WorldState, events: WorldEvent[], ch: Character, a: Action)
   // Work counts only toward the agreement it was begun under.
   if (bound && job?.id !== bound) return fail(s, events, ch, 'bad_target');
   if (job && !bound) return approach(s, events, ch);
-  const c = context(s, events, ch, a), kind = kindOf(a), error = refusal(c, ch, a);
+  if (keepsQuiet(s, ch, a)) return;
+  // Asked once more before anything is paid: the order may have shrunk while they stood there.
+  const c = context(s, events, ch, a), kind = kindOf(a), error = tooLate(s, ch, a) ? 'bad_target' : refusal(c, ch, a) ?? (notAsAgreed(s, a) ? 'no_reason' : null);
   if (error) return fail(s, events, ch, error, a);
   const reach = a.type === 'sleep' ? null : kind.reach?.(s, ch, a);
-  if (reach && distance(ch.pos, reach.rect) > reach.range) return approach(s, events, ch);
+  if (reach && !inPlace(ch, a, reach)) return approach(s, events, ch);
+  const from = ch.current?.from; if (from) remember(s, ch, from, a);
   ch.current = null;
   if (a.type !== 'wait') ch.lastError = null;
   if (a.type === 'move') return;

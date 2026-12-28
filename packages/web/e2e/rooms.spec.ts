@@ -14,3 +14,10 @@ test('a building opens while someone works in it, and a home while you watch its
   await expect.poll(async () => (await open()).filter(id => !work.includes(id)).length).toBe(1);
   expect(errors).toEqual([]);
 });
+
+test('what is put into a home, and what breaks there, is seen at once', async ({ page }) => {
+  await page.goto(`http://127.0.0.1:${WORK_PORT}`); await page.getByRole('button', { name: 'Whole town' }).click(); await page.getByRole('button', { name: 'Sela' }).click();
+  // Her home gets three pieces and loses the drawers, over and over, while nothing else about the house changes.
+  const looks = async (): Promise<string> => (await page.locator('body').getAttribute('data-looks')) ?? '';
+  for (let round = 0; round < 2; round++) { await expect.poll(looks, { timeout: 15_000 }).toMatch(/room-house\S*-p012\b/); await expect.poll(looks, { timeout: 15_000 }).toMatch(/room-house\S*-p02\b/); }
+});

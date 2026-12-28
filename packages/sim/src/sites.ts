@@ -11,11 +11,14 @@ import { distance, footprint } from './path';
 /** Foundation, frame, walls, roof, and the last touches. */
 export const SITE_STEPS = 5;
 /** Steps worked beside a builder before someone can do it alone: one whole building. */
-const LESSONS = 5, BESIDE = 3;
-export const isBuilder = (ch: Character): boolean => ch.job === 'carpenter' || (own(ch.skills, 'building') ?? 0) >= LESSONS;
+export const LESSONS = 5;
+const BESIDE = 3;
+export const isBuilder = (ch: Character): boolean => (ch.job === 'carpenter' && !ch.late) || (own(ch.skills, 'building') ?? 0) >= LESSONS;
 const mayRaise = (ch: Character): boolean => isBuilder(ch);
 
 const costOf = (s: WorldState, b: Building): [string, number][] => Object.entries(own(s.rules.buildings, b.kind)?.cost ?? {});
+/** The builder who was asked, unless they are away for now: nobody can wait for them. */
+export const builderOf = (s: WorldState, b: Building): Character | undefined => { const c = own(s.characters, b.site?.builder ?? null); return c?.lodged ? undefined : c; };
 /** What still has to be brought. */
 export const missing = (s: WorldState, b: Building): [string, number][] =>
   costOf(s, b).map(([i, n]): [string, number] => [i, n - (own(b.site?.has ?? {}, i) ?? 0)]).filter(([, n]) => n > 0);
@@ -31,6 +34,10 @@ const paysFor = (s: WorldState, b: Building, by: Character): Character | 'town' 
   b.site!.builder !== by.id || b.ownerId === by.id ? null : forAll(b) ? 'town' : own(s.characters, b.ownerId) ?? null;
 /** Built for everyone, whoever began it. */
 export const forAll = (b: Building): boolean => isShared(b.kind) || b.forTown === true;
+/** A place where something is made, as against somebody's home. */
+const isWorkplace = (s: WorldState, b: Building): boolean => Object.values(s.rules.recipes).some(r => r.building === b.kind);
+/** Whether it is anybody's to sell: a place to work in, and neither a home, by its kind or because somebody lives there, nor everyone's, nor half built. */
+export const canBeSold = (s: WorldState, b: Building): boolean => !b.site && !forAll(b) && b.kind !== 'house' && b.kind !== 'hut' && isWorkplace(s, b) && !Object.values(s.characters).some(c => c.homeId === b.id);
 export const isShared = (kind: string): boolean => kind === 'market' || kind === 'well';
 
 const purseOf = (s: WorldState, payer: Character | 'town'): number => (payer === 'town' ? s.treasury : payer.coins);
@@ -46,16 +53,16 @@ export function siteRefusal(s: WorldState, b: Building, by: Character): 'no_item
 export const canWorkOn = (s: WorldState, b: Building, by: Character): boolean => siteRefusal(s, b, by) === null;
 
 /** Puts down what they carry for it, and does the next step if there is enough and they know how. Says who learned to build by it. */
-export function workOn(s: WorldState, b: Building, by: Character): { brought: number; stepped: boolean; learned: Id[] } {
-  let brought = 0;
+export function workOn(s: WorldState, b: Building, by: Character): { /** What they put down. */ goods: string[]; brought: number; stepped: boolean; learned: Id[] } {
+  let brought = 0; const goods: string[] = [];
   for (const [i, n] of missing(s, b)) {
     const qty = Math.min(n, countItem(s, holderOf(by), i));
     if (qty === 0) continue;
-    destroyItem(s, holderOf(by), i, qty); b.site!.has[i] = (own(b.site!.has, i) ?? 0) + qty; brought += qty;
+    destroyItem(s, holderOf(by), i, qty); b.site!.has[i] = (own(b.site!.has, i) ?? 0) + qty; brought += qty; goods.push(i);
   }
   if (brought > 0 && !b.site!.hands?.includes(by.id)) (b.site!.hands ??= []).push(by.id);
   const payer = paysFor(s, b, by), wage = fee(s), learned: Id[] = [];
-  if (!ready(s, b) || !mayRaise(by) || (payer && purseOf(s, payer) < wage)) return { brought, stepped: false, learned };
+  if (!ready(s, b) || !mayRaise(by) || (payer && purseOf(s, payer) < wage)) return { goods, brought, stepped: false, learned };
   if (payer) moveCoins(s, payer === 'town' ? { kind: 'treasury' } : holderOf(payer), holderOf(by), wage);
   b.site!.step++; by.built = (by.built ?? 0) + 1;
   // Whoever is building it or brought something for it, and stays to lend a hand, learns by that. Passing by teaches nothing.
@@ -64,7 +71,7 @@ export function workOn(s: WorldState, b: Building, by: Character): { brought: nu
     p.skills.building = clampNeed((own(p.skills, 'building') ?? 0) + 1);
     if (isBuilder(p)) learned.push(p.id);
   }
-  return { brought, stepped: true, learned };
+  return { goods, brought, stepped: true, learned };
 }
 
 /** What is left of the hut when its owner has a house: some of the wood, for whoever wants it. */

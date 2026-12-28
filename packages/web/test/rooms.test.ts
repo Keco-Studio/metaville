@@ -6,8 +6,8 @@ import type { Sprite } from '../src/art/pixels';
 
 const painted = (s: Sprite): number => { let n = 0; for (let k = 3; k < s.d.length; k += 4) if (s.d[k]) n++; return n; };
 
-test('every building has a room at any size, as wide as the building itself, and people stand on its floor', () => {
-  for (const kind of ['house', 'hut', 'mill', 'bakery', 'workshop', 'inn', 'healer', 'moon temple', 'constructor']) for (const [w, h] of [[1, 1], [2, 5], [4, 3], [5, 3], [12, 8]] as const) for (const seed of [1, 4, 9]) {
+for (const kind of ['house', 'hut', 'mill', 'bakery', 'workshop', 'inn', 'healer', 'moon temple', 'constructor']) test(`a building has a room at any size, as wide as the building itself, and people stand on its floor: ${kind}`, () => {
+  for (const [w, h] of [[1, 1], [2, 5], [4, 3], [5, 3], [12, 8]] as const) for (const seed of [1, 4, 9]) {
     const r = room(kind, w, h, seed, 'fisher'), b = building(kind, w, h, seed, undefined, 'summer', 'fisher');
     expect(r.sprite.w, `${kind} ${w}x${h}`).toBe(b.sprite.w); expect(r.base[0]).toBe(b.base[0]);
     for (const [x, y] of [...r.spots, r.work]) expect(r.sprite.on(x, y - 1), `${kind} ${w}x${h} at ${x},${y}`).toBe(true);
@@ -19,7 +19,7 @@ test('each workplace has its own room, and a home has a bed', () => {
   expect(room('mill', 4, 3, 1).stone).toBeDefined(); expect(room('house', 4, 3, 1).bed).toBeDefined(); expect(room('inn', 5, 3, 1).bed).toBeUndefined();
 });
 test('a hut has a bed of straw, seen when the near side is lifted off', () => {
-  const r = room('hut', 4, 3, 1), shut = building('hut', 4, 3, 1); expect(r.bed).toBeDefined(); expect(r.sprite.on(...r.bed!)).toBe(true); expect(r.sprite.h).toBe(shut.sprite.h); expect(r.sprite.d).not.toEqual(shut.sprite.d); expect(r.fire).toBeUndefined();
+  const r = room('hut', 4, 3, 1), shut = building('hut', 4, 3, 1); expect(r.bed).toBeDefined(); expect(r.sprite.on(...r.bed!)).toBe(true); expect(r.sprite.h).toBe(shut.sprite.h); expect(r.sprite.d).not.toEqual(shut.sprite.d); expect(r.fire).toBeDefined();
 });
 test('what is being made changes from start to end, even things invented later', () => {
   for (const item of ['meal', 'bread', 'flour', 'plank', 'tool', 'medicine', 'moon cake']) { const [a, , c] = ([0, 1, 2] as Part[]).map(p => wares(item, p)); expect(painted(a!), item).toBeGreaterThan(40); expect(c!.d).not.toEqual(a!.d); }
@@ -59,4 +59,15 @@ test('homes and the inn have somewhere to sit, and homes a place for the cat, cl
 test('four at the inn are all seen: nobody stands across another', () => {
   const inn = room('inn', 5, 3, 1), xs = [inn.sit!.at, ...inn.seats!].map(p => p[0]).sort((a, b) => a - b);
   for (let n = 1; n < xs.length; n++) expect(xs[n]! - xs[n - 1]!).toBeGreaterThan(42);
+});
+test('a hut without wood has no flame before it, open or shut', () => {
+  const same = (a: { d: ArrayLike<number> }, b: { d: ArrayLike<number> }): boolean => Array.from(a.d).every((v, i) => v === b.d[i]);
+  expect(same(building('hut', 4, 3, 1).sprite, building('hut', 4, 3, 1, undefined, 'summer', undefined, false).sprite)).toBe(false); expect(same(building('house', 6, 4, 1).sprite, building('house', 6, 4, 1, undefined, 'summer', undefined, false).sprite)).toBe(true);
+  for (const kind of ['hut', 'house']) expect(same(room(kind, 6, 4, 1).sprite, room(kind, 6, 4, 1, undefined, false, false, 0, false).sprite), kind).toBe(false);
+});
+test('each finer piece can be seen in the room', () => {
+  const drawn = (comfort: number): string => JSON.stringify([...room('house', 4, 3, 1, undefined, false, false, comfort).sprite.d]); const all = [3, 4, 5, 6].map(drawn); expect(new Set(all).size).toBe(4);
+});
+test('a home without a chair but with a painting shows just that', () => {
+  const drawn = (pieces: number | number[]): string => JSON.stringify([...room('house', 4, 3, 1, undefined, false, false, pieces).sprite.d]); expect(drawn([0, 1, 2])).toBe(drawn(3)); expect(new Set([drawn([]), drawn([3]), drawn([0]), drawn([0, 3])]).size).toBe(4);
 });

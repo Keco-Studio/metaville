@@ -93,7 +93,7 @@ test('whose trade needs a tool hears that they have none, and in good time that 
 test('who has gathered far more than they sell hears it, with the price they ask; what their own trade needs is no such pile', () => {
   const s = createWorld(1, 11), by = (job: string) => Object.values(s.characters).find(c => c.job === job)!, w = by('woodcutter'), h = by('healer'), told = (id: string) => observe(s, id, { days: [], notes: [], recent: [] });
   createItem(s, { kind: 'character', id: w.id }, 'wood', 4); expect(told(w.id)).not.toContain('unsold');
-  createItem(s, { kind: 'character', id: w.id }, 'wood', 300); expect(told(w.id)).toContain('You have 304 wood unsold. Gather no more of it for now: ask less');
+  createItem(s, { kind: 'character', id: w.id }, 'wood', 300); expect(told(w.id)).toContain('You have 304 wood unsold. Get no more of it for now: ask less');
   s.offers.o9 = { id: 'o9', by: w.id, side: 'sell', item: 'wood', qty: 5, unitPrice: 14, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 9000 }; createItem(s, { kind: 'offer', id: 'o9' }, 'wood', 5);
   expect(told(w.id)).toContain('You have 309 wood unsold, and ask 14 each.');
   createItem(s, { kind: 'character', id: h.id }, 'herbs', 60); expect(told(h.id)).not.toContain('herbs unsold');

@@ -185,7 +185,7 @@ function receive(m: ServerMessage): void {
     }
     case 'scene': onStage = m.scene; if (!pinned && watching !== m.scene.id) watch(m.scene.id); else caption(); return;
     case 'paused': $('lost').textContent = 'Paused'; $('lost').hidden = !m.paused; return;
-    case 'laws': coming = m; scene.setWeather(m.weather.kind); scene.setSeason(m.season); $('climate').textContent = climateText(m.weather.kind, m.season); showDeciding(m, Number(page.tick), name); return showComing(m, Number(page.tick), name);
+    case 'laws': coming = m; scene.setWeather(m.weather.kind); scene.setSeason(m.season); scene.setAreas(m.areas ?? []); $('climate').textContent = climateText(m.weather.kind, m.season); showDeciding(m, Number(page.tick), name); return showComing(m, Number(page.tick), name);
     case 'detail': if (m.character.id === pinned) { detail = m; drawDetail(); }
   }
 }

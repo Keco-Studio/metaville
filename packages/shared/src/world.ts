@@ -1,3 +1,4 @@
+import { own } from './own';
 import type { Disaster, Law, Season, Weather } from './laws';
 import type { Action, ActionError } from './actions';
 import type { RuleSet } from './rules';
@@ -21,6 +22,7 @@ export type Character = {
   /** What they last said to themselves, for everyone to read. Empty if nothing yet. */
   thought: string;
   job: string;
+  /** They took up this trade later in life: the name alone proves nothing, and they have to learn it. When that was, and what the town was short of. */ late?: { at: number; for: string };
   homeId: Id | null;
   pos: Pos;
   facing: 'up' | 'down' | 'left' | 'right';
@@ -35,6 +37,8 @@ export type Character = {
   /** Steps of building they did with their own hands. */
   built?: number;
   relationships: Record<Id, number>;
+  /** When those who live by habit last had a word with each other. */ spoke?: Record<Id, number>;
+  /** The last day on which one of them bought something from the other. */ dealt?: Record<Id, number>;
   status: 'awake' | 'asleep' | 'collapsed';
   driver: Driver;
   plan: Action[];
@@ -60,13 +64,21 @@ export type Character = {
 export type ActiveAction = { action: Action; path: Pos[]; phase: 'walking' | 'doing'; ticksLeft: number; repaths: number;
   /** The agreed job being done, for hired work. Set by the engine when the work begins. */
   agreementId?: Id;
+  /** Where they set out from, while the ways people go are counted. */
+  from?: Pos;
 };
 
+/** Which pieces stand in a home. Towns saved before pieces had a date know only how many, and they came in order. */
+export const piecesOf = (b: Pick<Building, 'comfort' | 'pieces'>): number[] => (b.pieces ? Object.keys(b.pieces).map(Number).sort((x, y) => x - y) : Array.from({ length: b.comfort ?? 0 }, (_, i) => i));
 /** ownerId null means public. */
-export type Building = { id: Id; kind: string; pos: Pos; ownerId: Id | null; condition: number; /** Pieces of furniture beyond the plainest, in a home. */ comfort?: number;
+export type Building = { id: Id; kind: string; pos: Pos; ownerId: Id | null; condition: number; /** How many pieces of furniture beyond the plainest there are, in a home. */ comfort?: number; /** Which ones, and the tick each was put up: -1 if nobody knows. */ pieces?: Record<string, number>; /** A log burns here until this tick. */ fire?: number;
   /** Still being built: how many steps are done, and what has been brought. Gone once it is finished. */ site?: { step: number; has: Record<string, number>; /** The builder who was asked to raise it. */ builder?: Id; /** Who has brought something for it. */ hands?: Id[] };
+  /** The ground it takes up, where the laws have since given its kind another size: what stands stays as it was built. */ size?: { w: number; h: number };
   /** What made somebody begin it. */ why?: string;
+  /** When something was last made in it. */ used?: number;
   /** Built for everyone, at the word of whoever decides for the town. */ forTown?: true };
+/** The tiles a building takes up, going by a table of kinds. */
+export const sizeOf = (kinds: Record<string, { w: number; h: number }>, b: Pick<Building, 'kind' | 'size'>): { w: number; h: number } => { const { w, h } = b.size ?? own(kinds, b.kind) ?? { w: 1, h: 1 }; return { w, h }; };
 export type ResourceNode = { id: Id; kind: string; pos: Pos; amount: number; ownerId: Id | null; /** A plot that is still grass, or dug and not sown. Nothing grows there yet. */ tilled?: 'grass' | 'dug' };
 export type Creature = { id: Id; species: string; pos: Pos; ownerId: Id | null; /** A beast that has just struck keeps its distance until this tick. */ calmUntil?: number };
 /** `day` is when it was dropped. */
@@ -81,11 +93,28 @@ export type Bundle = { item: string | null; qty: number; coins: number };
 export type Proposal = {
   id: Id; kind: 'trade' | 'work'; from: Id; to: Id; give: Bundle; want: Bundle;
   items: Stack[]; coins: number; expiresTick: number;
+  /** The building that the coins are offered for. */
+  place?: Id;
 };
 export type Sale = { tick: number; item: string; qty: number; unitPrice: number };
 
 /** Who holds an office, until when, and whom people want in it. */
 export type OfficeState = { holders: Id[]; until: number; votes: Record<Id, Id> };
+
+/** What ground can be set aside for. */
+export const AREA_USES = ['square', 'homes', 'works', 'farms'] as const;
+export type AreaUse = (typeof AREA_USES)[number];
+export const AREA_NAMES: Record<AreaUse, string> = { square: 'the town square', homes: 'homes', works: 'workshops', farms: 'fields' };
+/** Ground set aside for one use, why, by whom, and who speaks against it. */
+export type Area = { x: number; y: number; w: number; h: number; by: Id; why: string; against: Id[] };
+export type TownPlan = { areas: Partial<Record<AreaUse, Area>>; /** What the town would not have, and until when it is not marked out again. */ rest?: Partial<Record<AreaUse, number>> };
+
+/** A way somebody went to work or to trade, and did so there. */
+export type Journey = { by: Id; from: Pos; to: Pos; tick: number; /** It was to buy, sell or trade. */ trade?: true };
+/** A road being laid: the tiles still to come, out of how many, to which building, why, at whose word, and who speaks against it. */
+export type RoadWork = { to: Id; tiles: Pos[]; of: number; by: Id; why: string; against: Id[] };
+/** The tiles people have paved, by number. Older paths are not among them. */
+export type Roads = { laid: number[]; going?: RoadWork; /** How many steps have gone over each since it was laid. */ steps?: Record<string, number>; /** Those worn through, to be laid again. */ worn?: number[]; /** Until when the town will hear of no other. */ rest?: number };
 
 export type WorldState = {
   schema: 1;
@@ -109,6 +138,12 @@ export type WorldState = {
   laws: Record<Id, Law>;
   /** By the key of the rule. Left out while there are none. */
   offices?: Record<string, OfficeState>;
+  /** Left out while no ground is set aside. */
+  plan?: TownPlan;
+  /** Left out while nobody may plan the town. */
+  journeys?: Journey[];
+  /** Left out until somebody has a road laid. */
+  roads?: Roads;
   /** The last 500. */
   sales: Sale[];
   treasury: number;

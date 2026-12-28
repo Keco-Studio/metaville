@@ -6,7 +6,9 @@ import { pick } from './rng';
 // Who decides for the town. Whether anybody does, what they are called, how they are chosen, for how long and what they
 // may do is written in the rules, and the rules are the world mind's. Here is only how such an office is filled.
 
-const people = (s: WorldState): Character[] => Object.values(s.characters).filter(c => !c.lodged && !c.visit);
+/** A traveller passing through is not part of the electorate. */
+export const elector = (c: Character | undefined): boolean => c?.lodged === false && !c.visit;
+const people = (s: WorldState): Character[] => Object.values(s.characters).filter(elector);
 /** Whether the people are being asked now. In between they can only put somebody else in that place, all but half of them together. */
 export const choosing = (s: WorldState, o: OfficeState): boolean => o.until - s.tick <= TICKS_PER_DAY;
 /** The office somebody holds that lets them do this. */
@@ -20,7 +22,7 @@ export const townSite = (s: WorldState): Building | undefined => { for (const id
 /** How many want each person, the most wanted first. Whoever rests at the inn for good neither votes nor is chosen. */
 export function tally(s: WorldState, o: OfficeState): [Id, number][] {
   const n = new Map<Id, number>();
-  const here = (id: Id): boolean => own(s.characters, id)?.lodged === false && !s.characters[id]!.visit;
+  const here = (id: Id): boolean => elector(own(s.characters, id));
   for (const [by, whom] of Object.entries(o.votes)) if (here(by) && here(whom)) n.set(whom, (n.get(whom) ?? 0) + 1);
   return [...n].sort((a, b) => b[1] - a[1]);
 }

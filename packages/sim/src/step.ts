@@ -1,16 +1,17 @@
-import { ActionSchema, MAX_PLAN, own, parseRules, type Action, type Character, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
+import { ActionSchema, MAX_PLAN, TICKS_PER_DAY, TICKS_PER_HOUR, own, parseRules, type Action, type Character, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
 import { advance, fail, interrupt } from './actions';
 import { runBeasts } from './beasts';
+import { runCallings } from './callings';
 import { runCreatures } from './creatures';
 import { checkRulesAgainstWorld } from './effects';
-import { applyLaw } from './laws';
-import { expireOffers, releaseDisabled } from './market';
+import { applyLaw, takeRules } from './laws';
+import { expireOffers } from './market';
 import { applyNature, runNature } from './nature';
 import { arrive, edit, leave, lodge } from './newcomers';
 import { isWalkable } from './path';
 import { routinePlan } from './routine';
 import { travel, visitPlan } from './travel';
-import { runUpkeep } from './upkeep';
+import { ageABit, collapse, onTheHour, runUpkeep } from './upkeep';
 
 const ROUTINE_EVERY = 25;
 
@@ -22,20 +23,32 @@ export function applyTick(s: WorldState, inputs: Input[]): WorldEvent[] {
   if (s.travel) travel(s, events);
   const people = Object.values(s.characters);
   for (const ch of people) {
+    if (goesOn(s, ch)) continue;
     if (ch.driver === 'routine' && isTurn(s, ch)) ch.plan = ch.visit ? visitPlan(s, ch, events) : routinePlan(s, ch.id);
     if (ch.visit && !s.characters[ch.id]) continue;
-    advance(s, events, ch, people);
+    fall(s, events, ch); advance(s, events, ch, people); fall(s, events, ch);
   }
   expireOffers(s, events);
   runNature(s, events);
   runUpkeep(s, events);
+  runCallings(s, events);
   runCreatures(s, events);
   runBeasts(s, events);
+  for (const ch of Object.values(s.characters)) fall(s, events, ch);
   return events;
 }
 
+/** Most people, most of the time, are in the middle of something: one tick less to go, as `advance` would find. Says whether that was all. */
+function goesOn(s: WorldState, ch: Character): boolean {
+  const cur = ch.current;
+  if (cur === null || cur.ticksLeft <= 1 || ch.needs.health === 0 || ch.lodged || ch.status === 'collapsed' || !s.rules.actions[cur.action.type].enabled) return false;
+  cur.ticksLeft--; return true;
+}
+
+/** Whoever has lost the last of their health falls where they are, before they take another step. */
+const fall = (s: WorldState, events: WorldEvent[], ch: Character): void => { if (ch.needs.health === 0 && !ch.lodged) collapse(s, events, ch); };
 /** Idle characters think every few seconds, each on their own beat so the work is spread out. */
-const isTurn = (s: WorldState, ch: Character): boolean =>
+export const isTurn = (s: WorldState, ch: Character): boolean =>
   ch.status === 'awake' && ch.current === null && ch.plan.length === 0 && (s.tick + Number(ch.id.slice(1))) % ROUTINE_EVERY === 0;
 
 function applyInput(s: WorldState, events: WorldEvent[], input: Input): void {
@@ -107,8 +120,15 @@ function setRules(s: WorldState, events: WorldEvent[], json: unknown): void {
     events.push({ tick: s.tick, type: 'rules_rejected', data: { errors: errors.join('\n') } });
     return;
   }
-  s.rules = parsed.rules;
-  s.ruleVersion++;
-  releaseDisabled(s);
+  takeRules(s, parsed.rules);
   events.push({ tick: s.tick, type: 'rules_changed', data: { version: s.ruleVersion } });
+}
+
+/** For a copy of the town in which a plan is tried out: the rest of a sleep, for the sleeper alone, but for what comes with the hour and at dawn. They wake as hungry as they will be, at the hour it will be, and what the laws ask by then is taken. */
+export function sleepThrough(s: WorldState, id: string): void {
+  const ch = s.characters[id]!, at = s.tick, people = Object.values(s.characters); while (ch.status === 'asleep' && s.tick < at + TICKS_PER_DAY) { s.tick++; advance(s, [], ch, people); ageABit(s, ch); if (s.tick % TICKS_PER_HOUR === 0) onTheHour(s, []); }
+}
+/** In such a copy: so much time goes by over some work, with what comes with the hour. */
+export function letPass(s: WorldState, ticks: number): void {
+  const till = s.tick + ticks; for (let t = (Math.floor(s.tick / TICKS_PER_HOUR) + 1) * TICKS_PER_HOUR; t <= till; t += TICKS_PER_HOUR) { s.tick = t; onTheHour(s, []); } s.tick = till;
 }
