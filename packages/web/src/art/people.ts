@@ -31,9 +31,34 @@ export const sitsDown = (v: Pick<CharacterView, 'status' | 'driver' | 'doing'>, 
   season !== 'winter' && v.status === 'awake' && v.driver !== 'human' && still > 1500 && (/^resting\b/.test(v.doing) || (sat && v.doing === 'pausing') || (/^(keeping .+ company|listening to .+ play)$/.test(v.doing) && (sat || still > 7000))) && !['rain', 'storm', 'snow'].includes(weather);
 /** What someone is putting in their mouth, if anything. Whoever takes wood back from the market is not eating it. */
 export const eaten = (doing: string): string | null => /^(eating|taking) (?!back )(.+ )?(\S+)$/.exec(doing)?.[3] ?? null;
-export type Tool = 'hands' | 'axe' | 'pick' | 'rod' | 'sickle' | 'hammer' | 'spoon' | 'peel' | 'saw' | 'spear';
+export type Tool = 'hands' | 'axe' | 'pick' | 'rod' | 'sickle' | 'hammer' | 'spoon' | 'peel' | 'saw' | 'spear' | 'spade' | 'hoe' | 'trowel' | 'can';
 /** What somebody holds who works the ground. Null if they do not. */
-export const busyWith = (doing: string): Tool | null => { const verb = doing.split(' ')[0]!; return verb === 'digging' ? 'pick' : verb === 'sowing' || verb === 'tending' || verb === 'planting' || verb === 'watering' ? 'hands' : null; };
+export const busyWith = (doing: string): Tool | null => own(GROUND, doing.split(' ')[0]!) ?? null;
+const GROUND: Record<string, Tool> = { digging: 'spade', planting: 'trowel', watering: 'can', tending: 'hoe', sowing: 'hands' };
+/** What somebody holds who makes this, at this stage of it. Dough is kneaded by hand and slid off with a peel. */
+export const toolFor = (item: string, part: 0 | 1 | 2): Tool => (item === 'bread' || item === 'pie' ? (part === 2 ? 'peel' : 'hands') : own(CRAFTS, item) ?? 'hands');
+const CRAFTS: Record<string, Tool> = { meal: 'spoon', medicine: 'spoon', plank: 'saw', tool: 'hammer' };
+/** How each tool is swung, from the top of the stroke to its bottom: how far before the body the hands are, how far down, and the lean of the tool. */
+type Stroke = { x: [number, number]; y: [number, number]; a: [number, number] };
+const FREELY: Stroke = { x: [-1, 9], y: [20, 34], a: [-2.2, 0.55] };
+const STROKES: Partial<Record<Tool, Stroke>> = {
+  spade: { x: [6, 8], y: [25, 32], a: [0.7, 1.3] }, hoe: { x: [-1, 9], y: [20, 33], a: [-2.2, 0.95] }, trowel: { x: [6, 9], y: [33, 37], a: [0.6, 1.15] }, can: { x: [8, 9], y: [29, 30], a: [0, 0.3] },
+  rod: { x: [7, 8], y: [30, 31], a: [-0.75, -0.6] },
+  hammer: { x: [-1, 9], y: [20, 36], a: [-2.2, 0.8] }, spear: { x: [-3, 8], y: [28, 28], a: [0.1, 0.1] },
+};
+/** At a table the hands stay above the top of it. */
+const AT_BENCH: Partial<Record<Tool, Stroke>> = {
+  hammer: { x: [-1, 9], y: [18, 26], a: [-2, 0] }, saw: { x: [3, 9], y: [27, 27], a: [0.05, 0.05] }, spoon: { x: [6, 9], y: [23, 24], a: [0.5, 0.35] }, peel: { x: [2, 9], y: [27, 27], a: [0, 0] }, hands: { x: [6, 9], y: [24, 28], a: [0, 0] },
+};
+const strokeOf = (tool: Tool, bench = false): Stroke => (bench ? AT_BENCH[tool] : undefined) ?? STROKES[tool] ?? FREELY;
+const LENGTH: Partial<Record<Tool, number>> = { rod: 24, sickle: 7, hammer: 10, spoon: 12, saw: 3, spear: 20, spade: 13, hoe: 17, trowel: 3, can: 0, hands: 0 };
+/** How far the business end reaches past the handle. */
+const HEAD: Partial<Record<Tool, number>> = { saw: 12, spear: 7, spade: 7, trowel: 5, peel: 6, can: 9 };
+/** Where the end of the tool is at the bottom of the stroke: how far before their feet, and how high, in pixels of the town. Somebody is stood so that this is where the work is. */
+export function tipOf(tool: Tool, bench = false): { out: number; up: number } {
+  const { x, y, a } = strokeOf(tool, bench), long = (LENGTH[tool] ?? 16) + (HEAD[tool] ?? 0), k = (4 / 3) * (2 / 3);
+  return { out: (x[1] + Math.cos(a[1]) * long) * k, up: (AT.y - (y[1] + UP + 1 + Math.sin(a[1]) * long)) * k };
+}
 /** Someone tucked up in bed: only the head shows, without a hat. The rest of the picture is empty. */
 export function sleeper(o: Outfit): Sprite {
   const s = person({ ...o, hat: null }, 'down', { kind: 'blink' }), out = new Sprite(s.w, s.h);
@@ -43,7 +68,7 @@ export function sleeper(o: Outfit): Sprite {
 /** How far down the picture of a person their head ends. */
 export const CHIN = 47;
 /** `ground`: on the grass with their knees drawn up, always half turned toward the viewer. */
-export type Pose = { kind: 'still' | 'blink'; sit?: true | 'ground' } | { kind: 'walk'; frame: number } | { kind: 'work'; frame: number; tool: Tool } | { kind: 'eat'; up: boolean; sit?: true };
+export type Pose = { kind: 'still' | 'blink'; sit?: true | 'ground' } | { kind: 'walk'; frame: number } | { kind: 'work'; frame: number; tool: Tool; /** At a table. */ bench?: boolean } | { kind: 'eat'; up: boolean; sit?: true };
 /** How much lower someone is while they sit, in dots of their picture. */
 export const SEAT = 6, LOW = 10;
 
@@ -135,14 +160,15 @@ export function person(o: Outfit, view: View, pose: Pose): Sprite {
       t.px(Math.round(toe) + x, Math.round(fy + 1) + y, y === 2 ? o.boot[0] : y === -2 ? o.boot[4] : at(o.boot, (far ? 0.42 : 0.62) - x * 0.05 - y * 0.03));
   });
   // Where the hands are while working: they swing from over the shoulder down to the job.
-  const reach = side ? [mix(cx - 1, cx + 9, hit), mix(20, 34, hit) + B] : [cx, mix(22, 35, hit) + B];
+  const go = strokeOf(pose.kind === 'work' ? pose.tool : 'axe', pose.kind === 'work' && pose.bench);
+  const reach = side ? [cx + mix(...go.x, hit), mix(...go.y, hit) + B] : [cx, mix(22, 35, hit) + B];
   const arm = (n: number, far = false): void => part(s, t => {
     const x0 = side ? cx - 0.5 : cx + n * 6.4, y0 = 28 + B, k = side ? -sw * n * 4.4 : 0;
     const x1 = working ? reach[0] + (side ? 0 : n * 1.6) : side ? x0 + k + 0.6 : x0 + n * 1.6, y1 = working ? reach[1] : (side ? 36 - Math.abs(k) * 0.25 : 36 + sw * n * 1.2) + B, m = o.rolled ? 0.45 : 0.8;
     limb(t, x0, y0, x1, y1, 2.1, 1.9, skin, far ? 0.5 : 0.76); limb(t, x0, y0, mix(x0, x1, m), mix(y0, y1, m), 2.6, 2.4, S, far ? 0.45 : 0.7); limb(t, x1, y1 + 0.6, x1, y1 + 0.7, 1.9, 1.9, skin, far ? 0.5 : 0.82);
     if (o.hurt && n < 0) { limb(t, mix(x0, x1, 0.42), mix(y0, y1, 0.42), mix(x0, x1, 0.8), mix(y0, y1, 0.8), 3, 2.8, P.plaster, 0.98); t.rect(Math.round(mix(x0, x1, 0.6)) - 1, Math.round(mix(y0, y1, 0.6)), 2, 2, P.red[3]!); }
   });
-  const tool = (): void => { if (pose.kind === 'work' && pose.tool !== 'hands') part(s, t => drawTool(t, pose.tool, reach[0], reach[1], side ? mix(-2.2, 0.55, hit) : mix(-1.57, 1.2, hit), side)); };
+  const tool = (): void => { if (pose.kind === 'work' && pose.tool !== 'hands') part(s, t => drawTool(t, pose.tool, reach[0], reach[1], side ? mix(...go.a, hit) : mix(-1.57, 1.2, hit), side, hit < 0.7)); };
 
   if (!up) part(s, back); else if (working) tool();
   if (side) { arm(-1, true); leg(-1, true); leg(1); } else { leg(-1); leg(1); }
@@ -304,15 +330,28 @@ function quarter(o: Outfit, view: View, pose: Pose): Sprite {
   return enlarge(s.outline(0.34));
 }
 
-function drawTool(t: Sprite, tool: Tool, x: number, y: number, a: number, side: boolean): void {
-  const len = tool === 'rod' ? 24 : tool === 'sickle' ? 7 : tool === 'hammer' ? 10 : tool === 'spoon' ? 12 : tool === 'saw' ? 3 : tool === 'spear' ? 20 : 16, c = Math.cos(a) * (side ? 1 : 0.25), n = Math.sin(a);
+function drawTool(t: Sprite, tool: Tool, x: number, y: number, a: number, side: boolean, /** On the way up. */ up = false): void {
+  const len = LENGTH[tool] ?? 16, c = Math.cos(a) * (side ? 1 : 0.25), n = Math.sin(a);
   for (let i = tool === 'spear' ? -12 : -3; i < len; i++) { const X = x + c * i, Y = y + n * i; t.px(X, Y, P.wood[4]); t.px(X, Y + 1, P.wood[2]); }
   const hx = x + c * len, hy = y + n * len;
   if (tool === 'spear') { for (let k = 0; k < 8; k++) for (let j = -2; j <= 2; j++) if (Math.abs(j) < 2.6 - k * 0.32) t.px(hx + c * k - n * j, hy + n * k + c * j, P.iron[j < 0 ? 5 : 3]); return; }
+  // A flat blade with a rounded edge, and earth on it as it comes up.
+  if (tool === 'spade' || tool === 'trowel') {
+    const long = tool === 'spade' ? 8 : 6, wide = tool === 'spade' ? 3 : 1.5;
+    if (tool === 'spade') for (let j = -2; j <= 2; j++) t.px(x - c * 4 - n * j, y - n * 4 + c * j, P.wood[4]);
+    for (let k = 0; k < long; k += 0.5) for (let j = -wide; j <= wide; j += 0.5) if (k + Math.abs(j) * 0.8 < long) t.px(hx + c * k - n * j, hy + n * k + c * j, P.iron[j < 0 ? 5 : k < 1 ? 2 : 4]);
+    if (up) t.ball(hx + c * long * 0.6, hy + n * long * 0.6 - 2, tool === 'spade' ? 4 : 2.4, tool === 'spade' ? 3 : 1.8, P.soil, 0.7);
+    return;
+  }
+  // A narrow blade that points back at whoever pulls it.
+  if (tool === 'hoe') { for (let k = 0; k < 6; k++) for (let j = 0; j < 3; j++) t.px(hx - n * -k * 0.2 - n * k * 0.9 - c * j, hy + c * k * 0.9 - n * j, P.iron[j ? 3 : 5]); return; }
+  if (tool === 'can') {
+    t.rect(x - 4, y + 1, 9, 8, P.iron[3]); t.rect(x - 4, y + 1, 9, 2, P.iron[5]); t.rect(x - 4, y + 8, 9, 1, P.iron[1]); for (let k = 0; k < 8; k++) t.rect(x + 4 + k * 0.7, y + 6 - k * 0.6, 2, 2, P.iron[4]); t.rect(x + 9, y, 3, 3, P.iron[5]); return;
+  }
   if (tool === 'spoon') { t.ball(hx, hy, 2.6, 2.2, P.wood, 0.8); return; }
   if (tool === 'peel') { for (let k = 0; k < 7; k++) for (let j = -3; j <= 3; j++) if (k + Math.abs(j) < 9) t.px(hx + c * k - n * j, hy + n * k + c * j, P.wood[j < -1 ? 5 : 4]); return; }
   if (tool === 'saw') { for (let k = 0; k < 13; k++) for (let j = 0; j < 5 - k / 4; j++) t.px(hx + c * k - n * j, hy + n * k + c * j, P.iron[j > 3 - k / 4 && k & 1 ? 1 : j ? 4 : 5]); return; }
-  if (tool === 'rod') { for (let i = 0; i < 16 && hy + i < AT.y; i++) t.px(hx, hy + i, P.iron[4]); return; }
+  if (tool === 'rod') return;
   if (tool === 'sickle') { for (let q = 0; q < 14; q++) { const b = a - 1.4 + q * 0.2; t.px(hx + Math.cos(b) * 5, hy + Math.sin(b) * 5, P.iron[q & 1 ? 4 : 5]); t.px(hx + Math.cos(b) * 4, hy + Math.sin(b) * 4, P.iron[3]); } return; }
   // The head of the tool lies across the end of its handle.
   const px = -n, py = c || 1, wide = tool === 'pick' ? 7 : tool === 'axe' ? 5 : 4;

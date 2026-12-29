@@ -9,7 +9,7 @@ import { TH, TW, inFront, spot } from './art/angle';
 import { CHUNK, Land, groundJobs } from './art/ground';
 import { covers, veils, type Pane } from './cover';
 import { besideTrees, placeByTree, type ByTree, keepPlaces, spread, stackNames } from './crowd';
-import { busyWith, eaten, sitsDown, CHIN, FOOT, LOW, SEAT, toward, turned, type Pose, type Tool } from './art/people';
+import { busyWith, eaten, sitsDown, CHIN, FOOT, LOW, SEAT, toward, turned, type Pose, type Tool, tipOf, toolFor } from './art/people';
 import { stocked, workpiece, type Room } from './art/rooms';
 import { PASS_MS, along, type Passing } from './exchange';
 import { throwAt } from './art/games';
@@ -37,7 +37,7 @@ type Mover = { /** A blow given or taken: since when, how far off the other is, 
   /** Whom they look at while they talk. */
   gaze?: { id: Id; until: number };
   /** What they are at with somebody, the sign over their head for it, and which one is up now. */
-  sign?: { kind: 'talk'; with: Id; until: number } | { kind: 'trade'; until: number }; bubble?: Image; shown?: Sign; pins?: Image; ball?: Image; /** What flies off a tree or a rock. */ chips?: Image[]; /** What is seen of their breath in winter. */ breath?: Image[]; /** A pebble they throw, and its rings on the water. */ pebble?: Image; rings?: Image[]; /** Wild flowers, in the ground before them or in their arms. */ posy?: Image; /** The water they pour. */ drops?: Image[];
+  sign?: { kind: 'talk'; with: Id; until: number } | { kind: 'trade'; until: number }; bubble?: Image; shown?: Sign; pins?: Image; ball?: Image; /** What flies off a tree or a rock. */ chips?: Image[]; /** What is seen of their breath in winter. */ breath?: Image[]; /** A pebble they throw, and its rings on the water. */ pebble?: Image; rings?: Image[]; /** Wild flowers, in the ground before them or in their arms. */ posy?: Image; /** The water they pour, or the seed they sow. */ drops?: Image[]; /** The earth they turn over. */ hole?: Image; /** A fishing line and its float. */ line?: Image; float?: Image;
   /** Where they were drawn last, and where they step from when they go in or out. */
   drawn?: [number, number]; from2?: { x: number; y: number; at: number }; in?: string | undefined; /** They sit on the ground. */ sat?: boolean };
 /** A building with its roof off. `of` is the picture it stands in for. */
@@ -83,8 +83,6 @@ const DEPTH = { water: -4, land: -2, shadow: -1, sky: 1, standing: 1000, glow: 9
 const SHADOW = 0.34;
 const WIND = [0, 1, 0, -1];
 const TOOLS: Record<string, Tool> = { wood: 'axe', stone: 'pick', ore: 'pick', fish: 'rod', grain: 'sickle', planks: 'hammer', plank: 'hammer', tools: 'hammer', tool: 'hammer' };
-/** What people hold while they make things, by what comes of it. */
-const CRAFTS: Record<string, Tool> = { meal: 'spoon', medicine: 'spoon', bread: 'peel', pie: 'peel', plank: 'saw', tool: 'hammer' };
 /** How long people stay inside after they stop, so that nobody pops in and out between two loaves. */
 const LINGER = 1600, GAZE = 6000, STEP_IN = 380, GLIDE = 150, SHAKEN = 4500;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -477,7 +475,7 @@ export class TownScene extends Phaser.Scene {
   remove(id: Id): void {
     const m = this.movers.get(id);
     if (!m) return;
-    m.sprite.destroy(); m.shade.destroy(); m.label?.destroy(); m.feather?.destroy(); m.bubble?.destroy(); m.food?.destroy(); m.piece?.destroy(); m.pins?.destroy(); m.ball?.destroy(); m.breath?.forEach(c => c.destroy()); m.pebble?.destroy(); m.posy?.destroy(); m.drops?.forEach(c => c.destroy()); m.rings?.forEach(c => c.destroy()); m.chips?.forEach(c => c.destroy());
+    m.sprite.destroy(); m.shade.destroy(); m.label?.destroy(); m.feather?.destroy(); m.bubble?.destroy(); m.food?.destroy(); m.piece?.destroy(); m.hole?.destroy(); m.line?.destroy(); m.float?.destroy(); m.pins?.destroy(); m.ball?.destroy(); m.breath?.forEach(c => c.destroy()); m.pebble?.destroy(); m.posy?.destroy(); m.drops?.forEach(c => c.destroy()); m.rings?.forEach(c => c.destroy()); m.chips?.forEach(c => c.destroy());
     this.movers.delete(id);
   }
 
@@ -613,7 +611,7 @@ export class TownScene extends Phaser.Scene {
     this.felling = besideTrees(this.felling, [...this.movers].flatMap(([id, m]) => (m.view?.felling && !m.inside ? [{ id, ...m.view.felling }] : [])));
     for (const [id, m] of this.movers) { const want = places.get(id) ?? 0, a = m.aside ?? want; m.aside = Math.abs(want - a) < 0.5 ? want : a + (want - a) * ease; this.drawMover(m, now, zoom); }
     const pieces = [...this.movers].filter(([, m]) => m.piece).map(([id]) => id).join(' '); if (pieces !== document.body.dataset.pieces) document.body.dataset.pieces = pieces;
-    const chips = [...this.movers].filter(([, m]) => m.chips?.some(c => c.visible)).map(([id]) => id).join(' '); if (chips !== document.body.dataset.chips) document.body.dataset.chips = chips;
+    const chips = [...this.movers].filter(([, m]) => m.view?.felling && m.chips?.some(c => c.visible)).map(([id]) => id).join(' '); if (chips !== document.body.dataset.chips) document.body.dataset.chips = chips;
     const beside = [...this.movers].filter(([, m]) => m.in === 'tree').map(([id]) => id).join(' '); if (beside !== document.body.dataset.beside) document.body.dataset.beside = beside;
     const sides = [...this.felling].map(([id, p]) => `${id}:${p.side}:${p.n}`).sort().join(' '); if (sides !== document.body.dataset.sides) document.body.dataset.sides = sides;
     const cooking = [...this.movers].filter(([, m]) => m.in === 'fire').map(([id]) => id).join(' '); if (cooking !== document.body.dataset.cooking) document.body.dataset.cooking = cooking;
@@ -746,7 +744,7 @@ export class TownScene extends Phaser.Scene {
         // Whoever has no work to look at faces into the room.
         m.sprite.setData('sit', sit && place === 0 ? sit.flip : null);
         if (sit && place === 0) { const at = sit.at; m.sprite.setData('spot', [o.x + at[0], o.y + at[1], o.image.depth + 0.02 + at[1] / 1e5]).setData('light', tint); return; }
-        const places = place !== undefined && o.room.seats ? o.room.seats : o.room.spots, n = place !== undefined ? place - (sit ? 1 : 0) : makers++, at = m.view!.status === 'asleep' && o.room.bed ? o.room.bed : places[n % places.length]!; m.sprite.setData('left', !m.inside!.making && at[0] > o.room.base[0]).setData('spot', [o.x + at[0] + Math.floor(n / places.length) * 9, o.y + at[1], o.image.depth + 0.02 + at[1] / 1e5]).setData('light', tint); });
+        const places = place !== undefined && o.room.seats ? o.room.seats : o.room.spots, n = place !== undefined ? place - (sit ? 1 : 0) : makers++, busyAt = m.inside!.making, hold = busyAt && n === 0 && m.view!.status === 'awake' ? toolFor(busyAt.item, busyAt.part) : undefined, at = hold ? o.room.maker(hold) : m.view!.status === 'asleep' && o.room.bed ? o.room.bed : places[n % places.length]!; m.sprite.setData('left', !!hold || at[0] > o.room.base[0]).setData('bench', !!hold).setData('spot', [o.x + at[0] + Math.floor(n / places.length) * 9, o.y + at[1], o.image.depth + 0.02 + at[1] / 1e5]).setData('light', tint); });
       o.ware?.setVisible(!!made).setTint(tint); if (made) o.ware?.setTexture(this.pics.wares(made.item, made.part)).setOrigin(0.5, 23 / 26);
       if (made) o.stock.forEach((g, n) => g.setVisible(n < stocked(made.stock)).setTexture(this.pics.good(made.item)).setTint(tint));
       o.stone?.setTint(tint).setTexture(this.pics.millstone(busy ? Math.floor(now / 90) % 8 : 0));
@@ -804,6 +802,23 @@ export class TownScene extends Phaser.Scene {
     const told = JSON.stringify(this.signs.map(l => ({ of: l.name, x: Math.round((l.x - l.displayWidth * l.originX - sight.x) * zoom), y: Math.round((l.y - sight.y) * zoom), w: Math.round(l.displayWidth * zoom), h: Math.round(l.displayHeight * zoom) })));
     if (told !== document.body.dataset.signs) document.body.dataset.signs = told;
   }
+  /** Where to draw somebody so that the end of their tool is at their work, and whether they look to the left. */
+  private atWork(m: Mover, v: CharacterView, tool: Tool): { x: number; y: number; left: boolean; depth: number; float?: { x: number; y: number } } | undefined {
+    const w = v.works, { out, up } = tipOf(tool); if (!w) return undefined;
+    if ('building' in w) {
+      const o = this.things.get(`building-${w.building}`), wall = o && extraOf(o.draw(0)).wall; if (!wall) return undefined;
+      const { from, to } = wall, l = o.image.x - o.image.width / 2, top = o.image.y - o.image.height, k = Math.max(0.12, Math.min(0.9, (m.sprite.x + out - l - from[0]) / (to[0] - from[0])));
+      return { x: l + from[0] + (to[0] - from[0]) * k - out, y: top + from[1] + (to[1] - from[1]) * k + Math.max(9, up), left: false, depth: o.image.depth + 0.03 };
+    }
+    const beast = 'creature' in w ? this.movers.get(w.creature) : undefined; if ('creature' in w && !beast) return undefined;
+    const [x, y] = beast ? [beast.sprite.x, beast.sprite.y] : spot((w as Pos).x + 0.5, (w as Pos).y + 0.5), left = beast ? m.sprite.x > x : (m.aside ?? 0) !== 0 ? m.aside! > 0 : m.at.x > (w as Pos).x + 0.5;
+    // Whoever fishes stays on the bank and casts.
+    if (tool === 'rod') { const { x: tx, y: ty } = w as Pos, wet = (n: number): boolean => this.world?.terrain[ty * this.world.width + tx + n] === 'water', ahead = Math.abs(m.sprite.x - x) < TW * 0.6;
+      // With the water right before or behind them they cast a little to the side, or the line would cross their face.
+      const way = ahead ? wet(-1) && !wet(1) : m.sprite.x > x; return { x: m.sprite.x, y: m.sprite.y, left: way, depth: m.sprite.depth, float: ahead ? { x: x + (way ? -1 : 1) * TW * 0.85, y } : { x, y } }; }
+    const far = out + (tool === 'hands' || beast ? 8 : 0), fy = y + (beast ? 5 : Math.min(up, 6) + 2);
+    return { x: x + (left ? far : -far), y: fy, left, depth: this.depthAt(x / TW, fy / TH) + 0.01 };
+  }
   /** Who stands where beside the tree they cut. */
   private felling = new Map<string, ByTree>();
   private drawMover(m: Mover, now: number, zoom: number): void {
@@ -821,7 +836,7 @@ export class TownScene extends Phaser.Scene {
       return;
     }
     // A short wait between two steps does not count as stopping.
-    const room = m.inside ? this.opened.get(`building-${m.inside.id}`) : undefined, pose = this.pose(v, k < 1, now + m.seed % 4000, m.inside?.making), doing = pose.kind === 'work' ? 'work' : now < m.start + m.ms + 400 ? 'walk' : 'rest';
+    const room = m.inside ? this.opened.get(`building-${m.inside.id}`) : undefined, pose = this.stance(m, this.pose(v, k < 1, now + m.seed % 4000, m.inside?.making), !!room), doing = pose.kind === 'work' ? 'work' : now < m.start + m.ms + 400 ? 'walk' : 'rest';
     // A new angle at every stop, and now and then while standing about. Sleepers and workers keep theirs.
     const turn = doing === 'rest' && v.status === 'awake' ? Math.floor((now + m.seed % TURN_MS) / TURN_MS) : 0, to = m.gaze && now < m.gaze.until ? this.movers.get(m.gaze.id) : undefined;
     const seat = room && v.status === 'awake' && (pose.kind === 'still' || pose.kind === 'blink') ? m.sprite.getData('sit') as boolean | null : null;
@@ -845,13 +860,16 @@ export class TownScene extends Phaser.Scene {
     if (trunk && by) { const p = placeByTree(by), wide = v.felling?.rock ? (left ? -BY_ROCK : BY_ROCK) : 0; m.sprite.setPosition(Math.round(trunk.x + p.x * BODY + wide), Math.round(trunk.y + p.y)).setDepth(trunk.depth + 0.01 + (p.y + 20) / 1e4).setTexture(this.pics.person(v, 'side', pose)).setFlipX(!left); }
     // Whoever works wood in the open is turned to it.
     const wood = still && !ring && !trunk ? workpiece(v) : null, west = v.facing === 'left';
+    const act = pose.kind === 'work' ? pose.tool : undefined, job = act && still && !m.inside && !ring && !trunk && !wood ? this.atWork(m, v, act) : undefined;
+    if (job) m.sprite.setPosition(Math.round(job.x), Math.round(job.y)).setDepth(job.depth).setTexture(this.pics.person(v, 'side', pose)).setFlipX(job.left);
+    else if (act && still && !m.inside && !ring && !trunk && !wood && busyWith(v.doing)) m.sprite.setTexture(this.pics.person(v, 'side', pose)).setFlipX(west);
     if (wood) m.sprite.setTexture(this.pics.person(v, 'side', pose)).setFlipX(west);
-    const at = room ? 'room' : ring ? 'fire' : trunk ? 'tree' : undefined;
+    const at = room ? 'room' : ring ? 'fire' : trunk ? 'tree' : job ? 'work' : undefined;
     // A step in or out takes a moment, so that neither they nor the view jump.
     if (m.drawn && m.in !== at) m.from2 = { x: m.drawn[0], y: m.drawn[1], at: now };
     m.in = at;
     if (m.from2) { const t = (now - m.from2.at) / STEP_IN; if (t >= 1 || Math.hypot(m.sprite.x - m.from2.x, m.sprite.y - m.from2.y) > 400) delete m.from2; else m.sprite.setPosition(m.from2.x + (m.sprite.x - m.from2.x) * t, m.from2.y + (m.sprite.y - m.from2.y) * t); }
-    m.drawn = [m.sprite.x, m.sprite.y]; if (room || ring || trunk || m.from2) m.shade.setPosition(m.sprite.x + 3 * BODY, m.sprite.y).setDepth(room ? room.image.depth + 0.004 : DEPTH.shadow + 0.5); else m.shade.setDepth(DEPTH.shadow + 0.5);
+    m.drawn = [m.sprite.x, m.sprite.y]; if (room || ring || trunk || job || m.from2) m.shade.setPosition(m.sprite.x + 3 * BODY, m.sprite.y).setDepth(room ? room.image.depth + 0.004 : DEPTH.shadow + 0.5); else m.shade.setDepth(DEPTH.shadow + 0.5);
     if (wood) { m.piece ??= this.add.image(0, 0, this.pics.piece(wood, 0)).setOrigin(0.5, 1).setScale(BODY); m.piece.setTexture(this.pics.piece(wood, v.making!.part)).setPosition(m.sprite.x + (west ? -BY_WOOD : BY_WOOD), m.sprite.y + 4).setFlipX(west).setDepth(m.sprite.depth + 0.01); this.shine(m.piece); } else if (m.piece) { m.piece.destroy(); delete m.piece; }
     const lx = lying ? x : m.sprite.x, ly = lying ? y : abed ? m.sprite.y - 12 * BODY : m.sprite.y;
     // Whoever eats holds the food, and lifts it to their mouth now and then.
@@ -866,10 +884,10 @@ export class TownScene extends Phaser.Scene {
       m.food ??= this.add.image(0, 0, this.pics.bite('flute')).setScale(BODY); const sway = calm.matches ? 0 : Math.round(Math.sin(now / 420) * 1.5);
       m.sprite.setTexture(this.pics.person(v, 'down', { kind: 'eat', up: true })).setFlipX(false); m.food.setTexture(this.pics.bite('flute')).setPosition(m.sprite.x + 5 * BODY, m.sprite.y - 32 * BODY + sway).setDepth(m.sprite.depth + (room ? 1e-6 : 0.01)); if (room) m.food.setTint(m.sprite.getData('light') as number); else this.shine(m.food);
     } else if (m.food) { m.food.destroy(); delete m.food; }
-    const flying = trunk && !m.from2 && pose.kind === 'work' && (pose.tool === 'axe' || pose.tool === 'pick') && !calm.matches ? chipsAt(now + m.seed % 4000) : [];
+    const digging = act === 'spade' || act === 'hoe' || act === 'trowel', flying = !m.from2 && pose.kind === 'work' && !m.inside && k >= 1 && (digging || (trunk && (pose.tool === 'axe' || pose.tool === 'pick'))) && !calm.matches ? chipsAt(now + m.seed % 4000) : [];
     if (flying.length > 0) {
-      m.chips ??= flying.map((_, i) => this.add.image(0, 0, this.pics.dot()).setScale((i % 2 ? 3 : 4) * BODY)); const colour = v.felling?.rock ? 0xe4e0e8 : 0xffdf9e;
-      flying.forEach((c, i) => { const chip = m.chips![i]!; chip.setVisible(true).setPosition(Math.round(m.sprite.x + ((left ? 20 : -20) + c.x) * BODY), Math.round(m.sprite.y + (c.y - 18) * BODY)).setDepth(m.sprite.depth + 0.02); this.shine(chip, colour); });
+      m.chips ??= flying.map((_, i) => this.add.image(0, 0, this.pics.dot()).setScale((i % 2 ? 3 : 4) * BODY)); const colour = digging ? 0x7a4a34 : v.felling?.rock ? 0xe4e0e8 : 0xffdf9e, tip = digging ? tipOf(act!) : undefined, way = m.sprite.flipX ? -1 : 1;
+      flying.forEach((c, i) => { const chip = m.chips![i]!; chip.setVisible(true).setPosition(Math.round(m.sprite.x + (tip ? way * tip.out + c.x * BODY * 0.7 : ((left ? 20 : -20) + c.x) * BODY)), Math.round(m.sprite.y + (tip ? c.y * BODY * 0.6 - tip.up : (c.y - 18) * BODY))).setDepth(m.sprite.depth + 0.02); this.shine(chip, colour); });
     } else if (m.chips) for (const c of m.chips) c.setVisible(false);
     const mist = this.pics.season === 'winter' && v.status === 'awake' && !m.inside && !eats && !v.plays && !calm.matches && !((view === 'back' || view === 'up') && !ring && !trunk && !wood) ? breathAt(now + m.seed % 3000) : [];
     if (mist.length > 0) {
@@ -877,14 +895,22 @@ export class TownScene extends Phaser.Scene {
       m.breath ??= mist.map(() => this.add.image(0, 0, this.pics.puff()));
       mist.forEach((p, i) => { const puff = m.breath![i]!; puff.setVisible(true).setAlpha(p.alpha).setScale(p.size * BODY).setPosition(Math.round(m.sprite.x + way * (p.x + (aside ? 9 : 0)) * BODY), Math.round(m.sprite.y + (p.y - 32) * BODY)).setDepth(m.sprite.depth + 0.015); this.shine(puff, 0xc2d2ec); });
     } else if (m.breath) for (const p of m.breath) p.setVisible(false);
-    const digs = (v.doing === 'digging up wild flowers' || v.doing.startsWith('planting flowers')) && k >= 1, pours = v.doing.startsWith('watering the flowers') && k >= 1 && !m.inside && !calm.matches;
+    // The hole they dig, with the earth beside it.
+    if (act === 'spade' && k >= 1 && !m.inside) { m.hole ??= this.add.image(0, 0, this.pics.dug()).setOrigin(0.5, 0.5); m.hole.setPosition(Math.round(m.sprite.x + (m.sprite.flipX ? -1 : 1) * (tipOf('spade').out + 3)), Math.round(m.sprite.y)).setDepth(m.sprite.depth - 0.002).setFlipX(m.sprite.flipX); this.shine(m.hole); } else if (m.hole) { m.hole.destroy(); delete m.hole; }
+    // The line from the end of the rod to the float.
+    if (job?.float && !m.from2) {
+      const { out, up } = tipOf('rod'), hx = m.sprite.x + (job.left ? -out : out), hy = m.sprite.y - up, bob = calm.matches ? 0 : Math.round(Math.sin(now / 500) * 1.5), fx = job.float.x, fy = job.float.y + bob;
+      m.line ??= this.add.image(0, 0, this.pics.dot()).setOrigin(0, 0.5); m.line.setPosition(hx, hy).setRotation(Math.atan2(fy - hy, fx - hx)).setDisplaySize(Math.hypot(fx - hx, fy - hy), 1).setAlpha(0.7).setDepth(m.sprite.depth + 0.011); this.shine(m.line, 0xf4efe4);
+      m.float ??= this.add.image(0, 0, this.pics.dot()).setDisplaySize(5, 5); m.float.setPosition(fx, fy).setDepth(m.sprite.depth + 0.012); this.shine(m.float, 0xe2553f);
+    } else if (m.line) { m.line.destroy(); m.float?.destroy(); delete m.line; delete m.float; }
+    const digs = (v.doing === 'digging up wild flowers' || v.doing.startsWith('planting flowers')) && k >= 1, sows = v.doing.startsWith('sowing') && k >= 1 && !m.inside && !calm.matches, pours = (sows || v.doing.startsWith('watering the flowers')) && k >= 1 && !m.inside && !calm.matches;
     if ((digs || v.posy) && !m.inside) {
       m.posy ??= this.add.image(0, 0, this.pics.dot()).setOrigin(0.5, 1); const away = view === 'up' || view === 'back', way = m.sprite.flipX ? -1 : 1;
       m.posy.setVisible(true).setTexture(this.pics.decor('flowers', posyOf(v.id, 0), 0)).setPosition(Math.round(m.sprite.x + way * (digs ? 22 : 8) * BODY), Math.round(m.sprite.y + (digs ? 4 : -13) * BODY)).setScale(digs ? 1 : 0.75 * BODY).setDepth(m.sprite.depth + (away && !digs ? -0.001 : 0.01)); this.shine(m.posy);
     } else if (m.posy) { m.posy.destroy(); delete m.posy; }
     if (pours) {
       m.drops ??= [0, 1, 2, 3].map(() => this.add.image(0, 0, this.pics.dot()).setScale(3, 4)); const way = m.sprite.flipX ? -1 : 1;
-      m.drops.forEach((c, i) => { const p = dropAt(now + m.seed % 900, i); c.setPosition(Math.round(m.sprite.x + way * (12 + p.x) * BODY), Math.round(m.sprite.y + (p.y - 18) * BODY)).setAlpha(p.alpha).setDepth(m.sprite.depth + 0.02); this.shine(c, 0x8fd0ff); });
+      m.drops.forEach((c, i) => { const p = dropAt(now + m.seed % 900, i); c.setPosition(Math.round(m.sprite.x + way * (12 + p.x) * BODY), Math.round(m.sprite.y + (p.y - 18) * BODY)).setAlpha(p.alpha).setDepth(m.sprite.depth + 0.02); this.shine(c, sows ? 0xf4d27a : 0x8fd0ff); });
     } else if (m.drops) { m.drops.forEach(c => c.destroy()); delete m.drops; }
     const throwing = v.skips && k >= 1 && !m.inside && !calm.matches ? pebbleAt(now + m.seed % 5200) : null;
     if (throwing) {
@@ -910,14 +936,16 @@ export class TownScene extends Phaser.Scene {
     this.drawSign(m, v, lx, ly - TALL + (low ? LOW * 1.5 * BODY : 0) - (m.lift ?? 0) - (m.label.displayHeight || 0) - (m.feather ? 22 / zoom : 0), now, zoom);
   }
 
+  /** At a table they work above it. Whoever only stands by swings nothing at the air. */
+  private stance(m: Mover, p: Pose, inRoom: boolean): Pose { return !inRoom || p.kind !== 'work' || !m.inside?.making ? p : m.sprite.getData('bench') ? { ...p, bench: true } : { kind: 'still' }; }
   private pose(v: CharacterView, moving: boolean, t: number, making?: CharacterView['making']): Pose {
     if (v.status !== 'awake') return { kind: 'blink' };
     if (moving) return { kind: 'walk', frame: Math.floor(t / 110) % 6 };
-    if (making ?? v.making) { const tool = own(CRAFTS, (making ?? v.making)!.item) ?? 'hands'; return { kind: 'work', tool, frame: Math.floor(t / (tool === 'hammer' ? 190 : 320)) % 4 }; }
+    if (making ?? v.making) { const it = (making ?? v.making)!, tool = toolFor(it.item, it.part); return { kind: 'work', tool, frame: Math.floor(t / (tool === 'hammer' ? 190 : 320)) % 4 }; }
     const [verb, what] = v.doing.split(' ');
     if (verb === 'bringing') return { kind: 'work', tool: 'hands', frame: Math.floor(t / 320) % 4 };
     if (verb === 'carving') return { kind: 'work', tool: 'hands', frame: Math.floor(t / 320) % 4 };
-    const ground = busyWith(v.doing); if (ground) return { kind: 'work', tool: ground, frame: Math.floor(t / (ground === 'pick' ? 210 : 320)) % 4 };
+    const ground = busyWith(v.doing); if (ground) return { kind: 'work', tool: ground, frame: Math.floor(t / (ground === 'spade' || ground === 'hoe' ? 260 : 320)) % 4 };
     if (verb === 'hunting') return { kind: 'work', tool: 'spear', frame: Math.floor(t / 230) % 4 };
     if (['gathering', 'making', 'repairing', 'building', 'working', 'laying'].includes(verb)) {
       const tool = v.bare ? 'hands' : verb === 'gathering' || verb === 'making' ? TOOLS[what] ?? 'hands' : 'hammer';

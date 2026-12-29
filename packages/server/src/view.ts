@@ -1,7 +1,7 @@
 import type { MemoryStore } from '@metaville/minds';
 import { atEase, called, pastime, whereto } from './pastime';
-import { HANDY, atHearth, cooksAt, forAll, isLit, workThere, countItem, distance, footprint, holderOf, inSickbed, jobSite, marketStock, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS, flowerWork, snowmanAt, gardenOf, gardenWork, isGame, isTune, mates, yields } from '@metaville/sim';
-import { AREA_NAMES, own, type Action, type Building, type Character, type CharacterView, type Detail, type Place, type ResourceNode, type WorldState } from '@metaville/shared';
+import { HANDY, atHearth, cooksAt, forAll, isLit, workThere, countItem, distance, footprint, holderOf, inSickbed, jobSite, marketStock, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS, flowerWork, snowmanAt, fieldRect, gardenOf, gardenRect, gardenWork, nextTile, isGame, isTune, mates, yields } from '@metaville/sim';
+import { AREA_NAMES, own, type Action, type Building, type Character, type CharacterView, type Detail, type Place, type Pos, type ResourceNode, type WorldState } from '@metaville/shared';
 
 /** How near two people are when they talk. */
 export const WITHIN_WORDS = 3;
@@ -10,10 +10,26 @@ const near = (a: Character, b: Character): boolean => a.status === 'awake' && b.
 function speaksTo(s: WorldState, c: Character): Character | undefined { const a = c.current?.phase === 'doing' ? c.current.action : undefined, other = a?.type === 'talk' ? own(s.characters, a.targetId) : undefined; return other && near(c, other) ? other : undefined; }
 const talksWith = (s: WorldState, c: Character): Character | undefined => (c.status !== 'awake' ? undefined : speaksTo(s, c) ?? Object.values(s.characters).find(o => o !== c && speaksTo(s, o) === c));
 
-/** Whoever cuts from behind a tree or from its side. On a stump there is nothing to cut. */
+/** Whoever cuts a tree or breaks a rock, and from which side. On a stump there is nothing to cut. */
 function felling(c: Character, tree: ResourceNode): Pick<CharacterView, 'felling'> {
-  const { x, y } = tree.pos; const rock = tree.kind !== 'tree'; if (tree.amount < 1 || (c.pos.y > y && !rock) || (c.pos.y === y && c.pos.x === x)) return {};
+  const { x, y } = tree.pos; const rock = tree.kind !== 'tree'; if (tree.amount < 1 || (c.pos.y === y && c.pos.x === x)) return {};
   return { felling: { tree: tree.id, ...(rock ? { rock: true as const } : {}), ...(c.pos.x === x ? {} : { side: c.pos.x < x ? 'left' as const : 'right' as const }) } };
+}
+/** The tile beside somebody that they work on, within a stretch of ground. */
+const beside = (p: Pos, r: { x: number; y: number; w: number; h: number }): Pos => {
+  const x = Math.max(r.x, Math.min(r.x + r.w - 1, p.x)), y = Math.max(r.y, Math.min(r.y + r.h - 1, p.y));
+  return x === p.x && y === p.y ? { x: x + 1 < r.x + r.w ? x + 1 : x - 1, y } : { x, y };
+};
+/** What somebody has their hands on out of doors, so that they are shown at it. A tree or a rock is told by `felling`. */
+function worksAt(s: WorldState, c: Character, a: Action | undefined, spot: ResourceNode | undefined): Pick<CharacterView, 'works'> {
+  if (spot) return ['tree', 'rock', 'ore_vein'].includes(spot.kind) || (!spot.tilled && spot.amount < 1) ? {} : { works: spot.kind === 'field' ? beside(c.pos, fieldRect(spot.pos)) : { ...spot.pos } };
+  if (a?.type === 'hunt') return own(s.creatures, a.targetId) ? { works: { creature: a.targetId } } : {};
+  if (a?.type !== 'build') return {};
+  if ('repairId' in a) return own(s.buildings, a.repairId) ? { works: { building: a.repairId } } : {};
+  if ('siteId' in a) return !a.inviteId && own(s.buildings, a.siteId)?.site ? { works: { building: a.siteId } } : {};
+  if ('gardenId' in a) { const b = own(s.buildings, a.gardenId), g = b && gardenOf(s, b); return { works: beside(c.pos, g ? gardenRect(g) : { x: c.pos.x, y: c.pos.y, w: 2, h: 1 }) }; }
+  if ('pave' in a) { const p = nextTile(s); return p ? { works: { ...p } } : {}; }
+  return {};
 }
 /** Without the tool that others have for this it takes longer, and there is none to be seen in their hands. */
 const bareHanded = (s: WorldState, c: Character, n: ResourceNode): boolean => countItem(s, holderOf(c), own(s.rules.nodes, n.kind)?.tool ?? HANDY) === 0;
@@ -30,7 +46,7 @@ export function characterView(s: WorldState, c: Character): CharacterView {
   return { id: c.id, name: c.name, look: c.look, pos: c.pos, ...(c.visit ? { visiting: true as const } : {}), ...(isTune(a) && c.flute ? { plays: true as const } : {}), ...(c.posy ? { posy: true as const } : {}), ...(idle?.skips && (c.current || atEase(c)) ? { skips: true as const } : {}), ...(serves ? { serves: true as const } : {}), ...(idle?.gazes ? { gazes: true as const } : {}), ...(isGame(a) && c.skittles && c.current?.phase === 'doing' ? { bowls: true as const, ...(c.current.held ? { laneHeld: true as const } : {}) } : {}), ...(talksWith(s, c) ? { talks: talksWith(s, c)!.id } : {}),
     // Right on top of it they turn to whoever is watching, or their back would hide the work.
     facing: heap && c.current?.phase === 'doing' ? (heap.x < c.pos.x ? 'left' : heap.x > c.pos.x ? 'right' : heap.y < c.pos.y ? 'up' : 'down') : (spot && distance(c.pos, tile(spot.pos)) === 0) || (a?.type === 'build' && 'gardenId' in a) || isTune(a) || serves ? 'down' : a?.type === 'build' && 'flowersId' in a && c.current?.phase === 'doing' && front ? (c.pos.x < front.pos.x + footprint(s.rules, front).w / 2 ? 'right' : 'left') : isGame(a) ? 'right' : idle?.facing ?? c.facing, status: c.status, driver: c.driver, job: c.job, thought: c.thought, doing: seen(s, c, idle),
-    ...(place && distance(c.pos, footprint(s.rules, place)) <= 1 ? { indoors: place.id } : {}), ...(hearth?.kind === 'hut' ? { atFire: hearth.id } : {}), ...(spot && ['tree', 'rock', 'ore_vein'].includes(spot.kind) ? felling(c, spot) : {}), ...(a?.type === 'gather' && spot && !spot.tilled && bareHanded(s, c, spot) ? { bare: true as const } : {}),
+    ...(place && distance(c.pos, footprint(s.rules, place)) <= 1 ? { indoors: place.id } : {}), ...(hearth?.kind === 'hut' ? { atFire: hearth.id } : {}), ...(spot && ['tree', 'rock', 'ore_vein'].includes(spot.kind) ? felling(c, spot) : {}), ...worksAt(s, c, a, spot), ...(a?.type === 'gather' && spot && !spot.tilled && bareHanded(s, c, spot) ? { bare: true as const } : {}),
     ...(recipe ? { making: { item: recipe.out, part: Math.max(0, Math.min(2, Math.floor((1 - c.current!.ticksLeft / (shop ? WORK_TICKS : recipe.ticks)) * 3))) as 0 | 1 | 2, stock: Math.min(20, countItem(s, holderOf(maker), recipe.out) + Object.values(s.offers).reduce((n, o) => n + (o.by === maker.id && o.side === 'sell' && o.item === recipe.out ? o.qty : 0), 0)) } } : {}), ...(c.illUntil !== undefined ? { ill: true as const } : {}), ...(c.hurtUntil !== undefined ? { hurt: true as const } : {}) };
 }
 

@@ -15,5 +15,5 @@ test('a garden looks different at each stage, and only the full one bears fruit'
   expect(new Set([1, 2, 3, 4].map(n => [...garden(0, n).d].join())).size).toBe(4); expect([...garden(2).d]).toEqual([...garden(2, 4).d]);
 });
 test('whoever digs, sows or tends is seen to work', () => {
-  expect(busyWith('digging a garden')).toBe('pick'); expect(busyWith('digging over their plot')).toBe('pick'); expect(busyWith('sowing grain')).toBe('hands'); expect(busyWith('tending their garden')).toBe('hands'); expect(busyWith('resting')).toBeNull();
+  expect(busyWith('digging a garden')).toBe('spade'); expect(busyWith('digging over their plot')).toBe('spade'); expect(busyWith('sowing grain')).toBe('hands'); expect(busyWith('tending their garden')).toBe('hoe'); expect(busyWith('resting')).toBeNull();
 });

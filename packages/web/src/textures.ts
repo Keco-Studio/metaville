@@ -11,7 +11,7 @@ import { controlFeather, outfit, person, sleeper, type Outfit, type Pose, type V
 import { pins, woodBall } from './art/games';
 import { bite, flames, good, onGround, millstone, parcel, room, wares, type Part, type Room } from './art/rooms';
 import { saleSign, signOf, type Sign } from './art/signs';
-import { P, hash, seedOf, type Halo, type Sprite } from './art/pixels';
+import { P, Sprite, hash, seedOf, type Halo } from './art/pixels';
 import { seasoned } from './art/season';
 import { FALL, fallOf, fallSheet, paintMark, splash } from './weather';
 
@@ -115,6 +115,7 @@ export class Pictures {
   wares(item: string, part: Part): string { return this.make(`wares-${item}-${part}`, () => wares(item, part)); }
   good(item: string): string { return this.make(`good-${item}`, () => good(item)); }
   parcel(item: string): string { return this.make(`parcel-${item}`, () => parcel(item)); }
+  dug(): string { return this.make('dug', () => { const s = new Sprite(26, 12); s.ball(10, 7, 9, 3.6, P.soil, 0.12); s.ball(20, 5, 5, 4, P.soil, 0.72); s.ball(16, 8, 4, 2.6, P.soil, 0.6); return s.outline(0.4); }); }
   pins(down: number): string { return this.make(`pins-${down}`, () => pins(down)); }
   bowl(): string { return this.make('bowl', () => woodBall()); }
   bite(food: string): string { return this.make(`bite-${food}`, () => bite(food)); }
@@ -161,7 +162,7 @@ export class Pictures {
   splash(): string { return this.make('splash', splash); }
   fall(kind: Parameters<typeof fallOf>[0]): string { return this.raw(`fall-${kind}`, FALL, FALL, () => fallSheet(fallOf(kind, false))); }
   person(c: CharacterView, view: View, pose: Pose | { kind: 'bed' }): string {
-    const who = `${c.id}-${c.name}-${c.job}-${c.look.hair}-${c.look.shirt}${c.hurt ? '-hurt' : ''}`, act = pose.kind === 'eat' ? `eat${pose.up ? '-up' : ''}` : pose.kind === 'work' ? `${pose.tool}${pose.frame}` : pose.kind === 'walk' ? `walk${pose.frame}` : pose.kind, seat = 'sit' in pose && pose.sit ? `-sit-${pose.sit}` : '';
+    const who = `${c.id}-${c.name}-${c.job}-${c.look.hair}-${c.look.shirt}${c.hurt ? '-hurt' : ''}`, act = pose.kind === 'eat' ? `eat${pose.up ? '-up' : ''}` : pose.kind === 'work' ? `${pose.tool}${pose.frame}${pose.bench ? '-bench' : ''}` : pose.kind === 'walk' ? `walk${pose.frame}` : pose.kind, seat = 'sit' in pose && pose.sit ? `-sit-${pose.sit}` : '';
     return this.make(`person-${who}-${view}-${act}${seat}`, () => {
       let o = this.outfits.get(who);
       if (!o) this.outfits.set(who, o = outfit(c));

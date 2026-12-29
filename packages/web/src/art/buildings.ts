@@ -72,7 +72,7 @@ export type To = (x: number, y: number, z: number) => [number, number];
  * A building seen from above, turned so that its long front wall faces down and one end wall faces left. `base` is where
  * the middle of its ground lies in the picture, `shadow` lines up with the picture, and `door` is the foot of the door.
  */
-export type Painted = { sprite: Sprite; base: [number, number]; shadow: Sprite; smoke?: [number, number]; sails?: [number, number]; door?: [number, number]; /** Where goods lie on the counters of a stall, on their lower edge. */ slots?: [number, number][]; /** The ground along the front, from its left end to its right, how wide that is and where the door comes. */ front?: { from: [number, number]; to: [number, number]; w: number; door: number } };
+export type Painted = { sprite: Sprite; base: [number, number]; shadow: Sprite; smoke?: [number, number]; sails?: [number, number]; door?: [number, number]; /** The foot of the front wall, from its left end to its right. */ wall?: { from: [number, number]; to: [number, number] }; /** Where goods lie on the counters of a stall, on their lower edge. */ slots?: [number, number][]; /** The ground along the front, from its left end to its right, how wide that is and where the door comes. */ front?: { from: [number, number]; to: [number, number]; w: number; door: number } };
 
 /** How a building invented later is built, from its shape and its two colours. */
 function styled({ shape: s, colour, accent }: Look): Style {
@@ -353,7 +353,7 @@ function cottage(o: Style, kind: string, h: number, across: number, D: number, s
   if (W >= 84 && !o.porch) { if (W > 120) tub(door + 34, R(8) < 0.7, seed + 1); tub(door - 30, true, seed); }
   if (D >= 40) { const [X, Y] = to(-3, D * (D >= 64 ? 0.24 : 0.6), 0); foliage(s, [[X - 7, Y - 8, 5], [X + 7, Y + 1, 5], [X, Y - 5, 6]], P.leaf, seed, 4); for (let i = 0; i < 5; i++) bloom(s, fl(X - 9 + i * 4.5), fl(Y - 10 + i * 2.4 - (i & 1) * 3), FLOWERS[seed % 3]); }
   const out: Painted = { sprite: s.outline(0.4), base: to(W / 2, D / 2, 0), shadow: cast(s, to, W, D, eaves, ridge), smoke: to(hx + 7, hy + 5, cz + 8), door: step };
-  const out_ = D + (o.porch ? 36 : 15); out.front = { from: to(0, out_, 0), to: to(W, out_, 0), w: W, door };
+  const out_ = D + (o.porch ? 36 : 15); out.front = { from: to(0, out_, 0), to: to(W, out_, 0), w: W, door }; out.wall = { from: to(0, D, 0), to: to(W, D, 0) };
   if (mill) out.sails = to(W * 0.2, D + brow + 4, eaves + 12);
   return out;
 }
@@ -479,7 +479,7 @@ function market(W: number, D: number, cloth: Ramp[] = [P.red, P.teal, P.blue], s
     const [ax, ay] = to(x0 - 4, d0 - 6, 100); s.lay(sheet, ax, ay, [1, -RISE], [v, v * FALL + (20 * v) / run]);
     const [lx, ly] = to(x0 + w / 2, D + 5, 74); s.rect(lx, ly, 5, 7, '#ffd978'); s.rect(lx, ly - 1, 5, 1, P.iron[1]); s.light(fl(lx), fl(ly), 5, 7, '#ffe9a8');
   }
-  return { sprite: s.outline(0.4), base: to(W / 2, D / 2, 0), shadow: cast(s, to, W, D, 60, 0), slots: slots.reverse() };
+  return { sprite: s.outline(0.4), base: to(W / 2, D / 2, 0), shadow: cast(s, to, W, D, 60, 0), slots: slots.reverse(), wall: { from: to(0, D, 0), to: to(W, D, 0) } };
 }
 
 function well(snow = false): Sprite {

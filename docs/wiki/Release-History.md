@@ -2,6 +2,8 @@
 
 ## On main since 0.2.0
 
+People work with the right tool, at the thing they are working on. They dig with a spade and tend with a hoe. A smith's hammer comes down on the anvil, a cook's spoon reaches the food, and a fisher casts a line and float onto the water.
+
 New **wild** villages build larger. A house covers 5 × 4 tiles instead of 4 × 3, and the inn covers 7 × 5. Saved and settled towns keep the sizes they have.
 
 Houses with two floors now have stairs and an upper floor, with the bed upstairs. The inn has guest beds. Each home shows the trade of whoever lives there and has walls of its own colour. Every town gets the new rooms, saved ones too.

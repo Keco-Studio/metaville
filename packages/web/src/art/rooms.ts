@@ -1,3 +1,4 @@
+import { tipOf, type Tool } from './people';
 import { own } from '@metaville/shared';
 import { EDGE, barrel, beam, hasUpstairs, insideOf, masonry, place, slab, type To } from './buildings';
 import { FLIGHT, TWO_HIGH, UPSTAIRS, bed, bin, counter, dresser, gallery, laid, pot, rack, rail, stairs, tradeThings } from './fittings';
@@ -19,6 +20,8 @@ export type Room = {
   sit?: { at: [number, number]; flip: boolean };
   /** Where the cat lies when it comes in. */
   mat?: [number, number];
+  /** Where somebody stands who works there with this tool, turned to the left: at the end of the table, so that the tool meets the work. */
+  maker(tool: Tool): [number, number];
   /** Where finished goods are kept. */
   stock: [number, number][];
   /** What is being made lies here. */
@@ -95,7 +98,7 @@ function mouth(s: Sprite, to: To, x: number, y: number, z: number, w: number, h:
 /** The inside of a building. Kinds invented later get a room with a plain work table. */
 export function room(kind: string, w: number, h: number, seed: number, trade?: string, invented = false, night = false, /** How many pieces of furniture stand there besides the plainest, or which ones. */ comfort: number | readonly number[] = 0, lit = true): Room {
   const got = (i: number): boolean => (typeof comfort === 'number' ? i < comfort : comfort.includes(i));
-  if (kind === 'hut') { const { sprite, base, bed, floor, smoke } = hut(w, h, seed, false, true, lit); return { sprite, base, bed, fire: [Math.round(smoke![0]), Math.round(smoke![1]) + 11], spots: floor, work: floor[0]!, stock: [] }; }
+  if (kind === 'hut') { const { sprite, base, bed, floor, smoke } = hut(w, h, seed, false, true, lit); return { sprite, base, bed, fire: [Math.round(smoke![0]), Math.round(smoke![1]) + 11], spots: floor, work: floor[0]!, stock: [], maker: () => floor[0]! }; }
   const { W, D } = insideOf(kind, w, h, seed, trade, invented), home = kind === 'house', look = own(WALLS, kind) ?? (home ? HOME[(seed + [...(trade ?? '')].reduce((n, c) => n + c.charCodeAt(0), 0)) % HOME.length]! : { paint: P.plaster, low: P.wood, floor: P.wood });
   const roomy = W >= 100 && D >= 60, two = roomy && hasUpstairs(kind, seed, trade, invented), tall_ = two ? TWO_HIGH : HIGH;
   const cx = D + EDGE, cy = Math.ceil(W * RISE + D * FALL + tall_ + 12), s = new Sprite(W + D + EDGE * 2, cy + 16), to = place(cx, cy, D);
@@ -108,7 +111,7 @@ export function room(kind: string, w: number, h: number, seed: number, trade?: s
   s.slant(inner(kind, W, look, kind === 'mill' ? [left] : [fl(kind === 'inn' ? W * 0.38 : left)], seed, night, two), fl(bx), fl(by) - tall_, -RISE);
   s.slant(inner(kind, D, look, D > 60 ? [fl(D * 0.5)] : [], seed + 3, night, two), fl(ex), fl(ey) - tall_, FALL, 0.16);
 
-  const out: Room = { sprite: s, base: to(W / 2, D / 2, 0), spots: [spotAt(W - 92, D * 0.52), home && roomy ? spotAt(W * 0.6, D * 0.86) : spotAt(W - 122, D * 0.86), spotAt(W - 46, D * 0.94)], work: [0, 0], stock: [] };
+  const out: Room = { sprite: s, base: to(W / 2, D / 2, 0), spots: [spotAt(W - 92, D * 0.52), home && roomy ? spotAt(W * 0.6, D * 0.86) : spotAt(W - 122, D * 0.86), spotAt(W - 46, D * 0.94)], work: [0, 0], stock: [], maker: tool => { const { out: far, up } = tipOf(tool, true); return [Math.round(out.work[0] + 7 + far), Math.round(out.work[1] - 6 + up)]; } };
   // On a shelf, or in a row on the floor.
   const keep = (x: number, y: number, z: number, dx: number, dy = 0): void => { out.stock = Array.from({ length: 5 }, (_, n) => to(x + n * dx, y + n * dy, z).map(Math.round) as [number, number]); };
   // Too small a hut for furniture along the wall.
@@ -164,7 +167,7 @@ export function room(kind: string, w: number, h: number, seed: number, trade?: s
     // A larger house has a second chair by the fire and something green.
     if (D > 95) { pot(s, to, W - 12, D - 12, 0, seed); slab(s, to, W * 0.42 + 2, 34, 0, 20, 8, 8, P.wood); }
     if (two) { gallery(s, to, W); out.bed = bed(s, to, W - 32, 3, UPSTAIRS, 27, 36, cover); if (W - FLIGHT > 60) { slab(s, to, FLIGHT + 8, 3, UPSTAIRS, 18, 11, 12, P.wood); pot(s, to, FLIGHT + 17, 9, UPSTAIRS + 12, seed + 5); } rail(s, to, W); }
-    out.work = to(W * 0.12 + 13, D * 0.34 + 12, 18);
+    out.work = to(W * 0.12 + 11, D * 0.34 + 12, 18);
   } else if (roomy) {
     if (kind === 'inn') {
       shelf(s, to, W * 0.62, 46, 46, () => {}); keep(W * 0.62 + 5, 4, 47, 9); if (!two) shelf(s, to, 8, 44, 40, bottle, 7);
@@ -212,7 +215,7 @@ export function room(kind: string, w: number, h: number, seed: number, trade?: s
     } else { shelf(s, to, W * 0.5, 42, 40, jar); { const [X, Y] = to(16, 14, 0); barrel(s, X, Y, false, seed); } }
     if (kind === 'inn') { rug(s, to, W * 0.2, D * 0.62, 44, 22, P.red); if (D > 120) { laid(s, to, W * 0.44, D * 0.42, seed); laid(s, to, 12, D * 0.5, seed + 1); pot(s, to, W - 10, D - 10, 0, seed); } }
     table(s, to, tx, ty, wide, deep, tall, kind === 'healer' ? P.plaster : P.wood);
-    out.work = to(tx + wide / 2, ty + deep / 2 + 3, tall);
+    out.work = to(tx + 14, ty + deep / 2 + 3, tall);
   } else out.work = to(W / 2, D / 2, 0);
   out.work = out.work.map(Math.round) as [number, number];
   // What is left of the near walls, with a gap for the door.

@@ -56,10 +56,10 @@ test('it is said what is marked out and what is repaired', () => {
   expect(say({ type: 'build', siteId: 'gone' })).toBe('looking for the building site'); s.buildings.b900 = { ...b, id: 'b900', kind: 'healer', ownerId: c.id };
   expect(say({ type: 'build', repairId: 'b900' })).toBe("repairing the healer's house"); s.buildings.b900 = { ...b, id: 'b900', ownerId: o.id }; o.homeId = 'b900'; expect(say({ type: 'build', repairId: 'b900' })).toBe(`repairing ${o.name}'s home`); c.homeId = 'b900'; o.homeId = null; expect(say({ type: 'build', repairId: 'b900' })).toBe('repairing their home');
 });
-test('whoever cuts a tree from behind it or from its side is told apart, since the tree may hide them', () => {
+test('whoever cuts a tree is said to, and from which side, so that they are shown beside the trunk', () => {
   const s = createWorld(7, 11, 'wild'), c = Object.values(s.characters)[0]!, tree = Object.values(s.nodes).find(n => n.kind === 'tree')!, rock = Object.values(s.nodes).find(n => n.kind === 'rock')!;
   const seen = (n: typeof tree, dx: number, dy: number, phase: 'doing' | 'walking' = 'doing') => { c.pos = { x: n.pos.x + dx, y: n.pos.y + dy }; c.current = { action: { type: 'gather', targetId: n.id }, path: [], phase, ticksLeft: 9, repaths: 0 }; return characterView(s, c).felling; };
-  expect(seen(tree, 0, -1)).toEqual({ tree: tree.id }); expect(seen(tree, 1, 0)).toEqual({ tree: tree.id, side: 'right' }); expect(seen(tree, -1, 0)).toEqual({ tree: tree.id, side: 'left' }); expect(seen(tree, 0, 1)).toBeUndefined(); const o = Object.values(s.characters)[1]!; o.pos = { x: tree.pos.x + 1, y: tree.pos.y }; expect(seen(tree, 0, -1)).toEqual({ tree: tree.id }); expect(seen(rock, 0, -1)).toEqual({ tree: rock.id, rock: true });expect(seen(tree, 0, -1, 'walking')).toBeUndefined();
+  expect(seen(tree, 0, -1)).toEqual({ tree: tree.id }); expect(seen(tree, 1, 0)).toEqual({ tree: tree.id, side: 'right' }); expect(seen(tree, -1, 0)).toEqual({ tree: tree.id, side: 'left' }); expect(seen(tree, 0, 1)).toEqual({ tree: tree.id }); const o = Object.values(s.characters)[1]!; o.pos = { x: tree.pos.x + 1, y: tree.pos.y }; expect(seen(tree, 0, -1)).toEqual({ tree: tree.id }); expect(seen(rock, 0, -1)).toEqual({ tree: rock.id, rock: true });expect(seen(tree, 0, -1, 'walking')).toBeUndefined();
   // Somebody else has taken the last of it.
   expect(seen(tree, 0, -1)).toBeDefined(); expect(doing(s, c)).toBe('gathering wood'); tree.amount = 0; expect(seen(tree, 0, -1)).toBeUndefined(); expect(doing(s, c)).toBe('finding no wood left');
 });

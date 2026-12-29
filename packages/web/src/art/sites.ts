@@ -73,7 +73,7 @@ export function site(kind: string, w: number, h: number, step: number, seed: num
     if (step >= 3 && !small && !open) { const x = W * 0.8; for (const d of [0, 11]) pole(s, to, [x + d, D + 16, 0], [x + d, D + 2, eaves + 6], 3); for (let k = 1; k < 9; k++) { const t = k / 9; pole(s, to, [x, D + 16 - 14 * t, (eaves + 6) * t], [x + 11, D + 16 - 14 * t, (eaves + 6) * t], 2); } }
   }
   if (step < 4) { if (stock.stone) stack(s, to, W * 0.1, D + 12, true, seed); if (stock.wood) stack(s, to, W * (small ? 0.1 : 0.52), D + 12, false, seed + 1); }
-  return { sprite: s.outline(0.35), base: to(W / 2, D / 2, 0), shadow: new Sprite(s.w, s.h) };
+  return { sprite: s.outline(0.35), base: to(W / 2, D / 2, 0), shadow: new Sprite(s.w, s.h), wall: { from: to(0, D, 0), to: to(W, D, 0) } };
 }
 
 /** Boards up to the eaves, a hole for the door and one for a window. */
