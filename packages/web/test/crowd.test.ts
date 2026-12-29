@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { keepPlaces, spread, stackNames } from '../src/crowd';
+import { besideTrees, keepPlaces, spread, stackNames } from '../src/crowd';
 
 const at = (id: string, x: number, y = 0) => ({ id, x, y });
 test('whoever has a spot to themselves stands in the middle of it', () => { expect([...spread([at('a', 1), at('b', 2)]).values()]).toEqual([0, 0]); });
@@ -34,4 +34,14 @@ test('a name goes up past the faces of others, never past its own, and stays whe
   expect(stackNames([name], [face('b', 20, 110), face('c', -20, 80)], 40).get('a')).toBe(0);
   // Even then no name lies over another.
   const two = stackNames([name, { ...name, id: 'z', y: 90 }], [face('b', 20, 110), face('c', -20, 80)], 40); expect(two.get('a')).toBe(0); expect(90 - two.get('z')!).toBeLessThanOrEqual(82);
+});
+
+test('those who cut one tree each have a place of their own beside it, and keep it as long as they cut', () => {
+  const behind = { id: 'vale', tree: 't' }, left = { id: 'jun', tree: 't', side: 'left' as const }, one = besideTrees(new Map(), [behind]); expect(one.get('vale')).toEqual({ tree: 't', side: 'right', n: 0 });
+  const two = besideTrees(one, [left, behind]); expect(two.get('vale')).toEqual(one.get('vale')); expect(two.get('jun')).toEqual({ tree: 't', side: 'left', n: 0 });
+  // More come than there are sides: nobody shares a spot, and nobody moves.
+  const many = besideTrees(two, [left, behind, { id: 'c', tree: 't' }, { id: 'd', tree: 't', side: 'right' }, { id: 'e', tree: 't', side: 'left' }]); for (const id of ['vale', 'jun']) expect(many.get(id)).toEqual(two.get(id)); expect(new Set([...many.values()].map(p => `${p.side} ${p.n}`)).size).toBe(5);
+  expect(besideTrees(many, [behind]).get('vale')).toEqual(one.get('vale')); expect(besideTrees(two, [behind, { id: 'x', tree: 'other' }]).get('x')).toEqual({ tree: 'other', side: 'right', n: 0 });
+  // Whoever came from behind goes where there is most room.
+  expect(besideTrees(new Map(), [{ id: 'd', tree: 't', side: 'right' }, { id: 'z', tree: 't' }]).get('z')!.side).toBe('left'); expect(besideTrees(new Map(), [{ id: 'a', tree: 't' }, { id: 'd', tree: 't', side: 'right' }]).get('a')!.side).toBe('left');
 });

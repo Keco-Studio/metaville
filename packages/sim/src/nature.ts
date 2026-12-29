@@ -1,4 +1,5 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR, type Disaster, type Input, type Season, type Weather, type WorldEvent, type WorldState } from '@metaville/shared';
+import { leaveBare } from './bare';
 import { clampNeed } from './effects';
 import { newId } from './inventory';
 import { distance, footprint } from './path';
@@ -83,7 +84,7 @@ function strike(s: WorldState, kind: Disaster['kind']): void {
     });
     case 'wildfire': {
       const trees = Object.values(s.nodes).filter(n => n.kind === 'tree');
-      for (let left = Math.floor(trees.length / 3); left > 0; left--) trees.splice(int(s.rng, 0, trees.length - 1), 1)[0]!.amount = 0;
+      for (let left = Math.floor(trees.length / 3); left > 0; left--) { const n = trees.splice(int(s.rng, 0, trees.length - 1), 1)[0]!; n.amount = 0; leaveBare(s, n); }
     }
   }
 }

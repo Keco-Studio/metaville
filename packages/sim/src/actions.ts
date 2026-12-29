@@ -1,4 +1,5 @@
 import { type Building, TICKS_PER_DAY, isNight, own, type Action, type ActionError, type ActionName, type Character, type Id, type Offer, type Pos, type Proposal, type WorldEvent, type WorldState } from '@metaville/shared';
+import { leaveBare } from './bare';
 import { hunt } from './beasts';
 import { INVITE_TICKS, MARK_TICKS, makingTicks, allowed, isSmall, mayChat, number, price, isGift } from './costs';
 import { befriend, helpFactor } from './creatures';
@@ -91,7 +92,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       if (n.tilled === 'grass') { n.tilled = 'dug'; dig(s, n.pos); practise(); note(c, 'plot_dug'); return 'reported'; }
       if (n.tilled === 'dug') { destroyItem(s, me, rule.item, 1); delete n.tilled; practise(); note(c, 'plot_sown', { item: rule.item }); return 'reported'; }
       const qty = Math.min(n.amount, (own(ch.skills, rule.skill) ?? 0) >= 10 ? 2 : 1);
-      n.amount -= qty;
+      n.amount -= qty; leaveBare(s, n);
       createItem(s, me, rule.item, qty);
       const tool = rule.tool ?? HANDY;
       if (countItem(s, me, tool) > 0) wearTool(s, me, tool, own(s.rules.items, tool)?.wearLimit ?? null);

@@ -1,4 +1,5 @@
 import { TICKS_PER_HOUR, dayOf, hourOf, own, type Creature, type Id, type Pos, type WorldEvent, type WorldState } from '@metaville/shared';
+import { leaveBare } from './bare';
 import { note } from './effects';
 import { countItem, createItem, destroyItem, newId } from './inventory';
 import { holderOf, type ActionKind } from './kinds';
@@ -80,7 +81,7 @@ function forage(s: WorldState, events: WorldEvent[], a: Creature): void {
     .filter(n => n.amount > 0 && own(s.rules.nodes, n.kind)?.item === kind.eats && distance(a.pos, tile(n.pos)) <= FORAGE_RANGE)
     .sort((x, y) => distance(a.pos, tile(x.pos)) - distance(a.pos, tile(y.pos)))[0];
   if (!food) return;
-  food.amount--;
+  food.amount--; leaveBare(s, food);
   // What a beast gives has to be hunted for.
   if (kind.fierce) return;
   const id = newId(s, 'g');

@@ -145,6 +145,8 @@ export type WorldState = {
   byDaylight?: true;
   /** Nobody makes by hand, to sell, more than there is room for on the board. Absent when replaying saves from when only the price was looked at. */
   roomFirst?: true;
+  /** Whoever gathers where somebody else has just taken the last of it stops there. Absent when replaying saves from when they went on to the end. */
+  leaveBare?: true;
   characters: Record<Id, Character>;
   buildings: Record<Id, Building>;
   nodes: Record<Id, ResourceNode>;

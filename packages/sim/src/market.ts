@@ -1,4 +1,5 @@
 import { TICKS_PER_DAY, dayOf, own, type Building, type Bundle, type Character, type Id, type Offer, type Pos, type Proposal, type ResourceNode, type WorldEvent, type WorldState } from '@metaville/shared';
+import { leaveBare } from './bare';
 import { emit, note, relate } from './effects';
 import { RULE_WORK, WorkLimit, evalExpr, num, type RuleContext } from './expr';
 import { countItem, createItem, destroyItem, moveCoins, moveItem, newId, type Holder, type Purse } from './inventory';
@@ -395,7 +396,7 @@ export const workFor: ActionKind<'work_for'> = {
     const w = agreedWork(s, p, ch.pos)!, boss = { kind: 'character' as const, id: a.employerId };
     if ('node' in w) {
       const item = own(s.rules.nodes, w.node.kind)?.item, qty = Math.min(HIRED_YIELD, w.node.amount);
-      w.node.amount -= qty;
+      w.node.amount -= qty; leaveBare(s, w.node);
       if (item) createItem(s, boss, item, qty);
     } else if (w.recipe !== null) {
       const r = own(s.rules.recipes, w.recipe), from: Holder = p.job ? { kind: 'proposal', id: p.id } : boss;

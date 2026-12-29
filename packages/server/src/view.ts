@@ -1,7 +1,7 @@
 import type { MemoryStore } from '@metaville/minds';
 import { called, pastime, whereto } from './pastime';
 import { atHearth, cooksAt, forAll, isLit, workThere, countItem, distance, footprint, holderOf, inSickbed, jobSite, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS } from '@metaville/sim';
-import { AREA_NAMES, own, type Action, type Character, type Pos, type CharacterView, type Detail, type Place, type WorldState } from '@metaville/shared';
+import { AREA_NAMES, own, type Action, type Character, type CharacterView, type Detail, type Place, type ResourceNode, type WorldState } from '@metaville/shared';
 
 /** How near two people are when they talk. */
 export const WITHIN_WORDS = 3;
@@ -10,10 +10,10 @@ const near = (a: Character, b: Character): boolean => a.status === 'awake' && b.
 function speaksTo(s: WorldState, c: Character): Character | undefined { const a = c.current?.phase === 'doing' ? c.current.action : undefined, other = a?.type === 'talk' ? own(s.characters, a.targetId) : undefined; return other && near(c, other) ? other : undefined; }
 const talksWith = (s: WorldState, c: Character): Character | undefined => (c.status !== 'awake' ? undefined : speaksTo(s, c) ?? Object.values(s.characters).find(o => o !== c && speaksTo(s, o) === c));
 
-/** Whoever stands right behind a tree is shown on the right of it, or on the left if somebody is there. */
-function felling(s: WorldState, c: Character, tree: { id: string; pos: Pos }): Pick<CharacterView, 'felling'> {
-  const { x, y } = tree.pos; if (c.pos.y > y || (c.pos.y === y && c.pos.x === x)) return {};
-  const taken = c.pos.x === x && Object.values(s.characters).some(o => o !== c && o.pos.x === x + 1 && o.pos.y === y); return { felling: { tree: tree.id, side: c.pos.x < x || taken ? 'left' : 'right' } };
+/** Whoever cuts from behind a tree or from its side. On a stump there is nothing to cut. */
+function felling(c: Character, tree: ResourceNode): Pick<CharacterView, 'felling'> {
+  const { x, y } = tree.pos; if (tree.amount < 1 || c.pos.y > y || (c.pos.y === y && c.pos.x === x)) return {};
+  return { felling: { tree: tree.id, ...(c.pos.x === x ? {} : { side: c.pos.x < x ? 'left' as const : 'right' as const }) } };
 }
 export function characterView(s: WorldState, c: Character): CharacterView {
   const home = inSickbed(s, c) ? sickbed(s) : c.status === 'asleep' && !c.lodged ? own(s.buildings, c.homeId) : undefined, a = c.status === 'awake' && c.current?.phase === 'doing' ? c.current.action : undefined;
@@ -26,7 +26,7 @@ export function characterView(s: WorldState, c: Character): CharacterView {
   return { id: c.id, name: c.name, look: c.look, pos: c.pos, ...(c.visit ? { visiting: true as const } : {}), ...(talksWith(s, c) ? { talks: talksWith(s, c)!.id } : {}),
     // Right on top of it they turn to whoever is watching, or their back would hide the work.
     facing: spot && distance(c.pos, tile(spot.pos)) === 0 ? 'down' : idle?.facing ?? c.facing, status: c.status, driver: c.driver, job: c.job, thought: c.thought, doing: (c.current && idle?.doing) || doing(s, c),
-    ...(place && distance(c.pos, footprint(s.rules, place)) <= 1 ? { indoors: place.id } : {}), ...(hearth?.kind === 'hut' ? { atFire: hearth.id } : {}), ...(spot?.kind === 'tree' ? felling(s, c, spot) : {}),
+    ...(place && distance(c.pos, footprint(s.rules, place)) <= 1 ? { indoors: place.id } : {}), ...(hearth?.kind === 'hut' ? { atFire: hearth.id } : {}), ...(spot?.kind === 'tree' ? felling(c, spot) : {}),
     ...(recipe ? { making: { item: recipe.out, part: Math.max(0, Math.min(2, Math.floor((1 - c.current!.ticksLeft / (shop ? WORK_TICKS : recipe.ticks)) * 3))) as 0 | 1 | 2, stock: Math.min(20, countItem(s, holderOf(maker), recipe.out) + Object.values(s.offers).reduce((n, o) => n + (o.by === maker.id && o.side === 'sell' && o.item === recipe.out ? o.qty : 0), 0)) } } : {}), ...(c.illUntil !== undefined ? { ill: true as const } : {}), ...(c.hurtUntil !== undefined ? { hurt: true as const } : {}) };
 }
 
@@ -105,7 +105,7 @@ function describe(s: WorldState, a: Action, by?: string, /** How often they go t
     case 'gather': {
       const n = own(s.nodes, a.targetId), x = n ? item(own(s.rules.nodes, n.kind)?.item) : 'things left on the ground';
       const stage = n?.tilled ? (n.tilled === 'grass' ? 0 : 1) + before : 2;
-      return stage === 0 ? ['dig over their plot', 'digging over their plot'] : stage === 1 ? [`sow ${x}`, `sowing ${x}`] : [`gather ${x}`, `gathering ${x}`];
+      return stage === 0 ? ['dig over their plot', 'digging over their plot'] : stage === 1 ? [`sow ${x}`, `sowing ${x}`] : [`gather ${x}`, n && !n.tilled && n.amount < 1 ? `finding no ${x} left` : `gathering ${x}`];
     }
     case 'craft': { const r = own(s.rules.recipes, a.recipe), x = some(r?.out, r?.qty ?? 1); const c = own(s.characters, by), home = c && (c.current?.action === a && c.current.phase === 'doing' ? atHearth(s, c, a) : cooksAt(s, c, a)); if (home) { const over = `${x} over ${isLit(home) ? 'the fire' : 'a fire of twigs'} at home`; return [`bake ${over}`, `baking ${over}`]; } return [`make ${x}`, `making ${x}`]; }
     case 'build': return 'pave' in a ? ['lay a road', 'laying a road'] : 'roadTo' in a ? ['mark out a road', 'marking out a road'] : 'repairId' in a ? repairs(s, a.repairId, by) : 'furnishId' in a ? ['furnish their home', 'furnishing their home'] : 'area' in a ? [`mark out ground for ${AREA_NAMES[a.area]}`, `marking out ground for ${AREA_NAMES[a.area]}`] : 'inviteId' in a && a.inviteId ? [`ask ${who(a.inviteId)} to build`, `asking ${who(a.inviteId)} to build`] : 'siteId' in a ? raises(s, a.siteId, by) : 'kind' in a ? [`mark out ${withA(kindName(a.kind))}`, `marking out ${withA(kindName(a.kind))}`] : ['build', 'building'];

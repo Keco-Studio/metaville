@@ -8,7 +8,7 @@ import { leap, roost } from './pets';
 import { TH, TW, inFront, spot } from './art/angle';
 import { CHUNK, Land, groundJobs } from './art/ground';
 import { covers, type Pane } from './cover';
-import { keepPlaces, spread, stackNames } from './crowd';
+import { besideTrees, type ByTree, keepPlaces, spread, stackNames } from './crowd';
 import { eaten, sitsDown, CHIN, FOOT, LOW, SEAT, toward, turned, type Pose, type Tool } from './art/people';
 import { stocked, workpiece, type Room } from './art/rooms';
 import { PASS_MS, along, type Passing } from './exchange';
@@ -50,7 +50,7 @@ const TILES_ACROSS = 12;
 /** How far beside the fire a cook stands. */
 const BY_FIRE = 27;
 /** And how far beside the trunk a woodcutter does. */
-const BY_TREE = 24;
+const BY_TREE = 24, /** And how far from them the next on that side. */ NEXT_TO = 28;
 /** How far before them lies the wood they work. */
 const BY_WOOD = 25;
 const DRAG = 6;
@@ -570,9 +570,11 @@ export class TownScene extends Phaser.Scene {
     const cam = this.cameras.main, zoom = cam.zoom / this.density, still = calm.matches;
     this.openRooms(now, still);
     const out = [...this.movers].flatMap(([id, m]) => (m.view && !m.inside ? [{ id, x: m.to.x, y: m.to.y }] : [])), places = spread(out), ease = still ? 1 : Math.min(1, delta / 160);
+    this.felling = besideTrees(this.felling, [...this.movers].flatMap(([id, m]) => (m.view?.felling && !m.inside ? [{ id, ...m.view.felling }] : [])));
     for (const [id, m] of this.movers) { const want = places.get(id) ?? 0, a = m.aside ?? want; m.aside = Math.abs(want - a) < 0.5 ? want : a + (want - a) * ease; this.drawMover(m, now, zoom); }
     const pieces = [...this.movers].filter(([, m]) => m.piece).map(([id]) => id).join(' '); if (pieces !== document.body.dataset.pieces) document.body.dataset.pieces = pieces;
     const beside = [...this.movers].filter(([, m]) => m.in === 'tree').map(([id]) => id).join(' '); if (beside !== document.body.dataset.beside) document.body.dataset.beside = beside;
+    const sides = [...this.felling].map(([id, p]) => `${id}:${p.side}:${p.n}`).sort().join(' '); if (sides !== document.body.dataset.sides) document.body.dataset.sides = sides;
     const cooking = [...this.movers].filter(([, m]) => m.in === 'fire').map(([id]) => id).join(' '); if (cooking !== document.body.dataset.cooking) document.body.dataset.cooking = cooking;
     this.clearNames(now, zoom, ease);
     const up = [...this.movers].flatMap(([id, m]) => (m.shown ? [`${m.shown}:${id}`] : [])).join(' '); if (up !== this.overheads) document.body.dataset.over = this.overheads = up;
@@ -758,6 +760,8 @@ export class TownScene extends Phaser.Scene {
     const told = JSON.stringify(this.signs.map(l => ({ of: l.name, x: Math.round((l.x - l.displayWidth * l.originX - sight.x) * zoom), y: Math.round((l.y - sight.y) * zoom), w: Math.round(l.displayWidth * zoom), h: Math.round(l.displayHeight * zoom) })));
     if (told !== document.body.dataset.signs) document.body.dataset.signs = told;
   }
+  /** Who stands where beside the tree they cut. */
+  private felling = new Map<string, ByTree>();
   private drawMover(m: Mover, now: number, zoom: number): void {
     const k = Math.min(1, (now - m.start) / m.ms), v = m.view;
     m.at = { x: m.from.x + (m.to.x - m.from.x) * k, y: m.from.y + (m.to.y - m.from.y) * k };
@@ -791,10 +795,10 @@ export class TownScene extends Phaser.Scene {
       m.sprite.setPosition(sx, abed ? sy + FOOT.y - CHIN : sy).setDepth(depth).setTint(both(16) | both(8) | both(0));
     }
     // Whoever cooks before a hut does it at the fire, wherever along the front they stand.
-    const still = k >= 1 && !room, ring = v.atFire && still ? this.things.get(`building-${v.atFire}`)?.ring : undefined, trunk = v.felling && still ? this.things.get(`node-${v.felling.tree}`)?.image : undefined, left = v.felling?.side === 'left';
+    const still = k >= 1 && !room, ring = v.atFire && still ? this.things.get(`building-${v.atFire}`)?.ring : undefined, trunk = v.felling && still ? this.things.get(`node-${v.felling.tree}`)?.image : undefined, by = trunk && this.felling.get(v.id), left = by?.side === 'left';
     if (ring) m.sprite.setPosition(Math.round(ring.x - BY_FIRE), Math.round(ring.y + 5)).setTexture(this.pics.person(v, 'side', pose)).setFlipX(false);
     // A tree would hide whoever cuts it from behind or from close beside it, so they are drawn next to the trunk.
-    if (trunk) m.sprite.setPosition(Math.round(trunk.x + (left ? -BY_TREE : BY_TREE) + (m.aside ?? 0)), Math.round(trunk.y + 3)).setDepth(trunk.depth + 0.01).setTexture(this.pics.person(v, 'side', pose)).setFlipX(!left);
+    if (trunk) m.sprite.setPosition(Math.round(trunk.x + (left ? -1 : 1) * (BY_TREE + (by?.n ?? 0) * NEXT_TO)), Math.round(trunk.y + 3)).setDepth(trunk.depth + 0.01).setTexture(this.pics.person(v, 'side', pose)).setFlipX(!left);
     // Whoever works wood in the open is turned to it.
     const wood = still && !ring && !trunk ? workpiece(v) : null, west = v.facing === 'left';
     if (wood) m.sprite.setTexture(this.pics.person(v, 'side', pose)).setFlipX(west);
