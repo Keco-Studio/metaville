@@ -27,8 +27,11 @@ function stack(s: Sprite, to: To, x: number, y: number, stone: boolean, seed: nu
   else for (let row = 0; row < 4; row++) for (let i = 0; i < 3; i++) slab(s, to, x + (row % 2) * 2, y + i * 6, row * 3, 34, 5, 2, P.wood);
 }
 
+/** What has been brought and lies there. */
+export type Stock = { stone: boolean; wood: boolean };
+export const stockOf = (has: Record<string, number>): Stock => { const there = Object.keys(has).filter(i => has[i]! > 0); return { stone: there.includes('stone'), wood: there.some(i => i !== 'stone') }; };
 /** `step` is how many steps are done: 0 marked ground, 1 foundation, 2 frame, 3 walls, 4 the roof half covered. */
-export function site(kind: string, w: number, h: number, step: number, seed: number): Painted {
+export function site(kind: string, w: number, h: number, step: number, seed: number, stock: Stock): Painted {
   const { front: W0, side: D0 } = plan(w, h), small = kind === 'hut', W = small ? fl(W0 * 0.62) : W0, D = small ? fl(D0 * 0.72) : D0;
   const open = kind === 'market' || kind === 'well', full = shape(kind, h), eaves = small ? 26 : open ? 56 : full.eaves, ridge = small ? 34 : open ? 22 : full.ridge;
   const cx = D + EDGE + 12, cy = Math.ceil(W * RISE + D * FALL + eaves + ridge + 28), s = new Sprite(W + D + EDGE * 2 + 40, cy + 34), to = place(cx, cy, D);
@@ -69,7 +72,7 @@ export function site(kind: string, w: number, h: number, step: number, seed: num
     // A ladder against the front.
     if (step >= 3 && !small && !open) { const x = W * 0.8; for (const d of [0, 11]) pole(s, to, [x + d, D + 16, 0], [x + d, D + 2, eaves + 6], 3); for (let k = 1; k < 9; k++) { const t = k / 9; pole(s, to, [x, D + 16 - 14 * t, (eaves + 6) * t], [x + 11, D + 16 - 14 * t, (eaves + 6) * t], 2); } }
   }
-  if (step < 4) { stack(s, to, W * 0.1, D + 12, step === 0 || step === 1 && !small, seed); if (step > 0 && !small) stack(s, to, W * 0.52, D + 12, false, seed + 1); }
+  if (step < 4) { if (stock.stone) stack(s, to, W * 0.1, D + 12, true, seed); if (stock.wood) stack(s, to, W * (small ? 0.1 : 0.52), D + 12, false, seed + 1); }
   return { sprite: s.outline(0.35), base: to(W / 2, D / 2, 0), shadow: new Sprite(s.w, s.h) };
 }
 

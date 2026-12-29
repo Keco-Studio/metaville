@@ -1,6 +1,6 @@
 import type { AreaUse } from '@metaville/shared';
 import type { CharacterView, Disaster, Look, Season } from '@metaville/shared';
-import { pegged, post, site } from './art/sites';
+import { pegged, post, site, type Stock } from './art/sites';
 import { paving, roadbed } from './art/road';
 import type Phaser from 'phaser';
 import { SAIL_FRAMES, building, lamp, sack, sails, type Painted } from './art/buildings';
@@ -95,9 +95,9 @@ export class Pictures {
     const key = `building-${kind}-${w}x${h}-${kind === 'house' || kind === 'hut' ? `${trade ?? ''}${seed % 20}` : 0}${tag(look)}${kind === 'hut' && !lit ? '-out' : ''}${this.suffix}`;
     return this.make(key, () => { const { sprite, shadow, ...rest } = building(kind, w, h, kind === 'house' || kind === 'hut' ? seed % 20 : seed, look, this.season, trade, lit); extras.set(key, rest); this.textures.addCanvas(`shadow-${key}`, canvas(shadow.w, shadow.h, shadow.d)); return sprite; });
   }
-  site(kind: string, w: number, h: number, step: number): string {
-    const key = `site-${kind}-${w}x${h}-${step}`;
-    return this.make(key, () => { const { sprite, shadow, ...rest } = site(kind, w, h, step, w * 7 + step); extras.set(key, rest); this.textures.addCanvas(`shadow-${key}`, canvas(shadow.w, shadow.h, shadow.d)); return sprite; });
+  site(kind: string, w: number, h: number, step: number, stock: Stock): string {
+    const key = `site-${kind}-${w}x${h}-${step}${stock.stone ? '-stone' : ''}${stock.wood ? '-wood' : ''}`;
+    return this.make(key, () => { const { sprite, shadow, ...rest } = site(kind, w, h, step, w * 7 + step, stock); extras.set(key, rest); this.textures.addCanvas(`shadow-${key}`, canvas(shadow.w, shadow.h, shadow.d)); return sprite; });
   }
   paving(v: number, open: readonly boolean[], worn = false): string { return this.make(`paving-${v}-${open.map(Number).join('')}-${worn}`, () => paving(v, open, worn)); }
   roadbed(v: number, open: readonly boolean[], peg: boolean): string { return this.make(`roadbed-${v}-${open.map(Number).join('')}-${peg}`, () => roadbed(v, open, peg)); }

@@ -1,6 +1,6 @@
 import { AREA_USES } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { post } from '../src/art/sites';
+import { post, site, stockOf } from '../src/art/sites';
 import { sentence } from '../src/panel';
 
 test('ground that is set aside is told in plain words', () => {
@@ -10,3 +10,9 @@ test('ground that is set aside is told in plain words', () => {
   expect(say('petitioned', { area: 'homes', title: 'the ground for homes', stance: 'against', text: 'No!' })).toBe('Fenn speaks against "the ground for homes": "No!"');
 });
 test('the posts of each use can be told apart', () => { const looks = AREA_USES.map(u => post(u, true).d.join()); expect(new Set(looks).size).toBe(4); expect(post('homes', false).h).toBeLessThan(post('homes', true).h); });
+
+test('beside a building site lies only what has been brought', () => {
+  const grey = (stock: { stone: boolean; wood: boolean }, step = 0): number => { const { sprite: p } = site('house', 4, 3, step, 28, stock); let n = 0; for (let i = 0; i < p.d.length; i += 4) if (p.d[i + 3]) n++; return n; };
+  const none = grey(stockOf({})), stone = grey(stockOf({ stone: 1 })), wood = grey(stockOf({ plank: 1 })), both = grey(stockOf({ plank: 2, stone: 1 }));
+  expect(stockOf({ stone: 0 })).toEqual({ stone: false, wood: false }); expect(stone).toBeGreaterThan(none); expect(wood).toBeGreaterThan(none); expect(both).toBeGreaterThan(Math.max(stone, wood)); expect(grey(stockOf({ stone: 1 }), 2)).toBeGreaterThan(grey(stockOf({}), 2));
+});

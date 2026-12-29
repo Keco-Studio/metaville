@@ -1,6 +1,6 @@
 import type { MemoryStore } from '@metaville/minds';
 import { called, pastime, whereto } from './pastime';
-import { cooksAt, forAll, isLit, isNewLand, countItem, distance, footprint, holderOf, inSickbed, jobSite, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS } from '@metaville/sim';
+import { atHearth, cooksAt, forAll, isLit, workThere, countItem, distance, footprint, holderOf, inSickbed, jobSite, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS } from '@metaville/sim';
 import { AREA_NAMES, own, type Action, type Character, type CharacterView, type Detail, type Place, type WorldState } from '@metaville/shared';
 
 /** How near two people are when they talk. */
@@ -16,7 +16,7 @@ export function characterView(s: WorldState, c: Character): CharacterView {
   const recipe = a?.type === 'craft' ? own(s.rules.recipes, a.recipe) : shop ? own(s.rules.recipes, shop.recipe) : undefined, maker = shop && a?.type === 'work_for' ? own(s.characters, a.employerId) ?? c : c,
     spot = site && 'node' in site ? site.node : a?.type === 'gather' ? own(s.nodes, a.targetId) : undefined,
     // A house has its hearth inside, a hut its fire in front.
-    hearth = a?.type === 'craft' ? cooksAt(s, c, a) : undefined, place = home ?? shelterOf(s, c) ?? (hearth?.kind === 'house' && hearth.condition > 0 ? hearth : undefined) ?? shop?.building ?? (recipe?.building && a?.type === 'craft' ? own(s.buildings, a.targetId) : a?.type === 'eat' ? Object.values(s.buildings).find(b => b.kind === 'inn' && distance(c.pos, footprint(s.rules, b)) <= 1) : undefined);
+    hearth = a?.type === 'craft' ? atHearth(s, c, a) : undefined, place = home ?? shelterOf(s, c) ?? (hearth?.kind === 'house' && hearth.condition > 0 ? hearth : undefined) ?? shop?.building ?? (recipe?.building && a?.type === 'craft' ? own(s.buildings, a.targetId) : a?.type === 'eat' ? Object.values(s.buildings).find(b => b.kind === 'inn' && distance(c.pos, footprint(s.rules, b)) <= 1) : undefined);
   const idle = pastime(s, c);
   return { id: c.id, name: c.name, look: c.look, pos: c.pos, ...(c.visit ? { visiting: true as const } : {}), ...(talksWith(s, c) ? { talks: talksWith(s, c)!.id } : {}),
     // Right on top of it they turn to whoever is watching, or their back would hide the work.
@@ -75,17 +75,22 @@ export function doing(s: WorldState, c: Character): string {
 /** What people speak of one by one. */
 const COUNTED = new Set(['meal', 'tool', 'plank', 'pie']);
 const kindName = (kind: string): string => (kind === 'healer' ? "healer's house" : kind.replaceAll('_', ' ')), withA = (x: string): string => `${/^[aeiou]/.test(x) ? 'an' : 'a'} ${x}`;
-/** What they build on, and for whom. */
+const itemName = (s: WorldState, id: string | undefined): string => (own(s.rules.items, id)?.name ?? 'something').toLowerCase();
+/** What they do at a site, and for whom. */
 function raises(s: WorldState, id: string, by?: string): [aim: string, now: string] {
   const b = own(s.buildings, id); if (!b) return ['build', 'building'];
-  const x = forAll(b) || b.ownerId === null ? `the ${kindName(b.kind)} for everyone` : `${b.ownerId === by ? 'their own' : `${own(s.characters, b.ownerId)?.name ?? 'someone'}'s`} ${kindName(b.kind)}`; return [`build ${x}`, `building ${x}`];
+  const everyone = forAll(b) || b.ownerId === null, x = everyone ? `the ${kindName(b.kind)}` : `${b.ownerId === by ? 'their own' : `${own(s.characters, b.ownerId)?.name ?? 'someone'}'s`} ${kindName(b.kind)}`, c = own(s.characters, by), all = everyone ? `${x} for everyone` : x;
+  // Anybody may bring what is needed. To do the next step takes a builder, enough of everything, and the wage.
+  const { brings, steps } = c && b.site ? workThere(s, b, c) : { brings: [], steps: true }; if (steps) return [`build ${all}`, `building ${all}`];
+  const goods = brings.map(([i]) => (COUNTED.has(i) ? `${itemName(s, i)}s` : itemName(s, i))), last = goods.pop(), what = goods.length ? `${goods.join(', ')} and ${last}` : last;
+  return what ? [`bring ${what} for ${x}`, `bringing ${what} for ${x}`] : [`see to ${all}`, `seeing to ${all}`];
 }
 function repairs(s: WorldState, id: string, by?: string): [aim: string, now: string] {
   const b = own(s.buildings, id), x = !b ? 'a building' : own(s.characters, by)?.homeId === b.id ? 'their home' : called(s, b); return [`repair ${x}`, `repairing ${x}`];
 }
 /** The same action as an aim ("buy bread") and as something under way ("buying bread"). */
 function describe(s: WorldState, a: Action, by?: string, /** How often they go to the same place before that. */ before = 0): [aim: string, now: string] {
-  const item = (id: string | undefined): string => (own(s.rules.items, id)?.name ?? 'something').toLowerCase();
+  const item = (id: string | undefined): string => itemName(s, id);
   const some = (id: string | undefined, qty: number): string => (id && COUNTED.has(id) ? (qty === 1 ? `a ${item(id)}` : `${item(id)}s`) : item(id));
   const who = (id: string): string => own(s.characters, id)?.name ?? 'someone';
   switch (a.type) {
@@ -95,8 +100,8 @@ function describe(s: WorldState, a: Action, by?: string, /** How often they go t
       const stage = n?.tilled ? (n.tilled === 'grass' ? 0 : 1) + before : 2;
       return stage === 0 ? ['dig over their plot', 'digging over their plot'] : stage === 1 ? [`sow ${x}`, `sowing ${x}`] : [`gather ${x}`, `gathering ${x}`];
     }
-    case 'craft': { const r = own(s.rules.recipes, a.recipe), x = some(r?.out, r?.qty ?? 1); const c = own(s.characters, by), home = c && cooksAt(s, c, a); if (home) { const over = `${x} over ${isLit(home) ? 'the fire' : 'a fire of twigs'} at home`; return [`bake ${over}`, `baking ${over}`]; } return [`make ${x}`, `making ${x}`]; }
-    case 'build': return 'pave' in a ? ['lay a road', 'laying a road'] : 'roadTo' in a ? ['mark out a road', 'marking out a road'] : 'repairId' in a ? repairs(s, a.repairId, by) : 'furnishId' in a ? ['furnish their home', 'furnishing their home'] : 'area' in a ? [`mark out ground for ${AREA_NAMES[a.area]}`, `marking out ground for ${AREA_NAMES[a.area]}`] : 'inviteId' in a && a.inviteId ? [`ask ${who(a.inviteId)} to build`, `asking ${who(a.inviteId)} to build`] : 'siteId' in a ? raises(s, a.siteId, by) : 'kind' in a ? [`${isNewLand(s) ? 'mark out' : 'build'} ${withA(kindName(a.kind))}`, `${isNewLand(s) ? 'marking out' : 'building'} ${withA(kindName(a.kind))}`] : ['build', 'building'];
+    case 'craft': { const r = own(s.rules.recipes, a.recipe), x = some(r?.out, r?.qty ?? 1); const c = own(s.characters, by), home = c && (c.current?.action === a && c.current.phase === 'doing' ? atHearth(s, c, a) : cooksAt(s, c, a)); if (home) { const over = `${x} over ${isLit(home) ? 'the fire' : 'a fire of twigs'} at home`; return [`bake ${over}`, `baking ${over}`]; } return [`make ${x}`, `making ${x}`]; }
+    case 'build': return 'pave' in a ? ['lay a road', 'laying a road'] : 'roadTo' in a ? ['mark out a road', 'marking out a road'] : 'repairId' in a ? repairs(s, a.repairId, by) : 'furnishId' in a ? ['furnish their home', 'furnishing their home'] : 'area' in a ? [`mark out ground for ${AREA_NAMES[a.area]}`, `marking out ground for ${AREA_NAMES[a.area]}`] : 'inviteId' in a && a.inviteId ? [`ask ${who(a.inviteId)} to build`, `asking ${who(a.inviteId)} to build`] : 'siteId' in a ? raises(s, a.siteId, by) : 'kind' in a ? [`mark out ${withA(kindName(a.kind))}`, `marking out ${withA(kindName(a.kind))}`] : ['build', 'building'];
     case 'eat': { const x = some(a.item, 1), cure = !own(s.rules.items, a.item)?.feeds; return cure ? [`take ${x}`, `taking ${x}`] : [`eat ${x}`, `eating ${x}`]; }
     case 'sleep': return ['sleep', 'sleeping'];
     case 'give': return [`give ${who(a.targetId)} ${some(a.item, a.qty)}`, `giving ${who(a.targetId)} ${some(a.item, a.qty)}`];
@@ -120,7 +125,7 @@ function describe(s: WorldState, a: Action, by?: string, /** How often they go t
 
 /** The buildings, with what is for sale in them. */
 /** The home over whose fire somebody is making something. */
-const cooking = (s: WorldState, c: Character): string | undefined => { const a = c.current?.phase === 'doing' ? c.current.action : undefined; return a?.type === 'craft' ? cooksAt(s, c, a)?.id : undefined; };
+const cooking = (s: WorldState, c: Character): string | undefined => { const a = c.current?.phase === 'doing' ? c.current.action : undefined; return a?.type === 'craft' ? atHearth(s, c, a)?.id : undefined; };
 export const placesOf = (s: WorldState): Place[] => {
   const fronts = shopFronts(s), lit = new Set(Object.values(s.characters).map(c => cooking(s, c)));
   return Object.values(s.buildings).map(b => { const sale = own(fronts, b.id), fire = b.fire ?? (lit.has(b.id) ? 0 : undefined); return sale || fire !== b.fire ? { ...b, ...(sale ? { sale } : {}), ...(fire !== undefined ? { fire } : {}) } : b; });

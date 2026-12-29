@@ -1,6 +1,6 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR, hourOf, own, type Action, type Building, type Character, type WorldState } from '@metaville/shared';
 import { countItem, destroyItem } from './inventory';
-import { holderOf } from './kinds';
+import { frontReach, holderOf } from './kinds';
 import { isNewLand } from './needs';
 import { distance, footprint } from './path';
 
@@ -15,6 +15,10 @@ const homeOf = (s: WorldState, ch: Character): Building | undefined => { const b
 export const needsFire = (s: WorldState, recipe: string): boolean => { const r = own(s.rules.recipes, recipe); return !!s.homeFires && !!r && !r.building && !!own(s.rules.items, r.out)?.feeds; };
 /** The home whose fire they make this over. Whoever has no home, or may not walk there, lays a fire where they are. A few twigs do for a loaf: the logs are for the nights. */
 export const cooksAt = (s: WorldState, ch: Character, a: { recipe: string }): Building | undefined => (needsFire(s, a.recipe) && s.rules.actions.move.enabled && !(ch.current?.anywhere && ch.current.action === a) ? homeOf(s, ch) : undefined);
+/** The same, once they stand before it. A home may have become theirs while they were at it somewhere else. */
+export function atHearth(s: WorldState, ch: Character, a: { recipe: string }): Building | undefined {
+  const b = cooksAt(s, ch, a), r = b && frontReach(s, b.id); return r && distance(ch.pos, r.rect) <= r.range ? b : undefined;
+}
 /** What takes no workshop is made in none, whichever building was named with it. */
 export const byHand = <T extends Action>(s: WorldState, a: T): T => (s.homeFires && a.type === 'craft' && a.targetId !== null && own(s.rules.recipes, a.recipe)?.building === null ? { ...a, targetId: null } : a);
 /** From here on food is made at home. For a town saved before that, once its past has been replayed as it was. What is being made is finished where it is; what was only planned is let go, for nobody agreed to the walk home. */

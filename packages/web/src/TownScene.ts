@@ -15,6 +15,7 @@ import { PASS_MS, along, type Passing } from './exchange';
 import { hash, seedOf } from './art/pixels';
 import { decorate } from './decor';
 import { hoursOf, lightAt, unlit } from './light';
+import { stockOf } from './art/sites';
 import { Pictures, extraOf, lights } from './textures';
 import { cloudOf, fallOf, hazeOf, marksOf, burning } from './weather';
 
@@ -281,20 +282,21 @@ export class TownScene extends Phaser.Scene {
       const trade = b.kind === 'house' ? w.characters.find(c => c.id === b.ownerId)?.job : undefined;
       // Where people begin with a hut, a fire at home burns only as long as there is a log on it.
       const lit = !['house', 'hut'].includes(b.kind) || !own(w.sizes, 'hut') || b.fire !== undefined;
-      const step = b.site?.step, draw = (): string => step !== undefined ? this.pics.site(b.kind, d.w, d.h, step) : this.pics.building(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, lit), { base, smoke, sails, door } = (draw(), extraOf(draw()));
-      const o = this.stand(id, b.pos.x + d.w / 2, b.pos.y + d.h / 2, draw, { tall: true, note: `${broken} ${step} ${lit} ${b.sale?.wares} ${b.sale?.open}`, base, depth: block.depth });
+      const step = b.site?.step, pile = stockOf(b.site?.has ?? {}), draw = (): string => step !== undefined ? this.pics.site(b.kind, d.w, d.h, step, pile) : this.pics.building(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, lit), { base, smoke, sails, door } = (draw(), extraOf(draw()));
+      const o = this.stand(id, b.pos.x + d.w / 2, b.pos.y + d.h / 2, draw, { tall: true, note: `${broken} ${step} ${pile.stone} ${pile.wood} ${lit} ${b.sale?.wares} ${b.sale?.open}`, base, depth: block.depth });
       // The inside changes while the outside stays as it is: a new chair, or a clock that fell to pieces.
       const here = this.things.get(id); if (here && step === undefined && !broken && b.kind !== 'market' && b.kind !== 'well' && d.look?.shape !== 'stall') here.within = night => this.pics.room(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, night, piecesOf(b), lit);
       if (!o) continue;
       if (step !== undefined) continue;
-      if (broken) { this.shine(o.image, 0x8f86a0); continue; }
-      if (b.kind !== 'market' && b.kind !== 'well' && d.look?.shape !== 'stall') o.cold = !lit;
       const x = o.image.x - o.image.width / 2, y = o.image.y - o.image.height;
-      if (sails) { const s = this.add.image(x + sails[0], y + sails[1], this.pics.sails(0)).setDepth(o.image.depth + 0.02); this.shine(s); this.turning.push(s); o.parts.push(s); }
+      // The fire is out of doors, and burns before a hut in ruins as well.
       if (b.kind === 'hut' && smoke) {
         o.ring = { x: x + smoke[0], y: y + smoke[1] + 11 };
         if (lit) { const flame = this.add.image(o.ring.x, o.ring.y, this.pics.flames(0)).setOrigin(0.5, 1).setDepth(o.image.depth + 0.02), glow = this.add.image(o.ring.x, o.ring.y - 8, this.pics.glow()).setDepth(DEPTH.glow).setBlendMode(Phaser.BlendModes.ADD).setScale(0.6); this.hearths.push({ flame, glow, seed: b.pos.x * 97 + b.pos.y * 31 }); o.parts.push(flame, glow); }
       }
+      if (broken) { this.shine(o.image, 0x8f86a0); continue; }
+      if (b.kind !== 'market' && b.kind !== 'well' && d.look?.shape !== 'stall') o.cold = !lit;
+      if (sails) { const s = this.add.image(x + sails[0], y + sails[1], this.pics.sails(0)).setDepth(o.image.depth + 0.02); this.shine(s); this.turning.push(s); o.parts.push(s); }
       if (smoke && lit) for (let i = 0; i < 5; i++) { const s = this.add.image(0, 0, this.pics.puff()).setDepth(o.image.depth + 0.03); this.smoke.push({ image: s, x: x + smoke[0], y: y + smoke[1], at: i / 5 + hash(b.pos.x, i, 3) * 0.1 }); o.parts.push(s); }
       if (b.sale) {
         const sx = Math.round((b.pos.x + d.w - 0.4) * TW), sy = Math.round((b.pos.y + d.h + 0.35) * TH), board = this.add.image(sx, sy, this.pics.saleSign(b.sale.open)).setOrigin(0.5, 1).setDepth(o.image.depth + 0.04), ware = this.add.image(sx - 2, sy - 19, this.pics.good(b.sale.wares)).setDepth(o.image.depth + 0.05).setAlpha(b.sale.open ? 1 : 0.55); for (const p of [board, ware]) p.setData('stays', true); o.parts.push(board, ware);
@@ -822,6 +824,7 @@ export class TownScene extends Phaser.Scene {
     if (moving) return { kind: 'walk', frame: Math.floor(t / 110) % 6 };
     if (making ?? v.making) { const tool = own(CRAFTS, (making ?? v.making)!.item) ?? 'hands'; return { kind: 'work', tool, frame: Math.floor(t / (tool === 'hammer' ? 190 : 320)) % 4 }; }
     const [verb, what] = v.doing.split(' ');
+    if (verb === 'bringing') return { kind: 'work', tool: 'hands', frame: Math.floor(t / 320) % 4 };
     if (verb === 'hunting') return { kind: 'work', tool: 'spear', frame: Math.floor(t / 230) % 4 };
     if (['gathering', 'making', 'repairing', 'building', 'working', 'laying'].includes(verb)) {
       const tool = verb === 'gathering' || verb === 'making' ? TOOLS[what] ?? 'hands' : 'hammer';

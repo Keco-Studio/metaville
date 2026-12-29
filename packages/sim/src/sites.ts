@@ -23,8 +23,8 @@ export const builderOf = (s: WorldState, b: Building): Character | undefined => 
 export const missing = (s: WorldState, b: Building): [string, number][] =>
   costOf(s, b).map(([i, n]): [string, number] => [i, n - (own(b.site?.has ?? {}, i) ?? 0)]).filter(([, n]) => n > 0);
 /** Whether enough is there for the next step. */
-export function ready(s: WorldState, b: Building): boolean {
-  const cost = costOf(s, b), all = cost.reduce((t, [, n]) => t + n, 0), there = cost.reduce((t, [i, n]) => t + Math.min(n, own(b.site!.has, i) ?? 0), 0);
+export function ready(s: WorldState, b: Building, has: Record<string, number> = b.site!.has): boolean {
+  const cost = costOf(s, b), all = cost.reduce((t, [, n]) => t + n, 0), there = cost.reduce((t, [i, n]) => t + Math.min(n, own(has, i) ?? 0), 0);
   return there >= Math.ceil((all * (b.site!.step + 1)) / SITE_STEPS);
 }
 /** In whole coins, as for all town work. */
@@ -52,17 +52,20 @@ export function siteRefusal(s: WorldState, b: Building, by: Character): 'no_item
 }
 export const canWorkOn = (s: WorldState, b: Building, by: Character): boolean => siteRefusal(s, b, by) === null;
 
+/** What would come of their work there now: what they put down, and whether they then do the next step. Changes nothing. */
+export function workThere(s: WorldState, b: Building, by: Character): { brings: [item: Id, qty: number][]; steps: boolean } {
+  const brings = missing(s, b).map(([i, n]): [Id, number] => [i, Math.min(n, countItem(s, holderOf(by), i))]).filter(([, n]) => n > 0), has = { ...b.site!.has }; for (const [i, n] of brings) has[i] = (own(has, i) ?? 0) + n;
+  const payer = paysFor(s, b, by); return { brings, steps: ready(s, b, has) && mayRaise(by) && !(payer && purseOf(s, payer) < fee(s)) };
+}
 /** Puts down what they carry for it, and does the next step if there is enough and they know how. Says who learned to build by it. */
 export function workOn(s: WorldState, b: Building, by: Character): { /** What they put down. */ goods: string[]; brought: number; stepped: boolean; learned: Id[] } {
-  let brought = 0; const goods: string[] = [];
-  for (const [i, n] of missing(s, b)) {
-    const qty = Math.min(n, countItem(s, holderOf(by), i));
-    if (qty === 0) continue;
+  let brought = 0; const goods: string[] = [], { brings, steps } = workThere(s, b, by);
+  for (const [i, qty] of brings) {
     destroyItem(s, holderOf(by), i, qty); b.site!.has[i] = (own(b.site!.has, i) ?? 0) + qty; brought += qty; goods.push(i);
   }
   if (brought > 0 && !b.site!.hands?.includes(by.id)) (b.site!.hands ??= []).push(by.id);
   const payer = paysFor(s, b, by), wage = fee(s), learned: Id[] = [];
-  if (!ready(s, b) || !mayRaise(by) || (payer && purseOf(s, payer) < wage)) return { goods, brought, stepped: false, learned };
+  if (!steps) return { goods, brought, stepped: false, learned };
   if (payer) moveCoins(s, payer === 'town' ? { kind: 'treasury' } : holderOf(payer), holderOf(by), wage);
   b.site!.step++; by.built = (by.built ?? 0) + 1;
   // Whoever is building it or brought something for it, and stays to lend a hand, learns by that. Passing by teaches nothing.
