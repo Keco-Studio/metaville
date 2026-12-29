@@ -68,6 +68,12 @@ test('the first notch counts, however small it is, and so does the first one bac
   // A mouse that is turned on and on, in small notches, goes on.
   const w = new Wheel(); let steps = 0; for (let i = 0; i < 10; i++) steps += w.turn(e(-40), i * 100); expect(steps).toBeGreaterThanOrEqual(4);
 });
+test('notches in quick succession all count, and slow small moves add up', () => {
+  const e = (deltaY: number) => ({ deltaY, deltaMode: 0, ctrlKey: false }), run = (w: Wheel, by: number, n: number, gap: number): number => Array.from({ length: n }, (_, i) => w.turn(e(by), i * gap)).reduce<number>((a, b) => a + b, 0);
+  expect(run(new Wheel(), 120, 3, 50)).toBe(-3); expect(run(new Wheel(), -120, 5, 30)).toBe(5); expect(run(new Wheel(), -4, 40, 16)).toBe(3);
+  // A hard swipe tells of large moves close together.
+  expect(run(new Wheel(), 90, 30, 16)).toBeGreaterThanOrEqual(-4);
+});
 test('on a very wide screen one can go back to the size it opened with', () => {
   expect(nextZoom(5, false, 0.4, 5)).toBe(4); expect(nextZoom(4, true, 0.4, 5)).toBe(5); expect(nextZoom(5, true, 0.4, 5)).toBe(5); expect(nextZoom(4, true, 0.4, 3)).toBe(4); expect(nextZoom(4, true, 0.4)).toBe(4);
 });
