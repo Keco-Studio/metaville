@@ -10,7 +10,7 @@ import { CHUNK, Land, groundJobs } from './art/ground';
 import { covers, type Pane } from './cover';
 import { keepPlaces, spread, stackNames } from './crowd';
 import { eaten, sitsDown, CHIN, FOOT, LOW, SEAT, toward, turned, type Pose, type Tool } from './art/people';
-import { stocked, type Room } from './art/rooms';
+import { stocked, workpiece, type Room } from './art/rooms';
 import { PASS_MS, along, type Passing } from './exchange';
 import { hash, seedOf } from './art/pixels';
 import { decorate } from './decor';
@@ -24,7 +24,7 @@ type Things = Extract<ServerMessage, { t: 'things' }>;
 type Image = Phaser.GameObjects.Image;
 /** Something that glides from tile to tile. */
 const LOOKS_WITHIN = 3.5;
-type Mover = { /** A blow given or taken: since when, how far off the other is, and which way it knocks them. */ struck?: { at: number; x: number; y: number; away: number }; /** Which way a creature last looked. */ left?: boolean;  sprite: Image; shade: Image; label?: Phaser.GameObjects.Text; feather?: Image; food?: Image; at: Pos; from: Pos; to: Pos; start: number; ms: number; moved: number; seed: number; view?: CharacterView; species?: string;
+type Mover = { /** A blow given or taken: since when, how far off the other is, and which way it knocks them. */ struck?: { at: number; x: number; y: number; away: number }; /** Which way a creature last looked. */ left?: boolean;  sprite: Image; shade: Image; label?: Phaser.GameObjects.Text; feather?: Image; food?: Image; /** What they saw or hammer, on the ground before them. */ piece?: Image; at: Pos; from: Pos; to: Pos; start: number; ms: number; moved: number; seed: number; view?: CharacterView; species?: string;
   /** How far to the side they stand, for others on the same spot. */
   aside?: number; /** How far up their name goes to clear the others. */ lift?: number;
   /** The building they are in, until when that holds, and what they make there. */
@@ -51,6 +51,8 @@ const TILES_ACROSS = 12;
 const BY_FIRE = 27;
 /** And how far beside the trunk a woodcutter does. */
 const BY_TREE = 24;
+/** How far before them lies the wood they work. */
+const BY_WOOD = 25;
 const DRAG = 6;
 /** How long someone standing about looks the same way. */
 const TURN_MS = 9000;
@@ -445,7 +447,7 @@ export class TownScene extends Phaser.Scene {
   remove(id: Id): void {
     const m = this.movers.get(id);
     if (!m) return;
-    m.sprite.destroy(); m.shade.destroy(); m.label?.destroy(); m.feather?.destroy(); m.bubble?.destroy(); m.food?.destroy();
+    m.sprite.destroy(); m.shade.destroy(); m.label?.destroy(); m.feather?.destroy(); m.bubble?.destroy(); m.food?.destroy(); m.piece?.destroy();
     this.movers.delete(id);
   }
 
@@ -569,6 +571,7 @@ export class TownScene extends Phaser.Scene {
     this.openRooms(now, still);
     const out = [...this.movers].flatMap(([id, m]) => (m.view && !m.inside ? [{ id, x: m.to.x, y: m.to.y }] : [])), places = spread(out), ease = still ? 1 : Math.min(1, delta / 160);
     for (const [id, m] of this.movers) { const want = places.get(id) ?? 0, a = m.aside ?? want; m.aside = Math.abs(want - a) < 0.5 ? want : a + (want - a) * ease; this.drawMover(m, now, zoom); }
+    const pieces = [...this.movers].filter(([, m]) => m.piece).map(([id]) => id).join(' '); if (pieces !== document.body.dataset.pieces) document.body.dataset.pieces = pieces;
     const beside = [...this.movers].filter(([, m]) => m.in === 'tree').map(([id]) => id).join(' '); if (beside !== document.body.dataset.beside) document.body.dataset.beside = beside;
     const cooking = [...this.movers].filter(([, m]) => m.in === 'fire').map(([id]) => id).join(' '); if (cooking !== document.body.dataset.cooking) document.body.dataset.cooking = cooking;
     this.clearNames(now, zoom, ease);
@@ -792,12 +795,16 @@ export class TownScene extends Phaser.Scene {
     if (ring) m.sprite.setPosition(Math.round(ring.x - BY_FIRE), Math.round(ring.y + 5)).setTexture(this.pics.person(v, 'side', pose)).setFlipX(false);
     // A tree would hide whoever cuts it from behind or from close beside it, so they are drawn next to the trunk.
     if (trunk) m.sprite.setPosition(Math.round(trunk.x + (left ? -BY_TREE : BY_TREE) + (m.aside ?? 0)), Math.round(trunk.y + 3)).setDepth(trunk.depth + 0.01).setTexture(this.pics.person(v, 'side', pose)).setFlipX(!left);
+    // Whoever works wood in the open is turned to it.
+    const wood = still && !ring && !trunk ? workpiece(v) : null, west = v.facing === 'left';
+    if (wood) m.sprite.setTexture(this.pics.person(v, 'side', pose)).setFlipX(west);
     const at = room ? 'room' : ring ? 'fire' : trunk ? 'tree' : undefined;
     // A step in or out takes a moment, so that neither they nor the view jump.
     if (m.drawn && m.in !== at) m.from2 = { x: m.drawn[0], y: m.drawn[1], at: now };
     m.in = at;
     if (m.from2) { const t = (now - m.from2.at) / STEP_IN; if (t >= 1 || Math.hypot(m.sprite.x - m.from2.x, m.sprite.y - m.from2.y) > 400) delete m.from2; else m.sprite.setPosition(m.from2.x + (m.sprite.x - m.from2.x) * t, m.from2.y + (m.sprite.y - m.from2.y) * t); }
     m.drawn = [m.sprite.x, m.sprite.y]; if (room || ring || trunk || m.from2) m.shade.setPosition(m.sprite.x + 3, m.sprite.y).setDepth(room ? room.image.depth + 0.004 : DEPTH.shadow + 0.5); else m.shade.setDepth(DEPTH.shadow + 0.5);
+    if (wood) { m.piece ??= this.add.image(0, 0, this.pics.piece(wood, 0)).setOrigin(0.5, 1); m.piece.setTexture(this.pics.piece(wood, v.making!.part)).setPosition(m.sprite.x + (west ? -BY_WOOD : BY_WOOD), m.sprite.y + 4).setFlipX(west).setDepth(m.sprite.depth + 0.01); this.shine(m.piece); } else if (m.piece) { m.piece.destroy(); delete m.piece; }
     const lx = lying ? x : m.sprite.x, ly = lying ? y : abed ? m.sprite.y - 12 : m.sprite.y;
     // Whoever eats holds the food, and lifts it to their mouth now and then.
     const eats = v.status === 'awake' && k >= 1 ? eaten(v.doing) : null;

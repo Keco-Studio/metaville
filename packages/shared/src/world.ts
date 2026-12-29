@@ -143,6 +143,8 @@ export type WorldState = {
   sureTrips?: true;
   /** Nobody who goes by habit begins another piece of work after nightfall. */
   byDaylight?: true;
+  /** Nobody makes by hand, to sell, more than there is room for on the board. Absent when replaying saves from when only the price was looked at. */
+  roomFirst?: true;
   characters: Record<Id, Character>;
   buildings: Record<Id, Building>;
   nodes: Record<Id, ResourceNode>;

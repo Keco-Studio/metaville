@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { building } from '../src/art/buildings';
 import { toward } from '../src/art/people';
-import { bite, flames, good, stocked, millstone, room, wares, type Part } from '../src/art/rooms';
+import { bite, flames, onGround, workpiece, good, stocked, millstone, room, wares, type Part } from '../src/art/rooms';
 import type { Sprite } from '../src/art/pixels';
 
 const painted = (s: Sprite): number => { let n = 0; for (let k = 3; k < s.d.length; k += 4) if (s.d[k]) n++; return n; };
@@ -70,4 +70,12 @@ test('each finer piece can be seen in the room', () => {
 });
 test('a home without a chair but with a painting shows just that', () => {
   const drawn = (pieces: number | number[]): string => JSON.stringify([...room('house', 4, 3, 1, undefined, false, false, pieces).sprite.d]); expect(drawn([0, 1, 2])).toBe(drawn(3)); expect(new Set([drawn([]), drawn([3]), drawn([0]), drawn([0, 3])]).size).toBe(4);
+});
+
+test('whoever saws or hammers out of doors has the wood before them, and nobody else does', () => {
+  const v = { status: 'awake', indoors: undefined, making: { item: 'plank', part: 1, stock: 0 } } as const;
+  expect(workpiece(v)).toBe('plank'); expect(workpiece({ ...v, making: { ...v.making, item: 'tool' } })).toBe('tool');
+  expect(workpiece({ ...v, making: { ...v.making, item: 'bread' } })).toBeNull(); expect(workpiece({ ...v, making: undefined })).toBeNull(); expect(workpiece({ ...v, indoors: 'b1' })).toBeNull(); expect(workpiece({ ...v, status: 'asleep' })).toBeNull();
+  // It can be seen how far they are.
+  for (const item of ['plank', 'tool'] as const) { const seen = ([0, 1, 2] as const).map(n => [...onGround(item, n).d].join()); expect(new Set(seen).size).toBe(3); }
 });

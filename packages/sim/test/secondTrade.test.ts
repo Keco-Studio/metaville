@@ -1,4 +1,4 @@
-import { applyTick, countItem, createItem, createWorld, destroyItem, routinePlan } from '../src/index';
+import { applyTick, bringUpToDate, countItem, createItem, createWorld, destroyItem, routinePlan } from '../src/index';
 import type { Character } from '@metaville/shared';
 import { expect, test } from 'vitest';
 import { atStall } from './helpers';
@@ -60,4 +60,18 @@ test('nothing is got or made that the laws forbid or make dearer than it sells f
 test('a charge that goes by what they carry is reckoned with the goods they will have by then', () => {
   const at = (coins: number | object) => { const t = loaves(12, 60, 1); t.s.rules = { ...t.s.rules, actions: { ...t.s.rules.actions, craft: { ...t.s.rules.actions.craft, coins: coins as never } } }; const items = structuredClone(t.c.items), a = t.first() as { offerId?: string }; expect(t.c.items).toEqual(items); return a.offerId === 'o902'; };
   expect(at(0)).toBe(true); expect(at({ op: 'min', a: 10, b: { op: '*', a: 5, b: { count: 'grain', of: 'actor' } } })).toBe(false); expect(at({ op: 'min', a: 1, b: { count: 'grain', of: 'actor' } })).toBe(true);
+});
+// Lin had a tool and sat down to make three more for the market, where four lay that nobody bought; so did Zuri beside them.
+test('nobody makes by hand what already lies unsold in plenty, nor more than there is room for', () => {
+  /** This many tools on the board, and wood and stone at a coin apiece. */
+  const at = (tools: number, before = false) => {
+    const t = dear(1, 40), o = t.s.offers.o900!; if (before) delete t.s.roomFirst;
+    t.s.offers.o903 = { ...o, id: 'o903', item: 'stone', qty: 12, unitPrice: 1 }; createItem(t.s, { kind: 'offer', id: 'o903' }, 'stone', 12);
+    t.s.offers.o904 = { ...o, id: 'o904', item: 'tool', qty: tools, unitPrice: 20 }; createItem(t.s, { kind: 'offer', id: 'o904' }, 'tool', tools); destroyItem(t.s, { kind: 'character', id: t.c.id }, 'wood', 1); return { ...t, give: (i: string, n: number) => createItem(t.s, { kind: 'character', id: t.c.id }, i, n) };
+  }, tools = (t: ReturnType<typeof at>): number => routinePlan(t.s, t.c.id).filter(a => a.type === 'craft' && a.recipe === 'tool_by_hand').length;
+  expect([1, 2, 3, 4].map(n => tools(at(n)))).toEqual([2, 1, 0, 0]);
+  const t = at(1); t.all.find(x => x !== t.c && x.job !== 'woodcutter')!.plan = [{ type: 'craft', recipe: 'tool_by_hand', targetId: null }]; expect(tools(t)).toBe(1);
+  const ready = at(3); for (const i of ['wood', 'stone']) ready.give(i, 1); expect(tools(ready)).toBe(0);
+  // Towns of before go on as they did until they are brought up to date.
+  const old = at(4, true); expect(tools(old)).toBe(3); bringUpToDate(old.s); expect(tools(old)).toBe(0);
 });

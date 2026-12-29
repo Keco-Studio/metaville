@@ -300,3 +300,24 @@ export function millstone(f: number): Sprite {
   s.ball(22, 13, 3.4, 2, P.wood, 0.5);
   return s.outline(0.4);
 }
+
+/** What somebody saws or hammers out of doors, where there is no bench. Null if they do nothing of the kind. */
+export const workpiece = (v: { status: string; indoors?: string | undefined; making?: { item: string } | undefined }): 'plank' | 'tool' | null => {
+  const item = v.status === 'awake' && !v.indoors ? v.making?.item : undefined; return item === 'plank' || item === 'tool' ? item : null;
+};
+/** It lies on the ground before them, on its lower edge: a log that becomes boards, or a stick that gets a head of stone. */
+export function onGround(item: 'plank' | 'tool', part: 0 | 1 | 2): Sprite {
+  const s = new Sprite(32, 18), log = (x: number, y: number, long: number): void => {
+    for (let i = 0; i < long; i++) for (let k = 0; k < 7; k++) s.px(x + i, y + k, at(P.wood, 0.66 - k * 0.07 - (hash(fl(i / 5), k, 3) > 0.72 ? 0.14 : 0)));
+    s.ball(x + long, y + 3.5, 2.4, 3.6, P.hay, 0.72); s.px(x + long, y + 3, P.wood[2]!);
+  };
+  if (item === 'plank') {
+    log(2, 8, 25 - part * 5);
+    for (let n = 0; n <= part; n++) if (n > 0) s.rect(4 + n * 2, 17 - n * 2, 22, 2, P.hay[5 - n]!);
+    s.rect(16 - part * 3, 7, 1, 7, P.wood[0]!);
+  } else {
+    log(4, 10, 20); s.rect(3, 8, 17 + part * 2, 2, P.hay[4]!);
+    if (part === 0) s.ball(27, 14, 3.4, 2.8, P.stone, 0.7); else { s.ball(20 + part * 2, 8, 3.2, 3.6, P.stone, 0.76); if (part === 2) s.rect(20, 6, 2, 5, P.red[3]!); }
+  }
+  return s.outline(0.4);
+}

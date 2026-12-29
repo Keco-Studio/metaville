@@ -597,11 +597,13 @@ const byHand = (s: WorldState): [string, WorldState['rules']['recipes'][string]]
 function handwork(s: WorldState, ch: Character): Action[] | null {
   for (const [recipe, r] of byHand(s)) {
     const price = listed(s, ch, r.out) > 0 ? null : dearPrice(s, ch, r.out, HAND_DEAR), make: Action = { type: 'craft', recipe, targetId: null }; if (price === null || !willing(s, ch, make)) continue;
-    let hands = 0; for (const id in s.characters) { const c = s.characters[id]!; if (c !== ch && [c.current?.action, ...c.plan].some(a => a?.type === 'craft' && a.recipe === recipe)) hands++; }
+    let hands = 0, coming = 0; for (const id in s.characters) { const c = s.characters[id]!, n = c === ch ? 0 : [c.current?.action, ...c.plan].filter(a => a?.type === 'craft' && a.recipe === recipe).length; if (n) hands++; coming += n * r.qty; }
     if (hands >= ENOUGH_HANDS) continue;
+    // A high price is no sign that anybody buys: what lies there unsold, and what others are making, comes first.
+    const room = s.roomFirst ? Math.floor((enough(s, r.out) - forSale(s, r.out).reduce((n, o) => n + o.qty, 0) - coming) / r.qty) : HAND_LOAD;
     // With what they carry they go one piece at a time, and look again. What was fetched is worked up at once, or it would go straight back on sale.
     const ready = Object.entries(r.in).every(([i, n]) => toUse(s, ch, i) >= n);
-    for (let n = ready ? 1 : HAND_LOAD; n > 0; n--) {
+    for (let n = Math.min(room, ready ? 1 : HAND_LOAD); n > 0; n--) {
       const get: Action[] = []; let worth = 0, bought = 0, all = true;
       for (const [i, k] of Object.entries(r.in)) {
         const short = Math.max(0, k * n - toUse(s, ch, i)), o = short ? cheapest(s, ch, i) : undefined, a = short ? takeBack(s, ch, i, short) ?? (o ? buy(s, ch, o, short) : null) : [];
