@@ -63,6 +63,7 @@ export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): s
     case 'furniture_broke': return `${d.thing} in ${a}'s home fell to pieces`;
     case 'furnished': return `${a} put ${d.thing} in their home`;
     case 'flute': return d.what === 'carved' ? `${a} carved a flute` : null;
+    case 'skittles': return d.what === 'carved' ? `${a} carved a set of skittles` : null;
     case 'garden_worked': return d.step === 1 ? `${a} dug a garden beside their house` : null;
     case 'repaired': return `${a} repaired ${aPlace(d.kind)}`;
     case 'befriended': return `${a} made friends with a ${pretty(d.species)}`;

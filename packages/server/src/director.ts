@@ -115,6 +115,7 @@ export class Director {
       case 'furniture_broke': return this.add(s, a, 12, () => `${d.thing} in ${name(a)}'s home has fallen to pieces`);
       case 'furnished': return this.add(s, a, 15, () => `${name(a)} has put ${d.thing} in their home`);
       case 'flute': return d.what === 'carved' ? this.add(s, a, 15, () => `${name(a)} has carved a flute`) : undefined;
+      case 'skittles': return this.add(s, a, 12, d.what === 'carved' ? () => `${name(a)} has carved a set of skittles` : undefined);
       case 'garden_worked': return d.step === 1 ? this.add(s, a, 15, () => `${name(a)} has dug a garden beside their house`) : undefined;
       case 'repaired': return this.add(s, a, 15, () => `${name(a)} has repaired a ${thing('buildings', d.kind)}`);
       case 'wounded': return this.add(s, a, 45, () => `${name(a)} was wounded by a ${thing('species', d.by)}`);

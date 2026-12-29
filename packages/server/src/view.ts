@@ -1,6 +1,6 @@
 import type { MemoryStore } from '@metaville/minds';
 import { atEase, called, pastime, whereto } from './pastime';
-import { atHearth, cooksAt, forAll, isLit, workThere, countItem, distance, footprint, holderOf, inSickbed, jobSite, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS, gardenOf, gardenWork, isTune } from '@metaville/sim';
+import { atHearth, cooksAt, forAll, isLit, workThere, countItem, distance, footprint, holderOf, inSickbed, jobSite, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS, gardenOf, gardenWork, isGame, isTune, mates } from '@metaville/sim';
 import { AREA_NAMES, own, type Action, type Building, type Character, type CharacterView, type Detail, type Place, type ResourceNode, type WorldState } from '@metaville/shared';
 
 /** How near two people are when they talk. */
@@ -23,9 +23,9 @@ export function characterView(s: WorldState, c: Character): CharacterView {
     // A house has its hearth inside, a hut its fire in front.
     hearth = a?.type === 'craft' ? atHearth(s, c, a) : undefined, place = home ?? shelterOf(s, c) ?? (hearth?.kind === 'house' && hearth.condition > 0 ? hearth : undefined) ?? shop?.building ?? (recipe?.building && a?.type === 'craft' ? own(s.buildings, a.targetId) : a?.type === 'eat' ? Object.values(s.buildings).find(b => b.kind === 'inn' && distance(c.pos, footprint(s.rules, b)) <= 1) : undefined);
   const idle = pastime(s, c);
-  return { id: c.id, name: c.name, look: c.look, pos: c.pos, ...(c.visit ? { visiting: true as const } : {}), ...(isTune(a) && c.flute ? { plays: true as const } : {}), ...(talksWith(s, c) ? { talks: talksWith(s, c)!.id } : {}),
+  return { id: c.id, name: c.name, look: c.look, pos: c.pos, ...(c.visit ? { visiting: true as const } : {}), ...(isTune(a) && c.flute ? { plays: true as const } : {}), ...(isGame(a) && c.skittles && c.current?.phase === 'doing' ? { bowls: true as const } : {}), ...(talksWith(s, c) ? { talks: talksWith(s, c)!.id } : {}),
     // Right on top of it they turn to whoever is watching, or their back would hide the work.
-    facing: (spot && distance(c.pos, tile(spot.pos)) === 0) || (a?.type === 'build' && 'gardenId' in a) || isTune(a) ? 'down' : idle?.facing ?? c.facing, status: c.status, driver: c.driver, job: c.job, thought: c.thought, doing: seen(s, c, idle),
+    facing: (spot && distance(c.pos, tile(spot.pos)) === 0) || (a?.type === 'build' && 'gardenId' in a) || isTune(a) ? 'down' : isGame(a) ? 'right' : idle?.facing ?? c.facing, status: c.status, driver: c.driver, job: c.job, thought: c.thought, doing: seen(s, c, idle),
     ...(place && distance(c.pos, footprint(s.rules, place)) <= 1 ? { indoors: place.id } : {}), ...(hearth?.kind === 'hut' ? { atFire: hearth.id } : {}), ...(spot?.kind === 'tree' ? felling(c, spot) : {}),
     ...(recipe ? { making: { item: recipe.out, part: Math.max(0, Math.min(2, Math.floor((1 - c.current!.ticksLeft / (shop ? WORK_TICKS : recipe.ticks)) * 3))) as 0 | 1 | 2, stock: Math.min(20, countItem(s, holderOf(maker), recipe.out) + Object.values(s.offers).reduce((n, o) => n + (o.by === maker.id && o.side === 'sell' && o.item === recipe.out ? o.qty : 0), 0)) } } : {}), ...(c.illUntil !== undefined ? { ill: true as const } : {}), ...(c.hurtUntil !== undefined ? { hurt: true as const } : {}) };
 }
@@ -62,7 +62,7 @@ export const seen = (s: WorldState, c: Character, idle = pastime(s, c)): string 
 export function doing(s: WorldState, c: Character): string {
   if (c.status === 'collapsed') return 'collapsed';
   if (c.status === 'asleep') return inSickbed(s, c) ? 'sleeping in the healer\'s bed' : 'sleeping';
-  const inside = c.current ? c.current.action.type === 'wait' && !c.current.action.flute : atEase(c);
+  const inside = c.current ? c.current.action.type === 'wait' && !c.current.action.flute && !c.current.action.skittles : atEase(c);
   if (inside && shelterOf(s, c)) return s.weather.kind === 'clear' || s.weather.kind === 'drought' ? 'spending the evening at the inn' : `waiting for the ${s.weather.kind} to stop`;
   if (!c.current) return c.driver === 'human' ? 'looking around' : c.driver === 'routine' ? 'pausing' : 'thinking';
   const what = describe(s, c.current.action, c.id), a = c.current.action;
@@ -131,7 +131,7 @@ function describe(s: WorldState, a: Action, by?: string, /** How often they go t
     case 'befriend': return ['befriend a creature', 'befriending a creature'];
     case 'hunt': { const x = `hunt a ${(own(s.rules.species, own(s.creatures, a.targetId)?.species)?.name ?? 'beast').toLowerCase()}`; return [x, x.replace('hunt', 'hunting')]; }
     case 'petition': { const whom = 'choiceId' in a ? `${who(a.choiceId)} as ${own(s.rules.offices, a.officeId)?.name ?? 'leader'}` : ''; return whom ? [`speak for ${whom}`, `speaking for ${whom}`] : 'area' in a ? [`speak ${a.stance} the ground for ${AREA_NAMES[a.area]}`, `speaking ${a.stance} the ground for ${AREA_NAMES[a.area]}`] : 'road' in a ? [`speak ${a.stance} the road`, `speaking ${a.stance} the road`] : ['petition', 'petitioning']; }
-    case 'wait': if (a.flute) return own(s.characters, by)?.flute ? ['play the flute', 'playing the flute'] : ['carve a flute', 'carving a flute']; else { const b = own(s.buildings, a.shopId ?? null); return !b ? ['rest', 'resting'] : b.kind === 'market' ? ['keep the market stall', 'keeping the market stall'] : ['mind the shop', 'minding the shop']; }
+    case 'wait': if (a.flute) return own(s.characters, by)?.flute ? ['play the flute', 'playing the flute'] : ['carve a flute', 'carving a flute']; else if (a.skittles) { const host = own(s.characters, by), mate = host && mates(s, host)[0]; return !host?.skittles ? ['carve skittles', 'carving skittles'] : mate ? [`play skittles with ${mate.name}`, `playing skittles with ${mate.name}`] : ['play skittles', 'setting up skittles']; } else { const b = own(s.buildings, a.shopId ?? null); return !b ? ['rest', 'resting'] : b.kind === 'market' ? ['keep the market stall', 'keeping the market stall'] : ['mind the shop', 'minding the shop']; }
   }
 }
 

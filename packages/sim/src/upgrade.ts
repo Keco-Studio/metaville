@@ -5,4 +5,4 @@ import { useOwnParts } from './furnish';
 import { useHomeFires } from './hearth';
 
 /** Brings a saved town to the customs of now. Only after its past has been replayed: what happened then happened by the customs of then. Doing it twice changes nothing more. */
-export function bringUpToDate(s: WorldState): void { s.travel = true; useOwnParts(s); useHomeFires(s); s.sureTrips = true; s.byDaylight = true; s.roomFirst = true; s.leaveBare = true; for (const n of Object.values(s.nodes)) leaveBare(s, n); s.bedsClear = true; useGardens(s); s.dryWait = true; s.dryHomes = true; s.music = true; s.lingers = true; s.minds = true; }
+export function bringUpToDate(s: WorldState): void { s.travel = true; useOwnParts(s); useHomeFires(s); s.sureTrips = true; s.byDaylight = true; s.roomFirst = true; s.leaveBare = true; for (const n of Object.values(s.nodes)) leaveBare(s, n); s.bedsClear = true; useGardens(s); s.dryWait = true; s.dryHomes = true; s.music = true; s.lingers = true; s.minds = true; s.games = true; s.attends = true; }

@@ -1,4 +1,5 @@
 import { TUNE, finishTune, fluteRefusal } from './music';
+import { GAME, finishGame, skittlesRefusal } from './skittles';
 import { type Building, TICKS_PER_DAY, isNight, own, type Action, type ActionError, type ActionName, type Character, type Id, type Offer, type Pos, type Proposal, type WorldEvent, type WorldState } from '@metaville/shared';
 import { GARDEN_TICKS, clearBeds, gardenAt, gardenRefusal, workGarden } from './garden';
 import { leaveBare } from './bare';
@@ -263,12 +264,12 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
   wait: {
     reach: (s, _ch, a) => (a.shopId ? frontReach(s, a.shopId) : null),
     check: (s, ch, a) => {
-      if (!isWhole(a.ticks)) return 'invalid'; if (a.flute) return a.shopId || a.ticks < TUNE ? 'invalid' : fluteRefusal(s, ch); if (!a.shopId) return null;
+      if (!isWhole(a.ticks)) return 'invalid'; if (a.flute) return a.shopId || a.skittles || a.ticks < TUNE ? 'invalid' : fluteRefusal(s, ch); if (a.skittles) return a.shopId || a.ticks < GAME ? 'invalid' : skittlesRefusal(s, ch); if (!a.shopId) return null;
       const b = own(s.buildings, a.shopId), by = b && keeperOf(s, b);
       return !b || !usable(s, b) || !isNewLand(s) ? 'bad_target' : b.kind !== 'market' && b.ownerId !== ch.id ? 'not_allowed' : by && by !== ch ? 'busy' : null;
     },
     // By habit they do something else for a while, so that others get a turn.
-    finish: (c, ch, a) => { if (a.flute) note(c, 'flute', { what: finishTune(c.state, ch) }); if ((a.shopId || a.flute) && ch.driver === 'routine') ch.avoid[avoidKey(a)] = c.state.tick + (c.state.minds && own(c.state.buildings, a.shopId ?? null)?.ownerId === ch.id ? AVOID_TICKS / 5 : 2 * AVOID_TICKS); },
+    finish: (c, ch, a) => { if (a.flute) note(c, 'flute', { what: finishTune(c.state, ch) }); if (a.skittles) note(c, 'skittles', { what: finishGame(c.state, ch) }); if ((a.shopId || a.flute || a.skittles) && ch.driver === 'routine') ch.avoid[avoidKey(a)] = c.state.tick + (c.state.minds && own(c.state.buildings, a.shopId ?? null)?.ownerId === ch.id ? AVOID_TICKS / 5 : 2 * AVOID_TICKS); },
   },
   trade, post_offer: postOffer, take_offer: takeOffer, work_for: workFor, befriend, hunt, petition,
 };
@@ -458,7 +459,7 @@ export function advance(s: WorldState, events: WorldEvent[], ch: Character, peop
     // Whoever cannot pay for one step finds nowhere else to go either, and stops trying for a while.
     if (!no && error && leftAfter(s, ch, 1, action) < 0) ch.avoid[WALKING] = s.tick + AVOID_TICKS;
     if (error) return fail(s, events, ch, error, action);
-    if (s.lingers && action.type === 'wait' && !action.shopId && !action.flute) ch.idle = true; else delete ch.idle;
+    if (s.lingers && action.type === 'wait' && !action.shopId && !action.flute && !action.skittles) ch.idle = true; else delete ch.idle;
     ch.current = { action: namePieces(s, [action])[0]!, path: [], phase: 'walking', ticksLeft: 0, repaths: 0 };
     return approach(s, events, ch);
   }

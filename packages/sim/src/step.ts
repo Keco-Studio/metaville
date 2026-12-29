@@ -9,7 +9,7 @@ import { expireOffers } from './market';
 import { applyNature, runNature } from './nature';
 import { arrive, edit, leave, lodge } from './newcomers';
 import { isWalkable } from './path';
-import { comeIn, routinePlan, stopForTonight } from './routine';
+import { comeIn, leaveShop, routinePlan, stopForTonight } from './routine';
 import { namePieces } from './furnish';
 import { byHand } from './hearth';
 import { travel, visitPlan } from './travel';
@@ -27,7 +27,7 @@ export function applyTick(s: WorldState, inputs: Input[]): WorldEvent[] {
   // Arrivals have already joined. Only a visitor walking out can change the roster during this tick.
   let people = Object.values(s.characters);
   for (const ch of people) {
-    comeIn(s, ch);
+    comeIn(s, ch); leaveShop(s, ch);
     if (goesOn(s, ch)) continue;
     if (ch.driver === 'routine' && isTurn(s, ch)) ch.plan = ch.visit ? visitPlan(s, ch, events) : namePieces(s, routinePlan(s, ch.id));
     if (ch.visit && !s.characters[ch.id]) { people = Object.values(s.characters); continue; }

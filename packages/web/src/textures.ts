@@ -8,6 +8,7 @@ import { CHUNK, waterSheet } from './art/ground';
 import { apples, boulder, bridge, bush, cat, chicken, cobbles, creature, fishing, flowers, garden, herbs, lean, lily, pine, reeds, slabs, stump, sunflowers, tree, wheat } from './art/nature';
 import { inventedCreature, inventedPlant } from './art/invented';
 import { controlFeather, outfit, person, sleeper, type Outfit, type Pose, type View } from './art/people';
+import { pins, woodBall } from './art/games';
 import { bite, flames, good, onGround, millstone, parcel, room, wares, type Part, type Room } from './art/rooms';
 import { saleSign, signOf, type Sign } from './art/signs';
 import { P, hash, seedOf, type Halo, type Sprite } from './art/pixels';
@@ -112,6 +113,8 @@ export class Pictures {
   wares(item: string, part: Part): string { return this.make(`wares-${item}-${part}`, () => wares(item, part)); }
   good(item: string): string { return this.make(`good-${item}`, () => good(item)); }
   parcel(item: string): string { return this.make(`parcel-${item}`, () => parcel(item)); }
+  pins(down: number): string { return this.make(`pins-${down}`, () => pins(down)); }
+  bowl(): string { return this.make('bowl', () => woodBall()); }
   bite(food: string): string { return this.make(`bite-${food}`, () => bite(food)); }
   piece(item: 'plank' | 'tool', part: 0 | 1 | 2): string { return this.make(`piece-${item}-${part}`, () => onGround(item, part)); }
   flames(f: number): string { return this.make(`flames-${f}`, () => flames(f)); }

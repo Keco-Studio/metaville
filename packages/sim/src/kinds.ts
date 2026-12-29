@@ -52,6 +52,7 @@ export function avoidKey(a: Action): string {
   if ('buildingId' in a) return `${a.type} ${a.buildingId}`;
   if (a.type === 'wait' && a.shopId) return `wait ${a.shopId}`;
   if (a.type === 'wait' && a.flute) return 'wait flute';
+  if (a.type === 'wait' && a.skittles) return 'wait skittles';
   if (a.type === 'move') return `${a.type} ${a.to.x},${a.to.y}`;
   return a.type === 'eat' ? `${a.type} ${a.item}` : a.type;
 }

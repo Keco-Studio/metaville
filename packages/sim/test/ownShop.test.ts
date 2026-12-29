@@ -27,3 +27,20 @@ test('a farmer with grain left on sale takes some of that back before they cut m
   expect(routinePlan(t.s, t.c.id)[0]).toMatchObject({ type: 'take_offer', offerId: 'o1', qty: 4 }); delete t.s.minds; expect(routinePlan(t.s, t.c.id)[0]).toMatchObject({ type: 'gather', targetId: 'f1' });
   t.s.minds = true; t.s.offers = {}; expect(routinePlan(t.s, t.c.id)[0]).toMatchObject({ type: 'gather', targetId: 'f1' });
 });
+/** The carpenter minds the shop, or is on the way there. */
+const shift = (walking = false): ReturnType<typeof morning> => { const t = morning(); t.c.pos = walking ? { x: 44, y: 48 } : { x: 53, y: 43 }; t.c.plan = [{ type: 'wait', ticks: 1200, shopId: 'w1' }]; applyTick(t.s, []); applyTick(t.s, []); expect(t.c.current).toMatchObject({ phase: walking ? 'walking' : 'doing', action: { shopId: 'w1' } }); return t; };
+const at = (t: ReturnType<typeof morning>): boolean => { const a = t.c.current?.action; return a?.type === 'wait' && a.shopId === 'w1'; };
+test('a shift ends when there is no more reason for it: wounded, ill, nothing left to sell, or closing time', () => {
+  const ends = (f: (t: ReturnType<typeof morning>) => void, walking = false): boolean => { const t = shift(walking); f(t); applyTick(t.s, []); return !at(t); };
+  for (const walking of [false, true]) {
+    expect(ends(() => {}, walking)).toBe(false); expect(ends(t => { t.c.hurtUntil = t.s.tick + 9000; }, walking)).toBe(true); expect(ends(t => { t.c.illUntil = t.s.tick + 9000; }, walking)).toBe(true);
+    expect(ends(t => { t.s.offers = {}; }, walking)).toBe(true); expect(ends(t => { t.s.tick = 72000 + 20 * 3000; }, walking)).toBe(true);
+    // One lot is gone, another is still there.
+    expect(ends(t => { t.s.offers = { o2: { ...t.s.offers.o1!, id: 'o2' } }; }, walking)).toBe(false);
+  }
+  const t = shift(); t.s.offers = {}; applyTick(t.s, []); expect(t.c.avoid['wait w1'] ?? 0).toBeLessThanOrEqual(t.s.tick);
+});
+test('whom a person plays stays as long as they were told to, and so did everybody in a town from before', () => {
+  const t = shift(); t.c.driver = 'human'; t.s.offers = {}; applyTick(t.s, []); expect(at(t)).toBe(true);
+  const old = shift(); delete old.s.attends; old.s.offers = {}; applyTick(old.s, []); expect(at(old)).toBe(true); bringUpToDate(old.s); expect(old.s.attends).toBe(true);
+});

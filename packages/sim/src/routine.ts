@@ -18,6 +18,7 @@ import { SITE_STEPS, builderOf, canWorkOn, fee, forAll, isBuilder, isShared, mis
 import { int, pick } from './rng';
 import { greet, isWet, atInn, evening, shelter, shelterOf } from './shelter';
 import { crowded, isTune, listen, tune } from './music';
+import { bowl, isGame, playAlong } from './skittles';
 import { beside } from './upkeep';
 import { isOpen, isTrading, keeperOf, shopFor, shopOf, unkept } from './shops';
 import { PLENTY, lacking, materials, nextPiece, wantsPiece } from './furnish';
@@ -49,7 +50,7 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!;
-  for (const habit of [heal, feed, rest, letGo, takeOn, equip, collect, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, keepStall, work, prepare, layRoad, helpTown, askWork, oddJob, errand, sideline, stay, shelter, listen, evening, watch, music, visit, shore, improve, garden, mind, linger, stroll]) {
+  for (const habit of [heal, feed, rest, letGo, takeOn, equip, collect, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, keepStall, work, prepare, layRoad, helpTown, askWork, oddJob, errand, sideline, stay, shelter, listen, playAlong, evening, watch, music, skittles, visit, shore, improve, garden, mind, linger, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
   }
@@ -808,6 +809,8 @@ function dryInCall(s: WorldState, ch: Character): Action[] | null {
   return dry && others.every(o => distance(at, tile(o.pos)) <= IN_CALL) ? dry : null;
 }
 const music = (s: WorldState, ch: Character): Action[] | null => tune(s, ch, item => spareOf(s, ch, item));
+/** Not every time they have a moment, and not while customers may come. */
+const skittles = (s: WorldState, ch: Character): Action[] | null => (!s.games || mind(s, ch) || int(s.rng, 1, 6) > 1 ? null : bowl(s, ch, item => spareOf(s, ch, item)));
 /** With time to spare on a dry day they see to the garden, if there is something to do in it. */
 function garden(s: WorldState, ch: Character): Action[] | null {
   const h = hourOf(s.tick); if (!s.ownGardens || isWet(s) || h < 6 || h >= DUSK || ch.homeId === null || (ch.illUntil ?? ch.hurtUntil) !== undefined) return null;
@@ -824,7 +827,7 @@ function watch(s: WorldState, ch: Character): Action[] | null {
 function visit(s: WorldState, ch: Character): Action[] | null {
   const word = isNewLand(s) && !isWet(s) ? greet(s, ch) : null; if (word) return [word, pause(s)];
   if (int(s.rng, 0, s.lingers ? SELDOM : 2) > 0) return null;
-  const people = Object.values(s.characters), near = people.filter(c => c.id !== ch.id && c.status === 'awake' && !c.lodged && !isTune(c.current?.action) && distance(ch.pos, tile(c.pos)) <= NEIGHBOURLY);
+  const people = Object.values(s.characters), near = people.filter(c => c.id !== ch.id && c.status === 'awake' && !c.lodged && !isTune(c.current?.action) && !isGame(c.current?.action) && distance(ch.pos, tile(c.pos)) <= NEIGHBOURLY);
   if (near.length === 0) return null;
   // Rather somebody they like, if one is about.
   const dear = s.lingers ? near.filter(c => likes(ch, c.id)) : [], { x, y } = pick(s.rng, dear.length > 0 ? dear : near).pos, beside = [{ x: x - 1, y }, { x: x + 1, y }, { x, y: y + 1 }].filter(p => isWalkable(s, p) && !inField(s, p) && !atInn(s, p) && !isTucked(s, p) && !people.some(c => c.pos.x === p.x && c.pos.y === p.y));
@@ -843,10 +846,16 @@ function isTucked(s: WorldState, p: Pos): boolean {
 }
 /** How seldom somebody at rest gets up only to be somewhere else. */
 const SELDOM = 12;
+/** By day, while they are well, and as long as something of theirs is for sale there. */
+const worthMinding = (s: WorldState, ch: Character, shop: Id): boolean => isTrading(s) && (ch.illUntil ?? ch.hurtUntil) === undefined && Object.values(s.offers).some(o => o.by === ch.id && o.side === 'sell' && o.shop === shop);
+/** Whoever minds their own shop by habit, or is on the way there, turns to something else as soon as that is no more so. */
+export function leaveShop(s: WorldState, ch: Character): void {
+  const a = ch.current?.action; if (!s.attends || ch.driver !== 'routine' || a?.type !== 'wait' || !a.shopId || own(s.buildings, a.shopId)?.ownerId !== ch.id || worthMinding(s, ch, a.shopId)) return;
+  ch.current = null; ch.plan = [];
+}
 /** Nothing to do, and goods in a shop of their own: they are there to sell them. */
 function mind(s: WorldState, ch: Character): Action[] | null {
-  if (!s.minds || !isTrading(s) || (ch.illUntil ?? ch.hurtUntil) !== undefined) return null;
-  const b = shopFor(s, ch); if (!b || b.ownerId !== ch.id || keeperOf(s, b) || !Object.values(s.offers).some(o => o.by === ch.id && o.side === 'sell' && o.shop === b.id)) return null;
+  const b = s.minds ? shopFor(s, ch) : undefined; if (!b || b.ownerId !== ch.id || !worthMinding(s, ch, b.id) || keeperOf(s, b)) return null;
   const a: Action = { type: 'wait', ticks: SHIFT, shopId: b.id }; return willing(s, ch, a) ? [a] : null;
 }
 /** Nothing to do, and nowhere they would rather be: they stay where they are a while longer. */

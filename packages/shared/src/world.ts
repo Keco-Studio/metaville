@@ -38,6 +38,8 @@ export type Character = {
   idle?: true;
   /** They have a flute, good for this many tunes. */
   flute?: number;
+  /** They have a set of skittles, good for this many games. */
+  skittles?: number;
   /** Steps of building they did with their own hands. */
   built?: number;
   relationships: Record<Id, number>;
@@ -166,6 +168,10 @@ export type WorldState = {
   lingers?: true;
   /** Whoever has goods in a shop of their own minds it when they have nothing else to do, and nobody cuts more grain than they can sell. */
   minds?: true;
+  /** People carve skittles and play with them by day, and others come to play along. */
+  games?: true;
+  /** Whoever minds their own shop leaves it once there is no more reason to: they are hurt or ill, all is sold, or it is closing time. */
+  attends?: true;
   /** People carve flutes and play them of an evening, and others come to listen. */
   music?: true;
   characters: Record<Id, Character>;

@@ -245,7 +245,7 @@ function layout(): void {
 }
 // The picture always fills its space, whatever changes that space: the panel, the window or the phone turning.
 // The first word of it may come before the scene has started.
-new ResizeObserver(([e]) => { if (e && e.contentRect.width > 0 && e.contentRect.height > 0) (scene.started ? scene.fit.bind(scene) : game.scale.resize.bind(game.scale))(e.contentRect.width, e.contentRect.height); }).observe($('stage'));
+new ResizeObserver(([e]) => { if (e && e.contentRect.width > 0 && e.contentRect.height > 0) (scene.started ? scene.fit.bind(scene) : game.scale.resize.bind(game.scale))(Math.ceil(e.contentRect.width), Math.ceil(e.contentRect.height)); }).observe($('stage'));
 
 $('view').onclick = () => {
   page.view = page.view === 'town' ? 'close' : 'town';

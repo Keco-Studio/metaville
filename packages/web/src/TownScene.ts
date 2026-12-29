@@ -12,6 +12,7 @@ import { besideTrees, placeByTree, type ByTree, keepPlaces, spread, stackNames }
 import { busyWith, eaten, sitsDown, CHIN, FOOT, LOW, SEAT, toward, turned, type Pose, type Tool } from './art/people';
 import { stocked, workpiece, type Room } from './art/rooms';
 import { PASS_MS, along, type Passing } from './exchange';
+import { throwAt } from './art/games';
 import { hash, seedOf } from './art/pixels';
 import { decorate } from './decor';
 import { hoursOf, lightAt, unlit } from './light';
@@ -32,7 +33,7 @@ type Mover = { /** A blow given or taken: since when, how far off the other is, 
   /** Whom they look at while they talk. */
   gaze?: { id: Id; until: number };
   /** What they are at with somebody, the sign over their head for it, and which one is up now. */
-  sign?: { kind: 'talk'; with: Id; until: number } | { kind: 'trade'; until: number }; bubble?: Image; shown?: Sign;
+  sign?: { kind: 'talk'; with: Id; until: number } | { kind: 'trade'; until: number }; bubble?: Image; shown?: Sign; pins?: Image; ball?: Image;
   /** Where they were drawn last, and where they step from when they go in or out. */
   drawn?: [number, number]; from2?: { x: number; y: number; at: number }; in?: string | undefined; /** They sit on the ground. */ sat?: boolean };
 /** A building with its roof off. `of` is the picture it stands in for. */
@@ -53,6 +54,8 @@ const BY_FIRE = 27;
 
 /** How far before them lies the wood they work. */
 const BY_WOOD = 25;
+/** As many tiles as the sim keeps clear for it. */
+const LANE = 3;
 const DRAG = 6;
 /** How long someone standing about looks the same way. */
 const TURN_MS = 9000;
@@ -453,7 +456,7 @@ export class TownScene extends Phaser.Scene {
   remove(id: Id): void {
     const m = this.movers.get(id);
     if (!m) return;
-    m.sprite.destroy(); m.shade.destroy(); m.label?.destroy(); m.feather?.destroy(); m.bubble?.destroy(); m.food?.destroy(); m.piece?.destroy();
+    m.sprite.destroy(); m.shade.destroy(); m.label?.destroy(); m.feather?.destroy(); m.bubble?.destroy(); m.food?.destroy(); m.piece?.destroy(); m.pins?.destroy(); m.ball?.destroy();
     this.movers.delete(id);
   }
 
@@ -520,10 +523,13 @@ export class TownScene extends Phaser.Scene {
     if (k >= 1) { this.glide = null; if (this.dragged && this.eye) cam.centerOn(Math.round(this.eye.x), Math.round(this.eye.y)); }
   }
   get started(): boolean { return !!this.pics; }
+  /** The room there is for the picture. Working it out from the picture itself would let it grow by a dot each time. */
+  private frame: { width: number; height: number } | undefined;
   /** Fills this much of the page with the picture. */
-  fit(width = this.scale.width / this.density, height = this.scale.height / this.density): void {
+  fit(width = this.frame?.width ?? this.scale.width / this.density, height = this.frame?.height ?? this.scale.height / this.density): void {
+    this.frame = { width, height };
     this.density = this.close || !this.world ? 1 : densityFor(this.houses(this.world), width, height, devicePixelRatio);
-    this.scale.setZoom(1 / this.density); this.scale.resize(width * this.density, height * this.density);
+    this.scale.setZoom(1 / this.density); this.scale.resize(Math.ceil(width * this.density), Math.ceil(height * this.density));
     // Phaser leaves the size it gave the canvas for the finer picture.
     if (this.density === 1 && this.game.canvas.style.width) { this.game.canvas.style.width = this.game.canvas.style.height = ''; this.scale.refresh(); }
   }
@@ -795,7 +801,7 @@ export class TownScene extends Phaser.Scene {
     const turn = doing === 'rest' && v.status === 'awake' ? Math.floor((now + m.seed % TURN_MS) / TURN_MS) : 0, to = m.gaze && now < m.gaze.until ? this.movers.get(m.gaze.id) : undefined;
     const seat = room && v.status === 'awake' && (pose.kind === 'still' || pose.kind === 'blink') ? m.sprite.getData('sit') as boolean | null : null;
     const low = !m.inside && doing === 'rest' && sitsDown(v, now - m.start - m.ms, this.weather, m.sat); m.sat = low;
-    const { view, flip } = low ? { view: 'front' as const, flip: hash(m.to.x, m.to.y, m.seed % 9973) < 0.5 } : typeof seat === 'boolean' ? { view: 'front' as const, flip: seat } : room ? { view: 'side' as const, flip: m.sprite.getData('left') as boolean } : to && doing === 'rest' && v.status === 'awake' && (to.at.x !== m.at.x || to.at.y !== m.at.y) ? toward((to.at.x - m.at.x) * TW, (to.at.y - m.at.y) * TH) : turned(v.facing, doing, hash(m.to.x * 2 + m.seed % 9973, m.to.y * 2, turn)), abed = !!room?.room.bed && v.status === 'asleep';
+    const { view, flip } = low ? { view: 'front' as const, flip: hash(m.to.x, m.to.y, m.seed % 9973) < 0.5 } : typeof seat === 'boolean' ? { view: 'front' as const, flip: seat } : room ? { view: 'side' as const, flip: m.sprite.getData('left') as boolean } : v.bowls && doing === 'rest' ? { view: 'side' as const, flip: false } : to && doing === 'rest' && v.status === 'awake' && (to.at.x !== m.at.x || to.at.y !== m.at.y) ? toward((to.at.x - m.at.x) * TW, (to.at.y - m.at.y) * TH) : turned(v.facing, doing, hash(m.to.x * 2 + m.seed % 9973, m.to.y * 2, turn)), abed = !!room?.room.bed && v.status === 'asleep';
     m.sprite.setTexture(this.pics.person(v, abed ? 'down' : view, abed ? { kind: 'bed' } : low ? { kind: pose.kind as 'still' | 'blink', sit: 'ground' } : typeof seat === 'boolean' ? { kind: pose.kind as 'still' | 'blink', sit: true } : pose)).setFlipX(flip && !abed)
       .setAlpha(v.status === 'awake' ? 1 : 0.9);
     // At home they are out of sight. Out of doors they lie on the ground.
@@ -835,6 +841,11 @@ export class TownScene extends Phaser.Scene {
       m.food ??= this.add.image(0, 0, this.pics.bite('flute')); const sway = calm.matches ? 0 : Math.round(Math.sin(now / 420) * 1.5);
       m.sprite.setTexture(this.pics.person(v, 'down', { kind: 'eat', up: true })).setFlipX(false); m.food.setTexture(this.pics.bite('flute')).setPosition(m.sprite.x + 5, m.sprite.y - 32 + sway).setDepth(m.sprite.depth + (room ? 1e-6 : 0.01)); if (room) m.food.setTint(m.sprite.getData('light') as number); else this.shine(m.food);
     } else if (m.food) { m.food.destroy(); delete m.food; }
+    if (v.bowls && k >= 1 && !room) {
+      const t = calm.matches ? { ball: 0, down: 0 } : throwAt(now + m.seed % 6000), end = m.sprite.x + LANE * TW;
+      m.pins ??= this.add.image(0, 0, this.pics.pins(0)).setOrigin(0.5, 1); m.pins.setTexture(this.pics.pins(t.down)).setPosition(end, m.sprite.y + 4).setDepth(m.sprite.depth - 0.001); this.shine(m.pins);
+      m.ball ??= this.add.image(0, 0, this.pics.bowl()).setOrigin(0.5, 1); m.ball.setVisible(t.ball !== null).setPosition(m.sprite.x + 16 + (t.ball ?? 0) * (end - m.sprite.x - 28), m.sprite.y + 2).setAngle(t.ball ? t.ball * 720 : 0).setDepth(m.sprite.depth + 0.001); this.shine(m.ball);
+    } else if (m.pins) { m.pins.destroy(); m.ball?.destroy(); delete m.pins; delete m.ball; }
     if (v.driver === 'human') {
       m.feather ??= this.add.image(0, 0, this.pics.feather()).setDepth(DEPTH.label + 1);
       m.feather.setPosition(lx, ly - 72 - (m.lift ?? 0) - 31 / zoom).setScale(1.5 / zoom).setVisible(true);

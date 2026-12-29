@@ -43,3 +43,4 @@ export { gainFrom } from './foresee';
 export { holdStill, isOpen, keeperOf, keeps, shareOf, shopFor, shopFronts, shopOf, unkept } from './shops';
 export { gardenOf, gardenRect, gardenRefusal, gardenWork } from './garden';
 export { fluteRefusal, isTune, playing } from './music';
+export { bowling, isGame, mates, skittlesRefusal } from './skittles';
