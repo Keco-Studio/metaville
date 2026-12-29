@@ -595,6 +595,7 @@ export class TownScene extends Phaser.Scene {
     this.felling = besideTrees(this.felling, [...this.movers].flatMap(([id, m]) => (m.view?.felling && !m.inside ? [{ id, ...m.view.felling }] : [])));
     for (const [id, m] of this.movers) { const want = places.get(id) ?? 0, a = m.aside ?? want; m.aside = Math.abs(want - a) < 0.5 ? want : a + (want - a) * ease; this.drawMover(m, now, zoom); }
     const pieces = [...this.movers].filter(([, m]) => m.piece).map(([id]) => id).join(' '); if (pieces !== document.body.dataset.pieces) document.body.dataset.pieces = pieces;
+    const chips = [...this.movers].filter(([, m]) => m.chips?.some(c => c.visible)).map(([id]) => id).join(' '); if (chips !== document.body.dataset.chips) document.body.dataset.chips = chips;
     const beside = [...this.movers].filter(([, m]) => m.in === 'tree').map(([id]) => id).join(' '); if (beside !== document.body.dataset.beside) document.body.dataset.beside = beside;
     const sides = [...this.felling].map(([id, p]) => `${id}:${p.side}:${p.n}`).sort().join(' '); if (sides !== document.body.dataset.sides) document.body.dataset.sides = sides;
     const cooking = [...this.movers].filter(([, m]) => m.in === 'fire').map(([id]) => id).join(' '); if (cooking !== document.body.dataset.cooking) document.body.dataset.cooking = cooking;
@@ -879,7 +880,7 @@ export class TownScene extends Phaser.Scene {
     const ground = busyWith(v.doing); if (ground) return { kind: 'work', tool: ground, frame: Math.floor(t / (ground === 'pick' ? 210 : 320)) % 4 };
     if (verb === 'hunting') return { kind: 'work', tool: 'spear', frame: Math.floor(t / 230) % 4 };
     if (['gathering', 'making', 'repairing', 'building', 'working', 'laying'].includes(verb)) {
-      const tool = verb === 'gathering' || verb === 'making' ? TOOLS[what] ?? 'hands' : 'hammer';
+      const tool = v.bare ? 'hands' : verb === 'gathering' || verb === 'making' ? TOOLS[what] ?? 'hands' : 'hammer';
       return { kind: 'work', tool, frame: Math.floor(t / (tool === 'rod' ? 900 : STROKE)) % 4 };
     }
     return { kind: t % 3600 < 130 ? 'blink' : 'still' };

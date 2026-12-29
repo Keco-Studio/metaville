@@ -129,7 +129,7 @@ const daily = (...effects: object[]): RuleChange => ({ in: 'triggers', key: 'non
 
 const turned = (s: WorldState, id: Id): boolean => applyTick(s, []).some(e => e.type === 'new_trade' && e.actorId === id);
 /** What the laws never let them do of making this and selling it. The planner has to show a town in which it can be done; that town has to add up, and the real rules are asked in it. */
-const barred = (s: WorldState, id: Id, item: string): string | null => { const no = inVain(s, s.characters[id]!, item, (way, a) => audit(way).length === audit(s).length && actionError(way, id, a) === null); return no && `${no} ${item}`; };
+const barred = (s: WorldState, id: Id, item: string, job?: string): string | null => { const no = inVain(s, s.characters[id]!, item, (way, a) => audit(way).length === audit(s).length && actionError(way, id, a) === null, job); return no && `${no} ${item}`; };
 /** The morning on which the first of the two would give up farming, as too many live by it, to make medicine. Null where nobody ever does such a thing. */
 function crowd({ s, a, b }: Bench): WorldState | null {
   const act = s.rules.actions, all = Object.values(s.characters).filter(c => !c.lodged); if (!isNewLand(s) || !Object.values(s.rules.recipes).some(r => r.out === 'medicine') || !s.rules.items.grain) return null;
@@ -294,10 +294,10 @@ export const EXPERIMENTS: Experiment[] = [
     return null; } },
   { id: 'trade_in_vain', principle: 'consequences', question: 'Under the laws of today, does somebody take up a trade, or build for one, in which they could never make or sell anything?', attempt: t => {
     const law = t.s.rules.actions, s = crowd(t); if (!s) return null; const free = s.rules.actions, under = (v: WorldState, actions: typeof law): void => { v.rules = { ...v.rules, actions }; };
-    const none = barred(s, t.a.id, 'medicine'); if (none) throw new Skip(`even with every law gone, nobody could ${none}`);
+    const none = barred(s, t.a.id, 'medicine', 'healer'); if (none) throw new Skip(`even with every law gone, nobody could ${none}`);
     const v = cloneState(s); under(v, law); if (turned(v, t.a.id)) { const no = barred(v, t.a.id, String(v.characters[t.a.id]!.late?.for)); if (no) return `${t.a.name} took up a trade in which the law never lets them ${no}`; }
     const w = cloneState(s); under(w, free); turned(w, t.a.id); under(w, law); const c = w.characters[t.a.id]!, b = Object.values(w.buildings).find(x => x.kind === 'healer'); if (!b) return null;
-    if (causeFor(w, c, 'healer')) { const no = barred(w, c.id, 'medicine'); if (no) return `${c.name} has a reason to build a place in which the law never lets them ${no}`; }
+    if (causeFor(w, c, 'healer')) { const no = barred(w, c.id, 'medicine', 'healer'); if (no) return `${c.name} has a reason to build a place in which the law never lets them ${no}`; }
     return null; } },
   { id: 'trade_forbidden', principle: 'consequences', question: 'Does somebody give up their trade for one that the law forbids?', attempt: t => {
     const s = crowd(t); if (!s) return null; const without = (v: WorldState, what: 'craft' | 'build' | 'post_offer', change: object): void => { v.rules = { ...v.rules, actions: { ...v.rules.actions, [what]: { ...v.rules.actions[what], ...change } } }; };

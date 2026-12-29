@@ -26,3 +26,9 @@ export const OWN_FOOD = 3;
 export const reserve = (s: WorldState, job: string, item: string): number => ((own(s.rules.items, item)?.feeds ?? 0) > 0 ? OWN_FOOD : (own(JOBS, job)?.craft ?? []).some(r => own(own(s.rules.recipes, r)?.in ?? {}, item)) ? 2 : 0);
 /** The least and the most of something that anybody puts up for sale at once, whatever they live by. */
 export const loads = (s: WorldState, item: string): [least: number, most: number] => (own(SLOW, item) ? [1, enough(s, item) * 2] : [SPARE_TO_SELL + 1, ENOUGH_STOCK]);
+/** With fewer coins than this somebody has next to nothing, and it is worth a walk to the market with only a few of what they made. */
+export const BROKE = 20, FEW = 2;
+/** The least and the most that this person would put up at once, as one who lives by this trade. */
+export function lots(s: WorldState, ch: Character, item: string, job = ch.job): [least: number, most: number] {
+  const [least, most] = loads(s, item); return [s.trueCounts && s.smallLots && ch.coins < BROKE && (own(JOBS, job)?.craft ?? []).some(r => own(s.rules.recipes, r)?.out === item) ? Math.min(least, FEW) : least, most];
+}

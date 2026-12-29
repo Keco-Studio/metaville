@@ -180,6 +180,8 @@ export type WorldState = {
   lanes?: true;
   /** Whoever has next to no coins sells the little they have made, and does not wait for a full load. */
   smallLots?: true;
+  /** Whether a trade is open to somebody is asked with the small lots too, and work at a vein counts for what is really broken out of it. */
+  trueCounts?: true;
   /** One meal is bought for now, and more for later for a third of what they have at most. */
   forLater?: true;
   /** What a game of skittles comes to is settled before anybody's turn in its last tick, and nobody plays from a bed or a field. */

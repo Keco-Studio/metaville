@@ -40,8 +40,8 @@ const roomy = (s: WorldState, at: Pos): boolean => {
 };
 /** Those who play along in the games that end in this tick, looked up before anybody's turn. */
 const ending = new WeakMap<WorldState, { tick: number; mates: Map<Character, Character[]> }>();
-/** Whether their game ends in this tick with the lane clear as it began: a step onto it now changes nothing. */
-const settled = (s: WorldState, ch: Character): boolean => { const e = s.fairGames && ending.get(s); return !!e && e.tick === s.tick && e.mates.has(ch); };
+/** Whether the game they are at ends in this tick with the lane clear as it began: a step onto it now changes nothing. It holds for that game and not for the next. */
+const settled = (s: WorldState, ch: Character): boolean => { const e = s.fairGames && ending.get(s); return !!e && e.tick === s.tick && e.mates.has(ch) && ch.current?.phase === 'doing' && isGame(ch.current.action); };
 /** Where nobody stands to play along: a garden bed or a field. */
 const sown = (s: WorldState, p: Pos): boolean => !!s.fairGames && (inField(s, p) || inBed(s, p));
 export function skittlesRefusal(s: WorldState, ch: Character): ActionError | null {
@@ -82,6 +82,7 @@ export function keepLanes(s: WorldState): Character[] {
 export function finishGame(s: WorldState, ch: Character): 'carved' | 'played' | 'split' {
   if (!ch.skittles) { destroyItem(s, holderOf(ch), 'wood', 1); ch.skittles = SET; return 'carved'; }
   const last = ending.get(s); for (const o of (last?.tick === s.tick ? last.mates.get(ch) : undefined) ?? mates(s, ch)) for (const [a, b] of [[ch, o], [o, ch]] as const) if ((a.relationships[b.id] ?? 0) < PLAYMATES) relate(a.relationships, b.id, 1);
+  last?.mates.delete(ch);
   if (--ch.skittles > 0) return 'played';
   delete ch.skittles; return 'split';
 }

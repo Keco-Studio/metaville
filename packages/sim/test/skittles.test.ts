@@ -75,3 +75,8 @@ test('nobody plays along from a garden bed: whoever is on one steps off it, and 
   const u = lane(); bed(u); u.b.pos = { x: 38, y: 41 }; u.b.current = null; u.b.driver = 'routine'; const p = routinePlan(u.s, u.b.id); expect(p[0]).toMatchObject({ type: 'move' }); const to = (p[0] as { to: { x: number; y: number } }).to; expect(to.x >= 37 && to.x < 40 && to.y >= 41 && to.y < 43).toBe(false);
   delete u.s.fairGames; expect(routinePlan(u.s, u.b.id)[0]).toMatchObject({ type: 'wait' }); bringUpToDate(u.s); expect(u.s.fairGames).toBe(true);
 });
+test('once a game is over, the next one is offered only if the lane is free, as it is after a restart', () => {
+  let seen = 0; for (let k = 1; k <= 20; k++) { const u = lane(); u.c.pos = { x: 42, y: 41 }; u.c.driver = 'human'; u.b.current = null; u.b.pos = { x: 5, y: 5 }; u.to(k); applyTick(u.s, [{ kind: 'plan', characterId: u.c.id, actions: [{ type: 'move', to: { x: 42, y: 40 } }] }]);
+    while (u.a.current) u.run(1); if (u.a.skittles !== 4 || u.c.pos.y !== 40) continue; seen++; const again = deserialize(serialize(u.s)); expect(actionError(u.s, u.a.id, game), String(k)).toBe(actionError(again, u.a.id, game)); expect(actionError(u.s, u.a.id, game)).toBe('bad_target'); }
+  expect(seen).toBeGreaterThan(0);
+});

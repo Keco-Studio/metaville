@@ -1,5 +1,5 @@
 import { applyTick, audit, countItem, createItem, createWorld, routinePlan } from '../src/index';
-import type { Character, WorldState } from '@metaville/shared';
+import type { Action, Character, WorldState } from '@metaville/shared';
 import { expect, test } from 'vitest';
 import { atStall } from './helpers';
 
@@ -131,4 +131,13 @@ test('whoever owes the builder buys one meal and not three', () => {
   const buys = (coins: number, site: boolean): number => { const t = board('', 0, 0), b = Object.values(t.s.buildings)[0]!, cost = t.s.rules.buildings.healer!.cost; t.rich.items = []; t.purse(t.rich, coins); t.rich.needs = { fed: 40, energy: 100, health: 100 }; for (const id in t.s.nodes) delete t.s.nodes[id]; if (site) t.s.buildings.b901 = { ...b, id: 'b901', kind: 'healer', ownerId: t.rich.id, pos: { x: 60, y: 60 }, site: { step: 0, has: { ...cost } } as never };
     t.s.offers.o905 = { id: 'o905', by: t.c.id, side: 'sell', item: 'fish', qty: 6, unitPrice: 4, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(t.s, { kind: 'offer', id: 'o905' }, 'fish', 6); atStall(t.s, t.s.offers.o905!.by); t.rich.driver = 'routine'; const a = t.first(t.rich); return a.type === 'take_offer' ? a.qty : 0; };
   expect(buys(40, false)).toBe(3); expect(buys(40, true)).toBe(1); expect(buys(8, true)).toBe(1); expect(buys(110, true)).toBe(3);
+});
+test('stone broken out of a vein counts for an order of stone and not for one of ore', () => {
+  const goes = (item: 'stone' | 'ore', other: 'stone' | 'ore' | null, queued: boolean, flag = true): boolean => {
+    const t = board(item, 2, 5), o = t.of('farmer'); for (const n of Object.values(t.s.nodes)) if (n.kind === 'rock' || n.kind === 'ore_vein') n.amount = 0; t.s.nodes.v9 = { id: 'v9', kind: 'ore_vein', pos: { x: 46, y: 47 }, amount: 20, ownerId: null }; if (!flag) delete t.s.trueCounts;
+    const dig: Action = { type: 'gather', targetId: 'v9', ...(other === 'stone' ? { stone: true as const } : {}) }; if (other) { o.plan = queued ? [dig, dig] : [dig]; if (!queued) o.current = { action: dig, path: [], phase: 'doing', ticksLeft: 900, repaths: 0 }; }
+    t.c.job = 'hunter'; return routinePlan(t.s, t.c.id).some(a => a.type === 'gather' && a.targetId === 'v9' && !!a.stone === (item === 'stone'));
+  };
+  for (const item of ['stone', 'ore'] as const) for (const queued of [true, false]) { expect(goes(item, null, queued)).toBe(true); expect(goes(item, item, queued), `${item} ${queued}`).toBe(false); expect(goes(item, item === 'ore' ? 'stone' : 'ore', queued), `other than ${item} ${queued}`).toBe(true); }
+  expect(goes('ore', 'stone', true, false)).toBe(false);
 });

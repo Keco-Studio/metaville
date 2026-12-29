@@ -1,4 +1,4 @@
-import { applyTick, bringUpToDate, createItem, createWorld, distance, footprint, workOn } from '@metaville/sim';
+import { applyTick, bringUpToDate, countItem, createItem, createWorld, destroyItem, distance, footprint, workOn } from '@metaville/sim';
 import { expect, test } from 'vitest';
 import type { Action, Character } from '@metaville/shared';
 import { characterView, doing, placesOf } from '../src/view';
@@ -74,6 +74,8 @@ test('whoever makes a loaf elsewhere when a hut becomes theirs is not shown at i
 test('whoever works at a rock or a vein stands beside it, from wherever they came, so that the rock is seen', () => {
   const s = createWorld(1, 11), c = Object.values(s.characters)[0]!; s.nodes.v1 = { id: 'v1', kind: 'ore_vein', pos: { x: 20, y: 20 }, amount: 5, ownerId: null }; const from = (dx: number, dy: number) => { c.pos = { x: 20 + dx, y: 20 + dy }; c.current = { action: { type: 'gather', targetId: 'v1', stone: true }, path: [], phase: 'doing', ticksLeft: 9, repaths: 0 }; return characterView(s, c); };
   expect(from(0, 1).felling).toEqual({ tree: 'v1', rock: true }); expect(from(-1, 0).felling).toEqual({ tree: 'v1', rock: true, side: 'left' }); expect(from(1, 0).felling).toEqual({ tree: 'v1', rock: true, side: 'right' }); expect(from(0, 1).doing).toBe('gathering stone');
+  // Without a tool it is done with bare hands, and is shown so.
+  const me = { kind: 'character' as const, id: c.id }; destroyItem(s, me, 'tool', countItem(s, me, 'tool')); expect(from(0, 1).bare).toBe(true); createItem(s, me, 'tool', 1); expect(from(0, 1).bare).toBeUndefined();
   s.nodes.v1!.amount = 0; expect(from(0, 1).felling).toBeUndefined();
 });
 test('only those who really play along are said to, a game alone is a game too, and one that waits for the lane says so and throws nothing', () => {

@@ -26,7 +26,7 @@ import { coinsAfter, gainAt, gainFrom } from './foresee';
 import { FUEL, lacksFuel } from './hearth';
 import { gardenRefusal } from './garden';
 import { HANDY, mendsWith, needsRemedy, toWatch } from './trades';
-import { A_PILE, ENOUGH_STOCK, FIRST_PRICE, JOBS, OWN_FOOD, SLOW, SPARE_TO_SELL, askingPrice, enough, reserve, type Job } from './stock';
+import { BROKE, FEW, A_PILE, ENOUGH_STOCK, FIRST_PRICE, JOBS, OWN_FOOD, SLOW, SPARE_TO_SELL, askingPrice, enough, reserve, type Job } from './stock';
 export { A_PILE, FIRST_PRICE, JOBS, SLOW, askingPrice } from './stock';
 
 // Plain habits, used when no AI is driving. It looks after a character and does its job,
@@ -600,7 +600,6 @@ function work(s: WorldState, ch: Character): Action[] | null {
 }
 
 /** With fewer coins than this and nothing to do in their own trade, people fetch whatever the others are buying. */
-const BROKE = 20, /** Worth a walk to the market for them. */ FEW = 2;
 function oddJob(s: WorldState, ch: Character): Action[] | null {
   if (!isNewLand(s) || ch.coins >= BROKE || !has(s, 'market')) return null;
   const wanted = [...new Set(Object.values(s.rules.nodes).map(n => n.item))]
@@ -765,7 +764,7 @@ function errand(s: WorldState, ch: Character): Action[] | null {
     if (o.item === 'plank' ? o.unitPrice < BY_HAND_WORTH : !Object.values(s.rules.nodes).some(n => n.item === o.item)) continue;
     const from = o.item === 'plank' ? 'wood' : o.item; let wanted = stillWanted(s, ch, o);
     // Those who live by it are at their own work. The others may well be fetching it for this.
-    for (const id in s.characters) { const c = s.characters[id]!; if (c !== ch && !products(s, c).includes(from)) for (const a of [c.current?.action, ...c.plan]) if (a?.type === 'gather' && own(s.rules.nodes, own(s.nodes, a.targetId)?.kind)?.item === from || a?.type === 'craft' && own(s.rules.recipes, a.recipe)?.out === o.item) wanted--; }
+    for (const id in s.characters) { const c = s.characters[id]!; if (c !== ch && !products(s, c).includes(from)) for (const a of [c.current?.action, ...c.plan]) if (a?.type === 'gather' && (s.trueCounts ? yields(s, a) : own(s.rules.nodes, own(s.nodes, a.targetId)?.kind)?.item) === from || a?.type === 'craft' && own(s.rules.recipes, a.recipe)?.out === o.item) wanted--; }
     if (wanted <= 0) continue;
     const go = fetch(s, ch, [[o.item, wanted]], n => nearHouses(s, n.pos)); if (go && earns(s, ch, o, wanted) > go.reduce((n, a) => n + feeFor(s, ch.id, a), 0)) return go;
   }
