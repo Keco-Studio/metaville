@@ -25,11 +25,12 @@ const inTheWay = (at: Pos, c: Character): boolean => c.pos.y === at.y && c.pos.x
 const stopped = (s: WorldState, at: Pos): Character[] => Object.values(s.characters).filter(c => (s.lanes ? !c.lodged : c.status === 'awake') && c.current?.phase !== 'walking' && inTheWay(at, c));
 /** Whether a garden bed lies there. */
 const inBed = (s: WorldState, p: Pos): boolean => { for (const id in s.buildings) { const b = s.buildings[id]!; if (b.garden && distance(p, gardenRect(b.garden)) === 0 && gardenOf(s, b)) return true; } return false; };
-const open = (s: WorldState, at: Pos): boolean => {
+const clear = (s: WorldState, at: Pos): boolean => {
   const taken = new Set(Object.values(s.nodes).map(n => n.pos.y * s.width + n.pos.x));
   for (let i = 0; i <= LANE; i++) { const p = { x: at.x + i, y: at.y }, k = p.y * s.width + p.x; if (!isWalkable(s, p) || !['grass', 'tall_grass'].includes(s.terrain[k]!) || inField(s, p) || taken.has(k) || (s.lanes && inBed(s, p))) return false; }
-  return stopped(s, at).length === 0;
+  return true;
 };
+const open = (s: WorldState, at: Pos): boolean => clear(s, at) && stopped(s, at).length === 0;
 /** Room to be seen in as well: nothing built or growing right behind it, nor for two tiles in front. */
 const roomy = (s: WorldState, at: Pos): boolean => {
   if (!open(s, at)) return false; const over = (p: Pos): boolean => p.x >= at.x - 1 && p.x <= at.x + LANE + 1 && p.y >= at.y - 1 && p.y <= at.y + 2;
@@ -37,8 +38,14 @@ const roomy = (s: WorldState, at: Pos): boolean => {
   for (let y = at.y - 1; y <= at.y + 2; y++) for (let x = at.x - 1; x <= at.x + LANE + 1; x++) if (!isWalkable(s, { x, y })) return false;
   return true;
 };
+/** Those who play along in the games that end in this tick, looked up before anybody's turn. */
+const ending = new WeakMap<WorldState, { tick: number; mates: Map<Character, Character[]> }>();
+/** Whether their game ends in this tick with the lane clear as it began: a step onto it now changes nothing. */
+const settled = (s: WorldState, ch: Character): boolean => { const e = s.fairGames && ending.get(s); return !!e && e.tick === s.tick && e.mates.has(ch); };
+/** Where nobody stands to play along: a garden bed or a field. */
+const sown = (s: WorldState, p: Pos): boolean => !!s.fairGames && (inField(s, p) || inBed(s, p));
 export function skittlesRefusal(s: WorldState, ch: Character): ActionError | null {
-  return !s.games ? 'invalid' : !ch.skittles ? (countItem(s, holderOf(ch), 'wood') === 0 ? 'no_item' : null) : open(s, ch.pos) ? null : 'bad_target';
+  return !s.games ? 'invalid' : !ch.skittles ? (countItem(s, holderOf(ch), 'wood') === 0 ? 'no_item' : null) : (settled(s, ch) ? clear(s, ch.pos) : open(s, ch.pos)) ? null : 'bad_target';
 }
 /** Whoever is bowling within that many steps, the nearest first. */
 export function bowling(s: WorldState, at: Pos, within: number, but?: Character): Character | undefined {
@@ -47,10 +54,8 @@ export function bowling(s: WorldState, at: Pos, within: number, but?: Character)
   return best;
 }
 /** Those who play along: about them, and at rest. */
-export const mates = (s: WorldState, by: Character): Character[] => Object.values(s.characters).filter(c => c !== by && c.status === 'awake' && !c.lodged && c.current?.phase === 'doing' && c.current.action.type === 'wait' && !c.current.action.shopId && !c.current.action.flute && !isGame(c.current.action) && !inTheWay(by.pos, c) && distance(c.pos, tile(by.pos)) <= CLOSE)
+export const mates = (s: WorldState, by: Character): Character[] => Object.values(s.characters).filter(c => c !== by && c.status === 'awake' && !c.lodged && c.current?.phase === 'doing' && c.current.action.type === 'wait' && !c.current.action.shopId && !c.current.action.flute && !isGame(c.current.action) && !inTheWay(by.pos, c) && distance(c.pos, tile(by.pos)) <= CLOSE && !sown(s, c.pos))
   .sort((a, b) => distance(a.pos, tile(by.pos)) - distance(b.pos, tile(by.pos)));
-/** Those who play along in the games that end in this tick, looked up before anybody's rest is over. */
-const ending = new WeakMap<WorldState, { tick: number; mates: Map<Character, Character[]> }>();
 /** How long a game waits for the lane before it is given up. */
 const PATIENCE = 300;
 const atRest = (c: Character): boolean => c.status === 'awake' && c.driver !== 'human' && (c.current ? c.current.phase === 'doing' && c.current.action.type === 'wait' && !c.current.action.shopId && !c.current.action.flute && !isGame(c.current.action) : c.plan.length === 0 || c.plan[0]!.type === 'wait');
@@ -97,7 +102,7 @@ export function bowl(s: WorldState, ch: Character, spare: (item: string) => numb
 export function playAlong(s: WorldState, ch: Character): Action[] | null {
   if (!free(s, ch)) return null;
   const who = bowling(s, ch.pos, SEEN, ch), left = who?.current?.ticksLeft ?? 0; if (!who || left < 60) return null;
-  const people = Object.values(s.characters), { x, y } = who.pos, near = distance(ch.pos, tile(who.pos)) <= CLOSE, off = !inTheWay(who.pos, ch) && !people.some(c => c !== ch && c.status === 'awake' && c.pos.x === ch.pos.x && c.pos.y === ch.pos.y);
+  const people = Object.values(s.characters), { x, y } = who.pos, near = distance(ch.pos, tile(who.pos)) <= CLOSE, off = !inTheWay(who.pos, ch) && !sown(s, ch.pos) && !people.some(c => c !== ch && c.status === 'awake' && c.pos.x === ch.pos.x && c.pos.y === ch.pos.y);
   if (near && off) return [{ type: 'wait', ticks: Math.min(300, left) }];
   const bound = (c: Character, p: Pos): boolean => (c.pos.x === p.x && c.pos.y === p.y) || [c.current?.action, ...c.plan].some(a => a?.type === 'move' && a.to.x === p.x && a.to.y === p.y), all = PLACES.map(([dx, dy]) => ({ x: x + dx, y: y + dy }));
   if (all.filter(p => people.some(c => c !== ch && bound(c, p))).length >= PLAYERS) return null;

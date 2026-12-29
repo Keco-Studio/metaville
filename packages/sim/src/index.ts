@@ -8,7 +8,7 @@ export * from './path';
 export * from './snapshot';
 export * from './step';
 export * from './options';
-export { REPAIR, actionError, feeFor, pursesThere, interrupt, mostOf } from './actions';
+export { REPAIR, actionError, feeFor, pursesThere, interrupt, mostOf, yields } from './actions';
 export * from './market';
 export * from './changes';
 export * from './laws';

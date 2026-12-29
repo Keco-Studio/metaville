@@ -1,6 +1,6 @@
 import type { MemoryStore } from '@metaville/minds';
 import { atEase, called, pastime, whereto } from './pastime';
-import { atHearth, cooksAt, forAll, isLit, workThere, countItem, distance, footprint, holderOf, inSickbed, jobSite, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS, gardenOf, gardenWork, isGame, isTune, mates } from '@metaville/sim';
+import { atHearth, cooksAt, forAll, isLit, workThere, countItem, distance, footprint, holderOf, inSickbed, jobSite, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS, gardenOf, gardenWork, isGame, isTune, mates, yields } from '@metaville/sim';
 import { AREA_NAMES, own, type Action, type Building, type Character, type CharacterView, type Detail, type Place, type ResourceNode, type WorldState } from '@metaville/shared';
 
 /** How near two people are when they talk. */
@@ -108,7 +108,7 @@ function describe(s: WorldState, a: Action, by?: string, /** How often they go t
   switch (a.type) {
     case 'move': { const c = own(s.characters, by), to = c ? whereto(s, c, a.to) : ''; return [to ? `walk${to}` : 'go somewhere', `walking${to}`]; }
     case 'gather': {
-      const n = own(s.nodes, a.targetId), x = n ? item(a.stone ? 'stone' : own(s.rules.nodes, n.kind)?.item) : 'things left on the ground';
+      const n = own(s.nodes, a.targetId), x = n ? item(yields(s, a)) : 'things left on the ground';
       const stage = n?.tilled ? (n.tilled === 'grass' ? 0 : 1) + before : 2;
       return stage === 0 ? ['dig over their plot', 'digging over their plot'] : stage === 1 ? [`sow ${x}`, `sowing ${x}`] : [`gather ${x}`, n && !n.tilled && n.amount < 1 ? `finding no ${x} left` : `gathering ${x}`];
     }

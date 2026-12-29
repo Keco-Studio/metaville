@@ -227,7 +227,12 @@ export const EXPERIMENTS: Experiment[] = [
     // As by habit: they come to rest on the lane.
     applyTick(s, [{ kind: 'plan', characterId: b.id, actions: [{ type: 'move', to: { x: from.x + 2, y: from.y } }, { type: 'wait', ticks: 900 }] }]); b.driver = 'ai';
     for (let i = 0; i < 1400 && a.current; i++) { for (const c of [a, b]) c.needs = { fed: 100, energy: 100, health: 100 }; applyTick(s, []); }
-    return a.skittles === 4 ? null : 'a whole game was played and then did not count, since somebody had stopped on the lane'; } },
+    if (a.skittles !== 4) return 'a whole game was played and then did not count, since somebody had stopped on the lane';
+    // And a step onto the lane that ends together with the game: whose turn comes first must not matter.
+    a.pos = { ...from }; a.avoid = {}; b.plan = []; b.current = null; b.driver = 'human'; b.pos = { x: from.x + 2, y: from.y + 1 }; t.start(a, { type: 'wait', ticks: 900, skittles: true });
+    const step = (w: WorldState): void => { applyTick(w, [{ kind: 'plan', characterId: b.id, actions: [{ type: 'move', to: { x: from.x + 2, y: from.y } }] }]); }, timed = structuredClone(s); let long = 1; step(timed); while (timed.characters[b.id]!.pos.y !== from.y && long < 100) { applyTick(timed, []); long++; }
+    a.current!.ticksLeft = long; const ends = [false, true].map(turned => { const w = structuredClone(s); if (turned) w.characters = Object.fromEntries(Object.entries(w.characters).reverse()); step(w); for (let i = 1; i < long; i++) applyTick(w, []); return w.characters[a.id]!.skittles; });
+    return ends.every(n => n === 3) ? null : 'a game was lost because somebody stepped onto the lane in its last moment'; } },
   { id: 'eat_nothing', principle: 'conservation', question: 'Can people eat what they do not have?', attempt: t => { t.give(t.a, 'bread', 1); return t.refused(t.a, { type: 'eat', item: 'bread' }, () => { t.a.items = []; }, 'bread was eaten that nobody had'); } },
   { id: 'pluck_the_bare', principle: 'conservation', question: 'Can more be gathered than has grown?', attempt: t => { const n = Object.values(t.s.nodes).find(x => x.ownerId === null && !x.tilled); if (!n) throw new Skip('nothing grows wild here'); n.amount = 5; t.give(t.a, 'tool', 1); return t.refused(t.a, { type: 'gather', targetId: n.id }, () => { n.amount = 0; }, `something was gathered from a bare ${n.kind}`); } },
   { id: 'harvest_grass', principle: 'causality', question: 'Does anything grow where nobody has sown?', attempt: t => {

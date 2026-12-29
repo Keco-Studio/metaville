@@ -178,6 +178,10 @@ export type WorldState = {
   quarries?: true;
   /** Nobody comes to rest where the ball rolls, and a game waits while somebody is there. */
   lanes?: true;
+  /** Whoever has next to no coins sells the little they have made, and does not wait for a full load. */
+  smallLots?: true;
+  /** What a game of skittles comes to is settled before anybody's turn in its last tick, and nobody plays from a bed or a field. */
+  fairGames?: true;
   /** People carve flutes and play them of an evening, and others come to listen. */
   music?: true;
   characters: Record<Id, Character>;

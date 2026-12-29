@@ -134,3 +134,6 @@ test('the daily check sees when a sale leaves its owner poorer, however the law 
 test('a game that is lost because somebody stopped on the lane is found', () => {
   const s = createWorld(1, 11, 'wild'); run(s, 3000); delete s.lanes; expect(probe(s).findings.map(f => JSON.stringify(f)).join()).toContain('stand_on_the_lane');
 });
+test('a game that is lost to a step in its last moment is found', () => {
+  const s = createWorld(1, 11, 'wild'); run(s, 3000); const only = EXPERIMENTS.filter(e => e.id === 'stand_on_the_lane'); expect(probe(s, only).findings).toEqual([]); delete s.fairGames; expect(JSON.stringify(probe(s, only).findings)).toContain('in its last moment');
+});

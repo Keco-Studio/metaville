@@ -1,5 +1,5 @@
 import { own, type Action, type ActionError, type Building, type Character, type Id, type WorldState } from '@metaville/shared';
-import { byHand, countItem, distance, explainTo, gainFrom, holderOf, mayUse, tile, usable } from '@metaville/sim';
+import { byHand, countItem, distance, explainTo, gainFrom, holderOf, mayUse, tile, usable, yields } from '@metaville/sim';
 import { aKind, barred, enough, nowhereToHave, placeName, plenty } from './observe';
 import { Rehearsal } from './rehearse';
 
@@ -60,7 +60,7 @@ const onTheWay = (s: WorldState, me: Character, item: string, a: Action): number
   Object.values(s.offers).reduce((n, o) => n + (o.by === me.id && o.side !== 'sell' && o.item === item ? o.qty : 0), 0)
   + Object.values(s.proposals).reduce((n, p) => n + (p.kind === 'trade' && p.from === me.id && p.want.item === item && p.give.coins > 0 && !(a.type === 'trade' && 'want' in a && a.targetId === p.to) ? p.want.qty : 0), 0);
 /** What they would get by gathering. Digging and sowing bring nothing yet. */
-function gathered(s: WorldState, a: Action): string { const n = a.type === 'gather' ? own(s.nodes, a.targetId) : undefined; return n && !n.tilled ? own(s.rules.nodes, n.kind)?.item ?? '' : ''; }
+function gathered(s: WorldState, a: Action): string { const n = a.type === 'gather' ? own(s.nodes, a.targetId) : undefined; return a.type === 'gather' && n && !n.tilled ? yields(s, a) ?? '' : ''; }
 /** What they would pay coins for by this, or nothing. */
 function paidFor(s: WorldState, me: Character, a: Action): string {
   if (a.type === 'post_offer') return a.side === 'buy' ? a.item : '';

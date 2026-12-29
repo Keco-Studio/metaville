@@ -1,5 +1,5 @@
 import { MAX_PLAN, hourOf, isNight, own, type Action, type Building, type Character, type Id, type Offer, type Pos, type Proposal, type ResourceNode, type WorldState } from '@metaville/shared';
-import { VEIN, WALKING, actionError, beyond, earns, feeFor, mostLeaving, mostOf, purseAfter, paidFor, pursesThere } from './actions';
+import { VEIN, WALKING, actionError, beyond, earns, feeFor, mostLeaving, mostOf, purseAfter, paidFor, pursesThere, yields } from './actions';
 import { beastBy, fierceness, nearHouses } from './beasts';
 import { mayUse, num } from './expr';
 import { countItem } from './inventory';
@@ -220,6 +220,16 @@ function sell(s: WorldState, ch: Character): Action[] | null {
     const spare = holds(s, ch, item) - keep(s, ch, item) - (wanted.find(([i]) => i === item)?.[1] ?? 0);
     if (spare <= (own(SLOW, item) ? 0 : SPARE_TO_SELL) || listed(s, ch, item) > 0) continue;
     const qty = loadOf(s, ch, item, spare); if (qty > 0) return [{ type: 'post_offer', side: 'sell', item, qty, unitPrice: askingPrice(ch, item) }];
+  }
+  return s.smallLots && ch.coins < BROKE ? sellFew(s, ch, wanted) : null;
+}
+/** With next to no coins nobody can buy what a full load is made of: the dearest of what they have made goes to market now. They keep enough to eat, whatever it is. What only has to be gathered takes no coins, so there they go on until it is a load. */
+function sellFew(s: WorldState, ch: Character, wanted: [string, number][]): Action[] | null {
+  const feeds = (item: string): boolean => (own(s.rules.items, item)?.feeds ?? 0) > 0, food = [...new Set(ch.items.map(i => i.item))].reduce((n, i) => n + (feeds(i) ? holds(s, ch, i) : 0), 0);
+  for (const item of [...new Set((jobOf(ch).craft ?? []).flatMap(r => own(s.rules.recipes, r)?.out ?? []))].sort((a, b) => askingPrice(ch, b) - askingPrice(ch, a))) {
+    const has = holds(s, ch, item), kept = feeds(item) ? Math.max(0, OWN_FOOD - (food - has)) : keep(s, ch, item), spare = has - kept - (wanted.find(([i]) => i === item)?.[1] ?? 0);
+    if (spare < FEW || listed(s, ch, item) > 0) continue;
+    const lot = lotOf(s, ch, { type: 'post_offer', side: 'sell', item, qty: spare, unitPrice: askingPrice(ch, item) }, FEW); if (lot) return [lot];
   }
   return null;
 }
@@ -585,7 +595,7 @@ function work(s: WorldState, ch: Character): Action[] | null {
 }
 
 /** With fewer coins than this and nothing to do in their own trade, people fetch whatever the others are buying. */
-const BROKE = 20;
+const BROKE = 20, /** Worth a walk to the market for them. */ FEW = 2;
 function oddJob(s: WorldState, ch: Character): Action[] | null {
   if (!isNewLand(s) || ch.coins >= BROKE || !has(s, 'market')) return null;
   const wanted = [...new Set(Object.values(s.rules.nodes).map(n => n.item))]
@@ -652,7 +662,7 @@ function sideline(s: WorldState, ch: Character): Action[] | null {
   if (!isNewLand(s) || !has(s, 'market') || ch.coins >= MODEST || (ch.illUntil ?? ch.hurtUntil) !== undefined) return null;
   const dear = [...new Set(Object.values(s.rules.nodes).map(n => n.item))].flatMap(item => { const price = listed(s, ch, item) > 0 ? null : dearPrice(s, ch, item); return price === null ? [] : [{ item, price }]; }).sort((a, b) => b.price - a.price);
   for (const { item } of dear) {
-    let hands = 0; for (const id in s.characters) { const c = s.characters[id]!; if (c !== ch && !products(s, c).includes(item) && [c.current?.action, ...c.plan].some(a => a?.type === 'gather' && own(s.rules.nodes, own(s.nodes, a.targetId)?.kind)?.item === item)) hands++; }
+    let hands = 0; for (const id in s.characters) { const c = s.characters[id]!; if (c !== ch && !products(s, c).includes(item) && [c.current?.action, ...c.plan].some(a => a?.type === 'gather' && (s.smallLots ? yields(s, a) : own(s.rules.nodes, own(s.nodes, a.targetId)?.kind)?.item) === item)) hands++; }
     const n = hands < ENOUGH_HANDS ? open(s, ch, x => own(s.rules.nodes, x.kind)?.item === item && x.amount >= SPARED && !spokenFor(s, ch, x)) : undefined;
     const got = n ? gatherAt(n, 4) : hands < ENOUGH_HANDS ? quarry(s, ch, item, 4) : null; if (got) return got;
   }
@@ -911,9 +921,9 @@ export function keepOn(s: WorldState, id: Id, done: readonly Action[]): Action |
   for (const a of [...done].reverse()) {
     let next: Action | null = null;
     if (a.type === 'gather') {
-      const was = own(s.nodes, a.targetId); if (!was || was.tilled || full(own(s.rules.nodes, was.kind)?.item ?? '')) continue;
+      const was = own(s.nodes, a.targetId); if (!was || was.tilled || full(yields(s, a) ?? '')) continue;
       const near = (x: ResourceNode): boolean => distance(ch.pos, tile(x.pos)) <= reach, n = was.amount > 0 && near(was) ? was : open(s, ch, x => x.kind === was.kind && !x.tilled && near(x));
-      next = n ? can({ type: 'gather', targetId: n.id }) : null;
+      next = n ? can({ ...a, targetId: n.id }) : null;
     } else if (a.type === 'craft') { const r = own(s.rules.recipes, a.recipe); next = r && !full(r.out) && close(own(s.buildings, a.targetId)) ? can(a) : null; }
     else if (a.type === 'build' && (('siteId' in a && !a.inviteId && close(own(s.buildings, a.siteId))) || ('pave' in a && reach === NEAR_BY))) next = can(a);
     if (next) return next;

@@ -25,6 +25,7 @@ const section = (title: string, lines: (string | null | undefined | false)[]): s
 export function observe(s: WorldState, id: Id, recall: Recall): string {
   const me = s.characters[id]!, far = (p: Pos): number => distance(p, tile(me.pos));
   const near = <T extends { pos: Pos }>(xs: Record<Id, T>): T[] => Object.values(xs).sort((a, b) => far(a.pos) - far(b.pos));
+  const land = near(s.nodes), byKind = new Map<string, ResourceNode[]>(); for (const n of land) { const of = byKind.get(n.kind); if (of) of.push(n); else byKind.set(n.kind, [n]); }
   const have = (item: string): number => countItem(s, holderOf(me), item);
   const people = near(s.characters).filter(c => c.id !== id), here = people.filter(c => far(c.pos) <= SIGHT).slice(0, PEOPLE);
   const h = hourOf(s.tick);
@@ -86,10 +87,10 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
     building(s, me),
     market(s, me),
     section('Within reach', [
-      ...Object.keys(s.rules.nodes).flatMap(kind => safeFirst(s, near(s.nodes).filter(n => n.kind === kind && n.amount > 0 && !actionError(s, id, { type: 'gather', targetId: n.id }))).slice(0, EACH)
+      ...Object.keys(s.rules.nodes).flatMap(kind => safeFirst(s, (byKind.get(kind) ?? []).filter(n => n.amount > 0 && !actionError(s, id, { type: 'gather', targetId: n.id }))).slice(0, EACH)
         .map(n => ({ n, need: s.rules.nodes[kind]!.tool })).filter(x => !x.need || have(x.need) > 0)
         .map(({ n }) => `${n.kind} ${n.id}: ${n.amount} ${s.rules.nodes[kind]!.item}, ${far(n.pos)} tiles${beside(s, n.pos)}`)),
-      ...near(s.nodes).filter(n => !near(s.nodes).some(x => x.kind === 'rock' && x.amount > 0) && have('tool') > 0 && !actionError(s, id, { type: 'gather', targetId: n.id, stone: true })).slice(0, 1).map(n => `No rock near you has stone left. It can be broken out of the vein: {"type":"gather","targetId":"${n.id}","stone":true}`),
+      quarry(s, id, have('tool') > 0, byKind, far),
       ...near(s.piles).slice(0, PILES).map(p => `Left on the ground, ${p.id}: ${p.items.map(k => `${k.qty} ${k.item}`).slice(0, 5).join(', ')}, ${far(p.pos)} tiles`),
       ...near(s.creatures).filter(a => a.ownerId === null && !fierceness(s, a) && !Object.values(s.creatures).some(x => x.ownerId === id) && have(own(s.rules.species, a.species)?.eats ?? '') > 0).slice(0, CREATURES).map(a => `Wild ${a.species} ${a.id}, ${far(a.pos)} tiles`),
       ...near(s.creatures).filter(a => a.ownerId === null && fierceness(s, a) > 0 && (me.job === 'hunter' || far(a.pos) <= CLOSE)).slice(0, EACH).map(a => `Beast: ${a.species} ${a.id}, ${far(a.pos)} tiles${far(a.pos) <= CLOSE ? ', dangerously close' : ''}`),
@@ -106,6 +107,12 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
 
 /** Isolde was wounded seven times in a day: always told of the nearest ore, and never that a beast lay beside it. */
 const safeFirst = (s: WorldState, nodes: ResourceNode[]): ResourceNode[] => [...nodes.filter(n => !beastBy(s, n.pos)), ...nodes.filter(n => beastBy(s, n.pos))];
+/** Where stone can be broken out, told only while no rock within sight has any for them. */
+function quarry(s: WorldState, id: Id, tool: boolean, byKind: ReadonlyMap<string, ResourceNode[]>, far: (p: Pos) => number): string | false {
+  if (!s.quarries || !tool || (byKind.get('rock') ?? []).some(n => n.amount > 0 && far(n.pos) <= SIGHT && !actionError(s, id, { type: 'gather', targetId: n.id }))) return false;
+  const veins = byKind.get('ore_vein') ?? [], may = (n: ResourceNode): boolean => !actionError(s, id, { type: 'gather', targetId: n.id, stone: true }), n = veins.find(x => !beastBy(s, x.pos) && may(x)) ?? veins.find(may);
+  return !!n && `No rock near you has stone for you. It can be broken out of the vein ${far(n.pos)} tiles away${beside(s, n.pos)}: {"type":"gather","targetId":"${n.id}","stone":true}`;
+}
 const beside = (s: WorldState, p: Pos): string => { const a = beastBy(s, p); return a ? `, but a ${kindName(a.species)} is beside it` : ''; };
 /** Who decides for everyone, if the laws let anybody, and what this one can do about it. */
 function offices(s: WorldState, me: Character): string {

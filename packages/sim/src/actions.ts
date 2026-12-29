@@ -91,7 +91,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         note(c, 'picked_up');
         return 'reported';
       }
-      const n = s.nodes[a.targetId]!, rule = s.rules.nodes[n.kind]!, item = a.stone ? 'stone' : rule.item, practise = (): void => { if (n.kind === 'field' && rule.skill === 'farming') learnFarm(s, ch); else if (!onlyTaught(s, rule.skill)) learn(ch, rule.skill); };
+      const n = s.nodes[a.targetId]!, rule = s.rules.nodes[n.kind]!, item = yields(s, a)!, practise = (): void => { if (n.kind === 'field' && rule.skill === 'farming') learnFarm(s, ch); else if (!onlyTaught(s, rule.skill)) learn(ch, rule.skill); };
       if (n.tilled === 'grass') { n.tilled = 'dug'; dig(s, n.pos); practise(); note(c, 'plot_dug'); return 'reported'; }
       if (n.tilled === 'dug') { destroyItem(s, me, rule.item, 1); delete n.tilled; practise(); note(c, 'plot_sown', { item: rule.item }); return 'reported'; }
       const qty = Math.min(n.amount, (own(ch.skills, rule.skill) ?? 0) >= 10 ? 2 : 1);
@@ -390,6 +390,8 @@ const due = (c: RuleContext, ch: Character, a: Action): number => (a.type === 'm
 const jobOf = (s: WorldState, ch: Character, a: Action): Proposal | undefined =>
   a.type === 'work_for' && a.employerId !== 'treasury' ? agreement(s, ch.id, a.employerId) : undefined;
 
+/** What comes of gathering there: the stone a vein lies in, if that is what they are after. */
+export const yields = (s: WorldState, a: Extract<Action, { type: 'gather' }>): string | undefined => (a.stone ? 'stone' : own(s.rules.nodes, own(s.nodes, a.targetId)?.kind)?.item);
 /** Where stone can be broken out besides the rocks. */
 export const VEIN = 'ore_vein';
 /** How far someone goes for another plant or rock of the same kind when theirs is bare. */

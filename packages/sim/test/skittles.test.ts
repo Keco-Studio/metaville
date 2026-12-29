@@ -63,3 +63,15 @@ test('whoever ends their rest in the same moment as the game played along, which
   for (const turned of [false, true]) { const t = lane(); t.to(1); t.b.current = rest(1); if (turned) t.s.characters = Object.fromEntries(Object.entries(t.s.characters).reverse()); expect(t.a.current!.ticksLeft).toBe(1); t.run(1); expect(t.a.skittles).toBe(4); expect([t.a.relationships[t.b.id], t.b.relationships[t.a.id]], String(turned)).toEqual([1, 1]); }
 });
 test('a town from before goes on as it was until it is brought up to date', () => { const t = lane(); delete t.s.lanes; t.to(300); t.c.pos = { x: 42, y: 40 }; t.run(301); expect(t.a.skittles).toBe(5); bringUpToDate(t.s); expect(t.s.lanes).toBe(true); });
+test('a step onto the lane in the last moment of a game takes nothing from it, whoever comes first', () => {
+  for (const turned of [false, true]) for (let k = 1; k <= 20; k++) {
+    const t = lane(); t.c.pos = { x: 42, y: 41 }; t.c.driver = 'ai'; t.b.current = rest(2000); t.to(k); if (turned) t.s.characters = Object.fromEntries(Object.entries(t.s.characters).reverse());
+    applyTick(t.s, [{ kind: 'plan', characterId: t.c.id, actions: [{ type: 'move', to: { x: 42, y: 40 } }, { type: 'wait', ticks: 900 }] }]); t.run(80); expect(t.a.skittles, `${k} ticks before the end, ${turned}`).toBe(4); expect(t.a.relationships[t.b.id], `${k} ${turned}`).toBe(1);
+  }
+});
+test('nobody plays along from a garden bed: whoever is on one steps off it, and does not count there', () => {
+  const bed = (t: ReturnType<typeof green>): void => { t.s.buildings = { h1: { id: 'h1', kind: 'house', pos: { x: 36, y: 43 }, ownerId: t.b.id, condition: 100, garden: { step: 4, at: { x: 37, y: 41 }, tick: 0 } } as never }; t.b.homeId = 'h1'; };
+  const t = lane(); bed(t); t.b.pos = { x: 38, y: 41 }; t.b.current = rest(5000); t.to(0); t.run(3); expect(t.a.skittles).toBe(4); expect(t.a.relationships[t.b.id]).toBeUndefined();
+  const u = lane(); bed(u); u.b.pos = { x: 38, y: 41 }; u.b.current = null; u.b.driver = 'routine'; const p = routinePlan(u.s, u.b.id); expect(p[0]).toMatchObject({ type: 'move' }); const to = (p[0] as { to: { x: number; y: number } }).to; expect(to.x >= 37 && to.x < 40 && to.y >= 41 && to.y < 43).toBe(false);
+  delete u.s.fairGames; expect(routinePlan(u.s, u.b.id)[0]).toMatchObject({ type: 'wait' }); bringUpToDate(u.s); expect(u.s.fairGames).toBe(true);
+});
