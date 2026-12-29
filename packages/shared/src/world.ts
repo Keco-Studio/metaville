@@ -141,6 +141,8 @@ export type WorldState = {
   homeFires?: true;
   /** Nobody sets out who cannot pay for the way and for what they go there to do. Absent when replaying saves from when people walked until their coins ran out. */
   sureTrips?: true;
+  /** Nobody who goes by habit begins another piece of work after nightfall. */
+  byDaylight?: true;
   characters: Record<Id, Character>;
   buildings: Record<Id, Building>;
   nodes: Record<Id, ResourceNode>;

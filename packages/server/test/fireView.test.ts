@@ -33,3 +33,8 @@ test('it is said what is being built, and for whom', () => {
   expect(say({ type: 'build', kind: 'house', at: { x: 1, y: 1 } })).toBe('marking out a house'); expect(say({ type: 'build', siteId: 'gone' })).toBe('building');
   delete s.buildings.b900.site; expect(say({ type: 'build', repairId: 'b900' })).toBe("repairing the healer's house"); s.buildings.b900 = { ...b, id: 'b900', ownerId: o.id }; o.homeId = 'b900'; expect(say({ type: 'build', repairId: 'b900' })).toBe(`repairing ${o.name}'s home`); c.homeId = 'b900'; o.homeId = null; expect(say({ type: 'build', repairId: 'b900' })).toBe('repairing their home');
 });
+test('whoever cuts a tree from right behind it is told apart, since the tree would hide them', () => {
+  const s = createWorld(7, 11, 'wild'), c = Object.values(s.characters)[0]!, tree = Object.values(s.nodes).find(n => n.kind === 'tree')!, rock = Object.values(s.nodes).find(n => n.kind === 'rock')!;
+  const seen = (n: typeof tree, dx: number, dy: number, phase: 'doing' | 'walking' = 'doing') => { c.pos = { x: n.pos.x + dx, y: n.pos.y + dy }; c.current = { action: { type: 'gather', targetId: n.id }, path: [], phase, ticksLeft: 9, repaths: 0 }; return characterView(s, c).behind; };
+  expect(seen(tree, 0, -1)).toBe(tree.id); for (const [x, y] of [[0, 1], [-1, 0], [1, 0]] as const) expect(seen(tree, x, y)).toBeUndefined(); expect(seen(rock, 0, -1)).toBeUndefined(); expect(seen(tree, 0, -1, 'walking')).toBeUndefined();
+});

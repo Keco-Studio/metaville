@@ -48,6 +48,8 @@ const AREA_COLOURS: Record<AreaView['use'], number> = { square: 0xf4c542, homes:
 const TILES_ACROSS = 12;
 /** How far beside the fire a cook stands. */
 const BY_FIRE = 27;
+/** And how far beside the trunk a woodcutter does. */
+const BY_TREE = 24;
 const DRAG = 6;
 /** How long someone standing about looks the same way. */
 const TURN_MS = 9000;
@@ -565,6 +567,7 @@ export class TownScene extends Phaser.Scene {
     this.openRooms(now, still);
     const out = [...this.movers].flatMap(([id, m]) => (m.view && !m.inside ? [{ id, x: m.to.x, y: m.to.y }] : [])), places = spread(out), ease = still ? 1 : Math.min(1, delta / 160);
     for (const [id, m] of this.movers) { const want = places.get(id) ?? 0, a = m.aside ?? want; m.aside = Math.abs(want - a) < 0.5 ? want : a + (want - a) * ease; this.drawMover(m, now, zoom); }
+    const beside = [...this.movers].filter(([, m]) => m.in === 'tree').map(([id]) => id).join(' '); if (beside !== document.body.dataset.beside) document.body.dataset.beside = beside;
     const cooking = [...this.movers].filter(([, m]) => m.in === 'fire').map(([id]) => id).join(' '); if (cooking !== document.body.dataset.cooking) document.body.dataset.cooking = cooking;
     this.clearNames(now, zoom, ease);
     const up = [...this.movers].flatMap(([id, m]) => (m.shown ? [`${m.shown}:${id}`] : [])).join(' '); if (up !== this.overheads) document.body.dataset.over = this.overheads = up;
@@ -783,14 +786,16 @@ export class TownScene extends Phaser.Scene {
       m.sprite.setPosition(sx, abed ? sy + FOOT.y - CHIN : sy).setDepth(depth).setTint(both(16) | both(8) | both(0));
     }
     // Whoever cooks before a hut does it at the fire, wherever along the front they stand.
-    const ring = v.atFire && k >= 1 && !room ? this.things.get(`building-${v.atFire}`)?.ring : undefined;
+    const still = k >= 1 && !room, ring = v.atFire && still ? this.things.get(`building-${v.atFire}`)?.ring : undefined, trunk = v.behind && still ? this.things.get(`node-${v.behind}`)?.image : undefined;
     if (ring) m.sprite.setPosition(Math.round(ring.x - BY_FIRE), Math.round(ring.y + 5)).setTexture(this.pics.person(v, 'side', pose)).setFlipX(false);
-    const at = room ? 'room' : ring ? 'fire' : undefined;
+    // A tree would hide whoever cuts it from behind, so they are drawn at its side.
+    if (trunk) m.sprite.setPosition(Math.round(trunk.x + BY_TREE + (m.aside ?? 0)), Math.round(trunk.y + 3)).setDepth(trunk.depth + 0.01).setTexture(this.pics.person(v, 'side', pose)).setFlipX(true);
+    const at = room ? 'room' : ring ? 'fire' : trunk ? 'tree' : undefined;
     // A step in or out takes a moment, so that neither they nor the view jump.
     if (m.drawn && m.in !== at) m.from2 = { x: m.drawn[0], y: m.drawn[1], at: now };
     m.in = at;
     if (m.from2) { const t = (now - m.from2.at) / STEP_IN; if (t >= 1 || Math.hypot(m.sprite.x - m.from2.x, m.sprite.y - m.from2.y) > 400) delete m.from2; else m.sprite.setPosition(m.from2.x + (m.sprite.x - m.from2.x) * t, m.from2.y + (m.sprite.y - m.from2.y) * t); }
-    m.drawn = [m.sprite.x, m.sprite.y]; if (room || ring || m.from2) m.shade.setPosition(m.sprite.x + 3, m.sprite.y).setDepth(room ? room.image.depth + 0.004 : DEPTH.shadow + 0.5); else m.shade.setDepth(DEPTH.shadow + 0.5);
+    m.drawn = [m.sprite.x, m.sprite.y]; if (room || ring || trunk || m.from2) m.shade.setPosition(m.sprite.x + 3, m.sprite.y).setDepth(room ? room.image.depth + 0.004 : DEPTH.shadow + 0.5); else m.shade.setDepth(DEPTH.shadow + 0.5);
     const lx = lying ? x : m.sprite.x, ly = lying ? y : abed ? m.sprite.y - 12 : m.sprite.y;
     // Whoever eats holds the food, and lifts it to their mouth now and then.
     const eats = v.status === 'awake' && k >= 1 ? eaten(v.doing) : null;

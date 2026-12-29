@@ -1,4 +1,4 @@
-import { MAX_PLAN, hourOf, own, type Action, type Building, type Character, type Id, type Offer, type Pos, type Proposal, type ResourceNode, type WorldState } from '@metaville/shared';
+import { MAX_PLAN, hourOf, isNight, own, type Action, type Building, type Character, type Id, type Offer, type Pos, type Proposal, type ResourceNode, type WorldState } from '@metaville/shared';
 import { WALKING, actionError, beyond, earns, feeFor, mostLeaving, mostOf, purseAfter, paidFor, pursesThere } from './actions';
 import { beastBy, fierceness, nearHouses } from './beasts';
 import { mayUse, num } from './expr';
@@ -152,10 +152,19 @@ function feed(s: WorldState, ch: Character): Action[] | null {
   return offers[0] ? spend(s, ch, offers[0].o, OWN_FOOD) ?? buy(s, ch, offers[0].o, 1) : null;
 }
 
+/** With this much energy nobody goes to bed yet. */
+const RESTED = 80;
 function rest(s: WorldState, ch: Character): Action[] | null {
-  const h = hourOf(s.tick), night = h >= 21 || h < 5;
-  if (ch.needs.energy >= 20 && !(night && ch.needs.energy < 80)) return null;
+  if (ch.needs.energy >= 20 && !(isNight(s.tick) && ch.needs.energy < RESTED)) return null;
   return [{ type: 'sleep' }];
+}
+
+/** Work that can as well be done tomorrow. */
+const canWait = (a: Action | undefined): boolean => a?.type === 'gather' || a?.type === 'craft';
+/** At nightfall they finish the piece in hand, and leave the rest, or a way not yet gone, for the day. Otherwise they would work half the night and sleep half the day. Whoever has to find something to eat first does. */
+export function stopForTonight(s: WorldState, ch: Character): void {
+  if (!s.byDaylight || ch.driver !== 'routine' || ch.status !== 'awake' || !isNight(s.tick) || ch.needs.energy >= RESTED || (ch.needs.fed < 50 && !inBag(s, ch))) return;
+  if (ch.current?.phase === 'walking' && canWait(ch.current.action)) { ch.current = null; ch.plan = []; } else if (!ch.current && canWait(ch.plan[0])) ch.plan = [];
 }
 
 const jobOf = (ch: Character): Job => own(JOBS, ch.job) ?? {};

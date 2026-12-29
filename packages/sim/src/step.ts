@@ -9,7 +9,7 @@ import { expireOffers } from './market';
 import { applyNature, runNature } from './nature';
 import { arrive, edit, leave, lodge } from './newcomers';
 import { isWalkable } from './path';
-import { routinePlan } from './routine';
+import { routinePlan, stopForTonight } from './routine';
 import { namePieces } from './furnish';
 import { byHand } from './hearth';
 import { travel, visitPlan } from './travel';
@@ -30,7 +30,7 @@ export function applyTick(s: WorldState, inputs: Input[]): WorldEvent[] {
     if (goesOn(s, ch)) continue;
     if (ch.driver === 'routine' && isTurn(s, ch)) ch.plan = ch.visit ? visitPlan(s, ch, events) : namePieces(s, routinePlan(s, ch.id));
     if (ch.visit && !s.characters[ch.id]) { people = Object.values(s.characters); continue; }
-    fall(s, events, ch); advance(s, events, ch, people); fall(s, events, ch);
+    stopForTonight(s, ch); fall(s, events, ch); advance(s, events, ch, people); fall(s, events, ch);
   }
   expireOffers(s, events);
   runNature(s, events);
