@@ -207,6 +207,8 @@ export type WorldState = {
   trueLots?: true;
   /** Whoever has time to spare goes to see what others have made. */
   outings?: true;
+  /** Whoever takes up another trade sells what is left of the old one. */
+  clearOut?: true;
   /** One meal is bought for now, and more for later for a third of what they have at most. */
   forLater?: true;
   /** What a game of skittles comes to is settled before anybody's turn in its last tick, and nobody plays from a bed or a field. */

@@ -261,7 +261,19 @@ function sell(s: WorldState, ch: Character): Action[] | null {
     if (spare <= (own(SLOW, item) ? 0 : SPARE_TO_SELL) || listed(s, ch, item) > 0) continue;
     const qty = loadOf(s, ch, item, spare); if (qty > 0) return [{ type: 'post_offer', side: 'sell', item, qty, unitPrice: askingPrice(ch, item) }];
   }
-  return s.smallLots && ch.coins < BROKE ? sellFew(s, ch, wanted) : null;
+  return (s.smallLots && ch.coins < BROKE ? sellFew(s, ch, wanted) : null) ?? sellOld(s, ch);
+}
+/** Whoever has taken up another trade has no more use for what is left of the old one. What the new trade is made of they keep, and what they would only have to buy again. */
+function sellOld(s: WorldState, ch: Character): Action[] | null {
+  if (!s.clearOut || !ch.late) return null;
+  const mine = new Set([...products(s, ch), ...(jobOf(ch).craft ?? []).flatMap(r => Object.keys(own(s.rules.recipes, r)?.in ?? {}))]);
+  for (const item of new Set(ch.items.map(i => i.item))) {
+    if (mine.has(item) || listed(s, ch, item) > 0) continue;
+    const slow = own(SLOW, item) !== undefined, spare = Math.min(spareOf(s, ch, item), holds(s, ch, item) - Math.max(aimFor(s, ch, item), slow ? 1 : 0));
+    if (spare <= (slow ? 0 : SPARE_TO_SELL)) continue;
+    const qty = loadOf(s, ch, item, spare); if (qty > 0) return [{ type: 'post_offer', side: 'sell', item, qty, unitPrice: askingPrice(ch, item) }];
+  }
+  return null;
 }
 /** With next to no coins nobody can buy what a full load is made of: the dearest of what they have made goes to market now. They keep enough to eat, whatever it is. What only has to be gathered takes no coins, so there they go on until it is a load. */
 function sellFew(s: WorldState, ch: Character, wanted: [string, number][]): Action[] | null {
