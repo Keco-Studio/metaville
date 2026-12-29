@@ -8,6 +8,8 @@ When a resident leaves or a claim expires, uncollected goods stay beside the cou
 
 In a wild village the [three decorative pieces](Village-Life.md#furnish-a-home) now have separate recipes. **Actions → Nearby** shows what each piece takes. If an earlier piece breaks during work, you keep the materials and can choose what to do next. [Check what happens to unfinished work when upgrading](Running-a-Town.md#update-an-existing-town).
 
+Residents of wild villages now [bake by the fire at home](Village-Life.md#bread-by-the-fire). **Nearby** shows the cost of walking to the door and prevents a trip the baker cannot afford. [Check which bread orders carry over](Running-a-Town.md#update-an-existing-town) when updating a saved town. A message about a changed furnishing order now leaves the movement arrows clear.
+
 ## 0.2.0, 28 December 2026
 
 ### Shops and market orders

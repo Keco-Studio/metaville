@@ -35,6 +35,8 @@ Make a [backup](#back-up) and stop the server. For a clean checkout on `main`, r
 
 **Upgrading an older wild village?** Completed furnishings stay in the house. An unfinished shelf still costs eight planks. The upgrade cancels old eight-plank orders for paintings, clocks and potted trees, including any extra orders in the queue. You keep the materials. Open **Actions → Nearby** at home to see the [new recipe](Village-Life.md#furnish-a-home) and start again.
 
+**What happens to a loaf during the upgrade?** In a wild village, a completed loaf stays in the bag. Someone already baking finishes once at the old spot. The game clears orders to bake by hand that were still queued or on the way so nobody pays for an unexpected walk home. A second loaf ordered after the update shows the new travel cost even while the first one is baking. To start again, [check the trip in Nearby](Player-Guide.md#make-a-loaf).
+
 The shop and pickup rules apply to villages that began wild. Opening a settled save keeps its trading rules. To try a wild village alongside it, use a [different save file](Getting-Started.md#pick-a-starting-world).
 
 ## If the town goes wrong

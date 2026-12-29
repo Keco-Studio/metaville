@@ -13,6 +13,16 @@ A marked site is a promise to build. The owner still needs supplies and skilled 
 
 **How to learn building** — own the site or deliver materials to it, then stay awake within three tiles of the footprint while a qualified builder completes a stage. Each such stage teaches one lesson. Five lessons qualify someone to build independently. Walking past a carpenter or watching unrelated workshop work gives no building credit.
 
+## Bread by the fire
+
+A resident in a wild village can [make one loaf by hand](Player-Guide.md#make-a-loaf) with two grain. If the fire at home is already lit, the resident uses it. Otherwise a few twigs do for cooking. The game supplies the twigs, so the wood in the bag stays available for heating the home at night.
+
+Follow the baker to see inside a house. At a hut, look for the fire outside. A resident without a home can cook where they are. The same applies if the town has turned off walking. Someone standing in crops tries to step clear first.
+
+![Robin bakes at home in a town where walking is free. The panel shows two grain and two wood before the loaf is ready.](images/baking-at-home.png)
+
+A [bakery job](Village-Life.md#what-a-worker-needs) uses flour and a workshop. The hand recipe still works when the village has neither.
+
 ## Furnish a home
 
 The [Nearby menu](Player-Guide.md#furnish-your-house) offers the first missing piece in this list. A chair, a chest of drawers and a shelf of books each shorten sleep at home and lower the chance of catching a cold. Settled villages stop there. In villages that started wild, the last three pieces decorate the room.

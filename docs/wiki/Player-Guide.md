@@ -37,6 +37,16 @@ Choose **Take control** on **Yours** or on the town screen when signed in with a
 
 Walking stops when the connection drops. The server returns control after 15 seconds disconnected or five minutes without input. Your character keeps the consequences of the actions you took. AI decisions resume when a working key and budget are available.
 
+## Make a loaf
+
+In a wild village, put **2 grain** in your bag and open **Actions → Nearby**. Look for **Make 1 Bread**. If you have a home, your character walks to the front to bake. Check the price before you choose. The number of tiles tells you how far away the building is. The charge follows the path to the door, even if you are just behind the house.
+
+Robin has enough grain, but this town charges a coin per step. The walk to the door would cost **37 coins** and Robin has **16**. The button stays grey and Robin keeps the grain and coins.
+
+![Robin has two grain and 16 coins. The menu shows a 37-coin walk home.](images/baking-trip.png)
+
+When the loaf is ready, your bag has one more bread and two fewer grain. A town can also charge a separate fee for making goods. The price marked **for the way** covers the walk only. [See which fire the baker uses](Village-Life.md#bread-by-the-fire).
+
 ## Furnish your house
 
 Stand beside the house your character owns and lives in. Open **Actions → Nearby** and scroll to **Furnish your home**. The button names the next piece and lists all the materials for it. Check your bag if the button is grey. [Find the full list of materials](Village-Life.md#furnish-a-home).
