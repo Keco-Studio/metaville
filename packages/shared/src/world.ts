@@ -190,6 +190,8 @@ export type WorldState = {
   offBeds?: true;
   /** What is bought in hunger is eaten before more is bought, as many are taken as the law allows, and an order draws no more work than it asks for. */
   soundPlans?: true;
+  /** Garden beds leave room to stand all round the places where people work and trade. */
+  clearDoors?: true;
   /** One meal is bought for now, and more for later for a third of what they have at most. */
   forLater?: true;
   /** What a game of skittles comes to is settled before anybody's turn in its last tick, and nobody plays from a bed or a field. */

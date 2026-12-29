@@ -1,6 +1,6 @@
 import type { Building, Character, WorldState } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { actionError, applyTick, audit, bringUpToDate, countItem, createItem, createWorld, footprint, gardenRect, routinePlan, shelterOf } from '../src/index';
+import { actionError, applyTick, audit, bringUpToDate, countItem, createItem, createWorld, footprint, gardenOf, gardenRect, routinePlan, shelterOf } from '../src/index';
 
 /** Somebody with a finished house on open grass, a berry in the bag and nothing to do, on a dry morning. */
 function home(berries = 1): { s: WorldState; c: Character; b: Building; dig: { type: 'build'; gardenId: string }; run: (n: number) => void } {
@@ -66,4 +66,14 @@ test('a ruin is no shelter, and whoever waits for an answer stays within call of
   expect(wait(100, { x: 42, y: 48 })).toBe('move'); expect(wait(0, { x: 42, y: 48 })).toBe('wait'); expect(wait(100, { x: 41, y: 56 })).toBe('wait');
   // One that falls to pieces while they are in it.
   const t = home(); t.s.weather.kind = 'rain'; t.c.driver = 'routine'; t.c.current = { action: { type: 'wait', ticks: 250 }, path: [], phase: 'doing', ticksLeft: 200, repaths: 0 }; expect(shelterOf(t.s, t.c)?.id).toBe(t.b.id); t.b.condition = 0; expect(shelterOf(t.s, t.c)).toBeUndefined();
+});
+test('there is room to stand all round a shop, a workshop or the market: no bed is dug there, and one that is there makes way', () => {
+  for (const kind of ['market', 'bakery', 'workshop']) {
+    const t = home(); ask(t); const first = { ...t.b.garden!.at }, near = { id: 'b900', kind, pos: { x: first.x + 3, y: first.y }, ownerId: null, condition: 100 } as Building, touches = (): boolean => { const g = gardenRect(t.b.garden!), r = footprint(t.s.rules, near); return g.x <= r.x + r.w && r.x <= g.x + g.w && g.y <= r.y + r.h && r.y <= g.y + g.h; };
+    // It came up beside the bed: they begin another further off.
+    t.s.buildings.b900 = near; expect(touches(), kind).toBe(true); ask(t); expect(t.b.garden!.step, kind).toBe(1); expect(touches(), kind).toBe(false);
+    // Right beside a neighbour's house or a hut there is no trade, and nothing is in the way.
+    for (const other of ['house', 'hut']) { const u = home(); ask(u); u.s.buildings.b900 = { ...near, kind: other }; expect(gardenOf(u.s, u.b), other).toBeDefined(); }
+  }
+  const old = home(); delete old.s.clearDoors; ask(old); const g = old.b.garden!; old.s.buildings.b900 = { id: 'b900', kind: 'bakery', pos: { x: g.at.x + 3, y: g.at.y }, ownerId: null, condition: 100 } as Building; expect(gardenOf(old.s, old.b)).toBeDefined(); bringUpToDate(old.s); expect(old.s.clearDoors).toBe(true); expect(old.b.garden).toBeUndefined();
 });

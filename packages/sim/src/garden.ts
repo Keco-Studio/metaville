@@ -15,12 +15,14 @@ type Garden = NonNullable<Building['garden']>;
 export const gardenRect = (g: Pick<Garden, 'at'>): Rect => ({ x: g.at.x, y: g.at.y, w: 3, h: 2 });
 const meet = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
+/** The ground a building takes, with a step all round it where people come to work or to trade. */
+function roomFor(s: WorldState, b: Building): Rect { const r = footprint(s.rules, b); return s.clearDoors && !['house', 'hut'].includes(b.kind) ? { x: r.x - 1, y: r.y - 1, w: r.w + 2, h: r.h + 2 } : r; }
 /** Open grass that nothing else stands or grows on. */
 function free(s: WorldState, home: Building, at: Pos): boolean {
   const r = gardenRect({ at });
   for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (x < 0 || y < 0 || x >= s.width || y >= s.height || s.terrain[y * s.width + x] !== 'grass' || (bedsClear(s) && isRoad(s, y * s.width + x))) return false;
   if (bedsClear(s) && roadComing(s, r)) return false;
-  for (const id in s.buildings) { const b = s.buildings[id]!; if (meet(r, footprint(s.rules, b)) || (b !== home && b.garden && meet(r, gardenRect(b.garden)))) return false; }
+  for (const id in s.buildings) { const b = s.buildings[id]!; if (meet(r, roomFor(s, b)) || (b !== home && b.garden && meet(r, gardenRect(b.garden)))) return false; }
   for (const id in s.nodes) { const n = s.nodes[id]!; if (n.kind === 'field' ? meet(r, fieldRect(n.pos)) : distance(n.pos, r) === 0) return false; }
   return true;
 }
