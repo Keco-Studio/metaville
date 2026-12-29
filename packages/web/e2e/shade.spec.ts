@@ -8,11 +8,12 @@ import { startServer } from '../../server/src/main';
 /** How light the ground is to the left of the feet of whoever is followed, against the ground to the right. */
 const sides = async (page: Page): Promise<number> => {
   const shot = (await page.locator('#game').screenshot()).toString('base64');
-  return page.evaluate(async b => {
+  const zoom = Number(await page.locator('body').getAttribute('data-zoom'));
+  return page.evaluate(async ([b, z]) => {
     const i = new Image(); i.src = `data:image/png;base64,${b}`; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d')!; g.drawImage(i, 0, 0);
-    // The view is centred 30 pixels above the feet, and drawn at twice the size.
-    const x = Math.round(i.width / 2), y = Math.round(i.height / 2) + 60, sum = (from: number): number => g.getImageData(from, y + 4, 40, 18).data.reduce((n, v, k) => (k % 4 === 3 ? n : n + v), 0); return sum(x - 72) / sum(x + 32);
-  }, shot);
+    // The view is centred 30 pixels above the feet, and drawn at two or more times the size.
+    const x = Math.round(i.width / 2), y = Math.round(i.height / 2) + 30 * z, k2 = z / 2, sum = (from: number): number => g.getImageData(from, y + 4 * k2, 40 * k2, 18 * k2).data.reduce((n, v, k) => (k % 4 === 3 ? n : n + v), 0); return sum(x - 72 * k2) / sum(x + 32 * k2);
+  }, [shot, zoom] as const);
 };
 test('people throw shade to the left in the morning, to the right in the evening, and by the moon at night', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'The same on every screen.');

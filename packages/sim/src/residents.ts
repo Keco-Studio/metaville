@@ -51,11 +51,11 @@ const CALLINGS: Record<string, { words: RegExp; kind?: string; open?: string; we
 };
 const LIVING = 'Never go short again';
 /** They live by something else now: a wish that came from the old trade makes way for one that comes from the new. Whatever else they want, they still want. */
-export function newWishes(c: { goals: string[]; joined?: boolean }, from: string, to: string, placed: boolean): void {
+export function newWishes(c: { goals: string[]; joined?: boolean }, from: string, to: string, placed: boolean, /** Also those that were taken up with a trade before. */ known = false): void {
   if (c.joined) return; const old = Object.hasOwn(CALLINGS, from) ? CALLINGS[from]! : undefined, next = Object.hasOwn(CALLINGS, to) ? CALLINGS[to]! : undefined; let gone = false, given = false;
   c.goals = c.goals.map(g => {
     // "Have others work them": without the wish before it, nobody could say what is meant.
-    const goes = !!old?.words.test(g) || (gone && /\b(it|them)\b/i.test(g)); gone = goes; if (!goes) return g;
+    const goes = !!old?.words.test(g) || (known && !!old && (g === old.well || g === old.open)) || (gone && /\b(it|them)\b/i.test(g)); gone = goes; if (!goes) return g;
     const wish = given ? undefined : placed ? next?.well : next?.open; given = true; return wish ?? (Object.hasOwn(CALLINGS, to) && !next?.kind ? next?.well : undefined) ?? LIVING;
   });
 }

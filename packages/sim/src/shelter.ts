@@ -15,7 +15,7 @@ const roofs = (s: WorldState, ch: Character): Building[] => {
 };
 
 /** After work and before dark, when people sit together at the inn. */
-const isEvening = (s: WorldState): boolean => { const h = hourOf(s.tick); return h >= 17 && h < 21; };
+const isEvening = (s: WorldState): boolean => { const h = hourOf(s.tick); return h >= 17 && h < (s.sharper ? 24 : 21); };
 const PLACES = 4;
 const at = (s: WorldState, p: Pos, b: Building): boolean => distance(p, footprint(s.rules, b)) <= 1;
 /** Whether an inn is full without them, counting whoever is on the way there and not whoever is on the way out. A home always has room. */
@@ -133,8 +133,8 @@ export function shelter(s: WorldState, ch: Character, /** Not further off than t
 }
 
 /** Habit: over to the inn after work, if there is a place left, and home or about again later on. */
-export function evening(s: WorldState, ch: Character): Action[] | null {
-  if (!isEvening(s)) return null;
+export function evening(s: WorldState, ch: Character, /** For whoever stays up, after the others have gone. */ late = false): Action[] | null {
+  if (!isEvening(s) || (!late && hourOf(s.tick) >= 21)) return null;
   const wait: Action = { type: 'wait', ticks: int(s.rng, 100, 250) }, inns = roofs(s, ch).filter(b => b.kind === 'inn'), here = inns.find(b => at(s, ch.pos, b));
   if (here) {
     if (int(s.rng, 1, 6) === 1) return null;

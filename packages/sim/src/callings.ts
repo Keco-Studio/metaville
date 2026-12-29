@@ -1,4 +1,5 @@
-import { hourOf, own, TICKS_PER_DAY, TICKS_PER_HOUR, type Character, type WorldEvent, type WorldState } from '@metaville/shared';
+import { hourOf, own, TICKS_PER_DAY, TICKS_PER_HOUR, type Action, type Character, type WorldEvent, type WorldState } from '@metaville/shared';
+import { actionError } from './actions';
 import { note } from './effects';
 import { mayUse, RULE_WORK } from './expr';
 import { maySell, placeFor } from './may';
@@ -54,14 +55,20 @@ function runNeed(s: WorldState, events: WorldEvent[]): boolean {
   }
   return false;
 }
+/** Whether the laws leave them that trade, and there is something to live on: at least one beast or place that they may go for, and somebody to buy. What tool it takes they can still get. */
+function mayLiveBy(s: WorldState, c: Character, job: string): boolean {
+  const j = own(JOBS, job), may = (a: Action): boolean => { const e = actionError(s, c.id, a); return e === null || e === 'no_tool'; }; if (!j || !s.rules.actions.move.enabled) return false;
+  const items = j.hunt ? Object.values(s.rules.species).filter(x => x.fierce).map(x => x.drops) : (j.gather ?? []).flatMap(k => own(s.rules.nodes, k)?.item ?? []); if (!items.some(i => maySell(s, c, i, job))) return false;
+  return j.hunt ? Object.values(s.creatures).some(x => x.ownerId === null && may({ type: 'hunt', targetId: x.id })) : Object.values(s.nodes).some(n => (j.gather ?? []).includes(n.kind) && n.amount > 0 && may({ type: 'gather', targetId: n.id }));
+}
 /** So much more they have to like the other trade. */
 const RATHER = 20;
 /** Because they would rather do something else. Only from one trade out of doors to another, for which nobody needs a building; a farmer or a maker may go only where another of them stays.
     Where each trade has but one, two of them change places, so that the town goes short of nothing. */
 function runWish(s: WorldState, events: WorldEvent[]): void {
   const all = Object.values(s.characters).filter(c => !c.visit && !c.lodged), day = Math.floor(s.tick / TICKS_PER_DAY), outdoors = (job: string): boolean => (OUTDOORS as readonly string[]).includes(job);
-  const free = all.filter(c => c.status === 'awake' && c.driver === 'routine' && !c.joined && (c.illUntil ?? c.hurtUntil) === undefined && c.coins >= BROKE && day - Math.floor((c.late?.at ?? 0) / TICKS_PER_DAY) >= waysOf(c).stays);
-  const gain = (c: Character, to: string): number => (to === 'hunter' && !waysOf(c).bold ? -1 : drawnTo(s, c, to) - drawnTo(s, c, c.job));
+  const free = all.filter(c => c.status === 'awake' && c.driver === 'routine' && !c.joined && (c.illUntil ?? c.hurtUntil) === undefined && c.coins >= BROKE && day - Math.floor((c.late?.at ?? 0) / TICKS_PER_DAY) >= waysOf(c, s).stays);
+  const gain = (c: Character, to: string): number => (to === 'hunter' && !waysOf(c, s).bold ? -1 : s.sharper && !mayLiveBy(s, c, to) ? -1 : drawnTo(s, c, to) - drawnTo(s, c, c.job));
   let best: { n: number; a: Character; to: string; b?: Character } | undefined; const more = (x: NonNullable<typeof best>): void => { if (!best || x.n > best.n) best = x; };
   for (const a of free) {
     if (all.filter(c => c.job === a.job).length > ENOUGH && (outdoors(a.job) || a.job === 'farmer')) for (const to of OUTDOORS) if (to !== a.job && gain(a, to) >= RATHER && all.filter(c => c.job === to).length < ENOUGH) more({ n: gain(a, to), a, to });
@@ -71,7 +78,7 @@ function runWish(s: WorldState, events: WorldEvent[]): void {
 }
 function takeUp(s: WorldState, events: WorldEvent[], ch: Character, to: string, item: string): void {
   const from = ch.job; keepWhatTheyKnow(ch); if (isBuilder(ch)) ch.skills.building = Math.max(own(ch.skills, 'building') ?? 0, LESSONS);
-  ch.job = to; ch.late = { at: s.tick, for: item }; newWishes(ch, from, to, settled(s, ch));
+  ch.job = to; ch.late = { at: s.tick, for: item }; newWishes(ch, from, to, settled(s, ch), s.sharper);
   note({ state: s, events, actorId: ch.id, args: {}, work: { left: RULE_WORK }, depth: 0 }, 'new_trade', { from, to });
 }
 /** Whether they have a place to work by now, where the trade takes one. */

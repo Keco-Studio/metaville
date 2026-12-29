@@ -48,7 +48,7 @@ const STROKES: Partial<Record<Tool, Stroke>> = {
 };
 /** At a table the hands stay above the top of it. */
 const AT_BENCH: Partial<Record<Tool, Stroke>> = {
-  /* The iron lies on an anvil, higher than what is on a board. */ hammer: { x: [-1, 9], y: [12, 19], a: [-2, 0] }, saw: { x: [3, 9], y: [27, 27], a: [0.05, 0.05] }, spoon: { x: [6, 9], y: [23, 24], a: [0.5, 0.35] }, peel: { x: [2, 9], y: [27, 27], a: [0, 0] }, hands: { x: [6, 9], y: [24, 28], a: [0, 0] },
+  /* The iron lies on an anvil, higher than what is on a board. */ hammer: { x: [5, 10.5], y: [6, 13], a: [-1.2, 0] }, saw: { x: [3, 9], y: [27, 27], a: [0.05, 0.05] }, spoon: { x: [6, 9], y: [23, 24], a: [0.5, 0.35] }, peel: { x: [2, 9], y: [27, 27], a: [0, 0] }, hands: { x: [6, 9], y: [24, 28], a: [0, 0] },
 };
 const strokeOf = (tool: Tool, bench = false): Stroke => (bench ? AT_BENCH[tool] : undefined) ?? STROKES[tool] ?? FREELY;
 const LENGTH: Partial<Record<Tool, number>> = { rod: 24, sickle: 7, hammer: 10, spoon: 12, saw: 3, bow: 0, spade: 13, hoe: 17, trowel: 3, can: 0, hands: 0 };
@@ -59,6 +59,9 @@ export function tipOf(tool: Tool, bench = false): { out: number; up: number } {
   const { x, y, a } = strokeOf(tool, bench), long = (LENGTH[tool] ?? 16) + (HEAD[tool] ?? 0), k = (4 / 3) * (2 / 3);
   return { out: (x[1] + Math.cos(a[1]) * long) * k, up: (AT.y - (y[1] + UP + 1 + Math.sin(a[1]) * long)) * k };
 }
+/** Where the middle of a bow is that points so far up or down: held out further the steeper it points, clear of the hat. */
+const gripOf = (aim: number): number => 9 + 7 * Math.abs(Math.sin((aim * Math.PI) / 12));
+export const bowAt = (aim: number): { out: number; up: number } => ({ out: gripOf(aim) * (8 / 9), up: tipOf('bow').up });
 /** Where a bow points at what is so far ahead and so far down. */
 export const aimAt = (ahead: number, down: number): number => Math.max(-6, Math.min(6, Math.round((Math.atan2(down, Math.max(0, ahead)) * 12) / Math.PI)));
 /** Someone tucked up in bed: only the head shows, without a hat. The rest of the picture is empty. */
@@ -163,14 +166,15 @@ export function person(o: Outfit, view: View, pose: Pose): Sprite {
   });
   // Where the hands are while working: they swing from over the shoulder down to the job.
   const go = strokeOf(pose.kind === 'work' ? pose.tool : 'axe', pose.kind === 'work' && pose.bench);
-  const reach = side ? [cx + mix(...go.x, hit), mix(...go.y, hit) + B] : [cx, mix(22, 35, hit) + B];
+  const aim = pose.kind === 'work' && pose.tool === 'bow' ? pose.aim ?? 0 : 0, lean = (aim * Math.PI) / 12;
+  const reach = side ? [cx + (aim ? gripOf(aim) : mix(...go.x, hit)), mix(...go.y, hit) + B] : [cx, mix(22, 35, hit) + B];
   const arm = (n: number, far = false): void => part(s, t => {
     const x0 = side ? cx - 0.5 : cx + n * 6.4, y0 = 28 + B, k = side ? -sw * n * 4.4 : 0;
-    const drawn = side && n > 0 && pose.kind === 'work' && pose.tool === 'bow' && hit < 0.7, x1 = working ? reach[0] + (side ? (drawn ? -10 : 0) : n * 1.6) : side ? x0 + k + 0.6 : x0 + n * 1.6, y1 = working ? reach[1] : (side ? 36 - Math.abs(k) * 0.25 : 36 + sw * n * 1.2) + B, m = o.rolled ? 0.45 : 0.8;
+    const drawn = side && n > 0 && pose.kind === 'work' && pose.tool === 'bow' && hit < 0.7, x1 = working ? reach[0] + (side ? (drawn ? -10 * Math.cos(lean) : 0) : n * 1.6) : side ? x0 + k + 0.6 : x0 + n * 1.6, y1 = working ? reach[1] - (drawn ? 10 * Math.sin(lean) : 0) : (side ? 36 - Math.abs(k) * 0.25 : 36 + sw * n * 1.2) + B, m = o.rolled ? 0.45 : 0.8;
     limb(t, x0, y0, x1, y1, 2.1, 1.9, skin, far ? 0.5 : 0.76); limb(t, x0, y0, mix(x0, x1, m), mix(y0, y1, m), 2.6, 2.4, S, far ? 0.45 : 0.7); limb(t, x1, y1 + 0.6, x1, y1 + 0.7, 1.9, 1.9, skin, far ? 0.5 : 0.82);
     if (o.hurt && n < 0) { limb(t, mix(x0, x1, 0.42), mix(y0, y1, 0.42), mix(x0, x1, 0.8), mix(y0, y1, 0.8), 3, 2.8, P.plaster, 0.98); t.rect(Math.round(mix(x0, x1, 0.6)) - 1, Math.round(mix(y0, y1, 0.6)), 2, 2, P.red[3]!); }
   });
-  const tool = (): void => { if (pose.kind === 'work' && pose.tool !== 'hands') part(s, t => drawTool(t, pose.tool, reach[0], reach[1], side ? mix(...go.a, hit) + ((pose.aim ?? 0) * Math.PI) / 12 : mix(-1.57, 1.2, hit), side, hit < 0.7)); };
+  const tool = (): void => { if (pose.kind === 'work' && pose.tool !== 'hands') part(s, t => drawTool(t, pose.tool, reach[0], reach[1], side ? mix(...go.a, hit) + lean : mix(-1.57, 1.2, hit), side, hit < 0.7)); };
 
   if (!up) part(s, back); else if (working) tool();
   if (side) { arm(-1, true); leg(-1, true); leg(1); } else { leg(-1); leg(1); }

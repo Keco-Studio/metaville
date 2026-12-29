@@ -266,9 +266,9 @@ export function wares(item: string, part: Part): Sprite {
       break;
     case 'tool':
       // An anvil, with the iron on it.
-      s.rect(9, B - 3, 17, 3, P.iron[1]!); s.rect(13, B - 7, 9, 4, P.iron[1]!); s.rect(6, B - 12, 23, 5, P.iron[2]!); s.rect(6, B - 12, 23, 1, P.iron[4]!);
-      if (part === 0) s.ball(17, B - 15, 6, 3.6, P.stone, 0.6); else if (part === 1) { s.rect(10, B - 14, 14, 2, P.gold[4]!); s.rect(12, B - 14, 6, 2, P.red[4]!); }
-      else { s.rect(7, B - 15, 18, 2, P.wood[4]!); s.rect(22, B - 19, 4, 8, P.iron[4]!); s.rect(22, B - 19, 1, 8, P.iron[5]!); }
+      s.rect(12, B - 3, 17, 3, P.iron[1]!); s.rect(16, B - 7, 9, 4, P.iron[1]!); s.rect(9, B - 12, 23, 5, P.iron[2]!); s.rect(9, B - 12, 23, 1, P.iron[4]!);
+      if (part === 0) s.ball(20, B - 15, 6, 3.6, P.stone, 0.6); else if (part === 1) { s.rect(13, B - 14, 14, 2, P.gold[4]!); s.rect(17, B - 14, 6, 2, P.red[4]!); }
+      else { s.rect(10, B - 15, 18, 2, P.wood[4]!); s.rect(25, B - 19, 4, 8, P.iron[4]!); s.rect(25, B - 19, 1, 8, P.iron[5]!); }
       break;
     case 'medicine':
       if (part === 0) { foliage(s, [[11, B - 5, 5], [18, B - 6, 5], [24, B - 4, 4]], P.leaf, 3, 3.5); s.rect(12, B - 9, 2, 2, P.violet[4]!); s.rect(20, B - 10, 2, 2, P.violet[4]!); }

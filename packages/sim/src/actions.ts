@@ -9,6 +9,7 @@ import { befriend, helpFactor } from './creatures';
 import { inSickbed, poorly, sickbedFor } from './sickbed';
 import { answer, oneRoof, shelterOf, spokenLately, stillSo } from './shelter';
 import { byHand, cooksAt, needsFire } from './hearth';
+import { liesIn } from './ways';
 import { PIECES, lacking, namePieces, materials, nextPiece, plainHome, setPiece, sleepShare, usefulIn } from './furnish';
 import { CURES, HANDIER, HANDY, teach, learnFarm, trained, UNTRAINED, learn, mendsWith } from './trades';
 import { clampNeed, emit, limitNote, note, onlyTaught, relate, runEffects } from './effects';
@@ -661,7 +662,7 @@ function complete(s: WorldState, events: WorldEvent[], ch: Character, a: Action)
   if (a.type === 'sleep') {
     ch.needs.energy = clampNeed(ch.needs.energy + 1);
     // Whoever is rested before dawn stays in bed at home, unless hunger wakes them.
-    const home = own(s.buildings, ch.homeId), abed = isNight(s.tick) && ch.needs.fed >= 25 && home && distance(ch.pos, footprint(s.rules, home)) <= 1;
+    const home = own(s.buildings, ch.homeId), abed = ((isNight(s.tick) && ch.needs.fed >= 25) || liesIn(s, ch)) && home && distance(ch.pos, footprint(s.rules, home)) <= 1;
     // Those who go by habit get up in the morning, well or not: they have a living to earn.
     const lyingIn = inSickbed(s, ch) && ch.needs.fed >= 25 && (isNight(s.tick) || (poorly(ch) && ch.driver !== 'routine'));
     if (ch.needs.energy < 100 || abed || lyingIn) return begin(s, events, ch, a);

@@ -11,9 +11,10 @@ function dusk(hour = 20.5): { s: WorldState; c: Character; tree: Action } {
 const until = (s: WorldState, done: () => boolean): number => { const from = s.tick; while (!done() && s.tick - from < 72000) applyTick(s, []); return (s.tick % 72000) / 3000; };
 
 test('at nightfall people finish what they have in hand and go to bed, and are up in the morning', () => {
-  const { s, c } = dusk(); const wood = c.items.filter(i => i.item === 'wood').reduce((n, i) => n + i.qty, 0);
-  const bed = until(s, () => c.status === 'asleep'); expect(bed).toBeGreaterThan(21); expect(bed).toBeLessThan(22.5);
-  expect(c.items.filter(i => i.item === 'wood').reduce((n, i) => n + i.qty, 0)).toBeGreaterThan(wood);
+  const { s, c } = dusk(); let cut = 0; const step = (): boolean => { for (const e of applyTick(s, [])) if (e.actorId === c.id && e.type === 'item_gathered' && e.data.item === 'wood') cut++; return c.status === 'asleep'; };
+  while (!step() && s.tick < 72000 * 2); const bed = (s.tick % 72000) / 3000; expect(bed).toBeGreaterThan(21); expect(bed).toBeLessThan(22.5);
+  // It may lie on their fire by now.
+  expect(cut).toBeGreaterThan(0);
   expect(until(s, () => c.status === 'awake')).toBeLessThan(8);
 });
 test('whoever is still on the way to such work at nightfall turns back', () => {

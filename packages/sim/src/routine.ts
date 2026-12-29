@@ -631,7 +631,7 @@ const mayRest = (s: WorldState, ch: Character): boolean => stepAside(s, ch) === 
 /** Those who like the evening have it at the inn if there is room, or else by their own door. */
 function stayUp(s: WorldState, ch: Character): Action[] | null {
   const up = isNight(s.tick) ? ownHours(s, ch) : null; if (!up) return null;
-  const inn = isWet(s) ? shelter(s, ch) : evening(s, ch); if (inn) return inn;
+  const inn = isWet(s) ? shelter(s, ch) : evening(s, ch, true); if (inn) return inn;
   const home = own(s.buildings, ch.homeId ?? undefined); if (home && distance(ch.pos, footprint(s.rules, home)) <= 2) return mayRest(s, ch) ? up : null;
   const r = home && footprint(s.rules, home), at = r && [{ x: r.x - 1, y: r.y + r.h }, { x: r.x + r.w, y: r.y + r.h }, { x: r.x, y: r.y + r.h }].find(p => isWalkable(s, p) && !isPlanted(s, p) && !isTucked(s, p)); return at ? [{ type: 'move', to: at }, ...up] : null;
 }

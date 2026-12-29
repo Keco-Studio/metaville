@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { aimAt, busyWith, outfit, person, tipOf, toolFor, type Tool } from '../src/art/people';
+import { aimAt, bowAt, busyWith, outfit, person, tipOf, toolFor, type Tool } from '../src/art/people';
 import { room } from '../src/art/rooms';
 import { building } from '../src/art/buildings';
 import { site } from '../src/art/sites';
@@ -29,3 +29,10 @@ test('a building and a building site have a wall to work at', () => {
   for (const p of [building('house', 5, 4, 1), building('market', 6, 3, 1), site('house', 5, 4, 2, 1, { stone: true, wood: true }), site('hut', 4, 3, 1, 1, { stone: false, wood: false }), building('hut', 4, 3, 1)]) { expect(p.wall!.to[0]).toBeGreaterThan(p.wall!.from[0]); expect(p.wall!.to[1]).toBeLessThan(p.wall!.from[1]); }
 });
 test('a bow points where the beast is, up and down as well', () => { expect([aimAt(50, 0), aimAt(0, -50), aimAt(-9, 50), aimAt(40, -40)]).toEqual([0, -6, 6, -3]); });
+test('the hammer comes down on the middle of the hot iron, from above', () => {
+  // The iron lies 3 to the right of the middle of the picture and 13 above the board, and the head of the hammer is some 5 high.
+  for (const [w, h] of [[4, 3], [5, 3], [6, 4]] as const) { const r = room('workshop', w, h, 1), [x, y] = r.maker(), { out, up } = tipOf('hammer', true); expect(Math.abs(x - out - (r.work[0] + 2)), `${w}x${h}`).toBeLessThan(3); const above = r.work[1] - 13 - (y - up); expect(above, `${w}x${h}`).toBeGreaterThan(-1); expect(above, `${w}x${h}`).toBeLessThan(5); }
+});
+test('a bow that points up or down is held out clear of the hat', () => {
+  expect(bowAt(0).out).toBeCloseTo(tipOf('bow').out); expect(bowAt(6).out).toBeGreaterThan(13); expect(bowAt(-6).out).toBe(bowAt(6).out);
+});

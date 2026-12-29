@@ -31,7 +31,7 @@ export function runCreatures(s: WorldState, events: WorldEvent[]): void {
     for (const a of Object.values(s.creatures)) if (!held.has(a.id)) step(s, a); else if (s.wits && fierceness(s, a) > 0) mood(a, 'bay');
   }
   if (s.tick % TICKS_PER_HOUR === 0 && hourOf(s.tick) === MEAL_HOUR)
-    for (const a of Object.values(s.creatures)) if (a.ownerId === null && !(s.wits && fierceness(s, a) > 0)) forage(s, events, a);
+    for (const a of Object.values(s.creatures)) if (a.ownerId === null && !(s.sharper && fierceness(s, a) > 0)) forage(s, events, a);
 }
 
 const around = (p: Pos): Pos[] => [{ x: p.x, y: p.y - 1 }, { x: p.x + 1, y: p.y }, { x: p.x, y: p.y + 1 }, { x: p.x - 1, y: p.y }];
@@ -62,7 +62,7 @@ function step(s: WorldState, a: Creature): void {
   if (s.wits && fierceness(s, a) > 0 && !nearHouses(s, a.pos)) return prowl(s, a);
   if (next(s.rng) < 0.5) return;
   // Where a house has gone up beside it, a beast makes off before anything else.
-  if (fierceness(s, a) > 0 && nearHouses(s, a.pos)) { const p = wayOff(s, a.pos); if (p) a.pos = p; /* It is awake, and looks for another den. */ if (s.wits) { mood(a, null); delete a.den; delete a.to; delete a.until; } return; }
+  if (fierceness(s, a) > 0 && nearHouses(s, a.pos)) { const p = wayOff(s, a.pos); if (p) a.pos = p; /* It is awake, and looks for another den. */ if (s.sharper) { mood(a, null); delete a.den; delete a.to; delete a.until; } return; }
   const habitat = own(s.rules.species, a.species)?.habitat, here = s.terrain[a.pos.y * s.width + a.pos.x];
   // Stays in its habitat once there, and wanders freely if the land changed under it.
   const open = around(a.pos).filter(p => (here !== habitat || s.terrain[p.y * s.width + p.x] === habitat) && isWalkable(s, p));

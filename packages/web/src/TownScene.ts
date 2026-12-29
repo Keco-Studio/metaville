@@ -4,12 +4,12 @@ import { TICKS_PER_DAY, own, piecesOf, sizeOf, type CharacterView, type Creature
 import Phaser from 'phaser';
 import { densityFor, fitTown, keepUnder, nextZoom } from './frame';
 import type { Sign } from './art/signs';
-import { leap, roost } from './pets';
+import { LEAP_MS, leap, roost } from './pets';
 import { TH, TW, inFront, spot } from './art/angle';
 import { CHUNK, Land, groundJobs } from './art/ground';
 import { covers, veils, type Pane } from './cover';
 import { besideTrees, placeByTree, type ByTree, keepPlaces, spread, stackNames } from './crowd';
-import { aimAt, busyWith, eaten, sitsDown, CHIN, FOOT, LOW, SEAT, toward, turned, type Pose, type Tool, tipOf, toolFor } from './art/people';
+import { aimAt, bowAt, busyWith, eaten, sitsDown, CHIN, FOOT, LOW, SEAT, toward, turned, type Pose, type Tool, tipOf, toolFor } from './art/people';
 import { stocked, workpiece, type Room } from './art/rooms';
 import { PASS_MS, along, type Passing } from './exchange';
 import { throwAt } from './art/games';
@@ -31,7 +31,7 @@ type Things = Extract<ServerMessage, { t: 'things' }>;
 type Image = Phaser.GameObjects.Image;
 /** Something that glides from tile to tile. */
 const LOOKS_WITHIN = 3.5;
-type Mover = { /** A blow given or taken: since when, how far off the other is, and which way it knocks them. */ struck?: { at: number; x: number; y: number; away: number }; /** Which way a creature last looked. */ left?: boolean;  sprite: Image; shade: Image; label?: Phaser.GameObjects.Text; feather?: Image; food?: Image; /** What they saw or hammer, on the ground before them. */ piece?: Image; at: Pos; from: Pos; to: Pos; start: number; ms: number; moved: number; seed: number; view?: CharacterView; species?: string; /** What a beast is about. */ mood?: Creature['mood']; /** An arrow on its way. */ arrow?: Image;
+type Mover = { /** A blow given or taken: since when, how far off the other is, and which way it knocks them. */ struck?: { at: number; x: number; y: number; away: number }; /** Which way a creature last looked. */ left?: boolean;  sprite: Image; shade: Image; label?: Phaser.GameObjects.Text; feather?: Image; food?: Image; /** What they saw or hammer, on the ground before them. */ piece?: Image; at: Pos; from: Pos; to: Pos; start: number; ms: number; moved: number; seed: number; view?: CharacterView; species?: string; /** What a beast is about. */ mood?: Creature['mood']; /** Where the food is that it has its head in. */ food0?: Pos | undefined; /** It is no more: from then on it lies there and fades. */ falls?: number; /** An arrow on its way. */ arrow?: Image; /** How they stood when they last drew a bow, and the shot that settles the hunt. */ bowed?: Bowed; loosed?: { at: number; job: Bowed };
   /** How far to the side they stand, for others on the same spot. */
   aside?: number; /** How far up their name goes to clear the others. */ lift?: number;
   /** The building they are in, until when that holds, and what they make there. */
@@ -39,7 +39,7 @@ type Mover = { /** A blow given or taken: since when, how far off the other is, 
   /** Whom they look at while they talk. */
   gaze?: { id: Id; until: number };
   /** What they are at with somebody, the sign over their head for it, and which one is up now. */
-  sign?: { kind: 'talk'; with: Id; until: number } | { kind: 'trade'; until: number }; bubble?: Image; /** What burns under what they cook in the open. */ twigs?: Image; shown?: Sign; pins?: Image; ball?: Image; /** What flies off a tree or a rock. */ chips?: Image[]; /** What is seen of their breath in winter. */ breath?: Image[]; /** A pebble they throw, and its rings on the water. */ pebble?: Image; rings?: Image[]; /** Wild flowers, in the ground before them or in their arms. */ posy?: Image; /** The water they pour, or the seed they sow. */ drops?: Image[]; /** The earth they turn over. */ hole?: Image; /** A fishing line and its float. */ line?: Image; float?: Image;
+  sign?: { kind: 'talk'; with: Id; until: number } | { kind: 'trade'; until: number }; bubble?: Image; /** What burns under what they cook in the open. */ twigs?: Image; heat?: { pool: Image; source: Lamp & { of: string } }; shown?: Sign; pins?: Image; ball?: Image; /** What flies off a tree or a rock. */ chips?: Image[]; /** What is seen of their breath in winter. */ breath?: Image[]; /** A pebble they throw, and its rings on the water. */ pebble?: Image; rings?: Image[]; /** Wild flowers, in the ground before them or in their arms. */ posy?: Image; /** The water they pour, or the seed they sow. */ drops?: Image[]; /** The earth they turn over. */ hole?: Image; /** A fishing line and its float. */ line?: Image; float?: Image;
   /** Where they were drawn last, and where they step from when they go in or out. */
   drawn?: [number, number]; from2?: { x: number; y: number; at: number }; in?: string | undefined; /** They sit on the ground. */ sat?: boolean; /** What they were a moment ago, and when they went to bed. */ was?: string; dozed?: number; /** On the stairs, up or down. */ climbs?: { way: Step[]; at: number } };
 /** A building with its roof off. `of` is the picture it stands in for. */
@@ -57,7 +57,10 @@ const AREA_COLOURS: Record<AreaView['use'], number> = { square: 0xf4c542, homes:
 const heap = (n: number): number => (n < 4 ? 1 : n < 10 ? 2 : 3);
 const TILES_ACROSS = 12;
 /** How long each of the four pictures of a shot is shown. The arrow flies with the third. */
-const SHOT = 340;
+const SHOT = 340, /** And how long it flies. */ ARROW = SHOT * 0.6;
+type Bowed = { x: number; y: number; left: boolean; depth: number; aim: { x: number; y: number }; float?: Pos; high?: true };
+/** How a bow is turned to what somebody aims at from where they stand. */
+const bendOf = (j: { x: number; y: number; aim?: { x: number; y: number } | undefined }): number => { const { out, up } = bowAt(0); return aimAt(Math.abs(j.aim!.x - j.x) - out, j.aim!.y - j.y + up); };
 /** How large people and animals are drawn beside the buildings, so that a grown person walks upright through a door. */
 const BODY = 2 / 3;
 /** From the feet to just above the head, as drawn. */
@@ -462,7 +465,7 @@ export class TownScene extends Phaser.Scene {
     const w = this.world; let moved = false; if (w) for (const c of characters) { const i = w.characters.findIndex(x => x.id === c.id), was = w.characters[i]; if (!was) w.characters.push(c); else if (was.job !== c.job) w.characters[i] = c; else continue; moved ||= (this.last ?? w).buildings.some(b => b.ownerId === c.id); }
     if (moved) this.setThings(this.last ?? w!);
     for (const c of characters) this.place(c.id, c.pos, c);
-    for (const a of creatures) { this.place(a.id, a.pos, undefined, a.species); const m = this.movers.get(a.id); if (m) m.mood = a.mood; }
+    for (const a of creatures) { this.place(a.id, a.pos, undefined, a.species); const m = this.movers.get(a.id); if (m) { m.mood = a.mood; m.food0 = a.food; } }
   }
 
   private lookOf(species: string): Look | undefined { return this.world && own(this.world.looks.species, species); }
@@ -490,15 +493,24 @@ export class TownScene extends Phaser.Scene {
     if (view) m.view = view;
   }
 
+  /** The fire they cooked on in the open goes out, and its light with it. */
+  private snuff(m: Mover): void { m.twigs?.destroy(); delete m.twigs; if (m.heat) { m.heat.pool.destroy(); this.sources.delete(m.heat.source); delete m.heat; } }
   /** Takes someone who has left out of the picture. */
   remove(id: Id): void {
     const m = this.movers.get(id);
     if (!m) return;
-    if (m.species && !calm.matches) this.tweens.add({ targets: m.sprite, alpha: 0, angle: m.sprite.flipX ? -80 : 80, duration: 700, delay: 250, ease: 'Quad.in', onComplete: () => m.sprite.destroy() }); else m.sprite.destroy();
-    m.shade.destroy(); m.label?.destroy(); m.feather?.destroy(); m.bubble?.destroy(); m.food?.destroy(); m.piece?.destroy(); m.twigs?.destroy(); m.hole?.destroy(); m.arrow?.destroy(); m.line?.destroy(); m.float?.destroy(); m.pins?.destroy(); m.ball?.destroy(); m.breath?.forEach(c => c.destroy()); m.pebble?.destroy(); m.posy?.destroy(); m.drops?.forEach(c => c.destroy()); m.rings?.forEach(c => c.destroy()); m.chips?.forEach(c => c.destroy());
+    // The last arrow has to reach it first, and its own last leap to end.
+    const now = this.time.now; if (m.species && !calm.matches && m.falls === undefined) { const struck = m.struck ? LEAP_MS - (now - m.struck.at) : 0; m.falls = now + Math.max(ARROW, struck); m.shade.setVisible(false); return; }
+    if (m.species && !calm.matches) this.tweens.add({ targets: m.sprite, alpha: 0, angle: m.sprite.flipX ? -80 : 80, duration: 700, ease: 'Quad.in', onComplete: () => m.sprite.destroy() }); else m.sprite.destroy();
+    m.shade.destroy(); m.label?.destroy(); m.feather?.destroy(); m.bubble?.destroy(); m.food?.destroy(); m.piece?.destroy(); this.snuff(m); m.hole?.destroy(); m.arrow?.destroy(); m.line?.destroy(); m.float?.destroy(); m.pins?.destroy(); m.ball?.destroy(); m.breath?.forEach(c => c.destroy()); m.pebble?.destroy(); m.posy?.destroy(); m.drops?.forEach(c => c.destroy()); m.rings?.forEach(c => c.destroy()); m.chips?.forEach(c => c.destroy());
     this.movers.delete(id);
   }
 
+  /** The shot that settles the hunt: it flies all the way, whether it hits or goes over it. One that is in the air already flies on. */
+  loose(who: Id, beast: Id, hit: boolean): void {
+    const m = this.movers.get(who), at = this.movers.get(beast)?.sprite; if (!m?.bowed || calm.matches) return;
+    const now = this.time.now, shot = ((now + m.seed % 4000) % (SHOT * 4)) / SHOT - 2, aim = at ? { x: at.x, y: at.y - 14 - (hit ? 0 : 16) } : m.bowed.aim; m.loosed = { at: shot >= 0 && shot < 0.6 ? now - shot * SHOT : now, job: { ...m.bowed, aim } };
+  }
   /** The beast leaps at whoever it has wounded. In what was recorded long ago only its kind is known: there it is the nearest. */
   pounce(who: Id, species: string, id?: Id): void {
     const m = this.movers.get(who); let beast = id ? this.movers.get(id) : undefined, near = 5;
@@ -796,6 +808,7 @@ export class TownScene extends Phaser.Scene {
 
   /** A creature looks where it goes, and when it stands still, at whoever is beside it. */
   private looksLeft(m: Mover, moving: boolean): boolean {
+    if (m.mood === 'feeding' && m.food0 && m.food0.x !== m.at.x) return m.left = m.food0.x < m.at.x;
     if (moving && m.to.x !== m.from.x) return m.left = m.to.x < m.from.x;
     let near = LOOKS_WITHIN;
     if (!moving) for (const o of this.movers.values()) if (o.view && o.view.status === 'awake' && !o.inside && o.at.x !== m.at.x) {
@@ -839,7 +852,7 @@ export class TownScene extends Phaser.Scene {
     if ('building' in w) {
       const o = this.things.get(`building-${w.building}`), wall = o && extraOf(o.draw(0)).wall; if (!wall) return undefined;
       const { from, to } = wall, l = o.image.x - o.image.width / 2, top = o.image.y - o.image.height, k = Math.max(0.12, Math.min(0.9, (m.sprite.x + out - l - from[0]) / (to[0] - from[0])));
-      return { x: l + from[0] + (to[0] - from[0]) * k - out, y: top + from[1] + (to[1] - from[1]) * k + (high ? 9 : Math.max(9, up)), left: false, depth: o.image.depth + 0.03, ...(high ? { high: true as const } : {}) };
+      return { x: l + from[0] + (to[0] - from[0]) * k - out, y: top + from[1] + (to[1] - from[1]) * k + (high ? 15 : Math.max(9, up)), left: false, depth: o.image.depth + 0.03, ...(high ? { high: true as const } : {}) };
     }
     const beast = 'creature' in w ? this.movers.get(w.creature) : undefined; if ('creature' in w && !beast) return undefined;
     // A plant does not stand in the very middle of its tile.
@@ -849,13 +862,16 @@ export class TownScene extends Phaser.Scene {
     if (tool === 'rod') { const { x: tx, y: ty } = w as Pos, wet = (n: number): boolean => this.world?.terrain[ty * this.world.width + tx + n] === 'water', ahead = Math.abs(m.sprite.x - x) < TW * 0.6;
       // With the water right before or behind them they cast a little to the side, or the line would cross their face.
       const way = ahead ? wet(-1) && !wet(1) : m.sprite.x > x; return { x: m.sprite.x, y: m.sprite.y, left: way, depth: m.sprite.depth, float: ahead ? { x: x + (way ? -1 : 1) * TW * 0.85, y } : { x, y } }; }
-    if (tool === 'bow') return { x: m.sprite.x, y: m.sprite.y, left, depth: m.sprite.depth, aim: { x, y: y - 14 } };
+    if (tool === 'bow') {
+      // What is above or below them they shoot at past their own hat: they stand a little to the side of it.
+      const steep = Math.abs(m.sprite.y - y) > Math.abs(m.sprite.x - x) * 2, over = steep ? (left ? 1 : -1) * bowAt(6).out : 0; return { x: steep ? x + over : m.sprite.x, y: m.sprite.y, left, depth: m.sprite.depth, aim: { x, y: y - 14 } }; }
     const far = out + (plant ? 4 : tool === 'hands' || beast ? 8 : 0), fy = y + (beast ? 5 : Math.min(up, 6) + 2);
     return { x: x + (left ? far : -far), y: fy, left, depth: this.depthAt(x / TW, fy / TH) + 0.01 };
   }
   /** Who stands where beside the tree they cut. */
   private felling = new Map<string, ByTree>();
   private drawMover(m: Mover, now: number, zoom: number): void {
+    if (m.falls !== undefined && now >= m.falls) { for (const [id, x] of this.movers) if (x === m) return this.remove(id); return; }
     const k = Math.min(1, (now - m.start) / m.ms), v = m.view;
     m.at = { x: m.from.x + (m.to.x - m.from.x) * k, y: m.from.y + (m.to.y - m.from.y) * k };
     const blow = m.struck && leap(now - m.struck.at, calm.matches); if (!blow) delete m.struck;
@@ -870,7 +886,7 @@ export class TownScene extends Phaser.Scene {
       return;
     }
     // A short wait between two steps does not count as stopping.
-    const room = m.inside ? this.opened.get(`building-${m.inside.id}`) : undefined, pose = this.stance(m, this.pose(v, k < 1, now + m.seed % 4000, m.inside?.making), !!room), doing = pose.kind === 'work' ? 'work' : now < m.start + m.ms + 400 ? 'walk' : 'rest';
+    const room = m.inside ? this.opened.get(`building-${m.inside.id}`) : undefined, loosed = m.loosed && now - m.loosed.at < 480 && !m.inside ? m.loosed : undefined, pose: Pose = loosed ? { kind: 'work', tool: 'bow', frame: 2 } : this.stance(m, this.pose(v, k < 1, now + m.seed % 4000, m.inside?.making), !!room), doing = pose.kind === 'work' ? 'work' : now < m.start + m.ms + 400 ? 'walk' : 'rest';
     // A new angle at every stop, and now and then while standing about. Sleepers and workers keep theirs.
     const turn = doing === 'rest' && v.status === 'awake' ? Math.floor((now + m.seed % TURN_MS) / TURN_MS) : 0, to = m.gaze && now < m.gaze.until ? this.movers.get(m.gaze.id) : undefined;
     const seat = room && v.status === 'awake' && (pose.kind === 'still' || pose.kind === 'blink') ? m.sprite.getData('sit') as boolean | null : null;
@@ -896,8 +912,9 @@ export class TownScene extends Phaser.Scene {
     if (trunk && by) { const p = placeByTree(by), wide = v.felling?.rock ? (left ? -BY_ROCK : BY_ROCK) : 0; m.sprite.setPosition(Math.round(trunk.x + p.x * BODY + wide), Math.round(trunk.y + p.y)).setDepth(trunk.depth + 0.01 + (p.y + 20) / 1e4).setTexture(this.pics.person(v, 'side', pose)).setFlipX(!left); }
     // Whoever works wood in the open is turned to it.
     const wood = still && !ring && !trunk ? workpiece(v) : null, west = v.facing === 'left';
-    const act = pose.kind === 'work' ? pose.tool : undefined, job = act && still && !m.inside && !ring && !trunk && !wood ? this.atWork(m, v, act) : undefined;
-    if (job) m.sprite.setPosition(Math.round(job.x), Math.round(job.y)).setDepth(job.depth).setTexture(this.pics.person(v, 'side', job.aim && pose.kind === 'work' ? { ...pose, aim: aimAt(Math.abs(job.aim.x - job.x) - tipOf('bow').out, job.aim.y - job.y + tipOf('bow').up) } : job.high && pose.kind === 'work' ? { ...pose, bench: true } : pose)).setFlipX(job.left);
+    const act = pose.kind === 'work' ? pose.tool : undefined, job = loosed?.job ?? (act && still && !m.inside && !ring && !trunk && !wood ? this.atWork(m, v, act) : undefined), bent = job?.aim ? bendOf(job) : 0;
+    if (!loosed) delete m.loosed; if (job?.aim) m.bowed = job as Bowed; else delete m.bowed;
+    if (job) m.sprite.setPosition(Math.round(job.x), Math.round(job.y)).setDepth(job.depth).setTexture(this.pics.person(v, 'side', job.aim && pose.kind === 'work' ? { ...pose, aim: bent } : job.high && pose.kind === 'work' ? { ...pose, bench: true } : pose)).setFlipX(job.left);
     else if (act && still && !m.inside && !ring && !trunk && !wood && busyWith(v.doing)) m.sprite.setTexture(this.pics.person(v, 'side', pose)).setFlipX(west);
     if (wood) m.sprite.setTexture(this.pics.person(v, 'side', pose)).setFlipX(west);
     const upstairs = room && abed && room.room.climb, at = upstairs ? 'upstairs' : room ? 'room' : ring ? 'fire' : trunk ? 'tree' : job ? 'work' : undefined;
@@ -920,7 +937,8 @@ export class TownScene extends Phaser.Scene {
     m.drawn = [m.sprite.x, m.sprite.y]; if (room || ring || trunk || job || m.from2) m.shade.setPosition(m.sprite.x + 3 * BODY, m.sprite.y).setDepth(room ? room.image.depth + 0.004 : DEPTH.shadow + 0.5); else m.shade.setDepth(DEPTH.shadow + 0.5);
     if (wood) { m.piece ??= this.add.image(0, 0, this.pics.piece(wood, 0)).setOrigin(0.5, 1); const food = wood !== 'plank' && wood !== 'tool', far = food ? BY_STUMP : BY_WOOD; m.piece.setScale(food ? 1 : BODY).setTexture(this.pics.piece(wood, v.making!.part)).setPosition(m.sprite.x + (west ? -far : far), m.sprite.y + 4).setFlipX(west).setDepth(m.sprite.depth + 0.01); this.shine(m.piece); } else if (m.piece) { m.piece.destroy(); delete m.piece; }
     // A few twigs burn beside what they cook in the open.
-    if (wood && wood !== 'plank' && wood !== 'tool') { m.twigs ??= this.add.image(0, 0, this.pics.flames(0)).setOrigin(0.5, 1); m.twigs.setTexture(this.pics.flames(calm.matches ? 0 : Math.floor(now / 130) % 4)).setPosition(m.sprite.x + (west ? -1 : 1) * (BY_STUMP + 26), m.sprite.y + 2).setDepth(m.sprite.depth + 0.009); } else if (m.twigs) { m.twigs.destroy(); delete m.twigs; }
+    if (wood && wood !== 'plank' && wood !== 'tool') { m.twigs ??= this.add.image(0, 0, this.pics.flames(0)).setOrigin(0.5, 1); m.twigs.setTexture(this.pics.flames(calm.matches ? 0 : Math.floor(now / 130) % 4)).setPosition(m.sprite.x + (west ? -1 : 1) * (BY_STUMP + 26), m.sprite.y + 2).setDepth(m.sprite.depth + 0.009);
+      const { x: fx, y: fy } = m.twigs; m.heat ??= { pool: this.pool(fx, fy, 1.5), source: { of: 'fire', x: fx, y: fy, strength: 0.9, burns: true } }; m.heat.pool.setPosition(fx, fy).setAlpha(this.light.lamps * 0.6); Object.assign(m.heat.source, { x: fx, y: fy }); this.sources.add(m.heat.source); } else this.snuff(m);
     const lx = lying ? x : m.sprite.x, ly = lying ? y : abed ? m.sprite.y - 12 * BODY : m.sprite.y;
     // Whoever eats holds the food, and lifts it to their mouth now and then.
     const eats = v.status === 'awake' && k >= 1 ? eaten(v.doing) : null;
@@ -947,9 +965,9 @@ export class TownScene extends Phaser.Scene {
     } else if (m.breath) for (const p of m.breath) p.setVisible(false);
     // The hole they dig, with the earth beside it.
     if (act === 'spade' && k >= 1 && !m.inside) { m.hole ??= this.add.image(0, 0, this.pics.dug()).setOrigin(0.5, 0.5); m.hole.setPosition(Math.round(m.sprite.x + (m.sprite.flipX ? -1 : 1) * (tipOf('spade').out + 3)), Math.round(m.sprite.y)).setDepth(m.sprite.depth - 0.002).setFlipX(m.sprite.flipX); this.shine(m.hole); } else if (m.hole) { m.hole.destroy(); delete m.hole; }
-    const shot = job?.aim ? ((now + m.seed % 4000) % (SHOT * 4)) / SHOT - 2 : -1;
+    const shot = loosed ? (now - loosed.at) / SHOT : job?.aim ? ((now + m.seed % 4000) % (SHOT * 4)) / SHOT - 2 : -1;
     if (job?.aim && shot >= 0 && shot < 0.6 && !calm.matches) {
-      const q = shot / 0.6, ax = m.sprite.x + (job.left ? -1 : 1) * tipOf('bow').out, ay = m.sprite.y - tipOf('bow').up, rise = Math.sin(q * Math.PI) * 5;
+      const q = shot / 0.6, grip = bowAt(bent), ax = m.sprite.x + (job.left ? -1 : 1) * grip.out, ay = m.sprite.y - grip.up, rise = Math.sin(q * Math.PI) * 5;
       m.arrow ??= this.add.image(0, 0, this.pics.arrow()); m.arrow.setVisible(true).setPosition(ax + (job.aim.x - ax) * q, ay + (job.aim.y - ay) * q - rise).setRotation(Math.atan2(job.aim.y - ay, job.aim.x - ax)).setDepth(m.sprite.depth + 0.02); this.shine(m.arrow);
     } else m.arrow?.setVisible(false);
     // The line from the end of the rod to the float.

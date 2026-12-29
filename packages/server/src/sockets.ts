@@ -146,7 +146,7 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
     paused = loop.paused; if (!paused) stood = -1;
   }, 1000);
   loop.onLoad(() => {
-    sent.clear(); alive.clear(); lives.clear(); things = ''; land = landOf(s); laws = lawsOf(s); director = new Director(); director.onTick(s, []);
+    sent.clear(); alive.clear(); for (const id in s.creatures) alive.add(id); lives.clear(); things = ''; land = landOf(s); laws = lawsOf(s); director = new Director(); director.onTick(s, []);
     anew();
     for (const [ws, id] of following) { send(ws, laws); send(ws, sceneNow()); send(ws, STILL); detail(ws, id); }
     stood = s.tick;
@@ -156,12 +156,12 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
   const off = loop.onTick((_, events) => {
     const characters = changed(Object.values(s.characters).map(c => characterView(s, c)));
     const creatures = changed(Object.values(s.creatures));
-    // Hunted, or dead: whoever has been watching all along would see it stand there for ever.
-    for (const id of alive) if (!own(s.creatures, id)) { alive.delete(id); sent.delete(id); all({ t: 'gone', id }); }
-    for (const id in s.creatures) alive.add(id);
     if (characters.length > 0 || creatures.length > 0 || s.tick % TICKS_PER_SECOND === 0) all({ t: 'frame', tick: s.tick, characters, creatures });
     const news = events.filter(newsworthy);
     if (news.length > 0) all({ t: 'events', events: news });
+    // Hunted, or dead: whoever has been watching all along would see it stand there for ever. After the news, for it may have struck once more.
+    for (const id of alive) if (!own(s.creatures, id)) { alive.delete(id); sent.delete(id); all({ t: 'gone', id }); }
+    for (const id in s.creatures) alive.add(id);
     for (const e of events) if (e.type === 'left' && e.actorId) {
       const id = e.actorId;
       sent.delete(id); lives.delete(id); all({ t: 'gone', id });

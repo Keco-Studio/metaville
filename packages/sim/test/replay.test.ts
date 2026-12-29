@@ -13,3 +13,7 @@ test.each([['music-276000', 276907, '9ff612699671c'], ['music-201000', 203995, '
   const s = deserialize(gunzipSync(readFileSync(new URL(`./fixtures/${name}.json.gz`, import.meta.url))).toString()); expect(s.music).toBe(true); expect(s.lingers).toBeUndefined();
   while (s.tick < end) applyTick(s, []); expect(hashState(s)).toBe(hash); bringUpToDate(s); expect(s.lingers && s.dryHomes && s.bedsClear).toBe(true);
 });
+test.each([['beasts-18000', '31fb804db0c37'], ['selves-18000', 'ed87c2a5e0463']])('a save made while beasts already had a den, but not yet held quite still, is replayed as it was: %s', (name, hash) => {
+  const s = deserialize(gunzipSync(readFileSync(new URL(`./fixtures/${name}.json.gz`, import.meta.url))).toString()); expect(s.wits).toBe(true); expect(s.sharper).toBeUndefined();
+  while (s.tick < 42000) applyTick(s, []); expect(hashState(s)).toBe(hash); bringUpToDate(s); expect(s.sharper).toBe(true);
+}, 30_000);

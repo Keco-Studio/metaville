@@ -188,7 +188,7 @@ export const hunt: ActionKind<'hunt'> = {
     learn(ch, 'hunting');
     if (got) { delete s.creatures[t.id]; createItem(s, holderOf(ch), kind.drops, CATCH); }
     if (!got && s.wits) bolt(s, t);
-    note(c, got ? 'hunted' : 'hunt_failed', { species: t.species, ...(got ? { item: kind.drops, qty: CATCH } : {}) });
+    note(c, got ? 'hunted' : 'hunt_failed', { species: t.species, beast: t.id, ...(got ? { item: kind.drops, qty: CATCH } : {}) });
     if (hurt) wound(c, ch, t, true);
   },
 };

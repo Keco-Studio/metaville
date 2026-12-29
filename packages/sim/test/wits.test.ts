@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import { applyTick, createWorld, distance } from '../src/index';
 import { fierceness, hunt } from '../src/beasts';
 import { runCreatures } from '../src/creatures';
+import { gazeOf } from '../src/wits';
 
 const town = () => { const s = createWorld(3, 11, 'wild'), cat = Object.values(s.creatures).find(a => a.species === 'cragcat')!; for (const c of Object.values(s.characters)) c.status = 'asleep'; return { s, cat }; };
 const live = (s: ReturnType<typeof town>['s'], n: number, each: () => void = () => {}): void => { for (let i = 0; i < n; i++) { s.tick++; runCreatures(s, []); each(); } };
@@ -42,4 +43,9 @@ test('it turns on a hunter who has found it, and runs when the shot goes wide', 
 test('beasts never come among the houses, and there is meat to be had as before', () => {
   const s = createWorld(2, 11, 'wild'); let caught = 0; for (let i = 0; i < 6 * TICKS_PER_DAY; i++) for (const e of applyTick(s, [])) { if (e.type === 'hunted') caught++; if (e.type === 'wounded') expect(String(e.data.beast)).toMatch(/^a\d+$/); }
   const near = Object.values(s.creatures).filter((a: Creature) => fierceness(s, a) > 0 && Object.values(s.buildings).some(b => distance(a.pos, { ...b.pos, w: 4, h: 3 }) <= 1)); expect(near).toEqual([]); expect(caught).toBeGreaterThan(5);
+});
+test('whoever picks or cuts something is turned sideways to it, and sees what comes from that side', () => {
+  const { s, cat } = town(), c = Object.values(s.characters)[0] as Character; s.tick = 17 * TICKS_PER_HOUR; c.status = 'awake'; c.pos = { x: cat.pos.x - 5, y: cat.pos.y }; c.facing = 'up'; const from = { ...cat.pos };
+  s.nodes = { h1: { id: 'h1', kind: 'herb_patch', pos: { x: c.pos.x, y: c.pos.y - 1 }, amount: 4, ownerId: null } }; c.current = { action: { type: 'gather', targetId: 'h1' }, path: [], phase: 'doing', ticksLeft: 9999, repaths: 0 }; expect(gazeOf(s, c)).toBe('right');
+  live(s, 200); expect(cat.pos).toEqual(from); s.nodes.h1!.kind = 'tree'; expect(gazeOf(s, c)).toBe('left'); live(s, 60); expect(cat.pos).not.toEqual(from);
 });

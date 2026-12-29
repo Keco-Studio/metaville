@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ServerMessage } from '@metaville/shared';
 import { defaultRules } from '@metaville/sim';
-import { createWorld } from '@metaville/sim';
+import { applyTick, createWorld } from '@metaville/sim';
 import { afterEach, expect, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { MemoryBook, Store, startServer, unpack } from '../src/index';
@@ -149,4 +149,14 @@ test('whoever has been watching is told when a beast is gone, once', async () =>
   const ws = new WebSocket(`ws://127.0.0.1:${server.port}/ws`), got: ServerMessage[] = []; ws.on('message', (m, b) => got.push(unpack(m, b))); await new Promise(r => ws.once('open', r)); await vi.waitFor(() => { if (!got.some(m => m.t === 'world')) throw new Error('not yet'); }, 5000);
   const id = Object.keys(loop.state.creatures)[0]!; delete loop.state.creatures[id]; loop.resume(); loop.step(); loop.step(); loop.pause(); await vi.waitFor(() => { if (!got.some(m => m.t === 'gone')) throw new Error('not yet'); }, 5000);
   expect(got.filter(m => m.t === 'gone')).toEqual([{ t: 'gone', id }]); ws.close();
+});
+test('a beast that dies in the first moment after a town is loaded is gone too, and only after the news of its last blow', async () => {
+  const server = await startServer({ port: 0, dbPath: join(mkdtempSync(join(tmpdir(), 'metaville-')), 'world.db'), seed: 1, residents: 11, land: 'wild' }); open.push(server); const { loop } = server.inside; loop.pause();
+  const ws = new WebSocket(`ws://127.0.0.1:${server.port}/ws`), got: ServerMessage[] = []; ws.on('message', (m, b) => got.push(unpack(m, b))); await new Promise(r => ws.once('open', r)); await vi.waitFor(() => { if (!got.some(m => m.t === 'world')) throw new Error('not yet'); }, 5000);
+  const s = structuredClone(loop.state), c = Object.values(s.characters).find(x => x.job === 'hunter')!, a = Object.values(s.creatures).find(x => x.species === 'cragcat')!; s.creatures = { [a.id]: a };
+  c.driver = 'human'; c.status = 'awake'; c.pos = { x: a.pos.x + 2, y: a.pos.y }; c.plan = []; c.needs = { fed: 90, energy: 90, health: 100 }; c.skills.hunting = 20; c.current = { action: { type: 'hunt', targetId: a.id }, path: [], phase: 'doing', ticksLeft: 1, repaths: 0 };
+  // A roll with which it is hit and strikes once more.
+  let text = ''; for (let n = 1; n < 400 && !text; n++) { const t = structuredClone(s); t.rng = structuredClone(s.rng); (t as { rng: unknown }).rng = typeof s.rng === 'number' ? n * 7919 : { ...(s.rng as object), ...Object.fromEntries(Object.keys(s.rng as object).map(k => [k, n * 7919])) }; const at = structuredClone(t), e = applyTick(at, []); if (e.some(x => x.type === 'hunted') && e.some(x => x.type === 'wounded')) text = JSON.stringify(t); }
+  expect(text).not.toBe(''); loop.load(JSON.parse(text)); got.length = 0; loop.resume(); loop.step(); loop.pause(); await vi.waitFor(() => { if (!got.some(m => m.t === 'gone')) throw new Error('not yet'); }, 5000);
+  const told = got.findIndex(m => m.t === 'events' && m.events.some(e => e.type === 'wounded' && e.data.beast === a.id)); expect(told).toBeGreaterThanOrEqual(0); expect(told).toBeLessThan(got.findIndex(m => m.t === 'gone' && m.id === a.id)); ws.close();
 });
