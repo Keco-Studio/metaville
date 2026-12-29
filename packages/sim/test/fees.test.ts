@@ -1,6 +1,6 @@
 import type { Action, Expr, Option, WorldState } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { actionError, applyTick, audit, bringUpToDate, createItem, createWorld, deserialize, distance, footprint, isWalkable, optionsFor, serialize, tile } from '../src/index';
+import { actionError, applyTick, audit, bringUpToDate, createItem, createWorld, deserialize, distance, footprint, isWalkable, optionsFor, placeFor, serialize, tile } from '../src/index';
 import { field, marketWorld, testWorld } from './helpers';
 
 const tenth: Expr = { op: '/', a: { stat: 'coins', of: 'actor' }, b: 10 };
@@ -83,5 +83,16 @@ test('it says whose purse is short: their own, or that of the town', () => {
   for (const [mine, towns, why] of [[2, 250, 'You do not have enough coins.'], [3, 250, undefined], [3, 0, 'The town does not have enough coins to pay for that now.']] as const) {
     const s = marketWorld(), c = s.characters.c1!; s.sureTrips = true; s.buildings.b1!.condition = 40; s.ledger.coins += towns - s.treasury + mine - c.coins; s.treasury = towns; c.coins = mine; s.rules.actions.work_for.coins = 3;
     expect(optionsFor(s, c.id).find(o => o.label.startsWith('Work for the town'))!.why).toBe(why);
+  }
+});
+test('whoever cannot pay for the steps to a plot does not have every plot looked at closely, with or without a plan of the town', () => {
+  const poorer: Expr = { op: 'max', a: 0, b: { op: '-', a: 1, b: { stat: 'coins', of: 'actor' } } };
+  for (const planned of [false, true]) for (const move of [1, poorer]) {
+    const { s, id } = town(0, 0, 0), c = s.characters[id]!, home = s.buildings[c.homeId!]!.pos; c.troubles = { rough_night: 9 }; s.rules.actions.move.coins = move; s.sureTrips = true;
+    if (planned) s.plan = { areas: { homes: { x: home.x - 12, y: home.y - 12, w: 26, h: 26, by: id, why: 'x', against: [] } } };
+    // Every close look at a plot asks first whether building is allowed at all.
+    let looks = 0; Object.defineProperty(s.rules.actions.build, 'enabled', { get: () => (looks++, true) });
+    const near = placeFor(s, c, 'house'); if (near) expect(actionError(s, id, { type: 'build', kind: 'house', at: near, why: '-' })).toBeNull(); expect(looks).toBeLessThan(60);
+    c.coins = 200; s.treasury -= 200; const at = placeFor(s, c, 'house'); expect(at).toBeDefined(); expect(actionError(s, id, { type: 'build', kind: 'house', at: at!, why: '-' })).toBeNull();
   }
 });

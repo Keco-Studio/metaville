@@ -272,6 +272,8 @@ const ROOM = 2, FAR = 16, /** Where the ground is planned there is room to walk 
 export function placeFor(s: WorldState, ch: Character, kind: string, central = isShared(kind)): Pos | undefined {
   const d = s.rules.buildings[kind]!, homes = Object.values(s.characters).flatMap(c => own(s.buildings, c.homeId) ?? []), home = own(s.buildings, ch.homeId);
   const mean = (f: (b: Building) => number): number => Math.round(homes.reduce((n, b) => n + f(b), 0) / Math.max(1, homes.length));
+  // Whether it lies too far off for their coins is quick to tell. Whether it would block a way is not, so that is asked last.
+  const fits = (at: Pos): boolean => { const a: Action = { type: 'build', kind, at, why: '-' }; return !beyond(s, ch, a) && actionError(s, ch.id, a) === null; };
   // What everyone uses goes in the middle of them all.
   const from = central || !home ? { x: mean(b => b.pos.x), y: mean(b => b.pos.y) } : home.pos;
   const meant = useFor(kind), area = meant && s.plan?.areas[meant];
@@ -281,7 +283,7 @@ export function placeFor(s: WorldState, ch: Character, kind: string, central = i
     const spots: Pos[] = [];
     for (let y = area.y; y + d.h <= area.y + area.h; y++) for (let x = area.x; x + d.w <= area.x + area.w; x++) spots.push({ x, y });
     const all = Object.values(s.buildings).map(b => footprint(s.rules, b)), mid = central ? { x: area.x + area.w / 2, y: area.y + area.h / 2 } : from, off = (p: Pos): number => Math.max(Math.abs(p.x - mid.x), Math.abs(p.y - mid.y));
-    for (const at of spots.sort((a, b) => off(a) - off(b))) if (!all.some(r => at.x < r.x + r.w + ROOMY && r.x < at.x + d.w + ROOMY && at.y < r.y + r.h + ROOMY + 1 && r.y < at.y + d.h + ROOMY + 1) && !plots.some(r => by(r, at)) && actionError(s, ch.id, { type: 'build', kind, at, why: '-' }) === null) return at;
+    for (const at of spots.sort((a, b) => off(a) - off(b))) if (!all.some(r => at.x < r.x + r.w + ROOMY && r.x < at.x + d.w + ROOMY && at.y < r.y + r.h + ROOMY + 1 && r.y < at.y + d.h + ROOMY + 1) && !plots.some(r => by(r, at)) && fits(at)) return at;
   }
   const built = Object.values(s.buildings).map(b => footprint(s.rules, b)), taken: Rect[] = [...built, ...plots];
   const near = taken.filter(r => Math.abs(r.x - from.x) < FAR + 12 && Math.abs(r.y - from.y) < FAR + 12);
@@ -291,7 +293,7 @@ export function placeFor(s: WorldState, ch: Character, kind: string, central = i
     if (near.some(r => by(r, at))) continue;
     if (front > ROOM && built.some(r => at.x < r.x + r.w && r.x < at.x + d.w && at.y < r.y + r.h + front && r.y < at.y + d.h + front)) continue;
     if (meantFor(s, kind, { ...at, w: d.w, h: d.h })) continue;
-    if (actionError(s, ch.id, { type: 'build', kind, at, why: '-' }) === null) return at;
+    if (fits(at)) return at;
   }
   return undefined;
 }
