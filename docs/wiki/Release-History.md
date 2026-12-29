@@ -14,6 +14,8 @@ A house under construction has the width and height of the finished one from the
 
 New **wild** villages build larger. A house covers 5 × 4 tiles instead of 4 × 3, and the inn covers 7 × 5. Saved and settled towns keep the sizes they have.
 
+Every public building can be told by its outline. The mill has a tower that carries its sails, the healer a turret with a bell, the inn a broad gable and a balcony over its door, the bakery a great oven chimney and a striped awning, and the workshop two forge chimneys and a raised roof that lets the smoke out. Some houses have a gable, a lookout or a large chimney of their own. Towers throw shade like everything else.
+
 Houses with two floors now have stairs and an upper floor, with the bed upstairs. The inn has guest beds, and each guest gets one of their own. People go up to bed by the stairs and come down the same way. The inn’s meals stand on a sideboard beside the stove. Each home shows the trade of whoever lives there and has walls of its own colour. Every town gets the new rooms, saved ones too.
 
 The market counters show what is really for sale there. An empty crate means nothing is on offer. In settled towns every market shows the same goods, because you can buy them at any of them. When there are more kinds than crates, you see those with the most for sale.

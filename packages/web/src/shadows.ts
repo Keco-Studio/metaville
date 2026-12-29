@@ -66,12 +66,13 @@ export class Shadows {
       const shapes = b.shapes.map(s => s.map(([x, y]) => new Phaser.Math.Vector2(b.x + x, b.y + y)));
       for (const [wide, dark] of [[9, 0.16], [6, 0.22], [3, 0.34]] as const) { g.lineStyle(wide, INK, dark); for (const s of shapes) g.strokePoints(s, true, true); }
       for (const s of shapes) g.fillPoints(s, true);
-      const f = b.face.clear(), { W, D, tall, ridge, floor } = b.solid, at = (x: number, y: number, z: number): Phaser.Math.Vector2 => { const [X, Y] = on(b.solid, x, y, z, RISE, FALL); return new Phaser.Math.Vector2(b.x + X, b.y + Y); };
+      const f = b.face.clear(), { W, D, tall, ridge, floor, hem = tall } = b.solid, at = (x: number, y: number, z: number): Phaser.Math.Vector2 => { const [X, Y] = on(b.solid, x, y, z, RISE, FALL); return new Phaser.Math.Vector2(b.x + X, b.y + Y); };
       if (floor !== undefined) continue;
       const lit = (n: number, shape: Phaser.Math.Vector2[]): void => { if (Math.abs(n) < 0.03) return; f.fillStyle(n < 0 ? INK : this.sun.moon ? 0xa8c4ff : WARM, Math.min(0.34, Math.abs(n) * k * (n < 0 ? 0.42 : 0.2))).fillPoints(shape, true); };
-      lit(faces.end, [at(0, 0, 0), at(0, D, 0), at(0, D, tall), at(0, D / 2, tall + ridge), at(0, 0, tall)]); lit(faces.front, [at(0, D, 0), at(W, D, 0), at(W, D, tall), at(0, D, tall)]);
+      lit(faces.end, [at(0, 0, 0), at(0, D, 0), at(0, D, tall), at(0, D / 2, tall + ridge), at(0, 0, tall)]); lit(faces.front, [at(0, D, 0), at(W, D, 0), at(W, D, hem), at(0, D, hem)]);
+      const c = b.solid.crown; if (c) { const roof = (y: number): number => tall + ridge - (Math.abs(y - D / 2) * ridge) / (D / 2), n = c.y + c.d; lit(faces.end, [at(c.x, c.y, roof(c.y)), at(c.x, D / 2, tall + ridge), at(c.x, n, roof(n)), at(c.x, n, c.top), at(c.x, c.y, c.top)]); lit(faces.front, [at(c.x, n, roof(n)), at(c.x + c.w, n, roof(n)), at(c.x + c.w, n, c.top), at(c.x, n, c.top)]); }
       // Under the eaves it is always dim, the more so with the sun high up.
-      for (let i = 0; i < 5; i++) f.fillStyle(INK, 0.05).fillPoints([at(0, D, tall), at(W, D, tall), at(W, D, tall - 4 - i * 3), at(0, D, tall - 4 - i * 3)], true);
+      for (let i = 0; i < 5; i++) f.fillStyle(INK, 0.05).fillPoints([at(0, D, hem), at(W, D, hem), at(W, D, hem - 4 - i * 3), at(0, D, hem - 4 - i * 3)], true);
       // Where a wall meets the ground.
       for (let i = 0; i < 4; i++) { f.fillStyle(INK, 0.045).fillPoints([at(0, D, 0), at(W, D, 0), at(W, D, 3 + i * 3), at(0, D, 3 + i * 3)], true).fillPoints([at(0, 0, 0), at(0, D, 0), at(0, D, 3 + i * 3), at(0, 0, 3 + i * 3)], true); }
     }

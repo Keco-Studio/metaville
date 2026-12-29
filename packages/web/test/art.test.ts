@@ -105,3 +105,13 @@ test('whoever rests out of doors sits down on the grass once they have stopped, 
   const o = outfit({ id: 'c1', name: 'Mira', job: 'cook', look, pos: { x: 0, y: 0 }, facing: 'down', status: 'awake', driver: 'routine', thought: '', doing: 'resting' } as never), top = (s: Sprite): number => s.d.findIndex((x, i) => i % 4 === 3 && x > 0) / 4 / s.w | 0;
   expect(top(person(o, 'front', { kind: 'still', sit: 'ground' }))).toBeGreaterThan(top(person(o, 'front', { kind: 'still', sit: true })));
 });
+test('each public building has an outline of its own', () => {
+  // How high the picture stands over each part of the front, from the ground up and measured in tenths of its width.
+  const outline = (kind: string): number[] => { const { sprite: s, base } = building(kind, 6, 4, 1); return Array.from({ length: 24 }, (_, i) => { const x = Math.floor(((i + 0.5) * s.w) / 24); let y = 0; while (y < s.h && !s.on(x, y)) y++; return base[1] - y; }); };
+  const kinds = ['bakery', 'workshop', 'inn', 'healer', 'mill'], all = kinds.map(outline);
+  for (let a = 0; a < kinds.length; a++) for (let b = a + 1; b < kinds.length; b++) expect(Math.max(...all[a]!.map((y, i) => Math.abs(y - all[b]![i]!))), `${kinds[a]} and ${kinds[b]}`).toBeGreaterThan(12);
+});
+test('what rises through a roof fits into the picture, throws shade, and carries the sails clear of the roof', () => {
+  for (const [kind, w, h] of [['bakery', 4, 3], ['workshop', 5, 3], ['healer', 5, 3], ['mill', 4, 4], ['mill', 5, 5], ['inn', 5, 3], ['inn', 7, 5]] as const) { const { sprite: s } = building(kind, w, h, 2); for (let x = 0; x < s.w; x++) expect(s.on(x, 0), `${kind} ${w}x${h} at ${x}`).toBe(false); }
+  const mill = building('mill', 5, 5, 1), { crown, tall, ridge } = mill.solid!; expect(crown!.top).toBeGreaterThan(tall + ridge); expect(mill.sails![1]).toBeLessThan(mill.base[1] - tall);
+});
