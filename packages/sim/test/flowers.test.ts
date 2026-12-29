@@ -4,7 +4,7 @@ import { actionError, applyTick, bringUpToDate, createWorld, distance, footprint
 
 /** Somebody with a finished house, a meadow some way off, and nothing to do on a dry morning. */
 function home(flag = true): { s: WorldState; c: Character; o: Character; b: Building; act: Action; run: (n: number, ok?: () => boolean) => void; next: () => void } {
-  const s = createWorld(7, 11, 'wild'), [c, o] = Object.values(s.characters) as [Character, Character]; s.creatures = {}; s.nodes = {}; s.offers = {}; s.season = 'spring'; s.terrain = s.terrain.map((_, i) => (i % s.width >= 52 && i % s.width < 60 ? 'tall_grass' : 'grass')); s.tick = 72000 + 9 * 3000; s.weather = { kind: 'clear', untilTick: 9e6 }; if (!flag) delete s.posies;
+  const s = createWorld(7, 11, 'wild'), [c, o] = Object.values(s.characters) as [Character, Character]; s.creatures = {}; s.nodes = {}; s.offers = {}; s.season = 'spring'; s.terrain = s.terrain.map((_, i) => (i % s.width >= 52 && i % s.width < 60 ? 'tall_grass' : 'grass')); s.tick = 72000 + 9 * 3000; s.weather = { kind: 'clear', untilTick: 9e6 }; delete s.fullCost; if (!flag) delete s.posies;
   for (const x of Object.values(s.characters)) { x.driver = 'human'; x.plan = []; x.current = null; x.items = []; x.needs = { fed: 100, energy: 100, health: 100 }; }
   const b = s.buildings[c.homeId!]!; b.kind = 'house'; b.condition = 100; b.pos = { x: 40, y: 40 }; s.buildings = { [b.id]: b }; c.pos = { x: 41, y: 40 + footprint(s.rules, b).h };
   return { s, c, o, b, act: { type: 'build', flowersId: b.id }, run: (n, ok = () => false) => { for (let i = 0; i < n && !ok(); i++) { c.needs = { fed: 100, energy: 100, health: 100 }; applyTick(s, []); } }, next: () => { s.tick = (Math.floor(s.tick / 72000) + 1) * 72000 + 9 * 3000; } };

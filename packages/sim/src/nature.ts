@@ -1,6 +1,6 @@
 import { frost } from './flowers';
 import { thaw } from './snowman';
-import { TICKS_PER_DAY, TICKS_PER_HOUR, type Disaster, type Input, type Season, type Weather, type WorldEvent, type WorldState } from '@metaville/shared';
+import { type Action, TICKS_PER_DAY, TICKS_PER_HOUR, type Disaster, type Input, type Season, type Weather, type WorldEvent, type WorldState } from '@metaville/shared';
 import { leaveBare } from './bare';
 import { clampNeed } from './effects';
 import { newId } from './inventory';
@@ -23,6 +23,11 @@ const FLOOD_REACH = 6;
 
 export type NatureInput = Extract<Input, { kind: 'set_weather' | 'set_season' | 'warn_disaster' | 'open_region' | 'place' }>;
 
+/** What the new season has put an end to they put down at once, and whatever they had planned of it. */
+function putDown(s: WorldState): void {
+  if (!s.fullCost) return; const over = (a: Action | undefined): boolean => a?.type === 'build' && (s.season === 'winter' ? 'flowersId' in a || 'gardenId' in a : 'snowmanId' in a);
+  for (const c of Object.values(s.characters)) { const now = over(c.current?.action); if (!now && !c.plan.some(over)) continue; if (now) c.current = null; c.plan = c.driver === 'routine' ? [] : c.plan.filter(a => !over(a)); }
+}
 export function applyNature(s: WorldState, events: WorldEvent[], input: NatureInput): void {
   const tell = (type: string, data: WorldEvent['data']): void => { events.push({ tick: s.tick, type, data }); };
   const refuse = (reason: string): void => tell('nature_refused', { what: input.kind, reason });
@@ -31,7 +36,7 @@ export function applyNature(s: WorldState, events: WorldEvent[], input: NatureIn
       s.weather = { kind: input.weather, untilTick: s.tick + input.hours * TICKS_PER_HOUR };
       return tell('weather_changed', { weather: input.weather, hours: input.hours });
     case 'set_season':
-      s.season = input.season; if (s.season === 'winter') frost(s); else thaw(s);
+      s.season = input.season; if (s.season === 'winter') frost(s); else thaw(s); putDown(s);
       return tell('season_changed', { season: input.season });
     case 'warn_disaster': {
       if (Object.keys(s.disasters).length > 0) return refuse('a disaster is already on its way');

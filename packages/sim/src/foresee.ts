@@ -37,10 +37,16 @@ export function coinsAfter(from: WorldState, id: Id, a: Action): number | null |
   const known = found && (found.get(from) ?? found.set(from, new Map()).get(from)!), key = `${id} ${from.characters[id]!.coins} ${JSON.stringify(a)}`, had = known?.get(key); if (had !== undefined) return had;
   const left = tryOut(from, id, a); known?.set(key, left); return left;
 }
-function tryOut(from: WorldState, id: Id, a: Action): number | null {
+/** What it costs them in all to take so many while so many are on offer: the price, the fee, and whatever a law takes when it is done. For whoever sells, only what the laws take. Null if they cannot. */
+export function allOf(s: WorldState, id: Id, a: Extract<Action, { type: 'take_offer' }>, there: number): number | null {
+  const o = own(s.offers, a.offerId), left = o ? tryOut(s, id, a, there) : null; return left === null ? null : s.characters[id]!.coins - left + (o!.side === 'buy' && o!.by !== id ? a.qty * o!.unitPrice : 0);
+}
+function tryOut(from: WorldState, id: Id, a: Action, there?: number): number | null {
   const s = cloneState(from), me = s.characters[id]!;
+  // As it was before somebody else came: with as many still on offer.
+  const was = a.type === 'take_offer' && there !== undefined ? own(s.offers, a.offerId) : undefined; if (was && there! > was.qty) { const more = there! - was.qty; was.qty = there!; if (was.side === 'buy') was.coins += more * was.unitPrice; else createItem(s, { kind: 'offer', id: was.id }, was.item, more); }
   // What they have yet to fetch for an order they are thought to have by then.
-  const o = s.trueLots && a.type === 'take_offer' ? own(s.offers, a.offerId) : undefined, lacks = o?.side === 'buy' && o.by !== id && a.type === 'take_offer' ? Math.min(a.qty, o.qty) - countItem(s, { kind: 'character', id }, o.item) : 0; if (lacks > 0) createItem(s, { kind: 'character', id }, o!.item, lacks);
+  const o = s.trueLots && a.type === 'take_offer' ? own(s.offers, a.offerId) : undefined, lacks = o?.side === 'buy' && o.by !== id && a.type === 'take_offer' ? Math.min(a.qty, there ?? o.qty) - countItem(s, { kind: 'character', id }, o.item) : 0; if (lacks > 0) createItem(s, { kind: 'character', id }, o!.item, lacks);
   for (const c of Object.values(s.characters)) { c.driver = 'human'; c.plan = []; if (c === me) c.current = null; else if (c.status !== 'asleep') holdStill(s, c); }
   for (const k in s.creatures) s.creatures[k]!.calmUntil = Number.MAX_SAFE_INTEGER;
   me.lastError = null;

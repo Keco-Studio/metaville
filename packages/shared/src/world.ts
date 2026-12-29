@@ -212,6 +212,10 @@ export type WorldState = {
   clearOut?: true;
   /** In the snow, people make snowmen beside their homes, and leave their gardens alone. */
   snowmen?: true;
+  /** What something costs is all that it takes: at the sale, on the way there, and for each step until it is done. */
+  fullCost?: true;
+  /** Where wild flowers were dug up lately. */
+  picked?: { x: number; y: number; tick: number }[];
   /** One meal is bought for now, and more for later for a third of what they have at most. */
   forLater?: true;
   /** What a game of skittles comes to is settled before anybody's turn in its last tick, and nobody plays from a bed or a field. */

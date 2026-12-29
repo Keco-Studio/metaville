@@ -31,6 +31,8 @@ export type Direction = Character['facing'];
 export type Option = {
   group: 'here' | 'people' | 'market' | 'bag' | 'town';
   label: string; action: Action; why?: string;
+  /** The only numbers that the law allows, where it does not allow them all. */
+  lots?: number[];
   /** What is still to be filled in, or that it is asked once more. */
   needs?: 'text' | 'qty' | 'price' | 'trade' | 'wage' | 'site' | 'sure';
 };

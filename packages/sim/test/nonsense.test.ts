@@ -136,6 +136,11 @@ test('the daily check sees when what was ordered is brought at a loss, and when 
   const loss = { effects: [{ do: 'transfer_coins', from: 'actor', to: 'treasury', amount: 7 }] }, pairs = { requires: { cmp: '>=', a: { arg: 'qty' }, b: 2 } };
   for (const [id, rule] of [['goods_at_a_loss', loss], ['last_of_them', pairs]] as const) { expect(only(id)).toHaveLength(1); expect(probe(town(rule), only(id)), id).toMatchObject({ tried: 1, findings: [], skipped: [] }); expect(probe(town({}), only(id)), id).toMatchObject({ findings: [], skipped: [] }); expect(probe(town(rule, false), only(id)).findings.map(f => f.id)).toEqual([id]); }
 });
+test('the daily check sees when somebody pays more for the few that are left than they agreed to, and when coins go into something that cannot be finished', () => {
+  const only = (id: string) => EXPERIMENTS.filter(e => e.id === id), small = { cmp: '<', a: { arg: 'qty' }, b: 2 }, levy = { do: 'transfer_coins', from: 'target', to: 'treasury', amount: 9 };
+  const town = (flag: boolean, law: boolean) => { const s = createWorld(7, 11, 'wild'); if (!flag) delete s.fullCost; s.buildings.m1 = { id: 'm1', kind: 'market', pos: { x: 47, y: 47 }, ownerId: null, condition: 100 } as never; if (law) s.rules = { ...s.rules, triggers: [...s.rules.triggers, { id: 'extra', on: 'item_sold', when: small, effects: [levy] } as never], actions: { ...s.rules.actions, build: { ...s.rules.actions.build, coins: 30 } } }; return s; };
+  for (const id of ['more_than_agreed', 'half_done_for_coins']) { expect(only(id)).toHaveLength(1); expect(probe(town(true, true), only(id)), id).toMatchObject({ tried: 1, findings: [], skipped: [] }); expect(probe(town(true, false), only(id)), id).toMatchObject({ findings: [], skipped: [] }); expect(probe(town(false, true), only(id)).findings.map(f => f.id)).toEqual([id]); }
+});
 test('a game that is lost because somebody stopped on the lane is found', () => {
   const s = createWorld(1, 11, 'wild'); run(s, 3000); delete s.lanes; expect(probe(s).findings.map(f => JSON.stringify(f)).join()).toContain('stand_on_the_lane');
 });

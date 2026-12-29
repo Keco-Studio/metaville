@@ -32,6 +32,13 @@ export function cheapestLot(s: WorldState, ch: Character, o: Offer, keep = 0): n
   if (s.trueLots && moreToPay(s, some(o, 1), ch.id)) { let best = 0, most = -1; for (let qty = 1; qty <= o.qty; qty++) { const left = leftFor(s, ch, o, qty, there); if (left !== null && left >= keep && left > most) { best = qty; most = left; } } return best; }
   return lots(s, ch, o, keep, there).find(qty => { const left = leftFor(s, ch, o, qty, there); return left !== null && left >= keep; }) ?? 0;
 }
+/** Which lot to fetch first of so many, if each lot costs something and the purse has to last: the largest after which the rest can still be paid for. If all of it is too much, as many as they can pay for, and rather so that the rest can go another time. 0 if there is no lot for them. */
+export function inTurn(total: number, coins: number, cost: (qty: number) => number | null): number {
+  const lots = Array.from({ length: total }, (_, i) => ({ qty: i + 1, cost: cost(i + 1) })).filter((x): x is { qty: number; cost: number } => x.cost !== null), least = [0], can = (n: number): boolean => least[n]! <= coins;
+  for (let n = 1; n <= total; n++) least[n] = Math.min(Infinity, ...lots.filter(x => x.qty <= n).map(x => x.cost + least[n - x.qty]!));
+  const some = Array.from({ length: total }, (_, i) => total - i).filter(can), aim = some.find(n => least[total - n]! < Infinity) ?? some[0]; if (aim === undefined) return 0;
+  return lots.filter(x => x.qty <= aim && x.cost + least[aim - x.qty]! <= coins).at(-1)?.qty ?? 0;
+}
 /** What has to go in lots of which only some are any good: the largest for now that leaves a rest which can go as well. If no way uses all of it up, the largest there is; 0 if there is none. */
 export function split(total: number, most: number, good: (qty: number) => boolean): number {
   const fit = Array.from({ length: total }, (_, i) => i + 1).filter(good), ends = [true]; for (let n = 1; n <= total; n++) ends[n] = fit.some(q => q <= n && ends[n - q]);

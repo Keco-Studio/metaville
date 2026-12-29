@@ -10,7 +10,8 @@ import { audit } from './audit';
 import { countItem, createItem, destroyItem, type Holder } from './inventory';
 import { FURNISH_PLANKS } from './furnish';
 import { inVain } from './may';
-import { routinePlan } from './routine';
+import { blossom, routinePlan } from './routine';
+import { flowersWanted, meadowNear } from './flowers';
 import { forAll } from './sites';
 import { FUEL, isLit } from './hearth';
 import { lawful } from './laws';
@@ -312,6 +313,17 @@ export const EXPERIMENTS: Experiment[] = [
       if (actionError(v, one.id, { type: 'take_offer', offerId: id, qty: left }) !== 'not_allowed') continue; for (let i = 0; i < 400; i++) if (applyTick(v, []).some(e => e.type === 'item_sold' && e.targetId === one.id)) return `${one.name} bought ${left} ${item} at once, which no law allows`;
     }
     return null; } },
+  { id: 'more_than_agreed', principle: 'consequences', question: 'Under the laws of today, does somebody pay more for the last few than for all that they asked for, because somebody else was there a moment before?', attempt: t => {
+    const { s, a, b } = t; if (!isNewLand(s) || !has(s, 'market')) return null; const at = Object.values(s.buildings).find(x => x.kind === 'market' && !x.site)!, r = footprint(s.rules, at), spot = { x: r.x, y: r.y + r.h }, id = `o9${s.nextId++}`, item = 'stone', by = Object.values(s.characters).find(c => c !== a && c !== b && !c.lodged); if (!by || !own(s.rules.items, item)) return null; if (!isWalkable(s, spot)) throw new Skip('nobody can stand at the market');
+    s.offers[id] = { id, by: by.id, side: 'sell', item, qty: 4, unitPrice: 2, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + TICKS_PER_DAY }; createItem(s, { kind: 'offer', id }, item, 4); s.treasury -= Math.max(0, 60 - a.coins); a.coins = Math.max(a.coins, 60); a.driver = 'human'; a.pos = { ...spot }; by.driver = 'human'; by.pos = { ...spot }; by.plan = []; by.current = { action: { type: 'wait', ticks: 3000, shopId: at.id }, path: [], phase: 'doing', ticksLeft: 3000, repaths: 0 };
+    const spent = (left: number): number | null => { const v = cloneState(s), one = v.characters[a.id]!, had = one.coins; applyTick(v, [{ kind: 'plan', characterId: a.id, actions: [{ type: 'take_offer', offerId: id, qty: 4 }] }]); const o = v.offers[id]; if (!o) return null; if (left < 4) { destroyItem(v, { kind: 'offer', id }, item, 4 - left); o.qty = left; } for (let i = 0; i < 400; i++) if (applyTick(v, []).some(e => e.type === 'item_sold' && e.targetId === a.id)) return had - one.coins; return null; };
+    const all = spent(4); if (all === null) return null; for (let left = 1; left < 4; left++) { const n = spent(left); if (n !== null && n > all) return `${a.name} agreed to ${all} coins for 4 ${item} and paid ${n} for ${left}`; }
+    return null; } },
+  { id: 'half_done_for_coins', principle: 'consequences', question: 'Under the laws of today, does somebody spend their last coins on flowers that they cannot plant?', attempt: t => {
+    const { s } = t, a = Object.values(s.characters).find(c => !c.lodged && own(s.buildings, c.homeId) && flowersWanted(s, c.name) > 0), b = own(s.buildings, a?.homeId ?? null), cost = a ? feeFor(s, a.id, { type: 'build', flowersId: a.homeId ?? '' }) : 0; if (!s.posies || cost === 0 || !a || !b) return null;
+    // Somebody who likes flowers, with a house, on a dry morning, and with the coins for one step of it.
+    b.ownerId = a.id; b.kind = 'house'; b.condition = 100; delete b.site; delete b.flowers; s.season = 'spring'; s.weather = { kind: 'clear', untilTick: s.tick + 9e5 }; a.driver = 'human'; s.treasury += a.coins - cost; a.coins = cost; const to = meadowNear(s, b.pos); if (!to) throw new Skip('no flowers grow near by');
+    const habit = Array.from({ length: 20 }, () => { a.driver = 'routine'; a.needs = { fed: 95, energy: 95, health: 100 }; while (hourOf(s.tick) !== 10) s.tick++; return blossom(s, a); }).some(p => p !== null); return habit ? `${a.name} set out for flowers with ${cost} coins, where each step takes ${cost}` : null; } },
   { id: 'trade_in_vain', principle: 'consequences', question: 'Under the laws of today, does somebody take up a trade, or build for one, in which they could never make or sell anything?', attempt: t => {
     const law = t.s.rules.actions, s = crowd(t); if (!s) return null; const free = s.rules.actions, under = (v: WorldState, actions: typeof law): void => { v.rules = { ...v.rules, actions }; };
     const none = barred(s, t.a.id, 'medicine', 'healer'); if (none) throw new Skip(`even with every law gone, nobody could ${none}`);

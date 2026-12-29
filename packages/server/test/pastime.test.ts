@@ -95,3 +95,7 @@ test('whoever has gone to see the flowers of a neighbour is said to look at them
   rest(c, at); expect(characterView(s, c)).toMatchObject({ doing: `looking at ${other.name}'s flowers`, facing: 'up', gazes: true }); rest(c, { x: 5, y: 5 }); expect(characterView(s, c)).not.toHaveProperty('gazes');
   delete h.flowers; h.site = { step: 1, has: {} } as never; rest(c, { x: 21, y: 20 + r.h + 1 }); rest(other, { x: 20, y: 20 + r.h }); other.current!.action = { type: 'build', siteId: h.id }; expect(characterView(s, c).doing).toBe(`watching ${other.name} at work`);
 });
+test('of two steps with flowers the plan names the second as what it will be then', () => {
+  const { s, c, rest } = idle(); s.posies = true; s.season = 'spring'; const h = s.buildings[c.homeId!]!; h.kind = 'house'; h.ownerId = c.id; delete h.flowers; rest(c, { x: 5, y: 5 }); const a = { type: 'build' as const, flowersId: h.id }, plan = (): string[] => detailOf(s, c, { eventsAbout: () => [], days: () => [] } as never).plan;
+  c.plan = [{ type: 'move', to: { x: 9, y: 9 } }, a, a]; expect(plan().slice(-2)).toEqual(['dig up wild flowers', 'plant flowers by their home']); c.current!.action = a; c.plan = [a]; expect(plan()).toEqual(['plant flowers by their home']); c.posy = true; c.plan = []; expect(plan()).toEqual([]);
+});

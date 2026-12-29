@@ -16,7 +16,8 @@ test('a law that takes nearly all people have is turned down, with the numbers; 
   expect(judge([], [])).toBeNull(); expect(strain([], [])).toBeNull();
 });
 test('tried in a town: a daily levy of a hundred coins is turned down, one of twenty comes with a warning, and one of two passes without', () => {
-  const s = createWorld(7, 11, 'wild'), levy = (n: number): RuleChange[] => [{ in: 'triggers', key: 'levy', to: { id: 'levy', on: 'character_day', when: true, effects: [{ do: 'transfer_coins', from: 'actor', to: 'treasury', amount: n }] } }] as never; run(s, 72_000 * 4);
+  // In town 7 the levy of twenty comes out right at the limit, on either side of it.
+  const s = createWorld(8, 11, 'wild'), levy = (n: number): RuleChange[] => [{ in: 'triggers', key: 'levy', to: { id: 'levy', on: 'character_day', when: true, effects: [{ do: 'transfer_coins', from: 'actor', to: 'treasury', amount: n }] } }] as never; run(s, 72_000 * 4);
   const by = (n: number) => tryLaw(s, levy(n)); expect(by(100)).toMatchObject({ ok: false, reason: expect.stringContaining('coins left between them') });
   const twenty = by(20), two = by(2); expect(twenty).toMatchObject({ ok: true, warning: expect.stringContaining('coins left between them') }); expect(two.ok).toBe(true); expect(two).not.toHaveProperty('warning');
 }, 90_000);

@@ -8,7 +8,8 @@ import { AREA_NAMES, own, type Action, type ActionError, type Building, type Bun
 import { PIECES, madeOf, nextPiece, plainHome } from './furnish';
 import { VEIN, actionError, feeFor, feeThere, purseThere } from './actions';
 import { cooksAt, isLit } from './hearth';
-import { gainFrom } from './foresee';
+import { gainFrom, moreToPay } from './foresee';
+import { unrestricted } from './costs';
 import { distance, footprint, isWalkable, tile } from './path';
 import { causeFor, isNewLand } from './needs';
 import { isIdle, worthOf } from './rooms';
@@ -74,6 +75,7 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
       const left = purseThere(s, c, a), way = c.coins - left;
       if (way > 0 && !told && (left >= 0 || typeof steps === 'number')) said.push(`${MOVING.has(a.type) ? 'about ' : ''}${coins(way)} for the way`);
     }
+    if (s.fullCost && a.type === 'take_offer' && moreToPay(s, a, id)) said.push('the law may take more when it is done');
     // What is offered for a house says already what is left of it.
     if (a.type !== 'move' && !(a.type === 'trade' && 'accept' in a && own(s.proposals, a.accept)?.place)) {
       if (needs && typeof set !== 'number') said.push('the law may take a fee for it');
@@ -126,7 +128,7 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
   if (fluteRefusal(s, c) === null) add('here', c.flute ? 'Play your flute for three minutes' : 'Carve a flute · 1 wood', { type: 'wait', ticks: TUNE, flute: true });
   if (skittlesRefusal(s, c) === null) add('here', c.skittles ? 'Play skittles for three minutes' : 'Carve skittles · 1 wood', { type: 'wait', ticks: GAME, skittles: true });
   const front = buildings.find(b => b.id === c.homeId); if (front && snowmanRefusal(s, c, front.id) === null) add('here', 'Make a snowman beside your home', { type: 'build', snowmanId: front.id });
-  if (front && flowerRefusal(s, c, front.id) === null) add('here', { dig: 'Dig up wild flowers for your home', plant: 'Plant the flowers by your home', water: 'Water the flowers by your home' }[flowerWork(c, front)], { type: 'build', flowersId: front.id });
+  if (front && flowerRefusal(s, c, front.id) === null) add('here', { dig: 'Dig up wild flowers for your home', plant: 'Plant the flowers by your home', water: 'Water the flowers by your home' }[flowerWork(s, c, front)], { type: 'build', flowersId: front.id });
   const own_ = buildings.find(b => b.id === c.homeId); if (own_ && gardenRefusal(s, c, own_.id) === null) add('here', { dig: 'Dig a garden beside your house', sow: 'Sow your garden · 1 berry', tend: 'Tend your garden' }[gardenWork(s, own_)], { type: 'build', gardenId: own_.id });
   for (const p of Object.values(s.proposals)) if (p.to === id && !(p.kind === 'work' && p.coins)) {
     const who = s.characters[p.from]?.name ?? 'someone';
@@ -149,7 +151,10 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
     if (r?.feeds || r?.heals) add('bag', (r.feeds ? 'Eat ' : 'Use ') + r.name, { type: 'eat', item });
   }
   const board = Object.values(s.buildings).find(b => b.kind === 'market' && !b.site), mine = shopFor(s, c), nearBy = (b: Building): boolean => distance(c.pos, footprint(s.rules, b)) <= 1;
-  const offer = (o: Offer): void => { if (o.side === 'kept') { if (o.by === id) add('market', 'Take the ' + o.qty + ' ' + itemName(o.item) + (o.gift ? ' the town paid for' : ' you ordered'), { type: 'take_offer', offerId: o.id, qty: o.qty }); return; } add('market', (o.by === id ? 'Take back ' : o.side === 'sell' ? 'Buy ' : 'Sell ') + itemName(o.item) + ' · ' + coins(o.unitPrice) + ' each · ' + o.qty + ' left' + (isOpen(s, o, c) ? '' : ' · nobody is here to sell it'), { type: 'take_offer', offerId: o.id, qty: 1 }, 'qty'); };
+  /** Which numbers of it they may take now, where the law does not let them take any. */
+  const lotsOf = (o: Offer): number[] | undefined => { if (unrestricted(s, 'take_offer')) return undefined; const all = Array.from({ length: Math.min(o.qty, 100) }, (_, i) => i + 1), may = all.filter(qty => actionError(s, id, { type: 'take_offer', offerId: o.id, qty }) === null); return may.length < all.length ? may : undefined; };
+  const offer = (o: Offer): void => { const lots = lotsOf(o), at = out.length; put(o, lots); const x = out[at]; if (x && lots?.length) x.lots = lots; };
+  const put = (o: Offer, lots?: number[]): void => { if (o.side === 'kept') { if (o.by === id) add('market', 'Take the ' + o.qty + ' ' + itemName(o.item) + (o.gift ? ' the town paid for' : ' you ordered'), { type: 'take_offer', offerId: o.id, qty: lots?.at(-1) ?? o.qty }, lots?.length ? 'qty' : undefined); return; } add('market', (o.by === id ? 'Take back ' : o.side === 'sell' ? 'Buy ' : 'Sell ') + itemName(o.item) + ' · ' + coins(o.unitPrice) + ' each · ' + o.qty + ' left' + (isOpen(s, o, c) ? '' : ' · nobody is here to sell it'), { type: 'take_offer', offerId: o.id, qty: lots?.[0] ?? 1 }, 'qty'); };
   // The town paid for it: from anywhere they can set out for that very counter, and the way costs nothing.
   for (const o of Object.values(s.offers)) if (o.side === 'kept' && o.gift && o.by === id) {
     const b = shopOf(s, o, c), who = b && b.kind !== 'market' && own(s.characters, b.ownerId)?.name; if (b && !nearBy(b)) add('market', `Fetch the ${o.qty} ${itemName(o.item)} the town paid for, at the ${roomName(s, b)}${who ? ` of ${who}` : ''}`, { type: 'take_offer', offerId: o.id, qty: o.qty });

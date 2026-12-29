@@ -16,6 +16,7 @@ if (env.BUSY) {
   createItem(s, { kind: 'character', id: 'c11' }, 'plank', 5); createItem(s, { kind: 'character', id: 'c12' }, 'berries', 5);
   s.nodes.bush = { ...structuredClone(Object.values(s.nodes).find(n => n.kind === 'berry_bush')!), id: 'bush', pos: free(inn, 2, inn.pos.x + 3), amount: 5 };
 }
+if (env.PAIRS) s.rules = { ...s.rules, actions: { ...s.rules.actions, take_offer: { ...s.rules.actions.take_offer, requires: { cmp: '>=', a: { arg: 'qty' }, b: 2 } } } };
 const store = new Store(env.METAVILLE_DB!); store.saveSnapshot(s); store.close();
 const server = await startServer({ port: Number(env.METAVILLE_PORT), dbPath: env.METAVILLE_DB!, seed: 1, residents: 10, accounts: { mode: 'local', open: true, master: Buffer.alloc(32, 5), billing: env.METAVILLE_BILLING_DB!, url: fake.url, mailer: { send: async (to, subject, text) => appendFileSync(env.MAILS!, `${JSON.stringify({ to, subject, text })}\n`) } } });
 if (env.BUSY) {

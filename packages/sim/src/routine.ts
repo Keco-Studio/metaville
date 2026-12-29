@@ -12,7 +12,8 @@ import { STAKES, homeOn, meantFor, nextArea, useFor } from './plan';
 import { causeFor, has, isNewLand, reasonToBuild, siteOf } from './needs';
 import { needsSeller, wageFor } from './hands';
 import { mayNow, unrestricted } from './costs';
-import { anyLot, cheapestLot, leftFor, mostWith, split } from './terms';
+import { takesCoins } from './effects';
+import { anyLot, cheapestLot, inTurn, leftFor, mostWith, split } from './terms';
 import { aim, loadOf, lotOf } from './may';
 import { idleRooms, isIdle, leastFor, worthOf } from './rooms';
 import { SITE_STEPS, builderOf, canWorkOn, fee, forAll, isBuilder, isShared, missing, ready } from './sites';
@@ -26,7 +27,7 @@ import { PLENTY, lacking, materials, nextPiece, wantsPiece } from './furnish';
 import { coinsAfter, gainAt, gainFrom, whileDeciding } from './foresee';
 import { FUEL, lacksFuel } from './hearth';
 import { gardenRefusal, isPlanted } from './garden';
-import { flowerRefusal, flowerWork, meadowNear } from './flowers';
+import { flowerRefusal, flowerWork, flowersWanted, meadowNear } from './flowers';
 import { restless, sightAt, views } from './sights';
 import { SNOWMAN, snowmanNear, snowmanRefusal } from './snowman';
 import { HANDY, mendsWith, needsRemedy, toWatch } from './trades';
@@ -181,7 +182,7 @@ function feed(s: WorldState, ch: Character): Action[] | null {
   // People with money to spare would rather buy a proper meal than live on what they gather.
   const fair = (o: Offer | undefined): boolean => !!o && o.unitPrice <= FAIR_FOOD * (own(s.rules.items, o.item)?.feeds ?? 0);
   const treat = ch.coins - owed(s, ch) >= COMFORTABLE && foods.filter(f => (f[1].feeds > (carried?.[1].feeds ?? 0) || change(f)) && !products(s, ch).includes(f[0]))
-    .map(([i]) => cheapest(s, ch, i)).find(fair);
+    .map(([i, d]) => (s.fullCost ? meals(s, ch, i, d.feeds).filter(x => x.per <= FAIR_FOOD).sort((a, b) => a.per - b.per)[0]?.o : cheapest(s, ch, i))).find(fair);
   const dish = treat && dine(s, ch, treat); if (dish) return dish;
   if (carried) return [{ type: 'eat', item: carried[0] }];
   const offers = s.trueLots ? foods.flatMap(([i, d]) => meals(s, ch, i, d.feeds)) : foods.flatMap(([i, d]) => { const o = cheapest(s, ch, i); return o ? [{ o, per: o.unitPrice / d.feeds }] : []; });
@@ -796,7 +797,7 @@ function collect(s: WorldState, ch: Character): Action[] | null {
   if (s.trueLots) {
     for (const id in s.offers) {
       const o = s.offers[id]!, one: Action = { type: 'take_offer', offerId: id, qty: 1 }; if (o.side !== 'kept' || o.by !== ch.id || !willing(s, ch, one)) continue;
-      const there = pursesThere(s, ch, one), qty = split(o.qty, o.qty, n => leftFor(s, ch, o, n, there) !== null), a: Action = { ...one, qty }; if (qty > 0 && affords(s, ch, a)) return [a];
+      const there = pursesThere(s, ch, one), purse = Math.max(...there), qty = s.fullCost ? inTurn(o.qty, purse, n => { const left = leftFor(s, ch, o, n, there); return left === null ? null : Math.max(0, purse - left); }) : split(o.qty, o.qty, n => leftFor(s, ch, o, n, there) !== null), a: Action = { ...one, qty }; if (qty > 0 && affords(s, ch, a)) return [a];
     }
     return null;
   }
@@ -948,23 +949,31 @@ function dryInCall(s: WorldState, ch: Character): Action[] | null {
 const music = (s: WorldState, ch: Character): Action[] | null => tune(s, ch, item => spareOf(s, ch, item));
 /** Not every time they have a moment, and not while customers may come. */
 const skittles = (s: WorldState, ch: Character): Action[] | null => (!s.games || mind(s, ch) || int(s.rng, 1, 6) > 1 ? null : bowl(s, ch, item => spareOf(s, ch, item)));
+const wayHome = (s: WorldState, ch: Character): number => { const b = own(s.buildings, ch.homeId ?? undefined); return b ? distance(ch.pos, footprint(s.rules, b)) : 0; };
 /** With time to spare on a dry day they see to the garden, if there is something to do in it. */
 function garden(s: WorldState, ch: Character): Action[] | null {
   const h = hourOf(s.tick); if (!s.ownGardens || isWet(s) || h < 6 || h >= DUSK || ch.homeId === null || (ch.illUntil ?? ch.hurtUntil) !== undefined) return null;
-  const a: Action = { type: 'build', gardenId: ch.homeId }; return gardenRefusal(s, ch, ch.homeId) === null && willing(s, ch, a) ? [a] : null;
+  const a: Action = { type: 'build', gardenId: ch.homeId }; return gardenRefusal(s, ch, ch.homeId) === null && willing(s, ch, a) && canSpare(s, ch, [a], wayHome(s, ch)) ? [a] : null;
 }
 /** With the garden seen to, they fetch flowers for the front of the house, or water those that stand there. */
-function blossom(s: WorldState, ch: Character): Action[] | null {
+export function blossom(s: WorldState, ch: Character): Action[] | null {
   const h = hourOf(s.tick), b = own(s.buildings, ch.homeId ?? undefined); if (!s.posies || !b || isWet(s) || h < 6 || h >= DUSK || (ch.illUntil ?? ch.hurtUntil) !== undefined) return null;
   const a: Action = { type: 'build', flowersId: b.id }, no = flowerRefusal(s, ch, b.id); if (!willing(s, ch, a) || (no !== null && (no !== 'bad_target' || b.ownerId !== ch.id))) return null;
-  if (flowerWork(ch, b) !== 'dig') return [a];
-  const to = meadowNear(s, b.pos), go: Action | null = to ? { type: 'move', to } : null; return go && affords(s, ch, go) ? [go, a, a] : null;
+  if (flowerWork(s, ch, b) !== 'dig') return canSpare(s, ch, [a], wayHome(s, ch)) ? [a] : null;
+  if (flowersWanted(s, ch.name) === 0) return null;
+  const to = meadowNear(s, b.pos), go: Action | null = to ? { type: 'move', to } : null; if (to && !canSpare(s, ch, [a, a], distance(ch.pos, tile(to)) + distance(to, footprint(s.rules, b)))) return null; return go && affords(s, ch, go) ? [go, a, a] : null;
 }
 /** Now and then, on a clear day with snow on the ground, somebody makes a snowman, unless there is one close by. Once begun it gets its head. */
 function snowman(s: WorldState, ch: Character): Action[] | null {
   const h = hourOf(s.tick), b = own(s.buildings, ch.homeId ?? undefined); if (!s.snowmen || s.season !== 'winter' || !b || isWet(s) || h < 7 || h >= DUSK || (ch.illUntil ?? ch.hurtUntil) !== undefined) return null;
   const begun = b.snowman?.step ?? 0; if (snowmanRefusal(s, ch, b.id) !== null || (begun === 0 && (snowmanNear(s, b) || int(s.rng, 0, SELDOM * 3) > 0))) return null;
-  const a: Action = { type: 'build', snowmanId: b.id }; return willing(s, ch, a) ? Array.from({ length: SNOWMAN - begun }, () => a) : null;
+  const a: Action = { type: 'build', snowmanId: b.id }; return willing(s, ch, a) && canSpare(s, ch, Array.from({ length: SNOWMAN - begun }, () => a), wayHome(s, ch)) ? Array.from({ length: SNOWMAN - begun }, () => a) : null;
+}
+/** Whether they have the coins for something they do only because it is nice: for every step of it and the way there and back, out of what is to spare. Nothing of the kind is begun that the law would not let them finish. */
+function canSpare(s: WorldState, ch: Character, steps: Action[], tiles = 0): boolean {
+  const walk = s.rules.actions.move, work = s.rules.actions.build; if (!s.fullCost) return true;
+  if (!steps.every(a => mayNow(s, ch, a)) || takesCoins(work.effects) || (tiles > 0 && takesCoins(walk.effects))) return false;
+  const fees = steps.reduce((n, a) => n + feeFor(s, ch.id, a), 0) + (tiles > 0 && walk.coins !== 0 ? tiles * feeFor(s, ch.id, { type: 'move', to: ch.pos }) : 0); return fees === 0 || ch.coins - fees >= owed(s, ch) + COMFORTABLE;
 }
 const NEIGHBOURLY = 25;
 /** Every so often a free hour goes into learning a trade, by watching somebody who knows it. */

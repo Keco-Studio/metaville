@@ -20,7 +20,7 @@ import { SITE_STEPS, forAll, isBuilder, isShared, pullDown, siteRefusal, workOn 
 import { causeFor, feel, has, isNewLand } from './needs';
 import { AVOID_TICKS, avoidKey, buildingReach, frontReach, holderOf, inFront, isWhole, personReach, usable, type ActionKind, type Reach } from './kinds';
 import { petition } from './laws';
-import { coinsAfter, gainFrom, moreToPay, saleTax } from './foresee';
+import { allOf, coinsAfter, gainFrom, moreToPay, saleTax } from './foresee';
 import { moveOn } from './residents';
 import { STAKES, markRefusal, meantFor, setAside } from './plan';
 import { STEP_TICKS, leastTicks } from './principles';
@@ -133,7 +133,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     },
   },
   build: {
-    reach: (s, ch, a) => ('snowmanId' in a ? (r => (r ? { rect: r, range: 0 } : null))(snowmanSide(s, a.snowmanId)) : 'siteId' in a ? (a.inviteId ? personReach(s, a.inviteId, 2) : frontReach(s, a.siteId)) : 'repairId' in a ? frontReach(s, a.repairId) : 'furnishId' in a ? buildingReach(s, a.furnishId) : 'flowersId' in a ? (s.buildings[a.flowersId] && flowerWork(ch, s.buildings[a.flowersId]!) !== 'dig' ? frontReach(s, a.flowersId) : null) : 'gardenId' in a ? (r => (r ? { rect: r, range: 0 } : null))(gardenAt(s, a.gardenId)) : 'roadTo' in a ? frontReach(s, a.roadTo) : 'pave' in a ? (p => (p ? { rect: tile(p), range: 1 } : null))(nextTile(s)) : 'area' in a ? { rect: { ...a.at, w: a.w, h: a.h }, range: 1 } : { rect: footprint(s.rules, { kind: a.kind, pos: a.at }), range: 1 }),
+    reach: (s, ch, a) => ('snowmanId' in a ? (r => (r ? { rect: r, range: 0 } : null))(snowmanSide(s, a.snowmanId)) : 'siteId' in a ? (a.inviteId ? personReach(s, a.inviteId, 2) : frontReach(s, a.siteId)) : 'repairId' in a ? frontReach(s, a.repairId) : 'furnishId' in a ? buildingReach(s, a.furnishId) : 'flowersId' in a ? (s.buildings[a.flowersId] && flowerWork(s, ch, s.buildings[a.flowersId]!) !== 'dig' ? frontReach(s, a.flowersId) : null) : 'gardenId' in a ? (r => (r ? { rect: r, range: 0 } : null))(gardenAt(s, a.gardenId)) : 'roadTo' in a ? frontReach(s, a.roadTo) : 'pave' in a ? (p => (p ? { rect: tile(p), range: 1 } : null))(nextTile(s)) : 'area' in a ? { rect: { ...a.at, w: a.w, h: a.h }, range: 1 } : { rect: footprint(s.rules, { kind: a.kind, pos: a.at }), range: 1 }),
     check: (s, ch, a, later) => {
       if ('siteId' in a) { const b = own(s.buildings, a.siteId); if (!b?.site) return 'bad_target';
         if (!a.inviteId) return siteRefusal(s, b, ch);
@@ -166,7 +166,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       const others = { ...s, characters: Object.fromEntries(Object.entries(s.characters).filter(([id]) => id !== ch.id)) };
       return !siteFree(others, site, later) ? 'bad_target' : meantFor(s, a.kind, site) || roadComing(s, site) ? 'planned' : cutsOff(others, site) ? 'blocks_way' : isNewLand(s) && causeFor(s, ch, a.kind) === null ? 'no_reason' : null;
     },
-    baseTicks: (s, ch, a) => ('snowmanId' in a ? SNOW_TICKS : 'flowersId' in a ? FLOWER_TICKS[flowerWork(ch, own(s.buildings, a.flowersId) ?? {})] : 'repairId' in a ? 300 : 'furnishId' in a ? 600 : 'gardenId' in a ? GARDEN_TICKS : 'pave' in a ? PAVE_TICKS : 'siteId' in a ? (a.inviteId ? INVITE_TICKS : STEP_TICKS) : MARK_TICKS),
+    baseTicks: (s, ch, a) => ('snowmanId' in a ? SNOW_TICKS : 'flowersId' in a ? FLOWER_TICKS[flowerWork(s, ch, own(s.buildings, a.flowersId) ?? {})] : 'repairId' in a ? 300 : 'furnishId' in a ? 600 : 'gardenId' in a ? GARDEN_TICKS : 'pave' in a ? PAVE_TICKS : 'siteId' in a ? (a.inviteId ? INVITE_TICKS : STEP_TICKS) : MARK_TICKS),
     finish: (c, ch, a) => {
       const s = c.state;
       if ('siteId' in a) {
@@ -565,6 +565,8 @@ function fewer(s: WorldState, events: WorldEvent[], ch: Character): ActionError 
   if (ch.driver === 'routine') { if (!plain(s, ch, rest) || (o.side === 'buy' && o.by !== ch.id && earns(s, ch, o, o.qty) <= 0)) return 'again'; }
   else if (!allowed(c, s.rules.actions.take_offer.requires)) return 'not_allowed';
   else if (due(c, ch, rest) > price({ ...c, args: { ...c.args, qty: a.qty } }, a) + (bought ? a.qty * o.unitPrice : 0)) return 'no_reason';
+  // What a law takes only when it is done has to be tried out. If that shows nothing, they have to choose again.
+  if (s.fullCost && ch.driver !== 'routine' && moreToPay(s, rest, ch.id)) { const now = allOf(s, ch.id, rest, o.qty), said = allOf(s, ch.id, a, a.qty); if (now === null || said === null || now > said) return 'no_reason'; }
   cur.action = rest; return null;
 }
 /** The laws take more for this sale than they did when its owner said yes to it. */

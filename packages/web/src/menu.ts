@@ -1,6 +1,9 @@
 import type { Action, Bundle, Dashboard, Option } from '@metaville/shared';
 import './menu.css';
 
+/** "2 to 4" or "2, 3 or 5". */
+export const numbers = (all: readonly number[]): string => (all.length > 2 && all.at(-1)! - all[0]! === all.length - 1 ? `${all[0]} to ${all.at(-1)}` : all.length > 1 ? `${all.slice(0, -1).join(', ')} or ${all.at(-1)}` : `only ${all[0]}`);
+
 export class ActionMenu {
   private board?: Dashboard;
   private readonly groups: HTMLSelectElement;
@@ -97,7 +100,8 @@ export class ActionMenu {
     } else if ('qty' in a) {
       const qty = number('Quantity', a.qty);
       const price = a.type === 'post_offer' ? number('Coins per item', a.unitPrice) : null;
-      values = () => { a.qty = qty.valueAsNumber; if (price && a.type === 'post_offer') a.unitPrice = price.valueAsNumber; return true; };
+      const lots = o.lots; if (lots) { qty.min = String(lots[0]); qty.max = String(lots.at(-1)); qty.oninput = () => qty.setCustomValidity(''); }
+      values = () => { if (lots && !lots.includes(qty.valueAsNumber)) { qty.setCustomValidity(`You can take ${numbers(lots)}.`); qty.reportValidity(); return false; } a.qty = qty.valueAsNumber; if (price && a.type === 'post_offer') a.unitPrice = price.valueAsNumber; return true; };
     } else if (a.type === 'trade' && 'give' in a) {
       const give = bundle('Give', Object.keys(data.bag)), want = bundle('Receive', data.items);
       values = () => { a.give = give(); a.want = want(); return true; };
