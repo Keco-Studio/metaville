@@ -6,6 +6,8 @@ In wild villages, food and medicine bought by the town wait at the seller’s co
 
 When a resident leaves or a claim expires, uncollected goods stay beside the counter. This also applies to personal orders.
 
+In a wild village the [three decorative pieces](Village-Life.md#furnish-a-home) now have separate recipes. **Actions → Nearby** shows what each piece takes. If an earlier piece breaks during work, you keep the materials and can choose what to do next. [Check what happens to unfinished work when upgrading](Running-a-Town.md#update-an-existing-town).
+
 ## 0.2.0, 28 December 2026
 
 ### Shops and market orders

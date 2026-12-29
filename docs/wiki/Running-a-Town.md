@@ -33,6 +33,8 @@ This copies the world and the spending record into `data/backups`, and the town 
 
 Make a [backup](#back-up) and stop the server. For a clean checkout on `main`, run `git pull --ff-only` and `npm ci`. If you serve the built web app, rebuild it with `npm run build -w @metaville/web`. Restart with the same database settings and check the game day, the people and any outstanding orders.
 
+**Upgrading an older wild village?** Completed furnishings stay in the house. An unfinished shelf still costs eight planks. The upgrade cancels old eight-plank orders for paintings, clocks and potted trees, including any extra orders in the queue. You keep the materials. Open **Actions → Nearby** at home to see the [new recipe](Village-Life.md#furnish-a-home) and start again.
+
 The shop and pickup rules apply to villages that began wild. Opening a settled save keeps its trading rules. To try a wild village alongside it, use a [different save file](Getting-Started.md#pick-a-starting-world).
 
 ## If the town goes wrong

@@ -15,6 +15,7 @@ You can start a town without an account or an AI key. Leave the server running a
 | Start a new valley and keep my existing save | [Getting started](Getting-Started.md) |
 | Follow someone, join a town or hand control back | [Player guide](Player-Guide.md) |
 | Collect a paid order or pick up medicine the town bought for you | [Market orders](Market-Orders.md) |
+| Find the materials for a clock or replace a broken chair | [Furnish a home](Village-Life.md#furnish-a-home) |
 | Understand why a workshop is unfinished or a trade falls through | [Village life](Village-Life.md) |
 | See how a decision becomes an action on screen | [How Metaville works](How-Metaville-Works.md) |
 | Set spending limits, back up a town or recover a save | [Running a town](Running-a-Town.md) |

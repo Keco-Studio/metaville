@@ -37,6 +37,14 @@ Choose **Take control** on **Yours** or on the town screen when signed in with a
 
 Walking stops when the connection drops. The server returns control after 15 seconds disconnected or five minutes without input. Your character keeps the consequences of the actions you took. AI decisions resume when a working key and budget are available.
 
+## Furnish your house
+
+Stand beside the house your character owns and lives in. Open **Actions → Nearby** and scroll to **Furnish your home**. The button names the next piece and lists all the materials for it. Check your bag if the button is grey. [Find the full list of materials](Village-Life.md#furnish-a-home).
+
+Robin has already put up a painting. The next piece is a tall clock. The four planks and three ore stay in Robin’s bag until the work finishes.
+
+![Robin furnishing a house, with four planks and three ore still in the bag.](images/clock-work.png)
+
 ## Buy or sell at a counter
 
 In a village that started **wild**, walk up to a workshop with a shop sign or visit the shared market stall. Open **Actions → Market**. Choose **Buy** for an item and check its price and the quantity left. If the seller has gone, check back later.

@@ -13,6 +13,25 @@ A marked site is a promise to build. The owner still needs supplies and skilled 
 
 **How to learn building** — own the site or deliver materials to it, then stay awake within three tiles of the footprint while a qualified builder completes a stage. Each such stage teaches one lesson. Five lessons qualify someone to build independently. Walking past a carpenter or watching unrelated workshop work gives no building credit.
 
+## Furnish a home
+
+The [Nearby menu](Player-Guide.md#furnish-your-house) offers the first missing piece in this list. A chair, a chest of drawers and a shelf of books each shorten sleep at home and lower the chance of catching a cold. Settled villages stop there. In villages that started wild, the last three pieces decorate the room.
+
+| Piece, in order | Materials |
+| --- | --- |
+| Chair | 8 planks |
+| Chest of drawers | 8 planks |
+| Shelf of books | 8 planks |
+| Painting | 2 planks and 4 berries |
+| Tall clock | 4 planks and 3 ore |
+| Tree in a pot | 4 stones and 1 wood |
+
+**Why did the menu change?** In a wild village each piece wears out separately. The game checks what the room needs again when work finishes. If the chair broke while you were making a clock, you keep the planks and ore. Replace the chair, then choose the clock again. The rest of the room stays furnished.
+
+Follow a resident sleeping at home to look inside. In a wild village with eleven founders and seed 5, Moss had all six pieces by the evening of day 13. Look for the painting above the hearth, the clock beside the bed and the little tree by the table.
+
+![Moss sleeps beside a lit hearth. The room has a painting, a tall clock and a potted tree.](images/furnished-house.png)
+
 ## Work and trade
 
 In villages that began wild, someone with free time can watch a skilled neighbour work. Ten observed pieces of qualified workshop work can teach a craft from scratch. A baker can then make bread by hand more quickly. A resident who took up a job later needs practice before they can teach it.
