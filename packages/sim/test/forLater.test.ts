@@ -20,3 +20,13 @@ test('nobody buys less for having more', () => {
 test('a town from before buys as it did until it is brought up to date', () => {
   const t = hungry(67, 'meal', 18, false); expect(t.buys()).toBe(3); bringUpToDate(t.s); expect(t.buys()).toBe(1);
 });
+/** The same miner in the afternoon, fed, with a cold hearth at home and logs on sale. */
+function cold(coins: number, price = 6, flag = true): number {
+  const t = hungry(coins, 'wood', price), at = { x: t.c.pos.x + 6, y: t.c.pos.y }; t.s.tick = 72000 + 14 * 3000; t.c.needs = { fed: 95, energy: 95, health: 100 }; for (const id in t.s.nodes) if (t.s.nodes[id]!.ownerId) delete t.s.nodes[id]; if (!flag) delete t.s.logByLog;
+  t.s.buildings.h9 = { id: 'h9', kind: 'house', pos: at, ownerId: t.c.id, condition: 100 } as never; t.c.homeId = 'h9'; return t.buys();
+}
+test('a log is bought for tonight, and more for later nights for a third of what they have at most', () => {
+  // From 150 coins on they have a week's logs fetched instead.
+  expect([20, 25, 36, 60, 149].map(c => cold(c))).toEqual([1, 1, 2, 3, 3]); const n = Array.from({ length: 44 }, (_, k) => cold(20 + k * 3, 5)); expect(n).toEqual([...n].sort((a, b) => a - b));
+  expect(cold(25, 6, false)).toBe(3); const old = createWorld(7, 11, 'wild'); delete old.logByLog; bringUpToDate(old); expect(old.logByLog).toBe(true);
+});
