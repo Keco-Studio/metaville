@@ -68,3 +68,14 @@ test('a piece that is named, or already being made, counts when the next one is 
     if (later) applyTick(s, [{ kind: 'plan', characterId: c.id, actions: [put] }]); for (let t = 0; t < 1500; t++) applyTick(s, []); expect(piecesOf(b)).toEqual([0, 1, 2, 3, 4]);
   }
 });
+test('one order more than the home has room for is let go with the others, and what else was planned stays', () => {
+  const wait: Action = { type: 'wait', ticks: 5 }, move: Action = { type: 'move', to: { x: 60, y: 65 } };
+  for (const i of [3, 4, 5]) for (const busy of [true, false]) {
+    const { s, c, b } = home(i); b.pieces = Object.fromEntries([0, 1, 2, 3, 4, 5].filter(k => k !== i).map(k => [k, -1])); b.comfort = 5; give(s, c, [['plank', 32], ['ore', 3], ['berries', 4], ['stone', 4], ['wood', 1]]);
+    if (busy) c.current = { action: put, path: [], phase: 'doing', ticksLeft: 300, repaths: 0 }; c.plan = busy ? [put, wait, move] : [wait, put, put, move];
+    let old = fromOld(s); expect(old.characters[c.id]!.plan).toEqual([wait, move]); expect(old.characters[c.id]!.current).toBeNull(); const before = structuredClone(old.characters[c.id]!.items);
+    for (let t = 0; t < 2500; t++) { if (t === 300) { old = load(serialize(old)); useOwnParts(old); } applyTick(old, []); } expect(old.characters[c.id]!.items).toEqual(before); expect(piecesOf(old.buildings.b900!)).not.toContain(i);
+  }
+  // The last plain piece is still made, and only once.
+  const { s, c, b } = home(2); b.pieces = { 0: -1, 1: -1, 3: -1, 4: -1, 5: -1 }; b.comfort = 5; give(s, c, [['plank', 32], ['stone', 4], ['wood', 1]]); c.current = { action: put, path: [], phase: 'doing', ticksLeft: 300, repaths: 0 }; c.plan = [put]; const old = fromOld(s); expect(old.characters[c.id]!.plan).toEqual([]); for (let t = 0; t < 1500; t++) applyTick(old, []); expect(has(old, old.characters[c.id]!, 'plank')).toBe(24); expect(piecesOf(old.buildings.b900!)).toHaveLength(6);
+});

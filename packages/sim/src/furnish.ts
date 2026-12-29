@@ -43,14 +43,14 @@ export function namePieces(s: WorldState, plan: Action[], /** What they are at a
 }
 /**
  * From here on fine furniture is made of its own things. For a town saved before that, once its past has been replayed as it was.
- * What nobody has named yet was agreed to for planks alone. The plain pieces still cost that. A finer one is let go, and nothing is taken.
+ * What nobody has named yet was agreed to for planks alone. The plain pieces still cost that. A finer one is let go, and so is one more than there is room for: nothing is taken.
  */
 export function useOwnParts(s: WorldState): void {
   if (s.ownParts || !own(s.rules.buildings, 'hut')) return;
   s.ownParts = true;
   for (const c of Object.values(s.characters)) {
     const all = c.current ? [c.current.action, ...c.plan] : c.plan; if (!all.some(isNameless)) continue;
-    const named = namePieces(s, all), kept = named.map((a, i) => (isNameless(all[i]!) && 'piece' in a && a.piece! >= USEFUL_PIECES ? null : a));
+    const named = namePieces(s, all), kept = named.map((a, i) => (!isNameless(all[i]!) || ('piece' in a && a.piece! < USEFUL_PIECES) ? a : null));
     if (c.current) { const now = kept.shift()!; if (now) c.current.action = now; else c.current = null; }
     c.plan = kept.filter(a => a !== null);
   }
