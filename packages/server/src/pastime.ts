@@ -12,7 +12,7 @@ const beside = (s: WorldState, at: Pos): { place: Building | undefined; off: num
   return { place, off };
 };
 /** What a building is called by those who watch. */
-function called(s: WorldState, b: Building): string {
+export function called(s: WorldState, b: Building): string {
   const kind = b.kind === 'healer' ? "healer's house" : b.kind.replaceAll('_', ' ');
   if (b.site) return `where ${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind} is being built`;
   if (b.kind !== 'house' && b.kind !== 'hut') return `the ${kind}`;

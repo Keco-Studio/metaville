@@ -24,6 +24,10 @@ const coins = (n: unknown): string => `${Math.round(Number(n))} ${Math.round(Num
 const WEATHER: Record<string, string> = { clear: 'The sky is clear again', rain: 'It starts to rain', storm: 'A storm breaks over the town', drought: 'A drought begins', snow: 'It starts to snow' };
 const LAND: Record<string, string> = { forest: 'a forest', meadow: 'a meadow', hills: 'hills', lake: 'a lake' };
 
+const FEELINGS = [['a friend', 'Friends with'], ['liked', 'Likes'], ['disliked', 'Dislikes'], ['an enemy', 'An enemy of']] as const;
+/** What they feel for whom, kind by kind. */
+export const feelingsLine = (all: { name: string; how: string }[]): string => FEELINGS.flatMap(([how, say]) => { const names = all.filter(f => f.how === how).map(f => f.name), last = names.pop(); return last ? [`${say} ${names.length ? `${names.join(', ')} and ` : ''}${last}.`] : []; }).join(' ');
+
 /** An event in plain words, or null if it is not worth reading. */
 export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): string | null {
   const a = name(e.actorId), b = name(e.targetId), d = e.data;
@@ -238,7 +242,7 @@ export function showDetail(d: Detail | null, doing: string, name: (id: Id | unde
     el('p', coins(c.coins)),
     ...(c.thought && c.driver === 'ai' ? [thought] : []),
     ...c.goals.slice(0, 2).map(g => el('p', `Wants to ${g.charAt(0).toLowerCase()}${g.slice(1)}`)),
-    ...(d.feelings.length > 0 ? [el('p', `Others: ${d.feelings.map(f => `${f.name}: ${f.how}`).join('; ')}`)] : []),
+    ...(d.feelings.length > 0 ? [el('p', feelingsLine(d.feelings))] : []),
   );
   // Whoever tapped a name far down the panel would otherwise see nothing happen. On a phone only the panel scrolls, and only a filled card is as high as it will be.
   if (fresh) { const panel = $('panel'); panel.scrollTop += card.getBoundingClientRect().top - panel.getBoundingClientRect().top - 8; }

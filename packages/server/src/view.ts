@@ -1,6 +1,6 @@
 import type { MemoryStore } from '@metaville/minds';
-import { pastime, whereto } from './pastime';
-import { cooksAt, isLit, countItem, distance, footprint, holderOf, inSickbed, jobSite, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS } from '@metaville/sim';
+import { called, pastime, whereto } from './pastime';
+import { cooksAt, forAll, isLit, isNewLand, countItem, distance, footprint, holderOf, inSickbed, jobSite, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS } from '@metaville/sim';
 import { AREA_NAMES, own, type Action, type Character, type CharacterView, type Detail, type Place, type WorldState } from '@metaville/shared';
 
 /** How near two people are when they talk. */
@@ -21,7 +21,7 @@ export function characterView(s: WorldState, c: Character): CharacterView {
   return { id: c.id, name: c.name, look: c.look, pos: c.pos, ...(c.visit ? { visiting: true as const } : {}), ...(talksWith(s, c) ? { talks: talksWith(s, c)!.id } : {}),
     // Right on top of it they turn to whoever is watching, or their back would hide the work.
     facing: spot && distance(c.pos, tile(spot.pos)) === 0 ? 'down' : idle?.facing ?? c.facing, status: c.status, driver: c.driver, job: c.job, thought: c.thought, doing: (c.current && idle?.doing) || doing(s, c),
-    ...(place && distance(c.pos, footprint(s.rules, place)) <= 1 ? { indoors: place.id } : {}),
+    ...(place && distance(c.pos, footprint(s.rules, place)) <= 1 ? { indoors: place.id } : {}), ...(hearth?.kind === 'hut' ? { atFire: hearth.id } : {}),
     ...(recipe ? { making: { item: recipe.out, part: Math.max(0, Math.min(2, Math.floor((1 - c.current!.ticksLeft / (shop ? WORK_TICKS : recipe.ticks)) * 3))) as 0 | 1 | 2, stock: Math.min(20, countItem(s, holderOf(maker), recipe.out) + Object.values(s.offers).reduce((n, o) => n + (o.by === maker.id && o.side === 'sell' && o.item === recipe.out ? o.qty : 0), 0)) } } : {}), ...(c.illUntil !== undefined ? { ill: true as const } : {}), ...(c.hurtUntil !== undefined ? { hurt: true as const } : {}) };
 }
 
@@ -74,6 +74,15 @@ export function doing(s: WorldState, c: Character): string {
 
 /** What people speak of one by one. */
 const COUNTED = new Set(['meal', 'tool', 'plank', 'pie']);
+const kindName = (kind: string): string => (kind === 'healer' ? "healer's house" : kind.replaceAll('_', ' ')), withA = (x: string): string => `${/^[aeiou]/.test(x) ? 'an' : 'a'} ${x}`;
+/** What they build on, and for whom. */
+function raises(s: WorldState, id: string, by?: string): [aim: string, now: string] {
+  const b = own(s.buildings, id); if (!b) return ['build', 'building'];
+  const x = forAll(b) || b.ownerId === null ? `the ${kindName(b.kind)} for everyone` : `${b.ownerId === by ? 'their own' : `${own(s.characters, b.ownerId)?.name ?? 'someone'}'s`} ${kindName(b.kind)}`; return [`build ${x}`, `building ${x}`];
+}
+function repairs(s: WorldState, id: string, by?: string): [aim: string, now: string] {
+  const b = own(s.buildings, id), x = !b ? 'a building' : own(s.characters, by)?.homeId === b.id ? 'their home' : called(s, b); return [`repair ${x}`, `repairing ${x}`];
+}
 /** The same action as an aim ("buy bread") and as something under way ("buying bread"). */
 function describe(s: WorldState, a: Action, by?: string, /** How often they go to the same place before that. */ before = 0): [aim: string, now: string] {
   const item = (id: string | undefined): string => (own(s.rules.items, id)?.name ?? 'something').toLowerCase();
@@ -87,7 +96,7 @@ function describe(s: WorldState, a: Action, by?: string, /** How often they go t
       return stage === 0 ? ['dig over their plot', 'digging over their plot'] : stage === 1 ? [`sow ${x}`, `sowing ${x}`] : [`gather ${x}`, `gathering ${x}`];
     }
     case 'craft': { const r = own(s.rules.recipes, a.recipe), x = some(r?.out, r?.qty ?? 1); const c = own(s.characters, by), home = c && cooksAt(s, c, a); if (home) { const over = `${x} over ${isLit(home) ? 'the fire' : 'a fire of twigs'} at home`; return [`bake ${over}`, `baking ${over}`]; } return [`make ${x}`, `making ${x}`]; }
-    case 'build': return 'pave' in a ? ['lay a road', 'laying a road'] : 'roadTo' in a ? ['mark out a road', 'marking out a road'] : 'repairId' in a ? ['repair a building', 'repairing a building'] : 'furnishId' in a ? ['furnish their home', 'furnishing their home'] : 'area' in a ? [`mark out ground for ${AREA_NAMES[a.area]}`, `marking out ground for ${AREA_NAMES[a.area]}`] : ['build', 'building'];
+    case 'build': return 'pave' in a ? ['lay a road', 'laying a road'] : 'roadTo' in a ? ['mark out a road', 'marking out a road'] : 'repairId' in a ? repairs(s, a.repairId, by) : 'furnishId' in a ? ['furnish their home', 'furnishing their home'] : 'area' in a ? [`mark out ground for ${AREA_NAMES[a.area]}`, `marking out ground for ${AREA_NAMES[a.area]}`] : 'inviteId' in a && a.inviteId ? [`ask ${who(a.inviteId)} to build`, `asking ${who(a.inviteId)} to build`] : 'siteId' in a ? raises(s, a.siteId, by) : 'kind' in a ? [`${isNewLand(s) ? 'mark out' : 'build'} ${withA(kindName(a.kind))}`, `${isNewLand(s) ? 'marking out' : 'building'} ${withA(kindName(a.kind))}`] : ['build', 'building'];
     case 'eat': { const x = some(a.item, 1), cure = !own(s.rules.items, a.item)?.feeds; return cure ? [`take ${x}`, `taking ${x}`] : [`eat ${x}`, `eating ${x}`]; }
     case 'sleep': return ['sleep', 'sleeping'];
     case 'give': return [`give ${who(a.targetId)} ${some(a.item, a.qty)}`, `giving ${who(a.targetId)} ${some(a.item, a.qty)}`];

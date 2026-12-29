@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { sentence, until } from '../src/panel';
+import { feelingsLine, sentence, until } from '../src/panel';
 
 const say = (type: string, data = {}) => sentence({ tick: 1, type, actorId: 'c1', data }, () => 'Mira');
 test('everything the world mind does is told in plain words', () => {
@@ -23,4 +23,10 @@ test('the news says who made their home nicer', () => expect(sentence({ tick: 1,
 test('small talk at the inn is not news', () => {
   const e = { tick: 1, type: 'talked', actorId: 'c1', targetId: 'c2', data: { text: 'Good evening.' } } as never, name = () => 'Ann';
   expect(sentence(e, name)).toContain('Good evening.'); expect(sentence({ ...(e as object), data: { text: 'Good evening.', smalltalk: 1 } } as never, name)).toBeNull();
+});
+
+test('feelings are told by kind, not one name after the other', () => {
+  const f = (name: string, how: string) => ({ name, how });
+  expect(feelingsLine([f('Zuri', 'liked'), f('Kai', 'a friend'), f('Olive', 'liked'), f('Jun', 'liked'), f('Oren', 'an enemy'), f('Aya', 'disliked')])).toBe('Friends with Kai. Likes Zuri, Olive and Jun. Dislikes Aya. An enemy of Oren.');
+  expect(feelingsLine([f('Zuri', 'liked')])).toBe('Likes Zuri.');
 });

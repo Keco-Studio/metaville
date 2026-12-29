@@ -33,19 +33,21 @@ type Mover = { /** A blow given or taken: since when, how far off the other is, 
   /** What they are at with somebody, the sign over their head for it, and which one is up now. */
   sign?: { kind: 'talk'; with: Id; until: number } | { kind: 'trade'; until: number }; bubble?: Image; shown?: Sign;
   /** Where they were drawn last, and where they step from when they go in or out. */
-  drawn?: [number, number]; from2?: { x: number; y: number; at: number }; in?: boolean };
+  drawn?: [number, number]; from2?: { x: number; y: number; at: number }; in?: string | undefined };
 /** A building with its roof off. `of` is the picture it stands in for. */
 type Open = { of: Standing; image: Image; x: number; y: number; room: Omit<Room, 'sprite'>; until: number; ware?: Image; fire?: Image; glow?: Image; stone?: Image; steam: Image[]; stock: Image[]; /** Who keeps which place. */ places: Map<Id, number> };
 /** The ground a building covers, and how near the viewer it counts as being. */
 type Block = { x: number; y: number; w: number; h: number; depth: number };
 /** Something that stands still. `draw` gives its picture for the wind of the moment. */
-type Standing = { glow?: Image; key: string; image: Image; parts: Phaser.GameObjects.GameObject[]; draw: (wind: number) => string; moves: boolean; bare: boolean; tall: boolean; /** No fire burns at home. */ cold?: boolean; /** What it looks like inside, if it has an inside. */ within?: (night: boolean) => { name: string; room: Omit<Room, 'sprite'> } };
+type Standing = { glow?: Image; key: string; image: Image; parts: Phaser.GameObjects.GameObject[]; draw: (wind: number) => string; moves: boolean; bare: boolean; tall: boolean; /** No fire burns at home. */ cold?: boolean; /** Where the fire before a hut burns. */ ring?: Pos; /** What it looks like inside, if it has an inside. */ within?: (night: boolean) => { name: string; room: Omit<Room, 'sprite'> } };
 /** An animal of no importance to the world, there to make it feel lived in. */
 type Pet = { sprite: Image; at: Pos; home: Pos; to: Pos; wait: number; /** The house a cat goes into when it is wet. */ house?: Id };
 
 const capital = (x: string): string => x.charAt(0).toUpperCase() + x.slice(1);
 const AREA_COLOURS: Record<AreaView['use'], number> = { square: 0xf4c542, homes: 0xe2553f, works: 0xb9b4c4, farms: 0xf0dc82 };
 const TILES_ACROSS = 12;
+/** How far beside the fire a cook stands. */
+const BY_FIRE = 27;
 const DRAG = 6;
 /** How long someone standing about looks the same way. */
 const TURN_MS = 9000;
@@ -147,7 +149,7 @@ export class TownScene extends Phaser.Scene {
     for (const o of [...this.children.list]) o.destroy();
     this.movers.clear(); this.things.clear(); this.chunks.clear(); this.shades.clear();
     this.opened.clear(); this.noteRooms(); this.passing = []; this.notePassing(); this.fires = [];
-    this.lamps = []; this.turning = []; this.smoke = []; this.motes = []; this.pets = []; this.signs = []; this.outlines = [];
+    this.lamps = []; this.turning = []; this.smoke = []; this.hearths = []; this.motes = []; this.pets = []; this.signs = []; this.outlines = [];
     const key = `${w.width} ${w.terrain.join()} ${w.buildings.map(b => [b.kind, b.pos.x, b.pos.y, !!b.site]).join()}`, W = w.width * TW, H = w.height * TH;
     if (key !== this.landKey) {
       for (const k of this.painted) this.pics.drop(k);
@@ -287,6 +289,10 @@ export class TownScene extends Phaser.Scene {
       if (b.kind !== 'market' && b.kind !== 'well' && d.look?.shape !== 'stall') o.cold = !lit;
       const x = o.image.x - o.image.width / 2, y = o.image.y - o.image.height;
       if (sails) { const s = this.add.image(x + sails[0], y + sails[1], this.pics.sails(0)).setDepth(o.image.depth + 0.02); this.shine(s); this.turning.push(s); o.parts.push(s); }
+      if (b.kind === 'hut' && smoke) {
+        o.ring = { x: x + smoke[0], y: y + smoke[1] + 11 };
+        if (lit) { const flame = this.add.image(o.ring.x, o.ring.y, this.pics.flames(0)).setOrigin(0.5, 1).setDepth(o.image.depth + 0.02), glow = this.add.image(o.ring.x, o.ring.y - 8, this.pics.glow()).setDepth(DEPTH.glow).setBlendMode(Phaser.BlendModes.ADD).setScale(0.6); this.hearths.push({ flame, glow, seed: b.pos.x * 97 + b.pos.y * 31 }); o.parts.push(flame, glow); }
+      }
       if (smoke && lit) for (let i = 0; i < 5; i++) { const s = this.add.image(0, 0, this.pics.puff()).setDepth(o.image.depth + 0.03); this.smoke.push({ image: s, x: x + smoke[0], y: y + smoke[1], at: i / 5 + hash(b.pos.x, i, 3) * 0.1 }); o.parts.push(s); }
       if (b.sale) {
         const sx = Math.round((b.pos.x + d.w - 0.4) * TW), sy = Math.round((b.pos.y + d.h + 0.35) * TH), board = this.add.image(sx, sy, this.pics.saleSign(b.sale.open)).setOrigin(0.5, 1).setDepth(o.image.depth + 0.04), ware = this.add.image(sx - 2, sy - 19, this.pics.good(b.sale.wares)).setDepth(o.image.depth + 0.05).setAlpha(b.sale.open ? 1 : 0.55); for (const p of [board, ware]) p.setData('stays', true); o.parts.push(board, ware);
@@ -387,7 +393,7 @@ export class TownScene extends Phaser.Scene {
   }
   private clear(o: Standing): void {
     const gone = new Set<unknown>(o.parts); this.signs = this.signs.filter(l => !gone.has(l)); this.outlines = this.outlines.filter(l => !gone.has(l));
-    this.lamps = this.lamps.filter(l => !gone.has(l)); this.turning = this.turning.filter(l => !gone.has(l)); this.smoke = this.smoke.filter(l => !gone.has(l.image));
+    this.lamps = this.lamps.filter(l => !gone.has(l)); this.turning = this.turning.filter(l => !gone.has(l)); this.smoke = this.smoke.filter(l => !gone.has(l.image)); this.hearths = this.hearths.filter(l => !gone.has(l.flame));
     for (const p of o.parts) { this.shades.delete(p as Image); p.destroy(); }
     o.image.destroy();
   }
@@ -559,6 +565,7 @@ export class TownScene extends Phaser.Scene {
     this.openRooms(now, still);
     const out = [...this.movers].flatMap(([id, m]) => (m.view && !m.inside ? [{ id, x: m.to.x, y: m.to.y }] : [])), places = spread(out), ease = still ? 1 : Math.min(1, delta / 160);
     for (const [id, m] of this.movers) { const want = places.get(id) ?? 0, a = m.aside ?? want; m.aside = Math.abs(want - a) < 0.5 ? want : a + (want - a) * ease; this.drawMover(m, now, zoom); }
+    const cooking = [...this.movers].filter(([, m]) => m.in === 'fire').map(([id]) => id).join(' '); if (cooking !== document.body.dataset.cooking) document.body.dataset.cooking = cooking;
     this.clearNames(now, zoom, ease);
     const up = [...this.movers].flatMap(([id, m]) => (m.shown ? [`${m.shown}:${id}`] : [])).join(' '); if (up !== this.overheads) document.body.dataset.over = this.overheads = up;
     const target = this.followed && !this.dragged ? this.movers.get(this.followed)?.sprite : undefined, seen = target?.visible ? target : undefined;
@@ -631,6 +638,8 @@ export class TownScene extends Phaser.Scene {
     });
     if (this.passing.length !== before) this.notePassing();
   }
+  /** Fires that burn before the huts. */
+  private hearths: { flame: Image; glow: Image; seed: number }[] = [];
   /** Trees on fire. They go out by themselves, or in the rain. */
   private fires: { flame: Image; glow: Image; smoke: Image; since: number; x: number; y: number; seed: number }[] = [];
   private kindle(m: { x: number; y: number }, since: number): void {
@@ -638,11 +647,13 @@ export class TownScene extends Phaser.Scene {
     this.fires.push({ flame: up(this.pics.flames(0), depth + 0.01).setOrigin(0.5, 1).setScale(3), glow: up(this.pics.glow(), DEPTH.glow).setBlendMode(Phaser.BlendModes.ADD), smoke: up(this.pics.puff(), depth + 0.02).setTint(0x6a5a68), since, x, y, seed });
   }
   private drawFires(now: number, still: boolean): void {
+    for (const h of this.hearths) { const t = still ? 0 : now + h.seed; h.flame.setTexture(this.pics.flames(Math.floor(t / 130) % 4)); h.glow.setAlpha(0.12 + this.light.lamps * 0.4 + Math.sin(t / 170) * 0.04); }
     for (const f of this.fires) {
       const on = burning(this.tick - f.since, this.weather), t = still ? 0 : now + f.seed, k = (t / 2600) % 1;
       f.flame.setVisible(on).setTexture(this.pics.flames(Math.floor(t / 130) % 4)); f.glow.setVisible(on).setPosition(f.x, f.y - 20).setAlpha(0.45 + Math.sin(t / 170) * 0.08);
       f.smoke.setVisible(on && !still).setPosition(Math.round(f.x + Math.sin(k * 6) * 5 + k * 18), Math.round(f.y - 40 - k * 70)).setScale(0.8 + k * 2).setAlpha((1 - k) * 0.55);
     }
+    document.body.dataset.hearths = String(this.hearths.length);
     document.body.dataset.fires = String(this.fires.filter(f => f.flame.visible).length);
   }
   private noteRooms(): void { document.body.dataset.looks = [...this.opened.values()].map(o => o.image.texture.key).join(' '); document.body.dataset.rooms = [...this.opened.keys()].map(k => k.replace('building-', '')).join(' '); }
@@ -771,11 +782,15 @@ export class TownScene extends Phaser.Scene {
       const [sx, sy, depth] = m.sprite.getData('spot') as [number, number, number], light = m.sprite.getData('light') as number, both = (n: number): number => Math.round((((own >> n) & 255) * ((light >> n) & 255)) / 255) << n;
       m.sprite.setPosition(sx, abed ? sy + FOOT.y - CHIN : sy).setDepth(depth).setTint(both(16) | both(8) | both(0));
     }
+    // Whoever cooks before a hut does it at the fire, wherever along the front they stand.
+    const ring = v.atFire && k >= 1 && !room ? this.things.get(`building-${v.atFire}`)?.ring : undefined;
+    if (ring) m.sprite.setPosition(Math.round(ring.x - BY_FIRE), Math.round(ring.y + 5)).setTexture(this.pics.person(v, 'side', pose)).setFlipX(false);
+    const at = room ? 'room' : ring ? 'fire' : undefined;
     // A step in or out takes a moment, so that neither they nor the view jump.
-    if (m.drawn && m.in !== !!room) m.from2 = { x: m.drawn[0], y: m.drawn[1], at: now };
-    m.in = !!room;
+    if (m.drawn && m.in !== at) m.from2 = { x: m.drawn[0], y: m.drawn[1], at: now };
+    m.in = at;
     if (m.from2) { const t = (now - m.from2.at) / STEP_IN; if (t >= 1 || Math.hypot(m.sprite.x - m.from2.x, m.sprite.y - m.from2.y) > 400) delete m.from2; else m.sprite.setPosition(m.from2.x + (m.sprite.x - m.from2.x) * t, m.from2.y + (m.sprite.y - m.from2.y) * t); }
-    m.drawn = [m.sprite.x, m.sprite.y]; if (room || m.from2) m.shade.setPosition(m.sprite.x + 3, m.sprite.y).setDepth(room ? room.image.depth + 0.004 : DEPTH.shadow + 0.5); else m.shade.setDepth(DEPTH.shadow + 0.5);
+    m.drawn = [m.sprite.x, m.sprite.y]; if (room || ring || m.from2) m.shade.setPosition(m.sprite.x + 3, m.sprite.y).setDepth(room ? room.image.depth + 0.004 : DEPTH.shadow + 0.5); else m.shade.setDepth(DEPTH.shadow + 0.5);
     const lx = lying ? x : m.sprite.x, ly = lying ? y : abed ? m.sprite.y - 12 : m.sprite.y;
     // Whoever eats holds the food, and lifts it to their mouth now and then.
     const eats = v.status === 'awake' && k >= 1 ? eaten(v.doing) : null;
