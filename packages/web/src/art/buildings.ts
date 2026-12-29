@@ -308,16 +308,33 @@ function wall(o: Style, w: number, eaves: number, peak: number, seed: number, fr
   return { s: cut, door: 0 };
 }
 
+/** Where the fire of such a building burns, along the front and forward from the back wall: its chimney stands over it. */
+export function flueOf(kind: string, W: number, D: number): [number, number] {
+  return kind === 'bakery' ? [W - 40, 10] : kind === 'workshop' ? [W - 37, 6] : kind === 'inn' ? [W - 65, /* In a shallow one that would be in the gable. */ D < 120 ? 10 : BROAD + 7] : kind === 'house' ? [W * 0.42 + 13, 8] : [W * 0.14 + 7, D * 0.5 + 5];
+}
+/** How far the upper floor of an inn comes forward, with a way along the foot of the beds. */
+export const BROAD = 56;
 function cottage(o: Style, kind: string, h: number, across: number, D: number, seed: number): Painted {
   const W = Math.round(across * (o.wide ?? 1));
   const R = (n: number): number => hash(n, 5, seed), { eaves, ridge } = shape(kind, h, o), over = 8, brow = BROW, p = ridge / (D / 2);
-  const stack = o.stack ?? { w: 14, up: 15 }, crown = crownOf(o, W, D, eaves, ridge), above = Math.max(20, stack.up + 6, crown ? crown.top + crown.peak - eaves - ridge + 14 : 0);
+  const stack = o.stack ?? { w: 14, up: 15 }, crown = crownOf(o, W, D, eaves, ridge), above = Math.max(20, stack.up + 10 + Math.max(0, D / 2 - flueOf(kind, W, D)[1] + 12) * FALL, crown ? crown.top + crown.peak - eaves - ridge + 14 : 0);
   const cx = D + EDGE, cy = Math.ceil(W * RISE + D * FALL + eaves + ridge + above), s = new Sprite(W + D + EDGE * 2, cy + 22), to = place(cx, cy, D);
   const front = wall(o, W, eaves, 0, seed, true), mill = kind === 'mill', feature = o.yard ?? fl(seed / 2) % 3, side = wall(o, D, eaves, ridge, seed + 3, false, feature);
   const long = W + over * 2, half = D / 2 + brow, steps = fl(half * (p + FALL) * 1.05), k = half / steps, roofAt = (y: number): number => eaves + ridge - Math.abs(y - D / 2) * p;
   // The far slope first, then both walls, then the near slope over the top of them.
   const [rx, ry] = to(-over, D / 2, eaves + ridge);
   s.lay(covering(o, seed + 1, long, steps, o.snow ? 0.16 : 0.3), rx, ry, [1, -RISE], [-k, k * (p - FALL)]);
+  // The chimney stands over the fire inside: most fires burn at the back wall, so that it comes up through the far slope.
+  const [fx, fy] = flueOf(kind, W, D), cw = stack.w, cd = Math.max(10, Math.round(cw * 0.72)), hx = Math.round(fx - cw / 2), hy = Math.round(Math.max(3, fy - cd / 2)), cz = eaves + ridge + stack.up;
+  const chimney = (x: number): void => {
+    const deep = Math.ceil(stack.up + ridge + 40), brick = new Sprite(cw, deep), paint = (X0: number, y: number, z: number, i: number, dim: number): void => { const [X, Y] = to(X0, y, z), c = brick.color(i, fl(cz - z) % deep); s.px(X, Y, c.map((v, n) => v * (1 - dim) + [52, 26, 92][n]! * dim)); };
+    if (o.walls === 'brick') clad(brick, { ...o, walls: 'brick' }, cw, deep, seed + 2); else masonry(brick, 0, 0, cw, deep, seed + 2, 8);
+    for (let i = 0; i < cd; i++) for (let z = cz; z > roofAt(hy + i); z--) paint(x, hy + i, z, i, 0.24);
+    for (let i = 0; i < cw; i++) for (let z = cz; z > roofAt(hy + cd); z--) paint(x + i, hy + cd, z, i, 0);
+    if (stack.up > 24) slab(s, to, x - 1, hy - 1, cz - 14, cw + 2, cd + 2, 3, P.stone);
+    slab(s, to, x - 2, hy - 2, cz, cw + 4, cd + 4, 4, P.stone); const [mx, my] = to(x + cw / 2, hy + cd / 2, cz + 4); s.ball(mx, my, cw * 0.36, cw * 0.21, P.slate, 0.1);
+  }, stacks = (): void => { for (const x of stack.two ? [hx, Math.round(W * 0.16)] : [hx]) chimney(x); }, behind = hy + cd < D / 2;
+  if (behind) stacks();
   s.slant(side.s, cx - D, cy - D * FALL - side.s.h, FALL, 0.1);
   // Shade under the overhanging gable.
   for (let y = 0; y < D; y++) { const [X, Y] = to(0, y, roofAt(y)); for (let j = 0; j < 14; j++) if (s.on(X, Y + j)) s.px(X, Y + j, [48, 24, 72], j < 10 ? 0.3 : 0.14); }
@@ -337,15 +354,7 @@ function cottage(o: Style, kind: string, h: number, across: number, D: number, s
   if (W >= 100 && ridge > 30 && !crown && !o.gable && o.cover === undefined) for (const m of W > 160 ? [0.42, 0.76] : [0.68]) dormer(s, o, to, roofAt, W * m, D * 0.9, seed);
   if (o.gable) streetGable(s, o, to, roofAt, W, D, front.door + 10, eaves, ridge, seed);
   if (crown) turret(s, o, to, roofAt, crown, seed);
-  // The chimney stands on the near slope, close to the end wall.
-  const hx = W * 0.14, hy = D * 0.5, cz = eaves + ridge + stack.up, cw = stack.w, cd = Math.max(10, Math.round(cw * 0.72)), deep = Math.ceil(stack.up + ridge + 40), brick = new Sprite(cw, deep), paint = (x: number, y: number, z: number, i: number, dim: number): void => { const [X, Y] = to(x, y, z), c = brick.color(i, fl(cz - z) % deep); s.px(X, Y, c.map((v, n) => v * (1 - dim) + [52, 26, 92][n] * dim)); };
-  if (o.walls === 'brick') { clad(brick, { ...o, walls: 'brick' }, cw, deep, seed + 2); } else masonry(brick, 0, 0, cw, deep, seed + 2, 8);
-  for (const x of stack.two ? [W * 0.86 - cw, hx] : [hx]) {
-    for (let i = 0; i < cd; i++) for (let z = cz; z > roofAt(hy + i); z--) paint(x, hy + i, z, i, 0.24);
-    for (let i = 0; i < cw; i++) for (let z = cz; z > roofAt(hy + cd); z--) paint(x + i, hy + cd, z, i, 0);
-    if (stack.up > 24) slab(s, to, x - 1, hy - 1, cz - 14, cw + 2, cd + 2, 3, P.stone);
-    slab(s, to, x - 2, hy - 2, cz, cw + 4, cd + 4, 4, P.stone); const [mx, my] = to(x + cw / 2, hy + cd / 2, cz + 4); s.ball(mx, my, cw * 0.36, cw * 0.21, P.slate, 0.1);
-  }
+  if (!behind) stacks();
   // Steps at the door, tubs of flowers, and vines up the far end of the front.
   const door = front.door, step = to(door, D + (o.porch ? 30 : 12), 0);
   if (!o.porch) { slab(s, to, door - 20, D, 0, 40, 12, 3, P.stone); slab(s, to, door - 17, D, 3, 34, 7, 3, P.stone); }
@@ -497,7 +506,13 @@ function beside(s: Sprite, o: Style, to: To, D: number, feature: number, seed: n
 }
 
 /** A low block: a step, a counter or the cap of a chimney. */
+/** While a room is painted: the ground that is taken up by what stands in it, as [along the front, from the back wall, width, depth]. */
+export type Taken = [number, number, number, number];
+let ground: Taken[] | null = null;
+export const noting = (all: Taken[] | null): void => { ground = all; };
+export const takes = (x: number, y: number, w: number, d: number): void => { ground?.push([x, y, w, d]); };
 export function slab(s: Sprite, to: To, x0: number, y0: number, z0: number, w: number, d: number, tall: number, r: Ramp): void {
+  if (z0 < 30) takes(x0, y0, w, d);
   const dot = (x: number, y: number, z: number, t: number): void => { const [X, Y] = to(x, y, z); s.px(X, Y, at(r, cl(t))); s.px(X + 1, Y, at(r, cl(t))); };
   for (let z = 0; z < tall; z++) { for (let i = 0; i < d; i++) dot(x0, y0 + i, z0 + z, 0.4); for (let i = 0; i < w; i++) dot(x0 + i, y0 + d, z0 + z, 0.62 - (i % 11 === 0 ? 0.25 : 0)); }
   for (let y = 0; y <= d; y += 0.5) for (let x = 0; x <= w; x += 0.5) dot(x0 + x, y0 + y, z0 + tall, y > d - 1 || x < 1 ? 0.99 : 0.82 + (hash(fl(x / 6), fl(y / 6), 3) - 0.5) * 0.14);

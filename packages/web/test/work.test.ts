@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { aimAt, bowAt, busyWith, outfit, person, tipOf, toolFor, type Tool } from '../src/art/people';
-import { room } from '../src/art/rooms';
+import { onStump, room } from '../src/art/rooms';
 import { building } from '../src/art/buildings';
 import { site } from '../src/art/sites';
 
@@ -35,4 +35,8 @@ test('the hammer comes down on the middle of the hot iron, from above', () => {
 });
 test('a bow that points up or down is held out clear of the hat', () => {
   expect(bowAt(0).out).toBeCloseTo(tipOf('bow').out); expect(bowAt(6).out).toBeGreaterThan(13); expect(bowAt(-6).out).toBe(bowAt(6).out);
+});
+test('out of doors too the saw and the hammer meet what they work on, not the air above it', () => {
+  // The piece stands 4 below their feet, 44 high, with its middle 20 before them; they are turned to the left, as at a bench.
+  for (const [item, tool] of [['plank', 'saw'], ['tool', 'hammer']] as const) for (const part of [0, 1] as const) { const s = onStump(item, part), { out, up } = tipOf(tool, true), x = 18 + 20 - out, y = 44 - 4 - up; let gap = 99; for (let j = 0; j < 44; j++) for (let i = -2; i <= 2; i++) if (s.on(Math.round(x) + i, j)) gap = Math.min(gap, Math.abs(j - y)); expect(gap, `${item} ${part}: ${tool} at ${x.toFixed(1)},${y.toFixed(1)}`).toBeLessThan(4); }
 });

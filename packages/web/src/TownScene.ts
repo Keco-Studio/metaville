@@ -15,7 +15,7 @@ import { PASS_MS, along, type Passing } from './exchange';
 import { throwAt } from './art/games';
 import { breathAt } from './art/breath';
 import { pebbleAt } from './art/pebbles';
-import { onTheWay, type Point as Step } from './climb';
+import { lengthOf, onTheWay, type Point as Step } from './climb';
 import { clumpsAt, dropAt, posyOf } from './art/flowerbeds';
 import { STROKE, chipsAt } from './art/chips';
 import { hash, seedOf } from './art/pixels';
@@ -69,8 +69,10 @@ const TALL = 72 * BODY;
 const BY_FIRE = 27 * BODY;
 /** And how far beside the trunk a woodcutter does. */
 
-/** How far before them lies the wood they work. */
-const BY_WOOD = 25 * BODY, /** The same for a stump with food on it. */ BY_STUMP = 23;
+/** How far before them the wood or the iron is that they work in the open, as at a bench indoors. */
+const BY_WOOD = 20;
+/** The same for a stump with food on it. */
+const BY_STUMP = 23;
 /** So much further from the middle of a rock than from a trunk. */
 const BY_ROCK = 18;
 /** As many tiles as the sim keeps clear for it. */
@@ -780,7 +782,7 @@ export class TownScene extends Phaser.Scene {
         // Whoever has no work to look at faces into the room.
         m.sprite.setData('sit', sit && place === 0 ? sit.flip : null);
         if (sit && place === 0) { const at = sit.at; m.sprite.setData('spot', [o.x + at[0], o.y + at[1], o.image.depth + 0.02 + at[1] / 1e5]).setData('light', tint); return; }
-        const places = place !== undefined && o.room.seats ? o.room.seats : o.room.spots, n = place !== undefined ? place - (sit ? 1 : 0) : makers++, busyAt = m.inside!.making, hold = busyAt && n === 0 && m.view!.status === 'awake' ? toolFor(busyAt.item, busyAt.part) : undefined, at = hold ? o.room.maker() : m.view!.status === 'asleep' && beds.length ? beds[o.beds.get(m.view!.id)! % beds.length]! : places[n % places.length]!; m.sprite.setData('left', !!hold || at[0] > o.room.base[0]).setData('bench', !!hold).setData('spot', [o.x + at[0] + Math.floor(n / places.length) * 9, o.y + at[1], o.image.depth + 0.02 + at[1] / 1e5]).setData('light', tint); });
+        const places = place !== undefined && o.room.seats ? o.room.seats : o.room.spots, n = place !== undefined ? place - (sit ? 1 : 0) : makers++, busyAt = m.inside!.making, hold = busyAt && n === 0 && m.view!.status === 'awake' ? toolFor(busyAt.item, busyAt.part) : undefined, at = hold ? o.room.maker() : m.view!.status === 'asleep' && beds.length ? beds[o.beds.get(m.view!.id)! % beds.length]! : places[n % places.length]!; if (m.view!.status === 'asleep' && beds.length) m.sprite.setData('aisle', o.room.aisles?.[o.beds.get(m.view!.id)! % beds.length]); m.sprite.setData('left', !!hold || at[0] > o.room.base[0]).setData('bench', !!hold).setData('spot', [o.x + at[0] + Math.floor(n / places.length) * 9, o.y + at[1], o.image.depth + 0.02 + at[1] / 1e5]).setData('light', tint); });
       o.ware?.setVisible(!!made).setTint(tint); if (made) o.ware?.setTexture(this.pics.wares(made.item, made.part)).setOrigin(0.5, 23 / 26);
       if (made) o.stock.forEach((g, n) => g.setVisible(n < stocked(made.stock)).setTexture(this.pics.good(made.item)).setTint(tint));
       o.stone?.setTint(tint).setTexture(this.pics.millstone(busy ? Math.floor(now / 90) % 8 : 0));
@@ -921,21 +923,21 @@ export class TownScene extends Phaser.Scene {
     // A step in or out takes a moment, so that neither they nor the view jump.
     // To a bed upstairs and down from it they take the stairs, on their feet.
     if (m.in !== at) {
-      delete m.climbs; const steps = room?.room.climb?.map(([a, b]) => [room.x + a, room.y + b] as const);
+      delete m.climbs; const steps = room?.room.climb?.map(([a, b]) => [room.x + a, room.y + b] as const), aisle = m.sprite.getData('aisle') as [number, number] | undefined, along = room && aisle ? [[room.x + aisle[0], room.y + aisle[1]] as const] : [];
       if (steps && m.drawn && !calm.matches && Math.hypot(m.sprite.x - m.drawn[0], m.sprite.y - m.drawn[1]) < 400) {
-        if (upstairs && now - (m.dozed ?? -Infinity) < 3000) m.climbs = { way: [m.drawn, ...steps, [(m.sprite.getData('spot') as number[])[0]!, (m.sprite.getData('spot') as number[])[1]!]], at: now };
-        else if (m.in === 'upstairs' && at === 'room') m.climbs = { way: [...steps.reverse(), [m.sprite.x, m.sprite.y]], at: now };
+        if (upstairs && now - (m.dozed ?? -Infinity) < 3000) m.climbs = { way: [m.drawn, ...steps, ...along, [(m.sprite.getData('spot') as number[])[0]!, (m.sprite.getData('spot') as number[])[1]!]], at: now };
+        else if (m.in === 'upstairs' && at === 'room') m.climbs = { way: [...along, ...steps.reverse(), [m.sprite.x, m.sprite.y]], at: now };
       }
     }
     if (m.climbs) {
-      const t = (now - m.climbs.at) / CLIMB; if (t >= 1) delete m.climbs;
+      const t = (now - m.climbs.at) / (CLIMB * Math.max(1, lengthOf(m.climbs.way) / 170)); if (t >= 1) delete m.climbs;
       else { const { x: px, y: py, left: to } = onTheWay(m.climbs.way, t); m.sprite.setPosition(Math.round(px), Math.round(py)).setTexture(this.pics.person(v, 'side', { kind: 'walk', frame: Math.floor((now - m.climbs.at) / 110) % 6 })).setFlipX(to); }
     }
     if (m.drawn && m.in !== at && !m.climbs && at !== 'upstairs' && m.in !== 'upstairs') m.from2 = { x: m.drawn[0], y: m.drawn[1], at: now };
     m.in = at;
     if (m.from2) { const t = (now - m.from2.at) / STEP_IN; if (t >= 1 || Math.hypot(m.sprite.x - m.from2.x, m.sprite.y - m.from2.y) > 400) delete m.from2; else m.sprite.setPosition(m.from2.x + (m.sprite.x - m.from2.x) * t, m.from2.y + (m.sprite.y - m.from2.y) * t); }
     m.drawn = [m.sprite.x, m.sprite.y]; if (room || ring || trunk || job || m.from2) m.shade.setPosition(m.sprite.x + 3 * BODY, m.sprite.y).setDepth(room ? room.image.depth + 0.004 : DEPTH.shadow + 0.5); else m.shade.setDepth(DEPTH.shadow + 0.5);
-    if (wood) { m.piece ??= this.add.image(0, 0, this.pics.piece(wood, 0)).setOrigin(0.5, 1); const food = wood !== 'plank' && wood !== 'tool', far = food ? BY_STUMP : BY_WOOD; m.piece.setScale(food ? 1 : BODY).setTexture(this.pics.piece(wood, v.making!.part)).setPosition(m.sprite.x + (west ? -far : far), m.sprite.y + 4).setFlipX(west).setDepth(m.sprite.depth + 0.01); this.shine(m.piece); } else if (m.piece) { m.piece.destroy(); delete m.piece; }
+    if (wood) { m.piece ??= this.add.image(0, 0, this.pics.piece(wood, 0)).setOrigin(0.5, 1); const food = wood !== 'plank' && wood !== 'tool', far = food ? BY_STUMP : BY_WOOD; m.piece.setTexture(this.pics.piece(wood, v.making!.part)).setPosition(m.sprite.x + (west ? -far : far), m.sprite.y + 4).setFlipX(food === west).setDepth(m.sprite.depth + (food ? 0.01 : -0.001)); this.shine(m.piece); } else if (m.piece) { m.piece.destroy(); delete m.piece; }
     // A few twigs burn beside what they cook in the open.
     if (wood && wood !== 'plank' && wood !== 'tool') { m.twigs ??= this.add.image(0, 0, this.pics.flames(0)).setOrigin(0.5, 1); m.twigs.setTexture(this.pics.flames(calm.matches ? 0 : Math.floor(now / 130) % 4)).setPosition(m.sprite.x + (west ? -1 : 1) * (BY_STUMP + 26), m.sprite.y + 2).setDepth(m.sprite.depth + 0.009);
       const { x: fx, y: fy } = m.twigs; m.heat ??= { pool: this.pool(fx, fy, 1.5), source: { of: 'fire', x: fx, y: fy, strength: 0.9, burns: true } }; m.heat.pool.setPosition(fx, fy).setAlpha(this.light.lamps * 0.6); Object.assign(m.heat.source, { x: fx, y: fy }); this.sources.add(m.heat.source); } else this.snuff(m);
@@ -1014,7 +1016,7 @@ export class TownScene extends Phaser.Scene {
   private pose(v: CharacterView, moving: boolean, t: number, making?: CharacterView['making']): Pose {
     if (v.status !== 'awake') return { kind: 'blink' };
     if (moving) return { kind: 'walk', frame: Math.floor(t / 110) % 6 };
-    if (making ?? v.making) { const it = (making ?? v.making)!, asked = toolFor(it.item, it.part), /* There is no oven out there to slide a loaf into. */ tool = asked === 'peel' && !making ? 'hands' : asked; return { kind: 'work', tool, frame: Math.floor(t / (tool === 'hammer' ? 190 : 320)) % 4, ...(!making && it.item !== 'plank' && it.item !== 'tool' ? { bench: true } : {}) }; }
+    if (making ?? v.making) { const it = (making ?? v.making)!, asked = toolFor(it.item, it.part), /* There is no oven out there to slide a loaf into. */ tool = asked === 'peel' && !making ? 'hands' : asked; return { kind: 'work', tool, frame: Math.floor(t / (tool === 'hammer' ? 190 : 320)) % 4, ...(making ? {} : { bench: true }) }; }
     const [verb, what] = v.doing.split(' ');
     if (verb === 'bringing') return { kind: 'work', tool: 'hands', frame: Math.floor(t / 320) % 4 };
     if (verb === 'carving') return { kind: 'work', tool: 'hands', frame: Math.floor(t / 320) % 4 };

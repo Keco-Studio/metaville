@@ -9,7 +9,7 @@ import { apples, boulder, bridge, bush, cat, chicken, cobbles, creature, type Mo
 import { inventedCreature, inventedPlant } from './art/invented';
 import { controlFeather, outfit, person, sleeper, type Outfit, type Pose, type View } from './art/people';
 import { pins, woodBall } from './art/games';
-import { bite, flames, good, onGround, onStump, millstone, parcel, room, wares, type Part, type Room } from './art/rooms';
+import { bite, flames, good, onStump, millstone, parcel, room, wares, type Part, type Room } from './art/rooms';
 import { saleSign, signOf, type Sign } from './art/signs';
 import { P, Sprite, hash, seedOf, type Halo } from './art/pixels';
 import { seasoned } from './art/season';
@@ -109,7 +109,7 @@ export class Pictures {
   pins(down: number): string { return this.make(`pins-${down}`, () => pins(down)); }
   bowl(): string { return this.make('bowl', () => woodBall()); }
   bite(food: string): string { return this.make(`bite-${food}`, () => bite(food)); }
-  piece(item: string, part: 0 | 1 | 2): string { return this.make(`piece-${item}-${part}`, () => (item === 'plank' || item === 'tool' ? onGround(item, part) : onStump(item, part))); }
+  piece(item: string, part: 0 | 1 | 2): string { return this.make(`piece-${item}-${part}`, () => onStump(item, part)); }
   flames(f: number): string { return this.make(`flames-${f}`, () => flames(f)); }
   millstone(f: number): string { return this.make(`millstone-${f}`, () => millstone(f)); }
   slabs(long: number): string { return this.make(`slabs-${long}`, () => slabs(long, long)); }

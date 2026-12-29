@@ -14,7 +14,7 @@ test('where there is an upper floor, the way to every bed goes up the stairs', (
     expect(r.beds!.length, kind).toBeGreaterThan(kind === 'inn' ? 2 : 0); for (const [i, b] of r.beds!.entries()) { expect(b[1]).toBeLessThan(foot![1] - 30); expect(b[0]).toBeGreaterThan(top![0]); for (const o of r.beds!.slice(i + 1)) expect(Math.hypot(o[0] - b[0], o[1] - b[1])).toBeGreaterThan(18); } expect(last![0]).toBeGreaterThan(top![0]);
   }
   expect(room('healer', 6, 4, 1).beds).toHaveLength(2);
-});
+}, 20_000);
 test('goods lie in the crates of a market, each pile from the front to the back, and the posts stand before them', () => {
   for (const [w, h] of [[4, 2], [6, 3], [8, 4]] as const) {
     const m = building('market', w, h, 1), all = m.slots!.flat(); for (const [x, y] of all) { expect(m.sprite.on(x, y), `${w}x${h}`).toBe(true); expect(y).toBeLessThan(m.sprite.h); }

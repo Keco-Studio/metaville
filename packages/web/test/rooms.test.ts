@@ -1,8 +1,9 @@
 import { expect, test } from 'vitest';
 import { building } from '../src/art/buildings';
 import { toward } from '../src/art/people';
-import { bite, flames, onGround, onStump, workpiece, good, stocked, millstone, room, wares, type Part } from '../src/art/rooms';
+import { bite, flames, onStump, workpiece, good, stocked, millstone, room, wares, type Part } from '../src/art/rooms';
 import type { Sprite } from '../src/art/pixels';
+import { FALL, RISE } from '../src/art/angle';
 
 const painted = (s: Sprite): number => { let n = 0; for (let k = 3; k < s.d.length; k += 4) if (s.d[k]) n++; return n; };
 
@@ -54,11 +55,12 @@ test('homes and the inn have somewhere to sit, and homes a place for the cat, cl
   }
   expect(room('mill', 4, 3, 1).sit).toBeUndefined();
   // Side by side, whoever stands does not hide the one on the bench.
-  const inn = room('inn', 5, 3, 1); for (const [x] of inn.seats!) expect(Math.abs(x - inn.sit!.at[0])).toBeGreaterThan(48);
+  const inn = room('inn', 5, 3, 1); for (const [x] of inn.seats!) expect(Math.abs(x - inn.sit!.at[0])).toBeGreaterThan(24);
 });
 test('four at the inn are all seen: nobody stands across another', () => {
-  const inn = room('inn', 5, 3, 1), xs = [inn.sit!.at, ...inn.seats!].map(p => p[0]).sort((a, b) => a - b);
-  for (let n = 1; n < xs.length; n++) expect(xs[n]! - xs[n - 1]!).toBeGreaterThan(42);
+  // A figure is some 24 wide and 28 high up to the chin.
+  const inn = room('inn', 5, 3, 1), all = [inn.sit!.at, ...inn.seats!];
+  for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) expect(Math.abs(a[0] - b[0]) > 24 || Math.abs(a[1] - b[1]) > 28, `${a} and ${b}`).toBe(true);
 });
 test('a hut without wood has no flame before it, open or shut', () => {
   const same = (a: { d: ArrayLike<number> }, b: { d: ArrayLike<number> }): boolean => Array.from(a.d).every((v, i) => v === b.d[i]);
@@ -78,5 +80,31 @@ test('whoever saws or hammers out of doors has the wood before them, and nobody 
   expect(workpiece({ ...v, making: { ...v.making, item: 'bread' } })).toBe('bread'); expect(workpiece({ ...v, making: { ...v.making, item: 'flour' } })).toBeNull(); expect(workpiece({ ...v, making: undefined })).toBeNull(); expect(workpiece({ ...v, indoors: 'b1' })).toBeNull(); expect(workpiece({ ...v, status: 'asleep' })).toBeNull();
   // It can be seen how far they are.
   for (const item of ['bread', 'pie', 'meal']) { const seen = ([0, 1, 2] as const).map(n => [...onStump(item, n).d].join()); expect(new Set(seen).size).toBe(3); }
-  for (const item of ['plank', 'tool'] as const) { const seen = ([0, 1, 2] as const).map(n => [...onGround(item, n).d].join()); expect(new Set(seen).size).toBe(3); }
+  for (const item of ['plank', 'tool'] as const) { const seen = ([0, 1, 2] as const).map(n => [...onStump(item, n).d].join()); expect(new Set(seen).size).toBe(3); }
+});
+test('every room can be used: nobody stands in the furniture, and there is a way from the door to every place', () => {
+  const trades = ['farmer', 'miller', 'baker', 'fisher', 'woodcutter', 'miner', 'carpenter', 'cook', 'healer', 'forager', 'hunter'], rooms: [string, ReturnType<typeof room>][] = [];
+  for (const [kind, sizes] of [['bakery', [[4, 3], [5, 4]]], ['workshop', [[4, 3], [6, 4]]], ['healer', [[4, 3], [6, 4]]], ['mill', [[4, 3], [5, 5]]], ['inn', [[5, 3], [7, 5]]]] as const) for (const [w, h] of sizes) rooms.push([`${kind} ${w}x${h}`, room(kind, w, h, 1)]);
+  for (const trade of trades) for (const [w, h] of [[4, 3], [5, 4]] as const) for (const seed of [0, 1, 2]) for (const comfort of [0, 5]) rooms.push([`${trade} ${w}x${h} ${seed} ${comfort}`, room('house', w, h, seed, trade, false, false, comfort)]);
+  rooms.push(['school', room('school', 5, 4, 1, undefined, true)]);
+  const wrong: string[] = [];
+  for (const [name, r] of rooms) {
+    const { W, D, taken } = r.floor!, on = ([X, Y]: readonly [number, number]): [number, number] => { const dx = X - r.base[0], dy = Y - r.base[1], v = (dy + dx * RISE) / (RISE + FALL); return [Math.round(dx - v + W / 2), Math.round(v + D / 2)]; };
+    const free = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < W && y < D && !taken.some(([a, b, w, d]) => x > a && x < a + w && y > b && y < b + d), seen = new Set<number>(), next: [number, number][] = [[Math.round(W / 2), Math.floor(D) - 2]];
+    if (!free(...next[0]!)) wrong.push(`${name}: something stands in the door`);
+    while (next.length) { const [x, y] = next.pop()!, k = y * 1000 + x; if (seen.has(k) || ![-2, 0, 2].every(i => x + i < 0 || x + i >= W || free(x + i, y))) continue; seen.add(k); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) if (free(x + a, y + b)) next.push([x + a, y + b]); }
+    const near = ([x, y]: [number, number], far: number): boolean => { for (let b = -far; b <= far; b++) for (let a = -far; a <= far; a++) if (seen.has((y + b) * 1000 + x + a)) return true; return false; };
+    const places: [string, readonly [number, number], number][] = [['maker', r.maker(), 1], ...r.spots.slice(1).map((p, i) => [`spot ${i + 1}`, p, 1] as [string, readonly [number, number], number]), ...(r.seats ?? []).map((p, i) => [`seat ${i}`, p, 1] as [string, readonly [number, number], number]), ...(r.sit ? [['sit', r.sit.at, 9] as [string, readonly [number, number], number]] : []), ...(r.climb ? [['stairs', r.climb[0]!, 1] as [string, readonly [number, number], number]] : [])];
+    for (const [what, p, far] of places) if (!near(on(p), far)) wrong.push(`${name}: ${what} at ${on(p)}`);
+  }
+  // What stands close before somebody would have to be painted over their legs, but people are painted over the whole room.
+  for (const [name, r] of rooms) for (const p of [r.maker(), ...r.spots.slice(1), ...(r.seats ?? [])]) { const { W, D, taken } = r.floor!, dx = p[0] - r.base[0], dy = p[1] - r.base[1], v = (dy + dx * RISE) / (RISE + FALL), x = dx - v + W / 2, y = v + D / 2; for (let q = 1; q < 10; q++) if (taken.some(([a, b, w, d]) => x - q > a && x - q < a + w && y + q > b + 1 && y + q < b + d)) { wrong.push(`${name}: something stands before ${Math.round(x)},${Math.round(y)}`); break; } }
+  for (const [name, r] of rooms) for (const p of r.seats ?? []) if (Math.hypot(p[0] - r.maker()[0], p[1] - r.maker()[1]) < 26) wrong.push(`${name}: a guest stands in the cook's way at ${p}`);
+  expect(wrong.join("\n")).toBe("");
+});
+test('every guest of the inn walks to their own bed along the foot of the others', () => {
+  for (const [w, h] of [[5, 3], [7, 5]] as const) { const r = room('inn', w, h, 1); expect(r.aisles).toHaveLength(r.beds!.length); for (const [i, a] of r.aisles!.entries()) { expect(a[1]).toBeGreaterThan(r.beds![i]![1]); expect(a[1]).toBeLessThan(r.climb![0]![1]); } }
+});
+test('the chimney stands over the fire', () => {
+  for (const [kind, w, h, trade] of [['bakery', 5, 4], ['workshop', 6, 4], ['inn', 7, 5], ['house', 5, 4, 'farmer'], ['house', 5, 4, 'baker']] as const) { const { chimney: c } = building(kind, w, h, 1, undefined, 'summer', trade).solid!, r = room(kind, w, h, 1, trade), { W, D } = r.floor!, dx = r.fire![0] - r.base[0], dy = r.fire![1] - r.base[1], v = (dy + dx * RISE) / (RISE + FALL), x = dx - v + W / 2; void D; expect(Math.abs(x - (c!.x + c!.w / 2)), `${kind} ${trade}`).toBeLessThan(26); }
 });

@@ -9,3 +9,4 @@ export function onTheWay(points: readonly Point[], t: number): { x: number; y: n
   }
   const [x, y] = points[0] ?? [0, 0]; return { x, y, left: false };
 }
+export const lengthOf = (points: readonly Point[]): number => points.slice(1).reduce((n, b, i) => n + Math.hypot(b[0] - points[i]![0], b[1] - points[i]![1]), 0);
