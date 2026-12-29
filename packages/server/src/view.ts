@@ -1,7 +1,7 @@
 import type { MemoryStore } from '@metaville/minds';
 import { called, pastime, whereto } from './pastime';
 import { atHearth, cooksAt, forAll, isLit, workThere, countItem, distance, footprint, holderOf, inSickbed, jobSite, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS } from '@metaville/sim';
-import { AREA_NAMES, own, type Action, type Character, type CharacterView, type Detail, type Place, type WorldState } from '@metaville/shared';
+import { AREA_NAMES, own, type Action, type Character, type Pos, type CharacterView, type Detail, type Place, type WorldState } from '@metaville/shared';
 
 /** How near two people are when they talk. */
 export const WITHIN_WORDS = 3;
@@ -10,6 +10,11 @@ const near = (a: Character, b: Character): boolean => a.status === 'awake' && b.
 function speaksTo(s: WorldState, c: Character): Character | undefined { const a = c.current?.phase === 'doing' ? c.current.action : undefined, other = a?.type === 'talk' ? own(s.characters, a.targetId) : undefined; return other && near(c, other) ? other : undefined; }
 const talksWith = (s: WorldState, c: Character): Character | undefined => (c.status !== 'awake' ? undefined : speaksTo(s, c) ?? Object.values(s.characters).find(o => o !== c && speaksTo(s, o) === c));
 
+/** Whoever stands right behind a tree is shown on the right of it, or on the left if somebody is there. */
+function felling(s: WorldState, c: Character, tree: { id: string; pos: Pos }): Pick<CharacterView, 'felling'> {
+  const { x, y } = tree.pos; if (c.pos.y > y || (c.pos.y === y && c.pos.x === x)) return {};
+  const taken = c.pos.x === x && Object.values(s.characters).some(o => o !== c && o.pos.x === x + 1 && o.pos.y === y); return { felling: { tree: tree.id, side: c.pos.x < x || taken ? 'left' : 'right' } };
+}
 export function characterView(s: WorldState, c: Character): CharacterView {
   const home = inSickbed(s, c) ? sickbed(s) : c.status === 'asleep' && !c.lodged ? own(s.buildings, c.homeId) : undefined, a = c.status === 'awake' && c.current?.phase === 'doing' ? c.current.action : undefined;
   const site = a?.type === 'work_for' ? jobSite(s, c, a.employerId) : null, shop = site && 'building' in site ? site : undefined;
@@ -21,7 +26,7 @@ export function characterView(s: WorldState, c: Character): CharacterView {
   return { id: c.id, name: c.name, look: c.look, pos: c.pos, ...(c.visit ? { visiting: true as const } : {}), ...(talksWith(s, c) ? { talks: talksWith(s, c)!.id } : {}),
     // Right on top of it they turn to whoever is watching, or their back would hide the work.
     facing: spot && distance(c.pos, tile(spot.pos)) === 0 ? 'down' : idle?.facing ?? c.facing, status: c.status, driver: c.driver, job: c.job, thought: c.thought, doing: (c.current && idle?.doing) || doing(s, c),
-    ...(place && distance(c.pos, footprint(s.rules, place)) <= 1 ? { indoors: place.id } : {}), ...(hearth?.kind === 'hut' ? { atFire: hearth.id } : {}), ...(spot?.kind === 'tree' && spot.pos.x === c.pos.x && spot.pos.y === c.pos.y + 1 ? { behind: spot.id } : {}),
+    ...(place && distance(c.pos, footprint(s.rules, place)) <= 1 ? { indoors: place.id } : {}), ...(hearth?.kind === 'hut' ? { atFire: hearth.id } : {}), ...(spot?.kind === 'tree' ? felling(s, c, spot) : {}),
     ...(recipe ? { making: { item: recipe.out, part: Math.max(0, Math.min(2, Math.floor((1 - c.current!.ticksLeft / (shop ? WORK_TICKS : recipe.ticks)) * 3))) as 0 | 1 | 2, stock: Math.min(20, countItem(s, holderOf(maker), recipe.out) + Object.values(s.offers).reduce((n, o) => n + (o.by === maker.id && o.side === 'sell' && o.item === recipe.out ? o.qty : 0), 0)) } } : {}), ...(c.illUntil !== undefined ? { ill: true as const } : {}), ...(c.hurtUntil !== undefined ? { hurt: true as const } : {}) };
 }
 
@@ -55,7 +60,7 @@ export function detailOf(s: WorldState, c: Character, book: MemoryStore): Detail
 export function doing(s: WorldState, c: Character): string {
   if (c.status === 'collapsed') return 'collapsed';
   if (c.status === 'asleep') return inSickbed(s, c) ? 'sleeping in the healer\'s bed' : 'sleeping';
-  if (!c.current) return c.driver === 'human' ? 'looking around' : 'thinking';
+  if (!c.current) return c.driver === 'human' ? 'looking around' : c.driver === 'routine' ? 'pausing' : 'thinking';
   if (c.current.action.type === 'wait' && shelterOf(s, c)) return s.weather.kind === 'clear' || s.weather.kind === 'drought' ? 'spending the evening at the inn' : `waiting for the ${s.weather.kind} to stop`;
   const what = describe(s, c.current.action, c.id), a = c.current.action;
   // They stand still for it, unless someone else is steering them.
@@ -78,10 +83,12 @@ const kindName = (kind: string): string => (kind === 'healer' ? "healer's house"
 const itemName = (s: WorldState, id: string | undefined): string => (own(s.rules.items, id)?.name ?? 'something').toLowerCase();
 /** What they do at a site, and for whom. */
 function raises(s: WorldState, id: string, by?: string): [aim: string, now: string] {
-  const b = own(s.buildings, id); if (!b) return ['build', 'building'];
-  const everyone = forAll(b) || b.ownerId === null, x = everyone ? `the ${kindName(b.kind)}` : `${b.ownerId === by ? 'their own' : `${own(s.characters, b.ownerId)?.name ?? 'someone'}'s`} ${kindName(b.kind)}`, c = own(s.characters, by), all = everyone ? `${x} for everyone` : x;
+  const b = own(s.buildings, id); if (!b) return ['look for the building site', 'looking for the building site'];
+  const everyone = forAll(b) || b.ownerId === null, whose = everyone ? 'the' : b.ownerId === by ? 'their own' : `${own(s.characters, b.ownerId)?.name ?? 'someone'}'s`, x = `${whose} ${kindName(b.kind)}`, c = own(s.characters, by), all = everyone ? `${x} for everyone` : x;
   // Anybody may bring what is needed. To do the next step takes a builder, enough of everything, and the wage.
-  const { brings, steps } = c && b.site ? workThere(s, b, c) : { brings: [], steps: true }; if (steps) return [`build ${all}`, `building ${all}`];
+  // Somebody else may have finished it in the meantime.
+  if (!b.site) { const done = `${whose} finished ${kindName(b.kind)}`; return [`look at ${done}`, `looking at ${done}`]; }
+  const { brings, steps } = c ? workThere(s, b, c) : { brings: [], steps: false }; if (steps) return [`build ${all}`, `building ${all}`];
   const goods = brings.map(([i]) => (COUNTED.has(i) ? `${itemName(s, i)}s` : itemName(s, i))), last = goods.pop(), what = goods.length ? `${goods.join(', ')} and ${last}` : last;
   return what ? [`bring ${what} for ${x}`, `bringing ${what} for ${x}`] : [`see to ${all}`, `seeing to ${all}`];
 }

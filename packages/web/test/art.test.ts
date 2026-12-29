@@ -98,6 +98,8 @@ test('whoever rests out of doors sits down on the grass once they have stopped, 
   expect(sitsDown(who, 300, 'clear')).toBe(false); for (const w of ['rain', 'storm', 'snow']) expect(sitsDown(who, long, w)).toBe(false);
   expect(sitsDown({ ...who, driver: 'human' }, long, 'clear')).toBe(false); expect(sitsDown({ ...who, status: 'asleep' }, long, 'clear')).toBe(false);
   for (const doing of ['walking', 'thinking', 'standing with Oren', 'watching the water', 'gathering wood']) expect(sitsDown({ ...who, doing }, long, 'clear')).toBe(false);
+  // Between two rests they stay as they are: whoever sat goes on sitting, whoever stood does not sit down for a moment.
+  const breath = { ...who, doing: 'pausing' }; expect(eaten(breath.doing)).toBeNull(); expect(sitsDown(breath, long, 'clear', true)).toBe(true); expect(sitsDown(breath, long, 'clear', false)).toBe(false); expect(sitsDown(breath, long, 'rain', true)).toBe(false); expect(sitsDown({ ...who, doing: 'gathering wood' }, long, 'clear', true)).toBe(false);
   const o = outfit({ id: 'c1', name: 'Mira', job: 'cook', look, pos: { x: 0, y: 0 }, facing: 'down', status: 'awake', driver: 'routine', thought: '', doing: 'resting' } as never), top = (s: Sprite): number => s.d.findIndex((x, i) => i % 4 === 3 && x > 0) / 4 / s.w | 0;
   expect(top(person(o, 'front', { kind: 'still', sit: 'ground' }))).toBeGreaterThan(top(person(o, 'front', { kind: 'still', sit: true })));
 });

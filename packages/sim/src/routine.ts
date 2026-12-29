@@ -161,10 +161,17 @@ function rest(s: WorldState, ch: Character): Action[] | null {
 
 /** Work that can as well be done tomorrow. */
 const canWait = (a: Action | undefined): boolean => a?.type === 'gather' || a?.type === 'craft';
+/** Whether something to eat comes of it, as the rules are now. */
+function isFood(s: WorldState, a: Action): boolean {
+  const feeds = (item: string | undefined): boolean => (own(s.rules.items, item)?.feeds ?? 0) > 0;
+  if (a.type === 'gather' && own(s.piles, a.targetId)) return s.piles[a.targetId]!.items.some(i => feeds(i.item));
+  return feeds(a.type === 'gather' ? own(s.rules.nodes, own(s.nodes, a.targetId)?.kind)?.item : a.type === 'craft' ? own(s.rules.recipes, a.recipe)?.out : undefined);
+}
 /** At nightfall they finish the piece in hand, and leave the rest, or a way not yet gone, for the day. Otherwise they would work half the night and sleep half the day. Whoever has to find something to eat first does. */
 export function stopForTonight(s: WorldState, ch: Character): void {
-  if (!s.byDaylight || ch.driver !== 'routine' || ch.status !== 'awake' || !isNight(s.tick) || ch.needs.energy >= RESTED || (ch.needs.fed < 50 && !inBag(s, ch))) return;
-  if (ch.current?.phase === 'walking' && canWait(ch.current.action)) { ch.current = null; ch.plan = []; } else if (!ch.current && canWait(ch.plan[0])) ch.plan = [];
+  if (!s.byDaylight || ch.driver !== 'routine' || ch.status !== 'awake' || !isNight(s.tick) || ch.needs.energy >= RESTED) return;
+  const next = ch.current ? (ch.current.phase === 'walking' ? ch.current.action : undefined) : ch.plan[0]; if (!canWait(next) || (ch.needs.fed < 50 && !inBag(s, ch) && isFood(s, next!))) return;
+  ch.current = null; ch.plan = [];
 }
 
 const jobOf = (ch: Character): Job => own(JOBS, ch.job) ?? {};

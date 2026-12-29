@@ -24,6 +24,11 @@ test('whoever is hungry and has nothing to eat still looks for something first',
   const { s, c } = dusk(21.2); c.items = c.items.filter(i => !(s.rules.items[i.item]!.feeds > 0)); c.needs.fed = 30; const bush = Object.values(s.nodes).find(n => n.kind === 'berry_bush' && n.amount > 3)!; c.pos = { x: bush.pos.x, y: bush.pos.y + 1 }; c.plan = [{ type: 'gather', targetId: bush.id }];
   let ate = false; until(s, () => { ate ||= c.current?.action.type === 'eat'; return c.status === 'asleep'; }); expect(ate).toBe(true);
 });
+test('whoever is hungry and has nothing to eat leaves the wood as well, and looks for food at once', () => {
+  const { s, c } = dusk(20.8); c.items = c.items.filter(i => !(s.rules.items[i.item]!.feeds > 0)); c.needs = { fed: 45, energy: 45, health: 100 }; let cuts = 0, food = false;
+  while (!food && s.tick < 72000 * 2) for (const e of applyTick(s, [])) { if (e.actorId !== c.id) continue; if (e.type === 'item_gathered' && e.data.item === 'wood') cuts++; if (['item_eaten', 'item_bought'].includes(e.type) || (e.type === 'item_gathered' && e.data.item !== 'wood')) food = true; }
+  expect([food, cuts]).toEqual([true, 1]);
+});
 test('only habit goes by the sun: who thinks for themselves, or is played, works as long as they like, and so did people in towns of before', () => {
   for (const who of ['ai', 'human', 'old'] as const) {
     const { s, c } = dusk(); if (who === 'old') delete s.byDaylight; else c.driver = who; let cut = 0; const from = s.tick;

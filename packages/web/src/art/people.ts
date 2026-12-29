@@ -26,8 +26,8 @@ export function toward(dx: number, dy: number): Angle {
   return a > b * 2.4 ? facingTo('side', left) : b > a * 2.4 ? facingTo(dy < 0 ? 'up' : 'down') : facingTo(dy < 0 ? 'back' : 'front', left);
 }
 /** Whether somebody out of doors who has stood still for so many milliseconds has sat down: only to rest, and where it is dry. */
-export const sitsDown = (v: Pick<CharacterView, 'status' | 'driver' | 'doing'>, still: number, weather: string): boolean =>
-  v.status === 'awake' && v.driver !== 'human' && still > 1500 && /^resting\b/.test(v.doing) && !['rain', 'storm', 'snow'].includes(weather);
+export const sitsDown = (v: Pick<CharacterView, 'status' | 'driver' | 'doing'>, still: number, weather: string, /** They sat until now. */ sat = false): boolean =>
+  v.status === 'awake' && v.driver !== 'human' && still > 1500 && (/^resting\b/.test(v.doing) || (sat && v.doing === 'pausing')) && !['rain', 'storm', 'snow'].includes(weather);
 /** What someone is putting in their mouth, if anything. Whoever takes wood back from the market is not eating it. */
 export const eaten = (doing: string): string | null => /^(eating|taking) (?!back )(.+ )?(\S+)$/.exec(doing)?.[3] ?? null;
 export type Tool = 'hands' | 'axe' | 'pick' | 'rod' | 'sickle' | 'hammer' | 'spoon' | 'peel' | 'saw' | 'spear';

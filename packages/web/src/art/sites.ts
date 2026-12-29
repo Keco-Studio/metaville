@@ -29,7 +29,7 @@ function stack(s: Sprite, to: To, x: number, y: number, stone: boolean, seed: nu
 
 /** What has been brought and lies there. */
 export type Stock = { stone: boolean; wood: boolean };
-export const stockOf = (has: Record<string, number>): Stock => { const there = Object.keys(has).filter(i => has[i]! > 0); return { stone: there.includes('stone'), wood: there.some(i => i !== 'stone') }; };
+export const stockOf = (has: Record<string, number>): Stock => { const there = Object.keys(has).filter(i => has[i]! > 0); return { stone: there.includes('stone'), wood: there.includes('wood') || there.includes('plank') }; };
 /** `step` is how many steps are done: 0 marked ground, 1 foundation, 2 frame, 3 walls, 4 the roof half covered. */
 export function site(kind: string, w: number, h: number, step: number, seed: number, stock: Stock): Painted {
   const { front: W0, side: D0 } = plan(w, h), small = kind === 'hut', W = small ? fl(W0 * 0.62) : W0, D = small ? fl(D0 * 0.72) : D0;

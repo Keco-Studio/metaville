@@ -33,7 +33,7 @@ test('whoever waits at home or at the inn while it rains is shown inside', () =>
   expect(at(home)).not.toHaveProperty('indoors'); expect(at(home).doing).toBe('resting outside their home');
   s.weather = { kind: 'rain', untilTick: 9e6 }; expect(at(home)).toMatchObject({ indoors: home.id, doing: 'waiting for the rain to stop' }); expect(at(inn)).toMatchObject({ indoors: inn.id }); expect(at(other)).not.toHaveProperty('indoors');
   // Whoever thinks for a moment, or has a bite there, stays in for it.
-  const was = c.current; c.current = null; c.plan = []; expect(at(home)).toMatchObject({ indoors: home.id, doing: 'thinking' }); c.current = was;
+  const was = c.current; c.current = null; c.plan = []; expect(at(home)).toMatchObject({ indoors: home.id, doing: 'pausing' }); c.driver = 'ai'; expect(at(home).doing).toBe('thinking'); c.driver = 'routine'; c.current = was;
   c.current.action = { type: 'eat', item: 'bread' }; expect(at(home)).toMatchObject({ indoors: home.id, doing: 'eating bread' }); c.current.action = { type: 'wait', ticks: 50 };
   s.weather.kind = 'snow'; expect(at(home).doing).toBe('waiting for the snow to stop');
 });
@@ -70,8 +70,8 @@ test('taking back an offer is not called buying', () => {
   c.current = { action: { type: 'take_offer', offerId: 'o1', qty: 3 }, path: [], phase: 'doing', ticksLeft: 5, repaths: 0 }; expect(characterView(s, c).doing).toBe('taking back grain');
 });
 
-test('whoever is played by a person is not said to think while they stand still', () => {
-  const s = createWorld(1, 10), c = Object.values(s.characters)[0]!; c.current = null; c.plan = []; expect(characterView(s, c).doing).toBe('thinking');
+test('only a mind is said to think between two things: whoever goes by habit pauses, and whoever is played looks around', () => {
+  const s = createWorld(1, 10), c = Object.values(s.characters)[0]!; c.current = null; c.plan = []; expect(characterView(s, c).doing).toBe('pausing'); c.driver = 'ai'; expect(characterView(s, c).doing).toBe('thinking');
   c.driver = 'human'; expect(characterView(s, c).doing).toBe('looking around');
 });
 test('a building shows what is for sale in it and whether anybody is there to sell it', () => {

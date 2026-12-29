@@ -34,7 +34,7 @@ type Mover = { /** A blow given or taken: since when, how far off the other is, 
   /** What they are at with somebody, the sign over their head for it, and which one is up now. */
   sign?: { kind: 'talk'; with: Id; until: number } | { kind: 'trade'; until: number }; bubble?: Image; shown?: Sign;
   /** Where they were drawn last, and where they step from when they go in or out. */
-  drawn?: [number, number]; from2?: { x: number; y: number; at: number }; in?: string | undefined };
+  drawn?: [number, number]; from2?: { x: number; y: number; at: number }; in?: string | undefined; /** They sit on the ground. */ sat?: boolean };
 /** A building with its roof off. `of` is the picture it stands in for. */
 type Open = { of: Standing; image: Image; x: number; y: number; room: Omit<Room, 'sprite'>; until: number; ware?: Image; fire?: Image; glow?: Image; stone?: Image; steam: Image[]; stock: Image[]; /** Who keeps which place. */ places: Map<Id, number> };
 /** The ground a building covers, and how near the viewer it counts as being. */
@@ -774,7 +774,7 @@ export class TownScene extends Phaser.Scene {
     // A new angle at every stop, and now and then while standing about. Sleepers and workers keep theirs.
     const turn = doing === 'rest' && v.status === 'awake' ? Math.floor((now + m.seed % TURN_MS) / TURN_MS) : 0, to = m.gaze && now < m.gaze.until ? this.movers.get(m.gaze.id) : undefined;
     const seat = room && v.status === 'awake' && (pose.kind === 'still' || pose.kind === 'blink') ? m.sprite.getData('sit') as boolean | null : null;
-    const low = !m.inside && doing === 'rest' && sitsDown(v, now - m.start - m.ms, this.weather);
+    const low = !m.inside && doing === 'rest' && sitsDown(v, now - m.start - m.ms, this.weather, m.sat); m.sat = low;
     const { view, flip } = low ? { view: 'front' as const, flip: hash(m.to.x, m.to.y, m.seed % 9973) < 0.5 } : typeof seat === 'boolean' ? { view: 'front' as const, flip: seat } : room ? { view: 'side' as const, flip: m.sprite.getData('left') as boolean } : to && doing === 'rest' && v.status === 'awake' && (to.at.x !== m.at.x || to.at.y !== m.at.y) ? toward((to.at.x - m.at.x) * TW, (to.at.y - m.at.y) * TH) : turned(v.facing, doing, hash(m.to.x * 2 + m.seed % 9973, m.to.y * 2, turn)), abed = !!room?.room.bed && v.status === 'asleep';
     m.sprite.setTexture(this.pics.person(v, abed ? 'down' : view, abed ? { kind: 'bed' } : low ? { kind: pose.kind as 'still' | 'blink', sit: 'ground' } : typeof seat === 'boolean' ? { kind: pose.kind as 'still' | 'blink', sit: true } : pose)).setFlipX(flip && !abed)
       .setAlpha(v.status === 'awake' ? 1 : 0.9);
@@ -788,10 +788,10 @@ export class TownScene extends Phaser.Scene {
       m.sprite.setPosition(sx, abed ? sy + FOOT.y - CHIN : sy).setDepth(depth).setTint(both(16) | both(8) | both(0));
     }
     // Whoever cooks before a hut does it at the fire, wherever along the front they stand.
-    const still = k >= 1 && !room, ring = v.atFire && still ? this.things.get(`building-${v.atFire}`)?.ring : undefined, trunk = v.behind && still ? this.things.get(`node-${v.behind}`)?.image : undefined;
+    const still = k >= 1 && !room, ring = v.atFire && still ? this.things.get(`building-${v.atFire}`)?.ring : undefined, trunk = v.felling && still ? this.things.get(`node-${v.felling.tree}`)?.image : undefined, left = v.felling?.side === 'left';
     if (ring) m.sprite.setPosition(Math.round(ring.x - BY_FIRE), Math.round(ring.y + 5)).setTexture(this.pics.person(v, 'side', pose)).setFlipX(false);
-    // A tree would hide whoever cuts it from behind, so they are drawn at its side.
-    if (trunk) m.sprite.setPosition(Math.round(trunk.x + BY_TREE + (m.aside ?? 0)), Math.round(trunk.y + 3)).setDepth(trunk.depth + 0.01).setTexture(this.pics.person(v, 'side', pose)).setFlipX(true);
+    // A tree would hide whoever cuts it from behind or from close beside it, so they are drawn next to the trunk.
+    if (trunk) m.sprite.setPosition(Math.round(trunk.x + (left ? -BY_TREE : BY_TREE) + (m.aside ?? 0)), Math.round(trunk.y + 3)).setDepth(trunk.depth + 0.01).setTexture(this.pics.person(v, 'side', pose)).setFlipX(!left);
     const at = room ? 'room' : ring ? 'fire' : trunk ? 'tree' : undefined;
     // A step in or out takes a moment, so that neither they nor the view jump.
     if (m.drawn && m.in !== at) m.from2 = { x: m.drawn[0], y: m.drawn[1], at: now };

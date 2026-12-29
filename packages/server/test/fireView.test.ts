@@ -42,16 +42,24 @@ test('bringing something to a site is told apart from building there, by the sam
   const stocked = atSite({ builder: true, has: { plank: 10, stone: 6 }, step: 2 }); expect(stocked.said).toBe('building their own house'); expect(stocked.done).toMatchObject({ brought: 0, stepped: true });
   const mixed = atSite({ bag: { plank: 2, stone: 1 } }); expect(mixed.said).toBe('bringing planks and stone for their own house');
 });
+test('whoever still brings something when somebody else has just finished the building is not said to build it', () => {
+  const s = createWorld(7, 11, 'wild'), [c, o] = Object.values(s.characters) as [Character, Character], hut = s.buildings[c.homeId!]!; for (const x of Object.values(s.characters)) { x.driver = 'human'; x.plan = []; x.current = null; } s.creatures = {}; c.job = 'baker'; c.skills = {}; o.skills.building = 5;
+  s.buildings.b900 = { ...structuredClone(hut), id: 'b900', kind: 'market', pos: { x: 60, y: 60 }, ownerId: null, site: { step: 4, has: { plank: 9, stone: 4 } } }; s.rules.buildings.market!.cost = { plank: 10, stone: 4 }; const front = footprint(s.rules, s.buildings.b900), go: Action = { type: 'build', siteId: 'b900' };
+  for (const [i, x] of [o, c].entries()) { createItem(s, { kind: 'character', id: x.id }, 'plank', 1); x.pos = { x: front.x + i, y: front.y + front.h }; } for (let y = front.y - 1; y <= front.y + front.h; y++) for (let x = front.x - 1; x <= front.x + front.w; x++) s.terrain[y * s.width + x] = 'grass';
+  applyTick(s, [{ kind: 'plan', characterId: o.id, actions: [go] }]); for (let t = 0; t < 100; t++) applyTick(s, []); applyTick(s, [{ kind: 'plan', characterId: c.id, actions: [go, go] }]); for (let t = 0; t < 20; t++) applyTick(s, []); expect(doing(s, c)).toBe('bringing planks for the market');
+  for (let t = 0; t < 2000 && s.buildings.b900.site; t++) applyTick(s, []); expect(s.buildings.b900.site).toBeUndefined(); expect(c.current?.phase).toBe('doing'); expect(doing(s, c)).toBe('looking at the finished market');
+  c.current!.phase = 'walking'; expect(doing(s, c)).toBe('on the way to look at the finished market');
+});
 test('it is said what is marked out and what is repaired', () => {
   const s = createWorld(7, 11, 'wild'), [c, o] = Object.values(s.characters) as [Character, Character], b = structuredClone(s.buildings[c.homeId!]!), say = (action: Action) => { c.current = { action, path: [], phase: 'doing', ticksLeft: 9, repaths: 0 }; return doing(s, c); };
   for (const land of ['wild', 'settled'] as const) { const w = createWorld(1, 11, land), m = Object.values(w.characters)[0]!; m.current = { action: { type: 'build', kind: 'house', at: { x: 1, y: 1 } }, path: [], phase: 'doing', ticksLeft: 9, repaths: 0 }; expect(doing(w, m)).toBe('marking out a house'); }
-  expect(say({ type: 'build', siteId: 'gone' })).toBe('building'); s.buildings.b900 = { ...b, id: 'b900', kind: 'healer', ownerId: c.id };
+  expect(say({ type: 'build', siteId: 'gone' })).toBe('looking for the building site'); s.buildings.b900 = { ...b, id: 'b900', kind: 'healer', ownerId: c.id };
   expect(say({ type: 'build', repairId: 'b900' })).toBe("repairing the healer's house"); s.buildings.b900 = { ...b, id: 'b900', ownerId: o.id }; o.homeId = 'b900'; expect(say({ type: 'build', repairId: 'b900' })).toBe(`repairing ${o.name}'s home`); c.homeId = 'b900'; o.homeId = null; expect(say({ type: 'build', repairId: 'b900' })).toBe('repairing their home');
 });
-test('whoever cuts a tree from right behind it is told apart, since the tree would hide them', () => {
+test('whoever cuts a tree from behind it or from its side is told apart, since the tree may hide them', () => {
   const s = createWorld(7, 11, 'wild'), c = Object.values(s.characters)[0]!, tree = Object.values(s.nodes).find(n => n.kind === 'tree')!, rock = Object.values(s.nodes).find(n => n.kind === 'rock')!;
-  const seen = (n: typeof tree, dx: number, dy: number, phase: 'doing' | 'walking' = 'doing') => { c.pos = { x: n.pos.x + dx, y: n.pos.y + dy }; c.current = { action: { type: 'gather', targetId: n.id }, path: [], phase, ticksLeft: 9, repaths: 0 }; return characterView(s, c).behind; };
-  expect(seen(tree, 0, -1)).toBe(tree.id); for (const [x, y] of [[0, 1], [-1, 0], [1, 0]] as const) expect(seen(tree, x, y)).toBeUndefined(); expect(seen(rock, 0, -1)).toBeUndefined(); expect(seen(tree, 0, -1, 'walking')).toBeUndefined();
+  const seen = (n: typeof tree, dx: number, dy: number, phase: 'doing' | 'walking' = 'doing') => { c.pos = { x: n.pos.x + dx, y: n.pos.y + dy }; c.current = { action: { type: 'gather', targetId: n.id }, path: [], phase, ticksLeft: 9, repaths: 0 }; return characterView(s, c).felling; };
+  expect(seen(tree, 0, -1)).toEqual({ tree: tree.id, side: 'right' }); expect(seen(tree, 1, 0)).toEqual({ tree: tree.id, side: 'right' }); expect(seen(tree, -1, 0)).toEqual({ tree: tree.id, side: 'left' }); expect(seen(tree, 0, 1)).toBeUndefined(); const o = Object.values(s.characters)[1]!; o.pos = { x: tree.pos.x + 1, y: tree.pos.y }; expect(seen(tree, 0, -1)).toEqual({ tree: tree.id, side: 'left' }); expect(seen(rock, 0, -1)).toBeUndefined(); expect(seen(tree, 0, -1, 'walking')).toBeUndefined();
 });
 test('whoever makes a loaf elsewhere when a hut becomes theirs is not shown at its fire until they are there', () => {
   const s = createWorld(7, 11, 'wild'), c = Object.values(s.characters)[0]!, home = c.homeId!, b = s.buildings[home]!; for (const o of Object.values(s.characters)) { o.driver = 'human'; o.plan = []; o.current = null; } s.creatures = {}; createItem(s, { kind: 'character', id: c.id }, 'grain', 4); c.homeId = null;

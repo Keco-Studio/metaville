@@ -1,7 +1,7 @@
-import { beastBy, distance, footprint, isWet, nearHouses, shelterOf, tile, watched } from '@metaville/sim';
-import { own, type Building, type Character, type Pos, type WorldState } from '@metaville/shared';
+import { beastBy, distance, fieldRect, footprint, isWet, nearHouses, shelterOf, tile, watched } from '@metaville/sim';
+import { own, type Building, type Character, type Pos, type ResourceNode, type WorldState } from '@metaville/shared';
 
-const NEAR = 2;
+const NEAR = 2, /** From here on a field is cut. */ RIPE = 4;
 const turn = (from: Pos, to: Pos): Character['facing'] =>
   Math.abs(to.x - from.x) >= Math.abs(to.y - from.y) ? (to.x < from.x ? 'left' : 'right') : to.y < from.y ? 'up' : 'down';
 const resting = (c: Character): boolean => c.status === 'awake' && !c.lodged && (c.current ? c.current.phase === 'doing' && c.current.action.type === 'wait' && !c.current.action.shopId : c.plan.length === 0);
@@ -29,6 +29,18 @@ export function whereto(s: WorldState, c: Character, to: Pos): string {
   return !place ? '' : place.id === c.homeId ? ' home' : ` to ${called(s, place)}`;
 }
 
+/** Away from any building: what grows beside them. */
+function outdoors(s: WorldState, c: Character): { doing: string; facing: Character['facing'] } | null {
+  let mine: ResourceNode | undefined, tree = false, theirs: string | undefined, bush = false;
+  for (const id in s.nodes) {
+    const n = s.nodes[id]!; if (Math.abs(n.pos.x - c.pos.x) > 6 || Math.abs(n.pos.y - c.pos.y) > 6) continue;
+    if (n.kind === 'field') { if (distance(c.pos, fieldRect(n.pos)) > NEAR) continue; if (n.ownerId === c.id) { if (!mine || n.amount > mine.amount) mine = n; } else theirs ??= own(s.characters, n.ownerId ?? null)?.name; }
+    else if (n.amount > 0 && distance(c.pos, tile(n.pos)) <= NEAR) { if (n.kind === 'tree') tree = true; else if (n.kind === 'berry_bush') bush = true; }
+  }
+  if (mine) { const r = fieldRect(mine.pos); return { doing: mine.amount >= RIPE ? 'looking over their ripe grain' : 'looking over their field', facing: turn(c.pos, { x: Math.max(r.x, Math.min(c.pos.x, r.x + r.w - 1)), y: Math.max(r.y, Math.min(c.pos.y, r.y + r.h - 1)) }) }; }
+  const doing = tree ? 'resting under a tree' : theirs ? `resting beside ${theirs}'s field` : bush ? 'resting by a berry bush' : ['grass', 'tall_grass'].includes(s.terrain[c.pos.y * s.width + c.pos.x]!) ? 'resting in the grass' : null;
+  return doing ? { doing, facing: c.facing } : null;
+}
 /** What someone with nothing to do is looking at: only ever something that is really beside them. */
 export function pastime(s: WorldState, c: Character): { doing: string; facing: Character['facing'] } | null {
   if (c.driver === 'human' || !resting(c) || isWet(s) || shelterOf(s, c)) return null;
@@ -47,7 +59,7 @@ export function pastime(s: WorldState, c: Character): { doing: string; facing: C
     const to = { x: c.pos.x + x, y: c.pos.y + y };
     if (to.x >= 0 && to.x < s.width && s.terrain[to.y * s.width + to.x] === 'water') return { doing: 'watching the water', facing: turn(c.pos, to) };
   }
-  const { place, off } = beside(s, c.pos); if (!place) return null;
+  const { place, off } = beside(s, c.pos); if (!place) return outdoors(s, c);
   if (place.id === c.homeId) return { doing: 'resting outside their home', facing: c.facing };
   if (place.kind === 'house' || place.kind === 'hut') return { doing: `resting outside ${called(s, place)}`, facing: c.facing };
   const r = footprint(s.rules, place);

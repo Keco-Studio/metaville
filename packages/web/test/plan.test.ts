@@ -14,5 +14,7 @@ test('the posts of each use can be told apart', () => { const looks = AREA_USES.
 test('beside a building site lies only what has been brought', () => {
   const grey = (stock: { stone: boolean; wood: boolean }, step = 0): number => { const { sprite: p } = site('house', 4, 3, step, 28, stock); let n = 0; for (let i = 0; i < p.d.length; i += 4) if (p.d[i + 3]) n++; return n; };
   const none = grey(stockOf({})), stone = grey(stockOf({ stone: 1 })), wood = grey(stockOf({ plank: 1 })), both = grey(stockOf({ plank: 2, stone: 1 }));
+  // Grain is no wood.
+  expect(stockOf({ grain: 2 })).toEqual({ stone: false, wood: false }); expect(grey(stockOf({ grain: 2 }))).toBe(none); expect(stockOf({ wood: 1, grain: 2 })).toEqual({ stone: false, wood: true });
   expect(stockOf({ stone: 0 })).toEqual({ stone: false, wood: false }); expect(stone).toBeGreaterThan(none); expect(wood).toBeGreaterThan(none); expect(both).toBeGreaterThan(Math.max(stone, wood)); expect(grey(stockOf({ stone: 1 }), 2)).toBeGreaterThan(grey(stockOf({}), 2));
 });

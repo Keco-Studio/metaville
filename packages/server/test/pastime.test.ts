@@ -15,7 +15,7 @@ const seen = (s: ReturnType<typeof idle>['s'], c: ReturnType<typeof idle>['c']) 
 test('whoever rests beside something looks at it, and the caption says what', () => {
   const { s, c, other, rest } = idle();
   s.terrain = s.terrain.map(() => 'grass'); s.buildings = Object.fromEntries(Object.entries(s.buildings).filter(([, b]) => b.kind === 'market' || b.id === c.homeId));
-  rest(c, { x: 5, y: 5 }); expect(seen(s, c)).toEqual(['resting', 'down']);
+  s.nodes = {}; rest(c, { x: 5, y: 5 }); expect(seen(s, c)).toEqual(['resting in the grass', 'down']);
   s.terrain[5 * s.width + 4] = 'water'; expect(seen(s, c)).toEqual(['watching the water', 'left']);
   rest(other, { x: 6, y: 5 }); expect(seen(s, c)).toEqual([`standing with ${other.name}`, 'right']); expect(seen(s, other)).toEqual([`standing with ${c.name}`, 'left']);
   other.current!.phase = 'walking'; expect(seen(s, c)[0]).toBe('watching the water');
@@ -23,6 +23,15 @@ test('whoever rests beside something looks at it, and the caption says what', ()
   rest(c, beside('market')); expect(seen(s, c)).toEqual(['looking over the market', 'up']);
   // Nobody stands and stares at their own wall.
   rest(c, beside('home')); expect(seen(s, c)).toEqual(['resting outside their home', 'down']);
+});
+test('out in the open the caption names what grows beside them: their own field first, then a tree, somebody else\'s field, a bush', () => {
+  const { s, c, other, rest } = idle(); s.buildings = {}; s.terrain = s.terrain.map(() => 'grass'); rest(c, { x: 20, y: 20 });
+  const grow = (id: string, kind: string, x: number, y: number, ownerId?: string, amount = 5): void => { s.nodes[id] = { ...Object.values(createWorld(1, 11).nodes)[0]!, id, kind, pos: { x, y }, amount, ...(ownerId ? { ownerId } : {}) } as never; }; s.nodes = {};
+  grow('n1', 'berry_bush', 21, 21); expect(seen(s, c)).toEqual(['resting by a berry bush', 'down']);
+  grow('n2', 'field', 20, 22, other.id); expect(seen(s, c)[0]).toBe(`resting beside ${other.name}'s field`);
+  grow('n3', 'tree', 22, 20, undefined, 0); expect(seen(s, c)[0]).toBe(`resting beside ${other.name}'s field`); s.nodes.n3!.amount = 4; expect(seen(s, c)[0]).toBe('resting under a tree');
+  grow('n4', 'field', 23, 18, c.id, 0); expect(seen(s, c)[0]).toBe('looking over their field'); s.nodes.n4!.amount = 9; expect(seen(s, c)).toEqual(['looking over their ripe grain', 'right']);
+  c.pos = { x: 40, y: 40 }; expect(seen(s, c)[0]).toBe('resting in the grass'); s.terrain[40 * s.width + 40] = 'path'; expect(seen(s, c)[0]).toBe('resting');
 });
 test('whoever is played by a person looks where that person turned them, and in the rain nobody admires the water', () => {
   const { s, c, rest } = idle(); s.buildings = {}; s.terrain = s.terrain.map(() => 'grass'); rest(c, { x: 5, y: 5 }); s.terrain[5 * s.width + 4] = 'water';
@@ -69,5 +78,5 @@ test('digging and sowing a plot are not called gathering', () => {
 
 test('whoever watches a craft being done is said to, and looks that way', () => {
   const { s, c, other, rest } = idle(); s.buildings = {}; s.terrain = s.terrain.map(() => 'grass'); s.rules.buildings.hut = { ...s.rules.buildings.house! }; c.job = 'fisher'; other.job = 'baker'; rest(c, { x: 5, y: 5 }); rest(other, { x: 7, y: 5 });
-  other.current = { ...other.current!, action: { type: 'craft', recipe: 'bread', targetId: 'b1' } }; expect(seen(s, c)).toEqual([`watching how ${other.name} works`, 'right']); c.skills.baking = 5; expect(seen(s, c)[0]).toBe('resting');
+  other.current = { ...other.current!, action: { type: 'craft', recipe: 'bread', targetId: 'b1' } }; expect(seen(s, c)).toEqual([`watching how ${other.name} works`, 'right']); c.skills.baking = 5; expect(seen(s, c)[0]).toBe('resting in the grass');
 });

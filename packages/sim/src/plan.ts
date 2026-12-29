@@ -34,7 +34,8 @@ export function homeOn(s: WorldState, ch: Character): AreaUse | undefined {
   const home = own(s.buildings, ch.homeId);
   return s.plan && home?.ownerId === ch.id ? meantFor(s, home.kind, footprint(s.rules, home)) : undefined;
 }
-const fieldRect = (p: Pos): Rect => ({ x: p.x - 2, y: p.y, w: 5, h: 2 });
+/** The ground of a field that somebody works. */
+export const fieldRect = (p: Pos): Rect => ({ x: p.x - 2, y: p.y, w: 5, h: 2 });
 const within = (r: Rect, a: Rect): boolean => r.x >= a.x && r.y >= a.y && r.x + r.w <= a.x + a.w && r.y + r.h <= a.y + a.h;
 const fields = (s: WorldState): Rect[] => Object.values(s.nodes).filter(n => n.kind === 'field').map(n => fieldRect(n.pos));
 
