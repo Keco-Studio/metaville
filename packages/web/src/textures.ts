@@ -90,6 +90,8 @@ export class Pictures {
     return 'glow';
   }
   dot(): string { return this.raw('dot', 1, 1, () => new Uint8ClampedArray([255, 255, 255, 255])); }
+  /** A ring on the water, seen from above and a little from before. */
+  ring(): string { return this.raw('ring', 32, 16, () => { const d = new Uint8ClampedArray(2048); for (let y = 0; y < 16; y++) for (let x = 0; x < 32; x++) { const r = Math.hypot((x - 15.5) / 15, (y - 7.5) / 7); if (r > 0.74 && r <= 1) d.set([235, 248, 255, 255], (y * 32 + x) * 4); } return d; }); }
   puff(): string { return this.raw('puff', 16, 16, () => { const d = new Uint8ClampedArray(1024); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if ((x - 7.5) ** 2 + (y - 7.5) ** 2 < 58) d.set(x + y < 15 ? [255, 252, 244, 255] : [226, 214, 226, 255], (y * 16 + x) * 4); return d; }); }
 
   building(kind: string, w: number, h: number, seed: number, look?: Look, trade?: string, lit = true): string {

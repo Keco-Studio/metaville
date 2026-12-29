@@ -25,8 +25,9 @@ test('nobody does it for a price that hardly pays for the herbs, nor with enough
 test('they fetch the herbs themselves, and no coin or thing comes from nowhere', () => {
   const { s, id } = town(20); const plan = routinePlan(s, id)[0]!; expect(plan.type).toBe('gather'); expect(s.nodes[(plan as { targetId: string }).targetId]!.kind).toBe('herb_patch');
   const work: string[] = [];
-  // Somebody else may have a bottle on sale first, and they wait until that one is gone.
-  for (let i = 0; i < 72000 && !work.includes('offer_posted'); i++) {
+  // Whoever makes it for a living has none on sale: they would wait until that one is gone.
+  for (const c of Object.values(s.characters)) if (c.job === 'healer') c.driver = 'human';
+  for (let i = 0; i < 24000 && !work.includes('offer_posted'); i++) {
     for (const e of applyTick(s, [])) if (e.actorId === id && e.data.item === 'medicine') work.push(e.type);
   }
   expect(work).toEqual(['item_crafted', 'item_crafted', 'offer_posted']);

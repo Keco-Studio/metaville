@@ -80,3 +80,9 @@ test('whoever watches a craft being done is said to, and looks that way', () => 
   const { s, c, other, rest } = idle(); s.buildings = {}; s.terrain = s.terrain.map(() => 'grass'); s.rules.buildings.hut = { ...s.rules.buildings.house! }; c.job = 'fisher'; other.job = 'baker'; rest(c, { x: 5, y: 5 }); rest(other, { x: 7, y: 5 });
   other.current = { ...other.current!, action: { type: 'craft', recipe: 'bread', targetId: 'b1' } }; expect(seen(s, c)).toEqual([`watching how ${other.name} works`, 'right']); c.skills.baking = 5; expect(seen(s, c)[0]).toBe('resting in the grass');
 });
+test('with open water before them they skip pebbles across it now and then; not over a puddle, nor over ice', () => {
+  const { s, c, rest } = idle(); s.buildings = {}; s.nodes = {}; s.season = 'summer'; s.terrain = s.terrain.map((_, i) => (i % s.width < 5 ? 'water' : 'grass')); rest(c, { x: 5, y: 5 });
+  const all = (): string[] => Array.from({ length: 40 }, (_, i) => { s.tick = 30_000 + i * 600; const v = characterView(s, c); expect(v.facing).toBe('left'); expect(v.skips === true).toBe(v.doing === 'skipping pebbles on the water'); return v.doing; });
+  const some = all(), n = some.filter(d => d === 'skipping pebbles on the water').length; expect(n).toBeGreaterThan(5); expect(n).toBeLessThan(30); expect(some).toContain('watching the water');
+  s.season = 'winter'; expect(new Set(all())).toEqual(new Set(['watching the water'])); s.season = 'summer'; s.terrain[5 * s.width + 2] = 'grass'; expect(new Set(all())).toEqual(new Set(['watching the water']));
+});

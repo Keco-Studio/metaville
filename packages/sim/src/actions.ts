@@ -25,6 +25,7 @@ import { moveOn } from './residents';
 import { STAKES, markRefusal, meantFor, setAside } from './plan';
 import { STEP_TICKS, leastTicks } from './principles';
 import { agreement, closeProposal, postOffer, takeOffer, trade, workFor } from './market';
+import { moveOver } from './elbow';
 import { besideField, cutsOff, distance, footprint, inField, isRoad, mayDetour, isWalkable, pathTo, paved, stepTicks, tile, wayOff, type Rect } from './path';
 import { PAVE_TICKS, beginRoad, counts, nextTile, pave, paveRefusal, remember, roadComing, roadRefusal, tread } from './roads';
 
@@ -552,7 +553,10 @@ function approach(s: WorldState, events: WorldEvent[], ch: Character): void {
   const cur = ch.current!, a = cur.action, kind = kindOf(a);
   const reach = kind.reach?.(s, ch, a) ?? null;
   const d = reach ? distance(ch.pos, reach.rect) : 0;
-  if (!reach || inPlace(ch, a, reach)) return begin(s, events, ch, a);
+  if (!reach || inPlace(ch, a, reach)) {
+    const over = cur.repaths < MAX_REPATHS ? moveOver(s, ch, a, reach) : null; if (!over) return begin(s, events, ch, a);
+    cur.repaths++; cur.path = over; cur.phase = 'walking'; cur.ticksLeft = ticksTo(s, over[0]!); return;
+  }
   // Nobody pays for a walk only to pass the time of day.
   if (a.type === 'talk' && 'small' in a && isNewLand(s) && s.rules.actions.move.coins !== 0) { ch.current = null; return; }
   if (cur.repaths++ >= MAX_REPATHS) return a.type === 'sleep' ? begin(s, events, ch, a) : fail(s, events, ch, 'unreachable', a);

@@ -192,6 +192,8 @@ export type WorldState = {
   soundPlans?: true;
   /** Garden beds leave room to stand all round the places where people work and trade. */
   clearDoors?: true;
+  /** Whoever begins something where somebody else is busy already moves over a step or two. */
+  elbowRoom?: true;
   /** One meal is bought for now, and more for later for a third of what they have at most. */
   forLater?: true;
   /** What a game of skittles comes to is settled before anybody's turn in its last tick, and nobody plays from a bed or a field. */

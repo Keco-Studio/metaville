@@ -185,6 +185,17 @@ export function findPath(s: WorldState, from: Pos, to: Pos, adjacent: boolean): 
   return pathTo(s, from, b ? footprint(s.rules, b) : tile(to), 1);
 }
 
+/** Behind a building nobody can be seen or met, and against the side of one they would stand under its eaves. */
+const HIDDEN = 3;
+export function isTucked(s: WorldState, p: Pos): boolean {
+  for (const id in s.buildings) {
+    const b = s.buildings[id]!, down = p.y - b.pos.y;
+    if (Math.abs(b.pos.x - p.x) >= 16 || down < -HIDDEN || down >= 16) continue;
+    const r = footprint(s.rules, b);
+    if (r.h > 1 && down < r.h && p.x >= r.x - (down < 0 ? 0 : 1) && p.x < r.x + r.w + (down < 0 ? 0 : 1)) return true;
+  }
+  return false;
+}
 /** A free tile next to a building, below it if possible. */
 export function beside(s: WorldState, r: Rect): Pos | undefined {
   for (let y = r.y + r.h; y >= r.y - 1; y--) for (let x = r.x + r.w; x >= r.x - 1; x--)

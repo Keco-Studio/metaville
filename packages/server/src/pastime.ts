@@ -43,8 +43,13 @@ function outdoors(s: WorldState, c: Character): { doing: string; facing: Charact
   const doing = tree ? 'resting under a tree' : theirs ? `resting beside ${theirs}'s field` : bush ? 'resting by a berry bush' : ['grass', 'tall_grass'].includes(s.terrain[c.pos.y * s.width + c.pos.x]!) ? 'resting in the grass' : null;
   return doing ? { doing, facing: c.facing } : null;
 }
+/** How much open water it takes, and how long they keep at it. */
+const OPEN = 4, SPELL = 2400;
+/** Now and then, whoever stands before open water skips pebbles across it. */
+const skipping = (s: WorldState, c: Character, dx: number, dy: number): boolean => s.season !== 'winter' && (Math.floor(s.tick / SPELL) + [...c.id].reduce((n, x) => n + x.charCodeAt(0), 0)) % 3 === 0
+  && Array.from({ length: OPEN }, (_, i) => ({ x: c.pos.x + dx * (i + 1), y: c.pos.y + dy * (i + 1) })).every(p => p.x >= 0 && p.x < s.width && s.terrain[p.y * s.width + p.x] === 'water');
 /** What someone with nothing to do is looking at: only ever something that is really beside them. */
-export function pastime(s: WorldState, c: Character): { doing: string; facing: Character['facing'] } | null {
+export function pastime(s: WorldState, c: Character): { doing: string; facing: Character['facing']; skips?: true } | null {
   if (c.driver === 'human' || !resting(c) || isWet(s) || shelterOf(s, c)) return null;
   const master = watched(s, c); if (master) return { doing: `watching how ${master.name} works`, facing: turn(c.pos, master.pos) };
   const player = playing(s, c.pos, 4, c); if (player) return { doing: `listening to ${player.name} play`, facing: turn(c.pos, player.pos) };
@@ -61,7 +66,7 @@ export function pastime(s: WorldState, c: Character): { doing: string; facing: C
   }
   for (const [x, y] of [[-1, 0], [1, 0], [0, 1], [0, -1]] as const) {
     const to = { x: c.pos.x + x, y: c.pos.y + y };
-    if (to.x >= 0 && to.x < s.width && s.terrain[to.y * s.width + to.x] === 'water') return { doing: 'watching the water', facing: turn(c.pos, to) };
+    if (to.x >= 0 && to.x < s.width && s.terrain[to.y * s.width + to.x] === 'water') return skipping(s, c, x, y) ? { doing: 'skipping pebbles on the water', facing: turn(c.pos, to), skips: true } : { doing: 'watching the water', facing: turn(c.pos, to) };
   }
   const { place, off } = beside(s, c.pos); if (!place) return outdoors(s, c);
   if (place.id === c.homeId) return { doing: 'resting outside their home', facing: c.facing };

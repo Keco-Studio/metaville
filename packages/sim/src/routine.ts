@@ -4,7 +4,7 @@ import { beastBy, fierceness, nearHouses } from './beasts';
 import { mayUse, num } from './expr';
 import { countItem } from './inventory';
 import { holderOf, usable, avoidKey, dryHomes } from './kinds';
-import { distance, footprint, isWalkable, tile, type Rect } from './path';
+import { distance, footprint, isTucked, isWalkable, tile, type Rect } from './path';
 import { recentPrice, sameWork } from './market';
 import { choosing, officeWith, townSite } from './offices';
 import { canPay, nextRoad, nextTile, paveRefusal, stonesWanted, tilePay } from './roads';
@@ -877,17 +877,6 @@ function visit(s: WorldState, ch: Character): Action[] | null {
   // Rather somebody they like, if one is about.
   const dear = s.lingers ? near.filter(c => likes(ch, c.id)) : [], { x, y } = pick(s.rng, dear.length > 0 ? dear : near).pos, beside = [{ x: x - 1, y }, { x: x + 1, y }, { x, y: y + 1 }].filter(p => isWalkable(s, p) && !isPlanted(s, p) && !atInn(s, p) && !isTucked(s, p) && !people.some(c => c.pos.x === p.x && c.pos.y === p.y));
   return beside.length > 0 ? [{ type: 'move', to: pick(s.rng, beside) }, pause(s)] : null;
-}
-/** Behind a building nobody can be seen or met, and against the side of one they would stand under its eaves. */
-const HIDDEN = 3;
-function isTucked(s: WorldState, p: Pos): boolean {
-  for (const id in s.buildings) {
-    const b = s.buildings[id]!, down = p.y - b.pos.y;
-    if (Math.abs(b.pos.x - p.x) >= 16 || down < -HIDDEN || down >= 16) continue;
-    const r = footprint(s.rules, b);
-    if (r.h > 1 && down < r.h && p.x >= r.x - (down < 0 ? 0 : 1) && p.x < r.x + r.w + (down < 0 ? 0 : 1)) return true;
-  }
-  return false;
 }
 /** How seldom somebody at rest gets up only to be somewhere else. */
 const SELDOM = 12;
