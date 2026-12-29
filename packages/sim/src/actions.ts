@@ -268,7 +268,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       return !b || !usable(s, b) || !isNewLand(s) ? 'bad_target' : b.kind !== 'market' && b.ownerId !== ch.id ? 'not_allowed' : by && by !== ch ? 'busy' : null;
     },
     // By habit they do something else for a while, so that others get a turn.
-    finish: (c, ch, a) => { if (a.flute) note(c, 'flute', { what: finishTune(c.state, ch) }); if ((a.shopId || a.flute) && ch.driver === 'routine') ch.avoid[avoidKey(a)] = c.state.tick + 2 * AVOID_TICKS; },
+    finish: (c, ch, a) => { if (a.flute) note(c, 'flute', { what: finishTune(c.state, ch) }); if ((a.shopId || a.flute) && ch.driver === 'routine') ch.avoid[avoidKey(a)] = c.state.tick + (c.state.minds && own(c.state.buildings, a.shopId ?? null)?.ownerId === ch.id ? AVOID_TICKS / 5 : 2 * AVOID_TICKS); },
   },
   trade, post_offer: postOffer, take_offer: takeOffer, work_for: workFor, befriend, hunt, petition,
 };

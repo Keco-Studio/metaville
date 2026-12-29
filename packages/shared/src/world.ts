@@ -164,6 +164,8 @@ export type WorldState = {
   bedsClear?: true;
   /** Whoever has nothing to do stays for a while where they are, and goes to places they have something to do with. */
   lingers?: true;
+  /** Whoever has goods in a shop of their own minds it when they have nothing else to do, and nobody cuts more grain than they can sell. */
+  minds?: true;
   /** People carve flutes and play them of an evening, and others come to listen. */
   music?: true;
   characters: Record<Id, Character>;

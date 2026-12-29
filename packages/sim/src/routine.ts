@@ -19,7 +19,7 @@ import { int, pick } from './rng';
 import { greet, isWet, atInn, evening, shelter, shelterOf } from './shelter';
 import { crowded, isTune, listen, tune } from './music';
 import { beside } from './upkeep';
-import { isOpen, shopFor, shopOf, unkept } from './shops';
+import { isOpen, isTrading, keeperOf, shopFor, shopOf, unkept } from './shops';
 import { PLENTY, lacking, materials, nextPiece, wantsPiece } from './furnish';
 import { coinsAfter, gainAt, gainFrom } from './foresee';
 import { FUEL, lacksFuel } from './hearth';
@@ -49,7 +49,7 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!;
-  for (const habit of [heal, feed, rest, letGo, takeOn, equip, collect, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, keepStall, work, prepare, layRoad, helpTown, askWork, oddJob, errand, sideline, stay, shelter, listen, evening, watch, music, visit, shore, improve, garden, linger, stroll]) {
+  for (const habit of [heal, feed, rest, letGo, takeOn, equip, collect, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, keepStall, work, prepare, layRoad, helpTown, askWork, oddJob, errand, sideline, stay, shelter, listen, evening, watch, music, visit, shore, improve, garden, mind, linger, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
   }
@@ -287,6 +287,8 @@ function tend(s: WorldState, ch: Character): Action[] | null {
     if (n.tilled === 'grass' || (n.tilled === 'dug' && seed > 0)) { const a: Action = { type: 'gather', targetId: id }; if (willing(s, ch, a)) return [a]; }
     if (!n.tilled && n.amount >= RIPE) ripe = n;
   }
+  // What lies unsold is as good as what stands in the field.
+  const unsold = s.minds && ripe && seed < RIPE && listed(s, ch, 'grain') >= RIPE ? takeBack(s, ch, 'grain', RIPE - seed) : null; if (unsold?.every(a => willing(s, ch, a))) return unsold;
   if (ripe && seed < RIPE && willing(s, ch, { type: 'gather', targetId: ripe.id })) return gatherAt(ripe, RIPE);
   // Bread over one's own fire, while nobody bakes.
   const bake: Action = { type: 'craft', recipe: 'bread_by_hand', targetId: null };
@@ -841,6 +843,12 @@ function isTucked(s: WorldState, p: Pos): boolean {
 }
 /** How seldom somebody at rest gets up only to be somewhere else. */
 const SELDOM = 12;
+/** Nothing to do, and goods in a shop of their own: they are there to sell them. */
+function mind(s: WorldState, ch: Character): Action[] | null {
+  if (!s.minds || !isTrading(s) || (ch.illUntil ?? ch.hurtUntil) !== undefined) return null;
+  const b = shopFor(s, ch); if (!b || b.ownerId !== ch.id || keeperOf(s, b) || !Object.values(s.offers).some(o => o.by === ch.id && o.side === 'sell' && o.shop === b.id)) return null;
+  const a: Action = { type: 'wait', ticks: SHIFT, shopId: b.id }; return willing(s, ch, a) ? [a] : null;
+}
 /** Nothing to do, and nowhere they would rather be: they stay where they are a while longer. */
 function linger(s: WorldState, ch: Character): Action[] | null {
   if (!s.lingers || int(s.rng, 1, 6) === 1 || inField(s, ch.pos) || atInn(s, ch.pos) || isTucked(s, ch.pos) || crowded(s, ch)) return null;
