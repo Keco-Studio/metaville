@@ -1,6 +1,7 @@
 import { AREA_NAMES, asTold, type AreaUse, TICKS_PER_HOUR, TICKS_PER_SECOND, dayOf, hourOf, isNight, own, type Character, type Id, type Law, type Scene, type WorldEvent, type WorldState } from '@metaville/shared';
 import { distance, footprint, tile } from '@metaville/sim';
-import { doing } from './view';
+import { atEase } from './pastime';
+import { doing, seen } from './view';
 
 const seconds = (n: number): number => n * TICKS_PER_SECOND;
 const STAY = seconds(20), CUT_IN = seconds(5), LONG = seconds(90), HALF_LIFE = seconds(30), RECENT = seconds(180), FRESH = seconds(30);
@@ -84,7 +85,7 @@ export class Director {
       case 'elected': return this.add(s, a, 45, () => `${name(a)} is now the ${d.office}`);
       case 'law_announced': {
         const l = own(s.laws, String(d.law));
-        if (l) for (const c of touchedBy(s, l)) this.add(s, c.id, 40, () => (own(s.laws, l.id) ? `${c.name} is ${doing(s, c)}. Coming ${inTime(l.effectTick - s.tick)}: "${l.title}"` : ''), true);
+        if (l) for (const c of touchedBy(s, l)) this.add(s, c.id, 40, () => (own(s.laws, l.id) ? `${c.name} is ${seen(s, c)}. Coming ${inTime(l.effectTick - s.tick)}: "${l.title}"` : ''), true);
         return;
       }
       case 'talked': {
@@ -124,7 +125,7 @@ export class Director {
 
   /** The first that says something and fits. */
   private caption(s: WorldState, c: Character): string {
-    const n = this.news.get(c.id), fresh = n && s.tick - n.tick < FRESH ? n.text() : '', aim = c.goals[0]?.trim() ?? '', goal = aim && `wants to ${asTold(aim.replace(/[.!]+$/, ''))}`, now = doing(s, c);
+    const n = this.news.get(c.id), fresh = n && s.tick - n.tick < FRESH ? n.text() : '', aim = c.goals[0]?.trim() ?? '', goal = aim && `wants to ${asTold(aim.replace(/[.!]+$/, ''))}`, now = seen(s, c);
     const lines = [
       isNight(s.tick) && Object.values(s.characters).every(x => x.status === 'asleep') ? asleep(s.tick) : '',
       c.status === 'collapsed' ? `${c.name} has collapsed` : '',
@@ -135,6 +136,8 @@ export class Director {
       fresh,
       c.needs.energy < TIRED && c.status === 'awake' ? `${c.name} is worn out` : '',
       goal && c.status === 'awake' ? `${c.name} is ${now} and ${goal}` : '',
+      // In fewer words, if that leaves no room for both.
+      goal && c.status === 'awake' ? `${c.name} is ${atEase(c) ? 'resting' : doing(s, c)} and ${goal}` : '',
       goal && c.status === 'awake' ? `${c.name} ${goal}` : '',
       `${c.name} is ${now}`,
     ];

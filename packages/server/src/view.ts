@@ -25,7 +25,7 @@ export function characterView(s: WorldState, c: Character): CharacterView {
   const idle = pastime(s, c);
   return { id: c.id, name: c.name, look: c.look, pos: c.pos, ...(c.visit ? { visiting: true as const } : {}), ...(isTune(a) && c.flute ? { plays: true as const } : {}), ...(talksWith(s, c) ? { talks: talksWith(s, c)!.id } : {}),
     // Right on top of it they turn to whoever is watching, or their back would hide the work.
-    facing: (spot && distance(c.pos, tile(spot.pos)) === 0) || (a?.type === 'build' && 'gardenId' in a) || isTune(a) ? 'down' : idle?.facing ?? c.facing, status: c.status, driver: c.driver, job: c.job, thought: c.thought, doing: ((c.current || atEase(c)) && idle?.doing) || doing(s, c),
+    facing: (spot && distance(c.pos, tile(spot.pos)) === 0) || (a?.type === 'build' && 'gardenId' in a) || isTune(a) ? 'down' : idle?.facing ?? c.facing, status: c.status, driver: c.driver, job: c.job, thought: c.thought, doing: seen(s, c, idle),
     ...(place && distance(c.pos, footprint(s.rules, place)) <= 1 ? { indoors: place.id } : {}), ...(hearth?.kind === 'hut' ? { atFire: hearth.id } : {}), ...(spot?.kind === 'tree' ? felling(c, spot) : {}),
     ...(recipe ? { making: { item: recipe.out, part: Math.max(0, Math.min(2, Math.floor((1 - c.current!.ticksLeft / (shop ? WORK_TICKS : recipe.ticks)) * 3))) as 0 | 1 | 2, stock: Math.min(20, countItem(s, holderOf(maker), recipe.out) + Object.values(s.offers).reduce((n, o) => n + (o.by === maker.id && o.side === 'sell' && o.item === recipe.out ? o.qty : 0), 0)) } } : {}), ...(c.illUntil !== undefined ? { ill: true as const } : {}), ...(c.hurtUntil !== undefined ? { hurt: true as const } : {}) };
 }
@@ -56,12 +56,15 @@ export function detailOf(s: WorldState, c: Character, book: MemoryStore): Detail
   };
 }
 
+/** What the card and the camera say somebody is doing: where they rest, what they look at while they do. */
+export const seen = (s: WorldState, c: Character, idle = pastime(s, c)): string => ((c.current || atEase(c)) && idle?.doing) || doing(s, c);
 /** Follows "is". */
 export function doing(s: WorldState, c: Character): string {
   if (c.status === 'collapsed') return 'collapsed';
   if (c.status === 'asleep') return inSickbed(s, c) ? 'sleeping in the healer\'s bed' : 'sleeping';
+  const inside = c.current ? c.current.action.type === 'wait' && !c.current.action.flute : atEase(c);
+  if (inside && shelterOf(s, c)) return s.weather.kind === 'clear' || s.weather.kind === 'drought' ? 'spending the evening at the inn' : `waiting for the ${s.weather.kind} to stop`;
   if (!c.current) return c.driver === 'human' ? 'looking around' : c.driver === 'routine' ? 'pausing' : 'thinking';
-  if (c.current.action.type === 'wait' && !c.current.action.flute && shelterOf(s, c)) return s.weather.kind === 'clear' || s.weather.kind === 'drought' ? 'spending the evening at the inn' : `waiting for the ${s.weather.kind} to stop`;
   const what = describe(s, c.current.action, c.id), a = c.current.action;
   // They stand still for it, unless someone else is steering them.
   const speaker = c.current.phase === 'walking' && c.driver !== 'human' ? Object.values(s.characters).find(o => o.current?.phase === 'doing' && o.current.action.type === 'talk' && o.current.action.targetId === c.id && near(o, c)) : undefined;

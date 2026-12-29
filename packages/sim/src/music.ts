@@ -10,7 +10,7 @@ export const FLUTE = 12, TUNE = 900;
 const HEARD = 20, CLOSE = 3;
 type Tune = Extract<Action, { type: 'wait' }> & { flute: true };
 /** To either side, so that nobody hides whoever plays. */
-const SEATS = [[-2, 0], [2, 0], [-2, 1], [2, 1], [-3, 0], [3, 0], [-1, -1], [1, -1], [-2, -1], [2, -1]] as const;
+const SEATS = [[-2, 0], [2, 0], [-2, 1], [2, 1], [-3, 0], [3, 0]] as const, /** And a little behind. */ MORE = [[-1, -1], [1, -1], [-2, -1], [2, -1]] as const;
 /** Whether somebody else stands on the very same spot. */
 export const crowded = (s: WorldState, ch: Character): boolean => Object.values(s.characters).some(c => c !== ch && c.status === 'awake' && c.pos.x === ch.pos.x && c.pos.y === ch.pos.y && c.current?.phase !== 'walking');
 export const isTune = (a: Action | undefined): a is Tune => a?.type === 'wait' && a.flute === true;
@@ -41,10 +41,10 @@ export function tune(s: WorldState, ch: Character, spare: (item: string) => numb
 export function listen(s: WorldState, ch: Character): Action[] | null {
   if (!free(s, ch)) return null;
   const who = playing(s, ch.pos, HEARD, ch), left = who?.current?.ticksLeft ?? 0; if (!who || left < 60) return null;
-  const { x, y } = who.pos, before = ch.pos.x === x && ch.pos.y > y;
-  if (distance(ch.pos, tile(who.pos)) <= CLOSE && !before && !crowded(s, ch)) return [{ type: 'wait', ticks: Math.min(300, left) }];
+  const { x, y } = who.pos, badly = s.lingers && ((ch.pos.x === x && ch.pos.y > y) || crowded(s, ch));
+  if (distance(ch.pos, tile(who.pos)) <= CLOSE && !badly) return [{ type: 'wait', ticks: Math.min(300, left) }];
   const people = Object.values(s.characters);
-  const spots = SEATS.map(([dx, dy]) => ({ x: x + dx, y: y + dy })).filter(p => isWalkable(s, p) && !inField(s, p) && !people.some(c => c !== ch && ((c.pos.x === p.x && c.pos.y === p.y) || [c.current?.action, ...c.plan].some(a => a?.type === 'move' && a.to.x === p.x && a.to.y === p.y))));
+  const spots = [...SEATS, ...(s.lingers ? MORE : [])].map(([dx, dy]) => ({ x: x + dx, y: y + dy })).filter(p => isWalkable(s, p) && !inField(s, p) && !people.some(c => c !== ch && ((c.pos.x === p.x && c.pos.y === p.y) || [c.current?.action, ...c.plan].some(a => a?.type === 'move' && a.to.x === p.x && a.to.y === p.y))));
   const to = spots.sort((p, q) => distance(ch.pos, tile(p)) - distance(ch.pos, tile(q)))[0];
   return to ? [{ type: 'move', to }, { type: 'wait', ticks: 120 }] : null;
 }

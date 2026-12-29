@@ -1,6 +1,6 @@
 import { createItem, createWorld, footprint } from '@metaville/sim';
 import { expect, test } from 'vitest';
-import { doing, placesOf, characterView } from '../src/view';
+import { doing, placesOf, characterView, seen } from '../src/view';
 
 test('the page is told who sleeps indoors, and who has a cold', () => {
   const s = createWorld(1, 10), c = Object.values(s.characters)[0]!, home = s.buildings[c.homeId!]!, r = footprint(s.rules, home);
@@ -88,4 +88,10 @@ test('two are talking only while both are there and awake', () => {
   const s = createWorld(7, 11, 'wild'), [a, b] = Object.values(s.characters) as [typeof s.characters[string], typeof s.characters[string]]; a.driver = b.driver = 'human'; a.pos = { x: 18, y: 15 }; b.pos = { x: 19, y: 15 }; b.current = null;
   a.current = { action: { type: 'talk', targetId: b.id, text: 'Hi' }, path: [], phase: 'doing', ticksLeft: 9, repaths: 0 }; expect([doing(s, a), characterView(s, a).talks]).toEqual([`talking to ${b.name}`, b.id]);
   b.pos = { x: 25, y: 15 }; expect([doing(s, a), characterView(s, a).talks]).toEqual([`looking for ${b.name}`, undefined]); b.pos = { x: 19, y: 15 }; b.status = 'asleep'; expect(characterView(s, a).talks).toBeUndefined();
+});
+test('at the inn, too, the moment between two rests has no words of its own, on the card or for the camera', () => {
+  const s = createWorld(1, 10), c = Object.values(s.characters)[0]!; s.tick = 18 * 3000; s.weather = { ...s.weather, kind: 'clear' }; s.buildings.inn = { id: 'inn', kind: 'inn', pos: { x: 4, y: 4 }, ownerId: null, condition: 100 }; const r = footprint(s.rules, s.buildings.inn); c.homeId = null; c.pos = { x: r.x, y: r.y + r.h }; c.driver = 'routine'; c.plan = [];
+  c.current = { action: { type: 'wait', ticks: 90 }, path: [], phase: 'doing', ticksLeft: 50, repaths: 0 }; expect(characterView(s, c).doing).toBe('spending the evening at the inn');
+  c.current = null; expect(characterView(s, c).doing).toBe('pausing'); c.idle = true; expect(characterView(s, c).doing).toBe('spending the evening at the inn'); expect(seen(s, c)).toBe('spending the evening at the inn'); s.weather.kind = 'rain'; expect(characterView(s, c).doing).toBe('waiting for the rain to stop');
+  c.driver = 'ai'; expect(characterView(s, c).doing).toBe('thinking'); c.driver = 'human'; expect(characterView(s, c).doing).toBe('looking around'); c.driver = 'routine'; s.weather.kind = 'clear'; c.pos = { x: r.x + 12, y: r.y + 12 }; expect(seen(s, c)).toMatch(/^(resting|keeping|watching)/); expect(seen(s, c)).not.toContain('inn');
 });

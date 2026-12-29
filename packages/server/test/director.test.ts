@@ -1,5 +1,5 @@
 import type { Id, Law, WorldEvent, WorldState } from '@metaville/shared';
-import { applyTick, createWorld } from '@metaville/sim';
+import { applyTick, createWorld, footprint } from '@metaville/sim';
 import { expect, test } from 'vitest';
 import { field, marketWorld, person } from '../../sim/test/helpers';
 import { Director, type Scene } from '../src/index';
@@ -67,4 +67,11 @@ test('the news says who was at the market and who had only left things there', (
 test('a sale in a shop is told with whoever stood behind the counter', () => {
   const t = stage(); t.secs(1, ev('item_sold', 'c1', 'c2', { item: 'bread', qty: 2, total: 8, shop: 'b1', at: 'market', keeper: 'c3' })); expect(t.now().caption).toBe('c2 bought 2 bread from c3, who sells for c1, at the market for 8 coins'); expect(['c2', 'c3']).toContain(t.now().id);
   const u = stage(); u.secs(1, ev('item_sold', 'c1', 'c2', { item: 'bread', qty: 2, total: 8, shop: 'b9', at: 'bakery' })); expect(u.now().caption).toBe('c2 bought 2 bread from c1, at the bakery for 8 coins');
+});
+test('where a long aim leaves no room for what they look at, the camera says it shortly, and says the same between two rests', () => {
+  const s = createWorld(1, 11), all = Object.values(s.characters), c = all[0]!; s.tick = 30_000; s.weather = { ...s.weather, kind: 'clear' }; s.creatures = {}; for (const x of all) { x.status = 'asleep'; x.pos = { x: 0, y: 0 }; x.goals = []; }
+  const inn = Object.values(s.buildings).find(b => b.kind === 'market')!, r = footprint(s.rules, inn); c.status = 'awake'; c.driver = 'routine'; c.needs = { fed: 90, energy: 90, health: 100 }; c.pos = { x: r.x, y: r.y + r.h }; c.plan = [];
+  const says = (): string => new Director().onTick(s, [])!.caption, rest = (): void => { c.current = { action: { type: 'wait', ticks: 90 }, path: [], phase: 'doing', ticksLeft: 50, repaths: 0 }; };
+  c.goals = ['Buy a hut']; rest(); expect(says()).toBe(`${c.name} is looking over the market and wants to buy a hut`); c.current = null; c.idle = true; expect(says()).toBe(`${c.name} is looking over the market and wants to buy a hut`);
+  c.goals = ['Get a fair price for grain and stop Tobin from setting it']; rest(); const short = `${c.name} is resting and wants to get a fair price for grain and stop Tobin from setting it`; expect(says()).toBe(short); c.current = null; expect(says()).toBe(short);
 });

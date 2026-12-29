@@ -55,3 +55,7 @@ export function avoidKey(a: Action): string {
   if (a.type === 'move') return `${a.type} ${a.to.x},${a.to.y}`;
   return a.type === 'eat' ? `${a.type} ${a.item}` : a.type;
 }
+/** Saves of one build knew music but no lingering. That build had no flags of its own for coming in from the rain and for beds on roads: there both simply held. */
+const ofMusicBuild = (s: WorldState): boolean => s.music === true && !s.lingers;
+export const dryHomes = (s: WorldState): boolean => s.dryHomes === true || ofMusicBuild(s);
+export const bedsClear = (s: WorldState): boolean => s.bedsClear === true || ofMusicBuild(s);

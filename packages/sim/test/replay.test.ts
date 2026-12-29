@@ -9,3 +9,7 @@ test('a save from a rainy day, made before people came in from the rain, is repl
   while (s.tick < 260995) applyTick(s, []); expect(hashState(s)).toBe('1a19181fcf2de5');
   bringUpToDate(s); expect(s.dryHomes).toBe(true); const again = deserialize(serialize(s)); bringUpToDate(again); expect(hashState(again)).toBe(hashState(s)); for (let i = 0; i < 300; i++) { applyTick(s, []); applyTick(again, []); } expect(hashState(again)).toBe(hashState(s));
 });
+test.each([['music-276000', 276907, '9ff612699671c'], ['music-201000', 203995, 'b4fd09431492e']])('a save made when there was music, but nobody lingered yet, is replayed as it was: %s', (name, end, hash) => {
+  const s = deserialize(gunzipSync(readFileSync(new URL(`./fixtures/${name}.json.gz`, import.meta.url))).toString()); expect(s.music).toBe(true); expect(s.lingers).toBeUndefined();
+  while (s.tick < end) applyTick(s, []); expect(hashState(s)).toBe(hash); bringUpToDate(s); expect(s.lingers && s.dryHomes && s.bedsClear).toBe(true);
+});
