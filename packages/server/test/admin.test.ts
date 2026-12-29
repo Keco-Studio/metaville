@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Input, RuleChange, ServerMessage } from '@metaville/shared';
-import { createWorld, hashState } from '@metaville/sim';
+import { bringUpToDate, createWorld, hashState } from '@metaville/sim';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { fakeDeepSeek, type Fake } from '../../minds/test/fake';
@@ -97,7 +97,7 @@ test('rewind brings back the chosen time, keeps a copy, and keeps the money spen
   await t.post('resume'); await until(() => t.s.tick() > to + 5); const at = t.s.tick(); await t.stop(); const st = new Store(t.path), back = st.restore()!; expect(back.tick).toBeGreaterThanOrEqual(at); expect(st.recentEvents(999).filter(e => e.type === 'law_announced')).toEqual([]);
 });
 test('a rewound world is exactly the world of that moment', async () => {
-  const path = join(mkdtempSync(join(tmpdir(), 'metaville-')), 'world.db'), { WorldLoop } = await import('../src/index'), store = new Store(path), s = createWorld(1, 10), loop = new WorldLoop(s, store); let then = '';
+  const path = join(mkdtempSync(join(tmpdir(), 'metaville-')), 'world.db'), { WorldLoop } = await import('../src/index'), store = new Store(path), s = createWorld(1, 10), loop = new WorldLoop(s, store); let then = ''; bringUpToDate(s); // as the server does when it opens a town
   const id = Object.keys(s.characters)[0]!; for (let i = 0; i < 6500; i++) { if (i === 3200) loop.submit({ kind: 'set_driver', characterId: id, driver: 'human' }); loop.step(); if (s.tick === 21_777) then = hashState(s); }
   const world = store.worldId(); expect(hashState(store.rewind(21_777, `${path}.copy`))).toBe(then); expect(hashState(new Store(path).restore()!)).toBe(then); expect(store.worldId()).not.toBe(world); expect(new Store(`${path}.copy`).restore()!.tick).toBe(s.tick);
   expect(store.recentEvents(1e5).every(e => e.tick <= 21_777)).toBe(true);

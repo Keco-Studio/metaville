@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { oneLine } from '@metaville/minds';
 import { TICKS_PER_SECOND, type Action, type ActionError, type Character, type ClientMessage, type Direction, type Id, type Pos, type ServerMessage, type WorldEvent } from '@metaville/shared';
-import { actionError, explain, isWalkable, optionsFor } from '@metaville/sim';
+import { actionError, explain, explainTo, isWalkable, optionsFor } from '@metaville/sim';
 import type { WorldLoop } from './loop';
 import { clean } from './moderation';
 import { doing } from './view';
@@ -131,6 +131,13 @@ export class Controls {
     l.idleAt = now + IDLE;
   }
 
+  /** Where a held key leads next: three tiles on, or as many as they can pay for. */
+  private ahead(c: Character, dir: Direction): Action {
+    let to = this.destination(c, dir, 3);
+    for (let n = 2; n > 0 && actionError(this.loop.state, c.id, to) === 'no_coins'; n--) to = this.destination(c, dir, n);
+    return to;
+  }
+
   private destination(c: Character, dir: Direction, stepsAhead: number): Action {
     const [dx, dy] = steps[dir], to = { ...c.pos };
     for (let n = 0; n < stepsAhead; n++) {
@@ -158,7 +165,7 @@ export class Controls {
         this.loop.submit({ kind: 'set_driver', characterId: id, driver: 'human' });
         if (c.current?.phase === 'walking') l.stop = true;
       }
-      const a = l.pending ?? (l.dir && this.destination(c, l.dir, 3));
+      const a = l.pending ?? (l.dir && this.ahead(c, l.dir));
       l.pending = undefined;
       if (a) {
         if (c.current?.phase === 'doing' && !['wait', 'sleep'].includes(c.current.action.type) && l.dir) continue;
@@ -171,7 +178,7 @@ export class Controls {
         if (no) {
           if (l.dir && c.current?.action.type === 'move') this.loop.submit({ kind: 'plan', characterId: id, actions: [] });
           l.dir = undefined;
-          l.client.send({ t: 'feedback', message: explain(no, a) });
+          l.client.send({ t: 'feedback', message: explainTo(s, c, no, a) });
         }
         else if (!l.dir || a.type !== 'move' || c.current?.action.type !== 'move' || c.current.action.to.x !== a.to.x || c.current.action.to.y !== a.to.y) {
           l.last = a;

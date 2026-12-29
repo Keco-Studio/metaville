@@ -14,7 +14,7 @@ import { officeWith, townSite } from './offices';
 import { keeperOf } from './shops';
 import { SITE_STEPS, forAll, isBuilder, isShared, pullDown, siteRefusal, workOn } from './sites';
 import { causeFor, feel, has, isNewLand } from './needs';
-import { AVOID_TICKS, avoidKey, buildingReach, frontReach, holderOf, inFront, isWhole, personReach, usable, type ActionKind } from './kinds';
+import { AVOID_TICKS, avoidKey, buildingReach, frontReach, holderOf, inFront, isWhole, personReach, usable, type ActionKind, type Reach } from './kinds';
 import { petition } from './laws';
 import { gainFrom } from './foresee';
 import { moveOn } from './residents';
@@ -207,7 +207,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     },
   },
   eat: {
-    reach: table,
+    reach: (s, ch, a) => ifPaid(s, ch, a, table(s, ch, a)),
     check: (s, ch, a) => {
       const i = own(s.rules.items, a.item);
       if (!i || (i.feeds === 0 && i.heals === 0)) return 'invalid';
@@ -226,7 +226,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       c.args = { item: a.item, qty: 1 };
     },
   },
-  sleep: { reach: bed, check: () => null, finish: () => {} },
+  sleep: { reach: (s, ch, a) => ifPaid(s, ch, a, bed(s, ch)), check: () => null, finish: () => {} },
   give: {
     reach: (s, _ch, a) => personReach(s, a.targetId, 1),
     check: (s, ch, a) => {
@@ -304,12 +304,28 @@ function leftAfter(s: WorldState, ch: Character, steps: number, goal: Action): n
 /** What may be left on arrival: by the quickest way, and by the one with the fewest steps if that is another. They take whichever they can pay with, the quickest first. */
 export function pursesThere(s: WorldState, ch: Character, a: Action): number[] {
   if (s.rules.actions.move.coins === 0) return [ch.coins];
-  const reach = kindOf(a).reach?.(s, ch, a); if (!reach || inPlace(ch, a, reach)) return [ch.coins];
+  return pursesBy(s, ch, a, kindOf(a).reach?.(s, ch, a) ?? null);
+}
+function pursesBy(s: WorldState, ch: Character, a: Action, reach: Reach | null): number[] {
+  if (!reach || inPlace(ch, a, reach)) return [ch.coins];
+  // Off the plot they stand on, first of all.
+  if (s.sureTrips && needsRoom(a) && distance(ch.pos, reach.rect) === 0) return [leftAfter(s, ch, wayOff(s, ch.pos, reach.rect)?.length ?? 0, a)];
   const steps = (direct: boolean): number => pathTo(s, ch.pos, reach.rect, reach.range, direct)?.length ?? 0, direct = steps(true), quick = mayDetour(s) ? steps(false) : direct;
   return (quick === direct ? [direct] : [quick, direct]).map(n => leftAfter(s, ch, n, a));
 }
+/** Whoever cannot pay for the way to a bed or a table, and for what it costs there, stays where they are. */
+const ifPaid = (s: WorldState, ch: Character, a: Action, to: Reach | null): Reach | null => (!s.sureTrips || s.rules.actions.move.coins === 0 || !to || pursesBy(s, ch, a, to).some(left => canPayFor(s, ch, a, left)) ? to : null);
+/** Nobody sets out on a trip they cannot pay for to its end. */
+const tooDear = (s: WorldState, ch: Character, a: Action): ActionError | null => (s.sureTrips && s.rules.actions.move.coins !== 0 && !pursesThere(s, ch, a).some(left => canPayFor(s, ch, a, left)) ? 'no_coins' : null);
+/** Whether it lies too far off for their coins, by its distance alone: quick to tell, and never wrong when it says so. */
+export function beyond(s: WorldState, ch: Character, a: Action): boolean {
+  if (!s.sureTrips || s.rules.actions.move.coins === 0) return false;
+  const reach = kindOf(a).reach?.(s, ch, a), n = reach ? distance(ch.pos, reach.rect) - reach.range : 0; return n > 0 && leftAfter(s, ch, n, a) < 0;
+}
 /** What is left in the purse by the way they will take; less than nothing if they can pay for none. */
 export function purseThere(s: WorldState, ch: Character, a: Action): number { const all = pursesThere(s, ch, a); return all.find(left => canPayFor(s, ch, a, left)) ?? Math.max(...all); }
+/** What the law takes for it once they are there. */
+export const feeThere = (s: WorldState, ch: Character, a: Action): number => (a.type === 'move' ? 0 : withPurse(ch, Math.max(0, purseThere(s, ch, a)), () => feeFor(s, ch.id, a)));
 /** The most of something they can pay for once they are there; 0 if not even one. */
 export function mostOf(s: WorldState, ch: Character, want: number, some: (qty: number) => Action, purses = pursesThere(s, ch, some(1))): number {
   let qty = want; while (qty > 0 && !purses.some(left => canPayFor(s, ch, some(qty), left))) qty--; return qty;
@@ -342,7 +358,7 @@ export function purseAfter(s: WorldState, ch: Character, list: Action[]): number
 }
 export function actionError(s: WorldState, id: string, a: Action): ActionError | null {
   const ch = own(s.characters, id);
-  a = byHand(s, a); return ch && !ch.lodged && ch.status !== 'collapsed' ? refusal(context(s, [], ch, a), ch, a) : 'bad_target';
+  a = byHand(s, a); return ch && !ch.lodged && ch.status !== 'collapsed' ? refusal(context(s, [], ch, a), ch, a) ?? tooDear(s, ch, a) : 'bad_target';
 }
 
 function refusal(c: RuleContext, ch: Character, a: Action, later = false): ActionError | null {
@@ -433,7 +449,9 @@ export function advance(s: WorldState, events: WorldEvent[], ch: Character, peop
   if (!ch.current) {
     const action = ch.plan.shift();
     if (!action) return;
-    const error = refusal(context(s, events, ch, action), ch, action);
+    const no = refusal(context(s, events, ch, action), ch, action), error = no ?? tooDear(s, ch, action);
+    // Whoever cannot pay for one step finds nowhere else to go either, and stops trying for a while.
+    if (!no && error && leftAfter(s, ch, 1, action) < 0) ch.avoid[WALKING] = s.tick + AVOID_TICKS;
     if (error) return fail(s, events, ch, error, action);
     ch.current = { action: namePieces(s, [action])[0]!, path: [], phase: 'walking', ticksLeft: 0, repaths: 0 };
     return approach(s, events, ch);
@@ -452,6 +470,11 @@ export function advance(s: WorldState, events: WorldEvent[], ch: Character, peop
   if (gone) return fail(s, events, ch, gone, cur.action);
   const stone = laying ? nextTile(s) : undefined, end = cur.path.at(-1);
   if (!next || !isWalkable(s, next) || (stone && end && distance(end, tile(stone)) > 1)) return approach(s, events, ch);
+  // The price may have risen since they set out, or the town be from before anyone counted.
+  if (s.sureTrips && s.rules.actions.move.coins !== 0 && !canPayFor(s, ch, cur.action, leftAfter(s, ch, cur.path.length, cur.action))) {
+    const no = tooDear(s, ch, cur.action); if (!no) return approach(s, events, ch);
+    ch.avoid[WALKING] = s.tick + AVOID_TICKS; return fail(s, events, ch, no, cur.action);
+  }
   ch.facing = next.x > ch.pos.x ? 'right' : next.x < ch.pos.x ? 'left' : next.y > ch.pos.y ? 'down' : 'up';
   const no = step(s, events, ch, next);
   if (no) {

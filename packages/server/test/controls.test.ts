@@ -187,3 +187,13 @@ test('the page hears how long is left, afresh after input, and nothing just beca
   for (let i = 0; i < 200; i++) loop.step(); const all = panels(), text = all.map(m => JSON.stringify({ ...m, idleIn: 0 })); env.now += 50_000; for (let i = 0; i < 5; i++) loop.step();
   const after = panels().slice(all.length); expect(after.map(m => JSON.stringify({ ...m, idleIn: 0 }))).not.toContain(text.at(-1));
 });
+test('where every step is paid for, a held key goes as far as the coins do, but a trip that is too dear is not begun', () => {
+  for (const coins of [5, 2, 1, 0]) {
+    const { loop, a, c, s } = setup(); a.receive({ t: 'take' }); loop.step(); s.sureTrips = true; s.rules.actions.move = { ...s.rules.actions.move, coins: 1 }; s.treasury += c.coins - coins; c.coins = coins;
+    const ways = { right: [1, 0], left: [-1, 0], up: [0, -1], down: [0, 1] } as const, dirs = Object.keys(ways) as (keyof typeof ways)[]; let dir = dirs[0]!;
+    search: for (let y = 1; y < s.height - 9; y++) for (let x = 1; x < s.width - 9; x++) for (const d of dirs) if (Array.from({ length: 8 }, (_, n) => ({ x: x + ways[d][0] * n, y: y + ways[d][1] * n })).every(p => isWalkable(s, p))) { c.pos = { x, y }; dir = d; break search; }
+    const from = { ...c.pos }; for (let n = 0; n < 40; n++) { if (n % 4 === 0) a.receive({ t: 'walk', dir }); loop.step(); } expect([coins, Math.abs(c.pos.x - from.x) + Math.abs(c.pos.y - from.y), c.coins]).toEqual([coins, coins, 0]); expect(audit(s)).toEqual([]);
+  }
+  const { loop, a, c, s } = setup(); a.receive({ t: 'take' }); loop.step(); s.sureTrips = true; s.rules.actions.move = { ...s.rules.actions.move, coins: 1 }; s.treasury += c.coins - 1; c.coins = 1; const from = { ...c.pos }, to = [[3, 0], [-3, 0], [0, 3], [0, -3]].map(([x, y]) => ({ x: from.x + x!, y: from.y + y! })).find(p => isWalkable(s, p))!;
+  a.receive({ t: 'act', action: { type: 'move', to } }); for (let n = 0; n < 20; n++) loop.step(); expect(c.pos).toEqual(from); expect(c.coins).toBe(1);
+});

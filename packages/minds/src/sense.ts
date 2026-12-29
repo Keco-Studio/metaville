@@ -1,5 +1,5 @@
 import { own, type Action, type ActionError, type Building, type Character, type Id, type WorldState } from '@metaville/shared';
-import { byHand, countItem, distance, explain, gainFrom, holderOf, mayUse, tile, usable } from '@metaville/sim';
+import { byHand, countItem, distance, explainTo, gainFrom, holderOf, mayUse, tile, usable } from '@metaville/sim';
 import { aKind, barred, enough, nowhereToHave, placeName, plenty } from './observe';
 import { Rehearsal } from './rehearse';
 
@@ -24,7 +24,7 @@ export function tried(s: WorldState, id: Id, plan: readonly Action[]): { real: A
     // So late anything else may have changed, but not that they cannot pay.
     if (r.over && error !== 'no_coins') { real.push(a); continue; }
     if (error === 'no_coins' && pays(asked)) broke ??= { a: asked, coins: r.me.coins };
-    why ||= `${a.type === 'post_offer' && error === 'bad_target' ? 'There is no market here yet.' : explain(error, a)} (${a.type}) Do something that you can do now.`; lost = a.type !== 'talk';
+    why ||= `${a.type === 'post_offer' && error === 'bad_target' ? 'There is no market here yet.' : explainTo(r.s, r.me, error, a)} (${a.type}) Do something that you can do now.`; lost = a.type !== 'talk';
   }
   return { real, broke, why, over: r.over, end: r.s.tick, me: r.me };
 }

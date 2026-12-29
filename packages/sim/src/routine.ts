@@ -1,5 +1,5 @@
 import { MAX_PLAN, hourOf, own, type Action, type Building, type Character, type Id, type Offer, type Pos, type Proposal, type ResourceNode, type WorldState } from '@metaville/shared';
-import { WALKING, actionError, earns, feeFor, mostLeaving, mostOf, purseAfter, paidFor, pursesThere } from './actions';
+import { WALKING, actionError, beyond, earns, feeFor, mostLeaving, mostOf, purseAfter, paidFor, pursesThere } from './actions';
 import { beastBy, fierceness, nearHouses } from './beasts';
 import { mayUse, num } from './expr';
 import { countItem } from './inventory';
@@ -56,7 +56,7 @@ export function routinePlan(s: WorldState, id: Id): Action[] {
 
 /** Allowed at all, and not something that just went wrong. */
 const willing = (s: WorldState, ch: Character, a: Action): boolean =>
-  s.rules.actions[a.type].enabled && (own(ch.avoid, avoidKey(a)) ?? 0) <= s.tick && (ON_THE_SPOT.has(a.type) || (own(ch.avoid, WALKING) ?? 0) <= s.tick) && (a.type !== 'post_offer' || !isNewLand(s) || mayNow(s, ch, a));
+  s.rules.actions[a.type].enabled && (own(ch.avoid, avoidKey(a)) ?? 0) <= s.tick && (ON_THE_SPOT.has(a.type) || ((own(ch.avoid, WALKING) ?? 0) <= s.tick && !beyond(s, ch, a))) && (a.type !== 'post_offer' || !isNewLand(s) || mayNow(s, ch, a));
 
 const holds = (s: WorldState, ch: Character, item: string): number => countItem(s, holderOf(ch), item);
 const nearest = <T extends { pos: Pos }>(ch: Character, xs: T[]): T | undefined => {

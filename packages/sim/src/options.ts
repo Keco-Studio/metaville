@@ -1,7 +1,7 @@
 import { usable } from './kinds';
 import { AREA_NAMES, own, type Action, type ActionError, type Building, type Bundle, type Character, type Id, type Offer, type Option, type Pos, type WorldState } from '@metaville/shared';
 import { PIECES, madeOf, nextPiece, plainHome } from './furnish';
-import { actionError, feeFor, purseThere } from './actions';
+import { actionError, feeFor, feeThere, purseThere } from './actions';
 import { cooksAt, isLit } from './hearth';
 import { gainFrom } from './foresee';
 import { distance, footprint, isWalkable, tile } from './path';
@@ -34,6 +34,13 @@ export function explain(error: ActionError, a?: Action): string {
   return reasons[error];
 }
 
+/** The same for one person, who is told whose purse is too short, and for what. */
+export function explainTo(s: WorldState, c: Character, error: ActionError, a: Action): string {
+  if (error !== 'no_coins') return explain(error, a);
+  const left = purseThere(s, c, a); if (left < 0) return `You do not have enough coins for the way${a.type === 'craft' && cooksAt(s, c, a) ? ' home' : ''}.`;
+  return explain(error, left < feeThere(s, c, a) && a.type !== 'craft' ? undefined : a);
+}
+
 const roomName = (s: WorldState, b: Building): string => (b.kind === 'healer' ? "healer's house" : own(s.rules.buildings, b.kind)?.name.toLowerCase() ?? 'place');
 const coins = (n: number): string => n + (n === 1 ? ' coin' : ' coins');
 
@@ -44,13 +51,33 @@ export function overFire(s: WorldState, c: Character, recipe: string): string {
   return `over ${isLit(b) ? 'the fire' : 'a fire of twigs'} at home${n > 1 ? `, ${n} tiles` : ''}${cost > 0 ? `, ${coins(cost)} for the way` : ''}`;
 }
 
+/** What is done with somebody or something that may have moved on by then. */
+const MOVING = new Set<Action['type']>(['talk', 'trade', 'give', 'hunt', 'befriend', 'work_for']);
+
 /** Generate ordinary actions. The same checks run again when a step starts and finishes. */
 export function optionsFor(s: WorldState, id: Id): Option[] {
   const c = own(s.characters, id), out: Option[] = [];
   if (!c || c.lodged || c.status === 'collapsed') return out;
+  const steps = s.rules.actions.move.coins;
+  /** What the laws take for it, and for the way there, as it will be charged. */
+  const lawful = (a: Action, needs?: Option['needs']): string => {
+    const said: string[] = [], set = s.rules.actions[a.type].coins, told = a.type === 'craft' && !!cooksAt(s, c, a);
+    // Where to build is still to be chosen.
+    if (steps !== 0 && needs === 'site') said.push(typeof steps === 'number' ? `each step there costs ${coins(steps)}` : 'the steps there cost coins');
+    else if (steps !== 0) {
+      const left = purseThere(s, c, a), way = c.coins - left;
+      if (way > 0 && !told && (left >= 0 || typeof steps === 'number')) said.push(`${MOVING.has(a.type) ? 'about ' : ''}${coins(way)} for the way`);
+    }
+    // What is offered for a house says already what is left of it.
+    if (a.type !== 'move' && !(a.type === 'trade' && 'accept' in a && own(s.proposals, a.accept)?.place)) {
+      if (needs && typeof set !== 'number') said.push('the law may take a fee for it');
+      else { const fee = set === 0 ? 0 : feeThere(s, c, a); if (fee > 0) said.push(`${coins(fee)} by law`); }
+    }
+    return said.map(x => ' · ' + x).join('');
+  };
   const add = (group: Option['group'], label: string, action: Action, needs?: Option['needs']) => {
     const no = actionError(s, id, action);
-    out.push({ group, label, action, needs, ...(no ? { why: no === 'no_coins' && action.type === 'craft' && cooksAt(s, c, action) && purseThere(s, c, action) < 0 ? 'You do not have enough coins for the way home.' : explain(no, action) } : {}) });
+    out.push({ group, label: label + lawful(action, needs), action, needs, ...(no ? { why: explainTo(s, c, no, action) } : {}) });
   };
   const far = (p: Pos) => distance(c.pos, tile(p));
   const nearby = <T extends { pos: Pos }>(xs: Record<Id, T>) => Object.values(xs).filter(x => far(x.pos) <= 6).sort((a, b) => far(a.pos) - far(b.pos));
@@ -145,10 +172,14 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
     // On new land only what something calls for is offered.
     if (why === null) continue;
     const a = { type: 'build' as const, kind, at: { ...c.pos }, ...(isNewLand(s) ? { why: why ?? 'I would like the town to have one' } : {}) };
+    let dear: Pos | undefined;
     // Suggest the nearest valid footprint. The builder can adjust it before submitting.
     search: for (let d = 0; d <= 6; d++) for (let dx = -d; dx <= d; dx++) for (const dy of [d - Math.abs(dx), Math.abs(dx) - d]) {
       a.at = { x: c.pos.x + dx, y: c.pos.y + dy };
-      if (actionError(s, id, a) !== 'bad_target') break search;
+      const no = actionError(s, id, a); if (no !== 'bad_target' && !(no === 'no_coins' && steps !== 0)) break search;
+      // One that cannot be walked to is taken only if there is no other.
+      if (no === 'no_coins') dear ??= { ...a.at };
+      if (d === 6 && dx === 6 && dear) { a.at = dear; break search; }
     }
     add('town', 'Build ' + b.name + takes(b.cost) + (why ? ' · ' + why : ''), a, 'site');
   }

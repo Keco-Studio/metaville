@@ -139,6 +139,8 @@ export type WorldState = {
   ownParts?: true;
   /** Food that takes no workshop is made over the fire at home. Absent in settled towns, and when replaying saves from when it was made anywhere. */
   homeFires?: true;
+  /** Nobody sets out who cannot pay for the way and for what they go there to do. Absent when replaying saves from when people walked until their coins ran out. */
+  sureTrips?: true;
   characters: Record<Id, Character>;
   buildings: Record<Id, Building>;
   nodes: Record<Id, ResourceNode>;
