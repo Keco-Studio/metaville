@@ -39,7 +39,7 @@ test('whoever goes by habit does it in their spare time, on a dry day; never in 
   bringUpToDate(old.s); expect(old.s.ownGardens).toBe(true); expect(old.b.garden).toMatchObject({ step: 4 });
 });
 test('whoever waits for an answer does so under a roof when it rains, if one is near', () => {
-  const at = (near: boolean, old = false): string | undefined => { const t = home(), o = Object.values(t.s.characters)[1]!; if (old) delete t.s.dryWait; t.s.weather.kind = 'rain'; t.c.driver = 'routine'; t.b.garden = { step: 4, at: { x: 46, y: 41 }, tick: t.s.tick }; t.c.pos = { x: near ? 47 : 80, y: 46 }; o.pos = { x: t.c.pos.x + 1, y: 46 };
+  const at = (near: boolean, old = false): string | undefined => { const t = home(), o = Object.values(t.s.characters)[1]!; if (old) { delete t.s.dryWait; delete t.s.dryHomes; } t.s.weather.kind = 'rain'; t.c.driver = 'routine'; t.b.garden = { step: 4, at: { x: 46, y: 41 }, tick: t.s.tick }; t.c.pos = { x: near ? 47 : 80, y: 46 }; o.pos = { x: t.c.pos.x + 1, y: 46 };
     t.s.proposals.p900 = { id: 'p900', kind: 'trade', from: t.c.id, to: o.id, give: { item: null, qty: 0, coins: 0 }, want: { item: null, qty: 0, coins: 1 }, expiresTick: t.s.tick + 9000 } as never; return routinePlan(t.s, t.c.id)[0]?.type; };
   expect(at(true)).toBe('move'); expect(at(false)).toBe('wait'); expect(at(true, true)).toBe('wait');
 });
@@ -52,6 +52,9 @@ test('a garden and a stone road are never on the same ground, whichever came fir
   }
   // An older save with both: the road stays, and the bed does not come back when the stones have worn.
   lay(before.s, { x: at.x + 1, y: at.y }); expect(audit(before.s).some(p => p.includes('garden'))).toBe(true); bringUpToDate(before.s); expect(before.b.garden).toBeUndefined(); expect(audit(before.s).some(p => p.includes('garden'))).toBe(false);
+});
+test('in a town from before beds kept off the roads, what happened then happens again', () => {
+  const t = home(); delete t.s.bedsClear; ask(t); const at = t.b.garden!.at; t.s.roads = { laid: [at.y * t.s.width + at.x + 1], steps: {} } as never; t.s.tick += 72000; ask(t); expect(t.b.garden).toMatchObject({ step: 2, at }); bringUpToDate(t.s); expect(t.s.bedsClear).toBe(true); expect(t.b.garden).toBeUndefined();
 });
 test('stones laid across a bed clear it, and it does not come back', () => {
   const t = home(2); ask(t); const g = t.b.garden!.at, i = g.y * t.s.width + g.x + 1; t.s.treasury += 500; t.s.ledger.coins += 500; createItem(t.s, { kind: 'character', id: t.c.id }, 'stone', 1); Object.assign(t.s, { roads: { laid: [], worn: [i] } });

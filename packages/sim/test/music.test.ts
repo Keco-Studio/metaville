@@ -30,5 +30,11 @@ test('whoever is about with nothing to do comes to listen, and stays till it is 
 test('whoever is caught by the rain goes in, and does not sit it out in the open', () => {
   const t = dusk(), home = t.s.buildings[t.b.homeId!]!, r = footprint(t.s.rules, home); t.b.pos = { x: r.x, y: r.y + r.h + 6 }; t.s.weather.kind = 'rain'; t.b.driver = 'routine'; t.b.current = { action: { type: 'wait', ticks: 250 }, path: [], phase: 'doing', ticksLeft: 240, repaths: 0 };
   t.run(120); expect(t.b.pos.y).toBe(r.y + r.h);
-  const old = dusk(); delete old.s.dryWait; old.b.pos = { x: r.x, y: r.y + r.h + 6 }; old.s.weather.kind = 'rain'; old.b.driver = 'routine'; old.b.current = { action: { type: 'wait', ticks: 250 }, path: [], phase: 'doing', ticksLeft: 240, repaths: 0 }; old.run(120); expect(old.b.pos.y).toBe(r.y + r.h + 6);
+  // A town from before this, whether or not it knew of waiting in the dry already, goes on as it did.
+  const old = dusk(); delete old.s.dryHomes; old.b.pos = { x: r.x, y: r.y + r.h + 6 }; old.s.weather.kind = 'rain'; old.b.driver = 'routine'; old.b.current = { action: { type: 'wait', ticks: 250 }, path: [], phase: 'doing', ticksLeft: 240, repaths: 0 }; old.run(120); expect(old.b.pos.y).toBe(r.y + r.h + 6);
+});
+test('those who listen each have a place, and those who came to one that is taken find another', () => {
+  const t = dusk(); t.a.flute = 5; const rest = Object.values(t.s.characters).slice(1); rest.forEach((c, i) => { c.pos = i < 5 ? { x: 42, y: 40 } : { x: 40, y: 41 }; c.driver = 'routine'; }); begin(t); t.run(400); let shared = 0, front = 0;
+  for (let i = 0; i < 300; i++) { t.run(1); const by = rest.filter(c => c.current?.phase === 'doing' && Math.abs(c.pos.x - 40) + Math.abs(c.pos.y - 40) <= 3); shared += Number(new Set(by.map(c => `${c.pos.x},${c.pos.y}`)).size < by.length); front += Number(by.some(c => c.pos.x === 40 && c.pos.y >= 40)); }
+  expect(shared).toBeLessThan(30); expect(front).toBeLessThan(30);
 });

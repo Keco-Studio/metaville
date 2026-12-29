@@ -158,6 +158,10 @@ export type WorldState = {
   ownGardens?: true;
   /** Whoever waits for an answer when it rains does so under a roof close by. */
   dryWait?: true;
+  /** Whoever rests in the open when it rains goes in; a ruin is no shelter; and nobody goes out of call of whom they wait for. */
+  dryHomes?: true;
+  /** Beds keep off stone roads, and are gone once their ground is taken. */
+  bedsClear?: true;
   /** Whoever has nothing to do stays for a while where they are, and goes to places they have something to do with. */
   lingers?: true;
   /** People carve flutes and play them of an evening, and others come to listen. */

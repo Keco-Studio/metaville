@@ -17,7 +17,7 @@ import { idleRooms, isIdle, leastFor, worthOf } from './rooms';
 import { SITE_STEPS, builderOf, canWorkOn, fee, forAll, isBuilder, isShared, missing, ready } from './sites';
 import { int, pick } from './rng';
 import { greet, isWet, atInn, evening, shelter, shelterOf } from './shelter';
-import { isTune, listen, tune } from './music';
+import { crowded, isTune, listen, tune } from './music';
 import { beside } from './upkeep';
 import { isOpen, shopFor, shopOf, unkept } from './shops';
 import { PLENTY, lacking, materials, nextPiece, wantsPiece } from './furnish';
@@ -179,7 +179,7 @@ export function stopForTonight(s: WorldState, ch: Character): void {
 /** Whoever rests in the open when it begins to rain, or walked into it, goes in. Looked at now and then. */
 export function comeIn(s: WorldState, ch: Character): void {
   const a = ch.current?.phase === 'doing' ? ch.current.action : undefined;
-  if (!s.dryWait || ch.driver !== 'routine' || ch.status !== 'awake' || a?.type !== 'wait' || a.shopId || s.tick % 25 || !isWet(s) || shelterOf(s, ch)) return;
+  if (!s.dryHomes || ch.driver !== 'routine' || ch.status !== 'awake' || a?.type !== 'wait' || a.shopId || s.tick % 25 || !isWet(s) || shelterOf(s, ch)) return;
   const waits = Object.values(s.proposals).some(p => p.from === ch.id || p.to === ch.id), dry = waits ? dryInCall(s, ch) : shelter(s, ch);
   if (dry && dry[0]!.type === 'move' && willing(s, ch, dry[0]!)) { ch.current = null; ch.plan = dry; }
 }
@@ -798,7 +798,7 @@ function helpTown(s: WorldState, ch: Character): Action[] | null {
 const pause = (s: WorldState): Action => ({ type: 'wait', ticks: int(s.rng, 30, 120) });
 /** Whoever has asked for something, or been asked, stays where the other can find them. */
 const stay = (s: WorldState, ch: Character): Action[] | null =>
-  Object.values(s.proposals).some(p => p.from === ch.id || p.to === ch.id) ? (s.dryWait ? dryInCall(s, ch) : null) ?? [pause(s)] : null;
+  Object.values(s.proposals).some(p => p.from === ch.id || p.to === ch.id) ? (s.dryHomes ? dryInCall(s, ch) : s.dryWait ? shelter(s, ch, IN_CALL) : null) ?? [pause(s)] : null;
 /** A roof for whoever waits for an answer: not further off, nor further from the other, than they can call. */
 function dryInCall(s: WorldState, ch: Character): Action[] | null {
   const dry = shelter(s, ch, IN_CALL), first = dry?.[0], at = first?.type === 'move' ? first.to : ch.pos;
@@ -843,7 +843,7 @@ function isTucked(s: WorldState, p: Pos): boolean {
 const SELDOM = 12;
 /** Nothing to do, and nowhere they would rather be: they stay where they are a while longer. */
 function linger(s: WorldState, ch: Character): Action[] | null {
-  if (!s.lingers || int(s.rng, 1, 6) === 1 || inField(s, ch.pos) || atInn(s, ch.pos) || isTucked(s, ch.pos)) return null;
+  if (!s.lingers || int(s.rng, 1, 6) === 1 || inField(s, ch.pos) || atInn(s, ch.pos) || isTucked(s, ch.pos) || crowded(s, ch)) return null;
   return [{ type: 'wait', ticks: int(s.rng, 150, 350) }];
 }
 /** Whether they like them. */

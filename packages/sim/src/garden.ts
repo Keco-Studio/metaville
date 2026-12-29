@@ -18,8 +18,8 @@ const meet = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w &
 /** Open grass that nothing else stands or grows on. */
 function free(s: WorldState, home: Building, at: Pos): boolean {
   const r = gardenRect({ at });
-  for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (x < 0 || y < 0 || x >= s.width || y >= s.height || s.terrain[y * s.width + x] !== 'grass' || isRoad(s, y * s.width + x)) return false;
-  if (roadComing(s, r)) return false;
+  for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (x < 0 || y < 0 || x >= s.width || y >= s.height || s.terrain[y * s.width + x] !== 'grass' || (s.bedsClear && isRoad(s, y * s.width + x))) return false;
+  if (s.bedsClear && roadComing(s, r)) return false;
   for (const id in s.buildings) { const b = s.buildings[id]!; if (meet(r, footprint(s.rules, b)) || (b !== home && b.garden && meet(r, gardenRect(b.garden)))) return false; }
   for (const id in s.nodes) { const n = s.nodes[id]!; if (n.kind === 'field' ? meet(r, fieldRect(n.pos)) : distance(n.pos, r) === 0) return false; }
   return true;
@@ -51,7 +51,7 @@ export function workGarden(s: WorldState, ch: Character, b: Building): number {
 /** What the next piece of work there is. */
 export const gardenWork = (s: WorldState, b: Building): 'dig' | 'sow' | 'tend' => { const g = gardenOf(s, b); return !g ? 'dig' : g.step === 1 ? 'sow' : 'tend'; };
 /** Beds whose ground has been taken are gone for good. Looked at when something is marked out or laid. */
-export function clearBeds(s: WorldState): void { for (const id in s.buildings) { const b = s.buildings[id]!; if (b.garden && !free(s, b, b.garden.at)) delete b.garden; } }
+export function clearBeds(s: WorldState): void { if (s.bedsClear) for (const id in s.buildings) { const b = s.buildings[id]!; if (b.garden && !free(s, b, b.garden.at)) delete b.garden; } }
 /** For a town from before gardens were dug by hand: its houses were shown with one, so they have it. */
 export function useGardens(s: WorldState): void {
   if (s.ownGardens) return clearBeds(s);
