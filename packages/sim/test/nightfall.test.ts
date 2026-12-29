@@ -6,7 +6,7 @@ import { applyTick, bringUpToDate, createWorld, tile, distance } from '../src/in
 function dusk(hour = 20.5): { s: WorldState; c: Character; tree: Action } {
   const s = createWorld(7, 11, 'wild'), c = Object.values(s.characters)[0]!; s.creatures = {}; for (const o of Object.values(s.characters)) if (o !== c) { o.driver = 'human'; o.plan = []; o.current = null; }
   s.tick = 72000 + hour * 3000; const n = Object.values(s.nodes).filter(x => x.kind === 'tree' && x.amount > 3).sort((a, b) => distance(c.pos, tile(a.pos)) - distance(c.pos, tile(b.pos)))[0]!; c.pos = { x: n.pos.x, y: n.pos.y + 1 };
-  c.needs = { fed: 80, energy: 50, health: 100 }; c.current = null; const tree: Action = { type: 'gather', targetId: n.id }; c.plan = [tree, tree, tree]; return { s, c, tree };
+  c.needs = { fed: 80, energy: 50, health: 100 }; c.current = null; /* Somebody who keeps early hours. */ c.personality = 'Patient, hard-working, and always prepared'; const tree: Action = { type: 'gather', targetId: n.id }; c.plan = [tree, tree, tree]; return { s, c, tree };
 }
 const until = (s: WorldState, done: () => boolean): number => { const from = s.tick; while (!done() && s.tick - from < 72000) applyTick(s, []); return (s.tick % 72000) / 3000; };
 
@@ -17,7 +17,7 @@ test('at nightfall people finish what they have in hand and go to bed, and are u
   expect(until(s, () => c.status === 'awake')).toBeLessThan(8);
 });
 test('whoever is still on the way to such work at nightfall turns back', () => {
-  const { s, c, tree } = dusk(20.995), home = s.buildings[c.homeId!]!.pos; c.pos = { x: home.x, y: home.y + 3 }; const far = Object.values(s.nodes).filter(n => n.kind === 'tree' && n.amount > 3 && distance(c.pos, tile(n.pos)) > 24)[0]!; c.plan = [{ ...tree, targetId: far.id } as Action];
+  const { s, c, tree } = dusk(20.995); delete s.selves; const home = s.buildings[c.homeId!]!.pos; c.pos = { x: home.x, y: home.y + 3 }; const far = Object.values(s.nodes).filter(n => n.kind === 'tree' && n.amount > 3 && distance(c.pos, tile(n.pos)) > 24)[0]!; c.plan = [{ ...tree, targetId: far.id } as Action];
   expect(until(s, () => c.status === 'asleep')).toBeLessThan(21.6);
 });
 test('whoever is hungry and has nothing to eat still looks for something first', () => {

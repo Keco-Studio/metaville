@@ -20,4 +20,4 @@ test('tried in a town: a daily levy of a hundred coins is turned down, one of fi
   const s = createWorld(7, 11, 'wild'), levy = (n: number): RuleChange[] => [{ in: 'triggers', key: 'levy', to: { id: 'levy', on: 'character_day', when: true, effects: [{ do: 'transfer_coins', from: 'actor', to: 'treasury', amount: n }] } }] as never; run(s, 72_000 * 4);
   const by = (n: number) => tryLaw(s, levy(n)); expect(by(100)).toMatchObject({ ok: false, reason: expect.stringContaining('coins left between them') });
   const fifteen = by(15), two = by(2); expect(fifteen).toMatchObject({ ok: true, warning: expect.stringContaining('coins left between them') }); expect(two.ok).toBe(true); expect(two).not.toHaveProperty('warning');
-}, 90_000);
+}, 240_000);

@@ -395,7 +395,8 @@ export function probe(s: WorldState, only: Experiment[] = EXPERIMENTS): Probe {
   const out: Probe = { tried: 0, skipped: [], findings: [] };
   for (const { id, principle, question, attempt } of only) {
     let evidence: string | null;
-    try { evidence = attempt(new Bench(cloneState(s)), s); } catch (e) {
+    // Here the laws are on trial, and not who somebody is: that one lies in, or would rather fish, is nobody's fault.
+    try { const bench = cloneState(s); delete bench.selves; evidence = attempt(new Bench(bench), s); } catch (e) {
       if (e instanceof Skip) { out.skipped.push(`${id}: ${e.message}`); continue; }
       evidence = `the world stopped working: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200);
     }

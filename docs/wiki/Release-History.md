@@ -2,6 +2,8 @@
 
 ## On main since 0.2.0
 
+People live as who they are. What is said of somebody decides when they get up and go to bed, how often they sit down between two pieces of work, and whether they look for company, go to the water or cannot keep still. Now and then they leave their trade for a morning. After a week or two some would rather do something else: in a small town two people change places, in a larger one somebody moves over to a trade that has too few. The page says what each person is like, and a home shows the new trade of its owner at once.
+
 The sun crosses the sky. People, trees, houses and stalls throw long shade to the left in the morning, short shade at noon and long shade to the right in the evening, and the moon does the same at night. Shade has soft edges, and whoever stands in the shade of a house is dimmer. Walls catch the light or lie in shade by the hour. After dark, lamps, doors and fires light the ground around them, and people near them throw shade away from the light.
 
 Beasts behave like animals. A cragcat sleeps in its den through the middle of the day, hunts at dusk, creeps up on people and keeps still while they look its way. It turns on a hunter who has found it, and runs when a shot misses. Hunters use a bow.

@@ -94,7 +94,7 @@ async function lived() {
 test('the detail holds what everyone may know, in words, also after a restart, and nothing else', async () => {
   const server = await lived(), ws = new WebSocket(`ws://127.0.0.1:${server.port}/ws`), got: ServerMessage[] = []; ws.on('message', (m, b) => got.push(unpack(m, b))); await new Promise(r => ws.once('open', r)); ws.send(JSON.stringify({ t: 'follow', id: 'c11' }));
   const d = await vi.waitFor(() => { const x = got.find(m => m.t === 'detail'); if (!x) throw new Error('not yet'); return x as Extract<ServerMessage, { t: 'detail' }>; }, 5000);
-  expect(JSON.stringify(d)).not.toContain('never shown'); expect(Object.keys(d.character).sort()).toEqual(['coins', 'driver', 'goals', 'id', 'items', 'job', 'name', 'needs', 'skills', 'status', 'thought']);
+  expect(JSON.stringify(d)).not.toContain('never shown'); expect(Object.keys(d.character).sort()).toEqual(['coins', 'driver', 'goals', 'id', 'items', 'job', 'name', 'needs', 'personality', 'skills', 'status', 'thought']);
   expect(d.plan).toEqual(['eat bread', 'talk to Tobin']); expect(d.feelings).toEqual([{ name: 'Tobin', how: 'a friend' }, { name: expect.any(String), how: 'an enemy' }]); expect(d.diary).toEqual(['I sold all my grain.', 'I am tired of Tobin.']); expect(d.past).toHaveLength(10); expect(d.past.at(-1)).toMatchObject({ type: 'item_sold', data: { total: 13 } });
 });
 test('many followers of one person cost one build of the message a second', async () => {

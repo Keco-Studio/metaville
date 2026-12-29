@@ -232,7 +232,7 @@ export function showDetail(d: Detail | null, doing: string, name: (id: Id | unde
   for (const k of c.items) goods.set(k.item, (goods.get(k.item) ?? 0) + k.qty);
   const thought = el('p'); thought.append(el('em', c.thought));
   card.children[1]!.replaceChildren(
-    ...(c.driver === 'human' ? [el('p', 'Played by a person')] : []),
+    ...(c.driver === 'human' ? [el('p', 'Played by a person')] : []), ...(c.personality ? [el('p', c.personality)] : []),
     el('p', doing.charAt(0).toUpperCase() + doing.slice(1)),
     ...(c.ill ? [el('p', 'Has a cold')] : []), ...(c.hurt ? [el('p', 'Wounded by a beast')] : []),
     ...(d.plan.length > 0 ? [el('p', `Then: ${d.plan.join(', ')}`)] : []),

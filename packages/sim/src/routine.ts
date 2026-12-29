@@ -33,6 +33,7 @@ import { restless, sightAt, views } from './sights';
 import { SNOWMAN, snowmanNear, snowmanRefusal } from './snowman';
 import { HANDY, mendsWith, needsRemedy, toWatch } from './trades';
 import { BROKE, FEW, A_PILE, ENOUGH_STOCK, FIRST_PRICE, JOBS, OWN_FOOD, SLOW, SPARE_TO_SELL, askingPrice, enough, reserve, type Job } from './stock';
+import { breather, dayOut, likesTo, ownHours } from './ways';
 export { A_PILE, FIRST_PRICE, JOBS, SLOW, askingPrice } from './stock';
 
 // Plain habits, used when no AI is driving. It looks after a character and does its job,
@@ -57,7 +58,7 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 export const routinePlan = (s: WorldState, id: Id): Action[] => whileDeciding(() => decide(s, id));
 function decide(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!; delete ch.errand;
-  for (const habit of [heal, feed, rest, letGo, takeOn, equip, collect, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, keepStall, work, prepare, layRoad, helpTown, askWork, oddJob, errand, sideline, stay, shelter, listen, playAlong, evening, watch, music, skittles, visit, shore, improve, garden, blossom, snowman, mind, outing, linger, stroll]) {
+  for (const habit of [heal, feed, stayUp, rest, letGo, takeOn, lieIn, equip, collect, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, keepStall, sitDown, dayAway, work, prepare, layRoad, helpTown, askWork, oddJob, errand, sideline, stay, shelter, listen, playAlong, evening, asTheyLike, watch, music, skittles, visit, shore, improve, garden, blossom, snowman, mind, outing, linger, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
   }
@@ -625,6 +626,26 @@ function keepStall(s: WorldState, ch: Character): Action[] | null {
   return [{ type: 'wait', ticks: SHIFT, shopId: b.id }];
 }
 
+/** Whether somebody can sit down here: in nobody's way, in no garden and no doorway, and not on the places of those who listen. */
+const mayRest = (s: WorldState, ch: Character): boolean => stepAside(s, ch) === undefined && !atEmptyDoor(s, ch) && !isPlanted(s, ch.pos) && !atInn(s, ch.pos) && !isTucked(s, ch.pos) && !crowded(s, ch) && !Object.values(s.characters).some(c => c !== ch && c.status === 'awake' && distance(ch.pos, tile(c.pos)) <= 1);
+/** Those who like the evening have it at the inn if there is room, or else by their own door. */
+function stayUp(s: WorldState, ch: Character): Action[] | null {
+  const up = isNight(s.tick) ? ownHours(s, ch) : null; if (!up) return null;
+  const inn = isWet(s) ? shelter(s, ch) : evening(s, ch); if (inn) return inn;
+  const home = own(s.buildings, ch.homeId ?? undefined); if (home && distance(ch.pos, footprint(s.rules, home)) <= 2) return mayRest(s, ch) ? up : null;
+  const r = home && footprint(s.rules, home), at = r && [{ x: r.x - 1, y: r.y + r.h }, { x: r.x + r.w, y: r.y + r.h }, { x: r.x, y: r.y + r.h }].find(p => isWalkable(s, p) && !isPlanted(s, p) && !isTucked(s, p)); return at ? [{ type: 'move', to: at }, ...up] : null;
+}
+const lieIn = (s: WorldState, ch: Character): Action[] | null => (!isNight(s.tick) && !isWet(s) && ch.coins >= BROKE && mayRest(s, ch) ? ownHours(s, ch) : null);
+const sitDown = (s: WorldState, ch: Character): Action[] | null => (!isWet(s) && ch.coins >= BROKE && mayRest(s, ch) ? breather(s, ch) : null);
+/** A morning of something else than their trade. Not for whoever has next to nothing, and not where it would only be one more heap of what they have. */
+function dayAway(s: WorldState, ch: Character): Action[] | null {
+  const job = s.selves && ch.coins >= BROKE && ch.needs.fed >= 50 && (ch.illUntil ?? ch.hurtUntil) === undefined && !helped(s, ch) ? dayOut(s, ch) : null; if (!job) return null;
+  for (const kind of own(JOBS, job)?.gather ?? []) {
+    const r = own(s.rules.nodes, kind), n = r && (!r.tool || holds(s, ch, r.tool) > 0) && holds(s, ch, r.item) < BATCH ? open(s, ch, x => x.kind === kind && x.amount >= SPARED && !spokenFor(s, ch, x)) : undefined; if (n) return gatherAt(n, 4);
+  }
+  return null;
+}
+
 function work(s: WorldState, ch: Character): Action[] | null {
   const tool = jobTool(s, ch), prey = chase(s, ch);
   if (prey) return prey;
@@ -984,9 +1005,9 @@ function watch(s: WorldState, ch: Character): Action[] | null {
   const w = toWatch(s, ch, NEIGHBOURLY); return w && int(s.rng, 0, 1) === 0 ? [{ type: 'move', to: w.at }, { type: 'wait', ticks: LESSON }] : null;
 }
 /** Now and then, over to somebody who is up and about, to stand beside them for a while. */
-function visit(s: WorldState, ch: Character): Action[] | null {
+function visit(s: WorldState, ch: Character, gladly = false): Action[] | null {
   const word = isNewLand(s) && !isWet(s) ? greet(s, ch) : null; if (word) return [word, pause(s)];
-  if (int(s.rng, 0, s.lingers ? SELDOM : 2) > 0) return null;
+  if (!gladly && int(s.rng, 0, s.lingers ? SELDOM : 2) > 0) return null;
   const people = Object.values(s.characters), near = people.filter(c => c.id !== ch.id && c.status === 'awake' && !c.lodged && !isTune(c.current?.action) && !isGame(c.current?.action) && distance(ch.pos, tile(c.pos)) <= NEIGHBOURLY);
   if (near.length === 0) return null;
   // Rather somebody they like, if one is about.
@@ -1025,8 +1046,8 @@ function linger(s: WorldState, ch: Character): Action[] | null {
 }
 const SHORE = 20;
 /** Now and then, straight over to the water, where there is some close to the houses. */
-function shore(s: WorldState, ch: Character): Action[] | null {
-  if (int(s.rng, 0, s.lingers ? SELDOM : 2) > 0) return null;
+function shore(s: WorldState, ch: Character, gladly = false): Action[] | null {
+  if (!gladly && int(s.rng, 0, s.lingers ? SELDOM : 2) > 0) return null;
   const banks: Pos[] = [];
   for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
     let p = ch.pos;
@@ -1038,6 +1059,11 @@ function shore(s: WorldState, ch: Character): Action[] | null {
     }
   }
   return banks.length > 0 ? [{ type: 'move', to: pick(s.rng, banks) }, pause(s)] : null;
+}
+/** Whoever likes company looks for it, whoever does not goes to the water, and some cannot sit still. */
+function asTheyLike(s: WorldState, ch: Character): Action[] | null {
+  const like = isNight(s.tick) || isWet(s) || (ch.illUntil ?? ch.hurtUntil) !== undefined ? null : likesTo(s, ch), stayOn = (p: Action[] | null): Action[] | null => p && [...p.slice(0, -1), { type: 'wait', ticks: int(s.rng, 400, 900) }];
+  return like === 'company' ? stayOn(visit(s, ch, true)) : like === 'shore' ? stayOn(shore(s, ch, true)) : like === 'roams' ? outing(s, ch) ?? stroll(s, ch) : null;
 }
 function stroll(s: WorldState, ch: Character): Action[] {
   const wait = pause(s);

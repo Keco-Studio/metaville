@@ -42,7 +42,7 @@ export function moveOn(people: Iterable<{ id: string; goals: string[]; joined?: 
 
 /** What tells a wish that comes from a trade; and for the trades that people take up, the building they need for it and what they want before and after they have it. */
 const CALLINGS: Record<string, { words: RegExp; kind?: string; open?: string; well?: string }> = {
-  farmer: { words: /\b(grain|fields?)\b/i }, fisher: { words: /\b(fish|catch)\b/i }, woodcutter: { words: /\b(wood|outsell)\b/i }, miner: { words: /\bore\b/i }, forager: { words: /\b(herbs|berries)\b/i }, hunter: { words: /\bmeat\b/i },
+  farmer: { words: /\b(grain|fields?)\b/i }, fisher: { words: /\b(fish|catch)\b/i, well: 'Land the biggest fish in the lake' }, woodcutter: { words: /\b(wood|outsell)\b/i, well: 'Keep every hearth in town warm' }, miner: { words: /\bore\b/i, well: 'Find a vein that nobody else knows' }, forager: { words: /\b(herbs|berries)\b/i, well: 'Learn where every berry and herb grows' }, hunter: { words: /\bmeat\b/i, well: 'Never come home without meat' },
   miller: { words: /\b(flour|mill)\b/i, kind: 'mill', open: 'Open a mill', well: 'Be known for the finest flour in town' },
   baker: { words: /\b(flour|bread|bakery)\b/i, kind: 'bakery', open: 'Open a bakery', well: 'Be known for the best bread in town' },
   carpenter: { words: /\b(workshop|tools)\b/i, kind: 'workshop', open: 'Open a workshop', well: 'Be known for tools that last' },
@@ -56,6 +56,6 @@ export function newWishes(c: { goals: string[]; joined?: boolean }, from: string
   c.goals = c.goals.map(g => {
     // "Have others work them": without the wish before it, nobody could say what is meant.
     const goes = !!old?.words.test(g) || (gone && /\b(it|them)\b/i.test(g)); gone = goes; if (!goes) return g;
-    const wish = given ? undefined : placed ? next?.well : next?.open; given = true; return wish ?? LIVING;
+    const wish = given ? undefined : placed ? next?.well : next?.open; given = true; return wish ?? (Object.hasOwn(CALLINGS, to) && !next?.kind ? next?.well : undefined) ?? LIVING;
   });
 }

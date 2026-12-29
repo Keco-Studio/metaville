@@ -455,6 +455,9 @@ export class TownScene extends Phaser.Scene {
   }
 
   move(characters: CharacterView[], creatures: Creature[]): void {
+    // A house shows what its owner lives by. The town may be watched for weeks, and they may live by something else by then.
+    const w = this.world; let moved = false; if (w) for (const c of characters) { const i = w.characters.findIndex(x => x.id === c.id), was = w.characters[i]; if (!was) w.characters.push(c); else if (was.job !== c.job) w.characters[i] = c; else continue; moved ||= (this.last ?? w).buildings.some(b => b.ownerId === c.id); }
+    if (moved) this.setThings(this.last ?? w!);
     for (const c of characters) this.place(c.id, c.pos, c);
     for (const a of creatures) { this.place(a.id, a.pos, undefined, a.species); const m = this.movers.get(a.id); if (m) m.mood = a.mood; }
   }

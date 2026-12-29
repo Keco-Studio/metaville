@@ -9,7 +9,8 @@ import { enough, loads } from '../src/stock';
 
 /** Five farmers whose grain nobody buys, and one healer who asks what they like. */
 function crowded(medicine = 25, grain = 1): { s: WorldState; farmers: Character[]; healer: Character } {
-  const s = createWorld(19, 25, 'wild'); s.tick = 12 * TICKS_PER_DAY + 7 * 3000 - 1; const all = Object.values(s.characters), farmers = all.filter(c => c.job === 'farmer'), healer = all.find(c => c.job === 'healer')!; expect(farmers.length).toBeGreaterThan(3);
+  // Here they change only because they must.
+  const s = createWorld(19, 25, 'wild'); delete s.selves; s.tick = 12 * TICKS_PER_DAY + 7 * 3000 - 1; const all = Object.values(s.characters), farmers = all.filter(c => c.job === 'farmer'), healer = all.find(c => c.job === 'healer')!; expect(farmers.length).toBeGreaterThan(3);
   for (const [i, kind] of (['market', 'healer'] as const).entries()) s.buildings[`b90${i}`] = { id: `b90${i}`, kind, pos: { x: 2 + 8 * i, y: 2 }, ownerId: kind === 'healer' ? healer.id : null, condition: 100 };
   const put = (by: Character, item: string, qty: number, unitPrice: number): void => { const id = `o${s.nextId++}`; s.offers[id] = { id, by: by.id, side: 'sell', item, qty, unitPrice, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 90_000 }; createItem(s, { kind: 'offer', id }, item, qty); };
   for (const f of farmers) put(f, 'grain', 14, grain); put(healer, 'medicine', 2, medicine);
@@ -211,7 +212,7 @@ test('nobody puts up what the law refuses, to sell or to buy, in a whole town', 
   }
 }, 90_000);
 test('makers go on until they have the load that may be sold and what they keep for themselves', () => {
-  const s = createWorld(19, 25, 'wild'), p = Object.values(s.characters).find(c => c.job === 'cook')!; s.tick = 9 * 3000; s.nodes = {};
+  const s = createWorld(19, 25, 'wild'), p = Object.values(s.characters).find(c => c.job === 'cook')!; p.personality = 'Restless and ambitious'; s.tick = 9 * 3000; s.nodes = {};
   s.buildings = { ...s.buildings, b900: { id: 'b900', kind: 'market', pos: { x: 2, y: 2 }, ownerId: null, condition: 100 }, b901: { id: 'b901', kind: 'inn', pos: { x: 10, y: 2 }, ownerId: p.id, condition: 100 } };
   const held = { of: 'actor', count: 'meal' }; deny(s, 'post_offer', { all: [arg('qty', '>=', 10), { any: [{ cmp: '==', a: held, b: 0 }, { cmp: '>=', a: held, b: { op: '+', a: { arg: 'qty' }, b: 3 } }] }] } as never);
   p.items = []; p.needs = { fed: 100, energy: 100, health: 100 }; const give = (item: string, n: number): void => createItem(s, { kind: 'character', id: p.id }, item, n); give('meal', 12); give('fish', 1); give('berries', 1); expect(aim(s, p, 'meal')).toBe(13);

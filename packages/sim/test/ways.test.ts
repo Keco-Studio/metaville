@@ -1,0 +1,37 @@
+import { TICKS_PER_DAY, type Character, type WorldState } from '@metaville/shared';
+import { expect, test } from 'vitest';
+import { applyTick, audit, createWorld, routinePlan } from '../src/index';
+import { RESIDENTS } from '../src/residents';
+import { dayOut, waysOf } from '../src/ways';
+
+const like = (personality: string): ReturnType<typeof waysOf> => waysOf({ personality });
+test('what is said of somebody is how they live, and hardly two of the townspeople live alike', () => {
+  expect(like('Cheerful, lazy, and lucky').sits).toBe(2); expect(like('Boastful, hard-working, and easily hurt').sits).toBe(0); expect(like('Curious, a gossip').company).toBeGreaterThan(0); expect(like('Quiet, blunt, and dislikes crowds')).toMatchObject({ company: 0, shore: 4 });
+  expect(new Set(RESIDENTS.map(r => JSON.stringify(waysOf(r)))).size).toBeGreaterThan(15); expect(like('')).toMatchObject({ rises: 6, company: 0, roams: 0, bold: false });
+});
+/** Somebody well fed who has nothing the matter with them, at that hour. */
+const at = (hour: number, personality: string, change: (s: WorldState, c: Character) => void = () => {}) => { const s = createWorld(3, 11, 'wild'), c = Object.values(s.characters)[0]!; s.tick = Math.round((24 + hour) * 3000); c.personality = personality; c.needs = { fed: 90, energy: 50, health: 100 }; change(s, c); return routinePlan(s, c.id)[0]?.type; };
+test('some stay up when others are in bed, and are slow in the morning; hunger and weariness go before that', () => {
+  const owl = 'Loud and playful', lark = 'Patient, hard-working, and prepared'; expect(at(22.5, owl)).toBe('wait'); expect(at(22.5, lark)).toBe('sleep'); expect(at(7, owl)).toBe('wait');
+  expect(at(22.5, owl, (_, c) => { c.needs.energy = 10; })).toBe('sleep'); expect(at(22.5, owl, s => { delete s.selves; })).toBe('sleep'); expect(at(3, owl)).toBe('sleep');
+});
+test('now and then a morning goes into something else than their trade, and the same morning for as long as it lasts', () => {
+  const s = createWorld(3, 25, 'wild'), all = Object.values(s.characters); let out = 0;
+  for (let d = 1; d < 21; d++) for (const c of all) { s.tick = d * TICKS_PER_DAY + 7 * 3000; const a = dayOut(s, c); s.tick += 9000; expect(dayOut(s, c)).toBe(a); s.tick += 9000; expect(dayOut(s, c)).toBeNull(); if (a) { out++; expect(a).not.toBe(c.job); } }
+  expect(out).toBeGreaterThan(50); expect(out).toBeLessThan(200);
+});
+/** The mornings of some weeks, without what lies between them. */
+function weeks(n: 11 | 25, change: (s: WorldState) => void = () => {}): { s: WorldState; turns: { day: number; from: string; to: string; id: string }[] } {
+  const s = createWorld(5, n, 'wild'), turns: { day: number; from: string; to: string; id: string }[] = []; change(s);
+  for (let day = 1; day <= 40; day++) { for (const c of Object.values(s.characters)) { c.needs = { fed: 90, energy: 90, health: 100 }; c.status = 'awake'; c.current = null; c.plan = [{ type: 'wait', ticks: 900 }]; } s.tick = day * TICKS_PER_DAY + 7 * 3000 - 1; for (const e of applyTick(s, [])) if (e.type === 'new_trade') turns.push({ day, from: String(e.data.from), to: String(e.data.to), id: e.actorId! }); }
+  return { s, turns };
+}
+const trades = (s: WorldState): string[] => Object.values(s.characters).filter(c => !c.visit).map(c => c.job).sort();
+test('where there is one of each, two who would both like it change places, and the town goes without nothing', () => {
+  const before = trades(createWorld(5, 11, 'wild')), { s, turns } = weeks(11); expect(turns.length).toBeGreaterThan(3); expect(trades(s)).toEqual(before); expect(audit(s)).toEqual([]);
+  for (const t of turns) { expect(turns.some(x => x.day === t.day && x.from === t.to && x.to === t.from)).toBe(true); expect(['fisher', 'forager', 'woodcutter', 'miner', 'hunter']).toContain(t.to); if (t.to === 'hunter') expect(waysOf(s.characters[t.id]!).bold).toBe(true); }
+});
+test('nobody who is played, thinks for themselves or was sent by somebody is made to change, and neither is anybody in a town of old', () => {
+  for (const driver of ['human', 'ai'] as const) expect(weeks(11, s => { for (const c of Object.values(s.characters)) c.driver = driver; }).turns).toEqual([]);
+  expect(weeks(11, s => { for (const c of Object.values(s.characters)) c.joined = true; }).turns).toEqual([]); expect(weeks(11, s => { delete s.selves; }).turns).toEqual([]);
+});

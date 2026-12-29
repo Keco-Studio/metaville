@@ -5,6 +5,8 @@ import { maySell, placeFor } from './may';
 import { has, isNewLand } from './needs';
 import { newWishes } from './residents';
 import { FIRST_PRICE, JOBS, SLOW } from './routine';
+import { BROKE } from './stock';
+import { drawnTo, OUTDOORS, waysOf } from './ways';
 import { isBuilder, LESSONS } from './sites';
 import { keepWhatTheyKnow } from './trades';
 
@@ -33,7 +35,12 @@ const short = (s: WorldState): { job: string; item: string }[] => Object.keys(JO
 
 /** Once a day, one of those who live by habit may take up another trade. */
 export function runCallings(s: WorldState, events: WorldEvent[]): void {
-  if (s.tick % TICKS_PER_HOUR !== 0 || hourOf(s.tick) !== OVER_BREAKFAST || !isNewLand(s) || !has(s, 'market')) return;
+  if (s.tick % TICKS_PER_HOUR !== 0 || hourOf(s.tick) !== OVER_BREAKFAST || !isNewLand(s)) return;
+  if (runNeed(s, events) || !s.selves) return; runWish(s, events);
+}
+/** Because nobody wants what they make. Whether somebody changed. */
+function runNeed(s: WorldState, events: WorldEvent[]): boolean {
+  if (!has(s, 'market')) return false;
   const all = Object.values(s.characters).filter(c => !c.visit), living = (job: string): Character[] => all.filter(c => c.job === job && !c.lodged);
   const tired = all.filter(c => {
     // Nobody decides that in their sleep, or lying on the ground. There is another morning.
@@ -43,8 +50,24 @@ export function runCallings(s: WorldState, events: WorldEvent[]): void {
   // Whoever began last has to find out first whether it feeds them. And nobody goes where the laws would never let them work.
   for (const { job, item } of tired.length > 0 ? short(s) : []) {
     if (living(job).some(c => c.late && !settled(s, c))) continue;
-    const ch = tired.find(c => c.job !== job && maySell(s, c, item, job) && (JOBS[job]!.craft ?? []).some(x => own(s.rules.recipes, x)?.out === item && placeFor(s, c, x, job))); if (ch) return takeUp(s, events, ch, job, item);
+    const ch = tired.find(c => c.job !== job && maySell(s, c, item, job) && (JOBS[job]!.craft ?? []).some(x => own(s.rules.recipes, x)?.out === item && placeFor(s, c, x, job))); if (ch) { takeUp(s, events, ch, job, item); return true; }
   }
+  return false;
+}
+/** So much more they have to like the other trade. */
+const RATHER = 20;
+/** Because they would rather do something else. Only from one trade out of doors to another, for which nobody needs a building; a farmer or a maker may go only where another of them stays.
+    Where each trade has but one, two of them change places, so that the town goes short of nothing. */
+function runWish(s: WorldState, events: WorldEvent[]): void {
+  const all = Object.values(s.characters).filter(c => !c.visit && !c.lodged), day = Math.floor(s.tick / TICKS_PER_DAY), outdoors = (job: string): boolean => (OUTDOORS as readonly string[]).includes(job);
+  const free = all.filter(c => c.status === 'awake' && c.driver === 'routine' && !c.joined && (c.illUntil ?? c.hurtUntil) === undefined && c.coins >= BROKE && day - Math.floor((c.late?.at ?? 0) / TICKS_PER_DAY) >= waysOf(c).stays);
+  const gain = (c: Character, to: string): number => (to === 'hunter' && !waysOf(c).bold ? -1 : drawnTo(s, c, to) - drawnTo(s, c, c.job));
+  let best: { n: number; a: Character; to: string; b?: Character } | undefined; const more = (x: NonNullable<typeof best>): void => { if (!best || x.n > best.n) best = x; };
+  for (const a of free) {
+    if (all.filter(c => c.job === a.job).length > ENOUGH && (outdoors(a.job) || a.job === 'farmer')) for (const to of OUTDOORS) if (to !== a.job && gain(a, to) >= RATHER && all.filter(c => c.job === to).length < ENOUGH) more({ n: gain(a, to), a, to });
+    if (outdoors(a.job)) for (const b of free) if (a.id < b.id && a.job !== b.job && outdoors(b.job) && gain(a, b.job) >= 0 && gain(b, a.job) >= 0 && gain(a, b.job) + gain(b, a.job) >= RATHER) more({ n: gain(a, b.job) + gain(b, a.job), a, to: b.job, b });
+  }
+  if (!best) return; const { a, to, b } = best, from = a.job; takeUp(s, events, a, to, ''); if (b) takeUp(s, events, b, from, '');
 }
 function takeUp(s: WorldState, events: WorldEvent[], ch: Character, to: string, item: string): void {
   const from = ch.job; keepWhatTheyKnow(ch); if (isBuilder(ch)) ch.skills.building = Math.max(own(ch.skills, 'building') ?? 0, LESSONS);

@@ -228,6 +228,8 @@ export type WorldState = {
   music?: true;
   /** Beasts have a den, a time to sleep and somewhere to go. */
   wits?: true;
+  /** People live as who they are: they keep their own hours, take a day for something else, and change trades because they would like to. */
+  selves?: true;
   characters: Record<Id, Character>;
   buildings: Record<Id, Building>;
   nodes: Record<Id, ResourceNode>;

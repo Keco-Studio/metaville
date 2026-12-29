@@ -5,7 +5,7 @@ import type { WorldState } from '@metaville/shared';
 
 /** A free town with a market and a healer's house, where medicine has been going for a price, and a fisher with next to nothing. */
 function town(price: number, coins = 3): { s: WorldState; id: string } {
-  const s = createWorld(3, 11, 'wild'), id = Object.values(s.characters).find(c => c.job === 'fisher')!.id, c = s.characters[id]!, at = c.pos;
+  const s = createWorld(3, 11, 'wild'); delete s.selves; const id = Object.values(s.characters).find(c => c.job === 'fisher')!.id, c = s.characters[id]!, at = c.pos;
   for (const [i, kind] of (['market', 'healer'] as const).entries()) { const b = `b9${i}`; s.buildings[b] = { id: b, kind, pos: { x: at.x + 4 + i * 6, y: at.y + 3 }, ownerId: null, condition: 100 }; }
   s.treasury += c.coins - coins; c.coins = coins; c.needs = { fed: 90, energy: 90, health: 100 };
   for (const n of Object.values(s.nodes)) if (n.kind === 'field' || n.kind === 'fishing_spot') delete s.nodes[n.id]; s.nextId++; // Their own field and trade, and bread from their own grain, would come first.

@@ -66,9 +66,9 @@ function intentions(s: WorldState, c: Character): string[] {
 }
 
 export function detailOf(s: WorldState, c: Character, book: MemoryStore): Detail {
-  const { id, name, job, driver, status, needs, items, coins, skills, goals, thought } = c;
+  const { id, name, job, driver, status, needs, items, coins, skills, goals, thought, personality } = c;
   return {
-    character: { id, name, job, driver, status, needs, items, coins, skills, goals, thought, ...(c.illUntil !== undefined ? { ill: true as const } : {}), ...(c.hurtUntil !== undefined ? { hurt: true as const } : {}) },
+    character: { id, name, job, driver, status, needs, items, coins, skills, goals, thought, ...(personality ? { personality } : {}), ...(c.illUntil !== undefined ? { ill: true as const } : {}), ...(c.hurtUntil !== undefined ? { hurt: true as const } : {}) },
     plan: intentions(s, c), waiting: Object.values(s.offers).flatMap(o => { if (o.side !== 'kept' || o.by !== id) return []; const kind = shopOf(s, o, c)?.kind ?? 'market'; return [{ item: o.item, qty: o.qty, at: (own(s.rules.buildings, kind)?.name ?? kind).toLowerCase(), ...(o.gift ? { gift: true as const } : {}) }]; }),
     feelings: Object.entries(c.relationships).flatMap(([who, n]) => { const other = own(s.characters, who); return other && Math.abs(n) >= 8 ? [{ n, name: other.name }] : []; })
       .sort((a, b) => Math.abs(b.n) - Math.abs(a.n)).slice(0, FEELINGS).map(x => ({ name: x.name, how: feeling(x.n) })),

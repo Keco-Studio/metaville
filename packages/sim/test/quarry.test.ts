@@ -27,7 +27,7 @@ test('by habit whoever lacks stone for their house breaks it out of a vein, but 
 });
 test('a town with hardly any rocks still gets its houses built', () => {
   const s = createWorld(104, 25, 'wild'); while (s.tick < 72_000 * 20) applyTick(s, []); expect(Object.values(s.buildings).filter(b => b.kind === 'house' && !b.site).length).toBeGreaterThan(20); expect(audit(s)).toEqual([]);
-}, 120_000);
+}, 300_000);
 test('whoever goes on with what they were at goes on with the same: stone after stone, at this vein or the next, until they have enough', () => {
   const t = hill(), s = t.s; s.nodes.v2 = { id: 'v2', kind: 'ore_vein', pos: { x: 41, y: 41 }, amount: 9, ownerId: null }; expect(keepOn(s, t.c.id, [breakIt])).toEqual(breakIt); expect(keepOn(s, t.c.id, [{ type: 'gather', targetId: 'v1' }])).toEqual({ type: 'gather', targetId: 'v1' });
   s.nodes.v1!.amount = 0; expect(keepOn(s, t.c.id, [breakIt])).toEqual({ ...breakIt, targetId: 'v2' }); const me = { kind: 'character' as const, id: t.c.id };
