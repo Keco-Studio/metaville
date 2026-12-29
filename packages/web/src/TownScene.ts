@@ -13,6 +13,7 @@ import { busyWith, eaten, sitsDown, CHIN, FOOT, LOW, SEAT, toward, turned, type 
 import { stocked, workpiece, type Room } from './art/rooms';
 import { PASS_MS, along, type Passing } from './exchange';
 import { throwAt } from './art/games';
+import { breathAt } from './art/breath';
 import { STROKE, chipsAt } from './art/chips';
 import { hash, seedOf } from './art/pixels';
 import { decorate } from './decor';
@@ -34,7 +35,7 @@ type Mover = { /** A blow given or taken: since when, how far off the other is, 
   /** Whom they look at while they talk. */
   gaze?: { id: Id; until: number };
   /** What they are at with somebody, the sign over their head for it, and which one is up now. */
-  sign?: { kind: 'talk'; with: Id; until: number } | { kind: 'trade'; until: number }; bubble?: Image; shown?: Sign; pins?: Image; ball?: Image; /** What flies off a tree or a rock. */ chips?: Image[];
+  sign?: { kind: 'talk'; with: Id; until: number } | { kind: 'trade'; until: number }; bubble?: Image; shown?: Sign; pins?: Image; ball?: Image; /** What flies off a tree or a rock. */ chips?: Image[]; /** What is seen of their breath in winter. */ breath?: Image[];
   /** Where they were drawn last, and where they step from when they go in or out. */
   drawn?: [number, number]; from2?: { x: number; y: number; at: number }; in?: string | undefined; /** They sit on the ground. */ sat?: boolean };
 /** A building with its roof off. `of` is the picture it stands in for. */
@@ -459,7 +460,7 @@ export class TownScene extends Phaser.Scene {
   remove(id: Id): void {
     const m = this.movers.get(id);
     if (!m) return;
-    m.sprite.destroy(); m.shade.destroy(); m.label?.destroy(); m.feather?.destroy(); m.bubble?.destroy(); m.food?.destroy(); m.piece?.destroy(); m.pins?.destroy(); m.ball?.destroy(); m.chips?.forEach(c => c.destroy());
+    m.sprite.destroy(); m.shade.destroy(); m.label?.destroy(); m.feather?.destroy(); m.bubble?.destroy(); m.food?.destroy(); m.piece?.destroy(); m.pins?.destroy(); m.ball?.destroy(); m.breath?.forEach(c => c.destroy()); m.chips?.forEach(c => c.destroy());
     this.movers.delete(id);
   }
 
@@ -807,7 +808,7 @@ export class TownScene extends Phaser.Scene {
     // A new angle at every stop, and now and then while standing about. Sleepers and workers keep theirs.
     const turn = doing === 'rest' && v.status === 'awake' ? Math.floor((now + m.seed % TURN_MS) / TURN_MS) : 0, to = m.gaze && now < m.gaze.until ? this.movers.get(m.gaze.id) : undefined;
     const seat = room && v.status === 'awake' && (pose.kind === 'still' || pose.kind === 'blink') ? m.sprite.getData('sit') as boolean | null : null;
-    const low = !m.inside && doing === 'rest' && sitsDown(v, now - m.start - m.ms, this.weather, m.sat); m.sat = low;
+    const low = !m.inside && doing === 'rest' && sitsDown(v, now - m.start - m.ms, this.weather, m.sat, this.pics.season); m.sat = low;
     const { view, flip } = low ? { view: 'front' as const, flip: hash(m.to.x, m.to.y, m.seed % 9973) < 0.5 } : typeof seat === 'boolean' ? { view: 'front' as const, flip: seat } : room ? { view: 'side' as const, flip: m.sprite.getData('left') as boolean } : v.bowls && doing === 'rest' ? { view: 'side' as const, flip: false } : to && doing === 'rest' && v.status === 'awake' && (to.at.x !== m.at.x || to.at.y !== m.at.y) ? toward((to.at.x - m.at.x) * TW, (to.at.y - m.at.y) * TH) : turned(v.facing, doing, hash(m.to.x * 2 + m.seed % 9973, m.to.y * 2, turn)), abed = !!room?.room.bed && v.status === 'asleep';
     m.sprite.setTexture(this.pics.person(v, abed ? 'down' : view, abed ? { kind: 'bed' } : low ? { kind: pose.kind as 'still' | 'blink', sit: 'ground' } : typeof seat === 'boolean' ? { kind: pose.kind as 'still' | 'blink', sit: true } : pose)).setFlipX(flip && !abed)
       .setAlpha(v.status === 'awake' ? 1 : 0.9);
@@ -853,6 +854,12 @@ export class TownScene extends Phaser.Scene {
       m.chips ??= flying.map((_, i) => this.add.image(0, 0, this.pics.dot()).setScale(i % 2 ? 3 : 4)); const colour = v.felling?.rock ? 0xe4e0e8 : 0xffdf9e;
       flying.forEach((c, i) => { const chip = m.chips![i]!; chip.setVisible(true).setPosition(Math.round(m.sprite.x + (left ? 20 : -20) + c.x), Math.round(m.sprite.y - 18 + c.y)).setDepth(m.sprite.depth + 0.02); this.shine(chip, colour); });
     } else if (m.chips) for (const c of m.chips) c.setVisible(false);
+    const mist = this.pics.season === 'winter' && v.status === 'awake' && !m.inside && !eats && !v.plays && !calm.matches && !((view === 'back' || view === 'up') && !ring && !trunk && !wood) ? breathAt(now + m.seed % 3000) : [];
+    if (mist.length > 0) {
+      const aside = view === 'side' || !!ring || !!trunk || !!wood, way = m.sprite.flipX ? -1 : 1;
+      m.breath ??= mist.map(() => this.add.image(0, 0, this.pics.puff()));
+      mist.forEach((p, i) => { const puff = m.breath![i]!; puff.setVisible(true).setAlpha(p.alpha).setScale(p.size).setPosition(Math.round(m.sprite.x + way * (p.x + (aside ? 9 : 0))), Math.round(m.sprite.y - 32 + p.y)).setDepth(m.sprite.depth + 0.015); this.shine(puff, 0xc2d2ec); });
+    } else if (m.breath) for (const p of m.breath) p.setVisible(false);
     if (v.bowls && k >= 1 && !room) {
       const t = calm.matches || v.laneHeld ? { ball: 0, down: 0 } : throwAt(now + m.seed % 6000), end = m.sprite.x + LANE * TW;
       m.pins ??= this.add.image(0, 0, this.pics.pins(0)).setOrigin(0.5, 1); m.pins.setTexture(this.pics.pins(t.down)).setPosition(end, m.sprite.y + 4).setDepth(m.sprite.depth - 0.001); this.shine(m.pins);

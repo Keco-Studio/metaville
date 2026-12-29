@@ -1,7 +1,7 @@
 import { TICKS_PER_DAY, own, type ActionError, type Building, type Character, type Pos, type WorldState } from '@metaville/shared';
 import { countItem, destroyItem } from './inventory';
 import { bedsClear, holderOf } from './kinds';
-import { distance, footprint, isRoad, type Rect } from './path';
+import { distance, footprint, inField, isRoad, type Rect } from './path';
 import { roadComing } from './roads';
 import { fieldRect } from './plan';
 
@@ -26,6 +26,9 @@ function free(s: WorldState, home: Building, at: Pos): boolean {
 }
 /** Their garden, unless a road or a building has taken the ground since. */
 export const gardenOf = (s: WorldState, b: Building): Garden | undefined => (b.garden && free(s, b, b.garden.at) ? b.garden : undefined);
+export const inBed = (s: WorldState, p: Pos): boolean => { for (const id in s.buildings) { const b = s.buildings[id]!; if (b.garden && distance(p, gardenRect(b.garden)) === 0 && gardenOf(s, b)) return true; } return false; };
+/** Where something is growing, so that nobody stands about there. */
+export const isPlanted = (s: WorldState, p: Pos): boolean => inField(s, p) || (!!s.offBeds && inBed(s, p));
 /** Beside the house, or before it with room to walk. */
 function spotFor(s: WorldState, b: Building): Pos | undefined {
   const r = footprint(s.rules, b);

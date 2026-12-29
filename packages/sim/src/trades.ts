@@ -1,6 +1,7 @@
 import { own, type Building, type Character, type Pos, type ResourceNode, type WorldState } from '@metaville/shared';
 import { clampNeed } from './effects';
-import { distance, inField, isWalkable, tile } from './path';
+import { isPlanted } from './garden';
+import { distance, isWalkable, tile } from './path';
 
 const TRADES: Record<string, string> = { miller: 'milling', baker: 'baking', cook: 'cooking', carpenter: 'carpentry', healer: 'healing' };
 /** How much practice makes up for not having the trade: about fifty pieces of work. */
@@ -85,6 +86,6 @@ export function toWatch(s: WorldState, ch: Character, within: number): { master:
   const begun = crafts.filter(k => had(k) > 0).sort((a, b) => had(b) - had(a))[0], all = Object.values(s.characters), far = (m: Character): number => distance(ch.pos, tile(m.pos));
   const master = all.filter(m => { const k = lesson(s, ch, m); return k !== null && (!begun || k === begun); }).filter(m => far(m) <= within && all.filter(c => c !== ch && c !== m && idle(c) && distance(c.pos, tile(m.pos)) <= NEAR).length < WATCHERS).sort((a, b) => far(a) - far(b))[0];
   if (!master) return null;
-  const free: Pos[] = []; for (let y = -NEAR; y <= NEAR; y++) for (let x = -NEAR; x <= NEAR; x++) { const p = { x: master.pos.x + x, y: master.pos.y + y }; if (Math.abs(x) + Math.abs(y) <= NEAR && isWalkable(s, p) && !inField(s, p) && !all.some(c => c !== ch && c.pos.x === p.x && c.pos.y === p.y)) free.push(p); }
+  const free: Pos[] = []; for (let y = -NEAR; y <= NEAR; y++) for (let x = -NEAR; x <= NEAR; x++) { const p = { x: master.pos.x + x, y: master.pos.y + y }; if (Math.abs(x) + Math.abs(y) <= NEAR && isWalkable(s, p) && !isPlanted(s, p) && !all.some(c => c !== ch && c.pos.x === p.x && c.pos.y === p.y)) free.push(p); }
   const at = free.sort((a, b) => distance(ch.pos, tile(a)) - distance(ch.pos, tile(b)))[0]; return at ? { master, at } : null;
 }

@@ -184,6 +184,8 @@ export type WorldState = {
   trueCounts?: true;
   /** Logs are bought as food is: for tonight, and more for later nights for a third of what they have at most. */
   logByLog?: true;
+  /** Nobody stands about in a garden bed, as nobody does in a field. */
+  offBeds?: true;
   /** One meal is bought for now, and more for later for a third of what they have at most. */
   forLater?: true;
   /** What a game of skittles comes to is settled before anybody's turn in its last tick, and nobody plays from a bed or a field. */

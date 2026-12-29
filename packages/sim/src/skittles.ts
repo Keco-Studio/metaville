@@ -1,6 +1,6 @@
 import { hourOf, type Action, type ActionError, type Character, type Pos, type WorldState } from '@metaville/shared';
 import { relate } from './effects';
-import { gardenOf, gardenRect } from './garden';
+import { inBed } from './garden';
 import { countItem, destroyItem } from './inventory';
 import { avoidKey, holderOf } from './kinds';
 import { distance, inField, isWalkable, tile } from './path';
@@ -24,7 +24,6 @@ const inTheWay = (at: Pos, c: Character): boolean => c.pos.y === at.y && c.pos.x
 /** Whether somebody has stopped there. Whoever only crosses it does no harm. */
 const stopped = (s: WorldState, at: Pos): Character[] => Object.values(s.characters).filter(c => (s.lanes ? !c.lodged : c.status === 'awake') && c.current?.phase !== 'walking' && inTheWay(at, c));
 /** Whether a garden bed lies there. */
-const inBed = (s: WorldState, p: Pos): boolean => { for (const id in s.buildings) { const b = s.buildings[id]!; if (b.garden && distance(p, gardenRect(b.garden)) === 0 && gardenOf(s, b)) return true; } return false; };
 const clear = (s: WorldState, at: Pos): boolean => {
   const taken = new Set(Object.values(s.nodes).map(n => n.pos.y * s.width + n.pos.x));
   for (let i = 0; i <= LANE; i++) { const p = { x: at.x + i, y: at.y }, k = p.y * s.width + p.x; if (!isWalkable(s, p) || !['grass', 'tall_grass'].includes(s.terrain[k]!) || inField(s, p) || taken.has(k) || (s.lanes && inBed(s, p))) return false; }

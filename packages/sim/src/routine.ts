@@ -4,7 +4,7 @@ import { beastBy, fierceness, nearHouses } from './beasts';
 import { mayUse, num } from './expr';
 import { countItem } from './inventory';
 import { holderOf, usable, avoidKey, dryHomes } from './kinds';
-import { distance, footprint, inField, isWalkable, tile, type Rect } from './path';
+import { distance, footprint, isWalkable, tile, type Rect } from './path';
 import { recentPrice, sameWork } from './market';
 import { choosing, officeWith, townSite } from './offices';
 import { canPay, nextRoad, nextTile, paveRefusal, stonesWanted, tilePay } from './roads';
@@ -24,7 +24,7 @@ import { isOpen, isTrading, keeperOf, shopFor, shopOf, unkept } from './shops';
 import { PLENTY, lacking, materials, nextPiece, wantsPiece } from './furnish';
 import { coinsAfter, gainAt, gainFrom } from './foresee';
 import { FUEL, lacksFuel } from './hearth';
-import { gardenRefusal } from './garden';
+import { gardenRefusal, isPlanted } from './garden';
 import { HANDY, mendsWith, needsRemedy, toWatch } from './trades';
 import { BROKE, FEW, A_PILE, ENOUGH_STOCK, FIRST_PRICE, JOBS, OWN_FOOD, SLOW, SPARE_TO_SELL, askingPrice, enough, reserve, type Job } from './stock';
 export { A_PILE, FIRST_PRICE, JOBS, SLOW, askingPrice } from './stock';
@@ -852,7 +852,7 @@ function visit(s: WorldState, ch: Character): Action[] | null {
   const people = Object.values(s.characters), near = people.filter(c => c.id !== ch.id && c.status === 'awake' && !c.lodged && !isTune(c.current?.action) && !isGame(c.current?.action) && distance(ch.pos, tile(c.pos)) <= NEIGHBOURLY);
   if (near.length === 0) return null;
   // Rather somebody they like, if one is about.
-  const dear = s.lingers ? near.filter(c => likes(ch, c.id)) : [], { x, y } = pick(s.rng, dear.length > 0 ? dear : near).pos, beside = [{ x: x - 1, y }, { x: x + 1, y }, { x, y: y + 1 }].filter(p => isWalkable(s, p) && !inField(s, p) && !atInn(s, p) && !isTucked(s, p) && !people.some(c => c.pos.x === p.x && c.pos.y === p.y));
+  const dear = s.lingers ? near.filter(c => likes(ch, c.id)) : [], { x, y } = pick(s.rng, dear.length > 0 ? dear : near).pos, beside = [{ x: x - 1, y }, { x: x + 1, y }, { x, y: y + 1 }].filter(p => isWalkable(s, p) && !isPlanted(s, p) && !atInn(s, p) && !isTucked(s, p) && !people.some(c => c.pos.x === p.x && c.pos.y === p.y));
   return beside.length > 0 ? [{ type: 'move', to: pick(s.rng, beside) }, pause(s)] : null;
 }
 /** Behind a building nobody can be seen or met, and against the side of one they would stand under its eaves. */
@@ -882,7 +882,7 @@ function mind(s: WorldState, ch: Character): Action[] | null {
 }
 /** Nothing to do, and nowhere they would rather be: they stay where they are a while longer. */
 function linger(s: WorldState, ch: Character): Action[] | null {
-  if (!s.lingers || int(s.rng, 1, 6) === 1 || inField(s, ch.pos) || atInn(s, ch.pos) || isTucked(s, ch.pos) || crowded(s, ch)) return null;
+  if (!s.lingers || int(s.rng, 1, 6) === 1 || isPlanted(s, ch.pos) || atInn(s, ch.pos) || isTucked(s, ch.pos) || crowded(s, ch)) return null;
   return [{ type: 'wait', ticks: int(s.rng, 150, 350) }];
 }
 /** Whether they like them. */
@@ -897,7 +897,7 @@ function shore(s: WorldState, ch: Character): Action[] | null {
     for (let n = 0; n < SHORE; n++) {
       const q = { x: p.x + dx, y: p.y + dy };
       if (isWalkable(s, q)) { p = q; continue; }
-      if (n > 0 && s.terrain[q.y * s.width + q.x] === 'water' && nearHouses(s, p) && !inField(s, p) && !atInn(s, p) && !isTucked(s, p)) banks.push(p);
+      if (n > 0 && s.terrain[q.y * s.width + q.x] === 'water' && nearHouses(s, p) && !isPlanted(s, p) && !atInn(s, p) && !isTucked(s, p)) banks.push(p);
       break;
     }
   }
@@ -909,7 +909,7 @@ function stroll(s: WorldState, ch: Character): Action[] {
   const all: Building[] = Object.values(s.buildings), known = s.lingers ? all.filter(b => b.id === ch.homeId || !['house', 'hut'].includes(b.kind) || Object.values(s.characters).some(o => o.homeId === b.id && likes(ch, o.id))) : [], buildings = known.length > 0 ? known : all;
   if (buildings.length === 0) return [wait];
   const r = footprint(s.rules, pick(s.rng, buildings)), free: Pos[] = [];
-  for (let y = r.y - 2; y < r.y + r.h + 2; y++) for (let x = r.x - 2; x < r.x + r.w + 2; x++) if (isWalkable(s, { x, y }) && !inField(s, { x, y })) free.push({ x, y });
+  for (let y = r.y - 2; y < r.y + r.h + 2; y++) for (let x = r.x - 2; x < r.x + r.w + 2; x++) if (isWalkable(s, { x, y }) && !isPlanted(s, { x, y })) free.push({ x, y });
   // Looked at one by one, since most will do.
   while (free.length > 0) { const to = pick(s.rng, free); if (!atInn(s, to) && !isTucked(s, to)) return [{ type: 'move', to }, wait]; free.splice(free.indexOf(to), 1); }
   return [wait];
