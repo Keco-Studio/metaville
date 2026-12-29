@@ -13,9 +13,10 @@ const facingTo = (view: View, flip = false): Angle => ({ view, flip });
 /** Every way to stand about, with faces more often than backs. */
 const RESTING = [facingTo('front'), facingTo('front', true), facingTo('down'), facingTo('side'), facingTo('front'), facingTo('back'), facingTo('front', true), facingTo('side', true), facingTo('down'), facingTo('back', true), facingTo('side'), facingTo('up')];
 /** Which picture to show. Walkers face where they go, workers roughly toward the job, and others any way. `pick` runs from 0 to 1. */
-export function turned(facing: CharacterView['facing'], doing: 'walk' | 'work' | 'rest', pick: number): Angle {
+export function turned(facing: CharacterView['facing'], doing: 'walk' | 'work' | 'rest' | 'serve', pick: number): Angle {
   const one = (from: Angle[]): Angle => from[fl(pick * from.length) % from.length];
   if (doing === 'rest') return one(RESTING);
+  if (doing === 'serve') return one([facingTo('front'), facingTo('down'), facingTo('front', true)]);
   if (facing === 'left' || facing === 'right') { const left = facing === 'left'; return doing === 'walk' ? facingTo('side', left) : one([facingTo('side', left), facingTo('front', left), facingTo('back', left)]); }
   const near = facing === 'down' ? 'front' : 'back';
   return doing === 'walk' ? facingTo(facing) : one([facingTo(facing), facingTo(near), facingTo(near, true)]);

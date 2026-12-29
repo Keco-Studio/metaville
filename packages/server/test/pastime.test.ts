@@ -99,3 +99,16 @@ test('of two steps with flowers the plan names the second as what it will be the
   const { s, c, rest } = idle(); s.posies = true; s.season = 'spring'; const h = s.buildings[c.homeId!]!; h.kind = 'house'; h.ownerId = c.id; delete h.flowers; rest(c, { x: 5, y: 5 }); const a = { type: 'build' as const, flowersId: h.id }, plan = (): string[] => detailOf(s, c, { eventsAbout: () => [], days: () => [] } as never).plan;
   c.plan = [{ type: 'move', to: { x: 9, y: 9 } }, a, a]; expect(plan().slice(-2)).toEqual(['dig up wild flowers', 'plant flowers by their home']); c.current!.action = a; c.plan = [a]; expect(plan()).toEqual(['plant flowers by their home']); c.posy = true; c.plan = []; expect(plan()).toEqual([]);
 });
+test('whoever stands beside somebody who gathers, builds or sells keeps them company, and the caption says at what', () => {
+  const { s, c, other, rest } = idle(); s.findFriends = true; s.terrain = s.terrain.map(() => 'grass'); s.nodes = {}; const market = Object.values(s.buildings).find(b => b.kind === 'market')!; s.buildings = { [market.id]: market };
+  rest(c, { x: 5, y: 5 }); rest(other, { x: 6, y: 5 }); const at = (action: object): void => { other.current!.action = action as never; }; c.relationships[other.id] = 10;
+  at({ type: 'gather', targetId: 'n1' }); expect(seen(s, c)).toEqual([`keeping ${other.name} company at work`, 'right']); at({ type: 'wait', ticks: 90, shopId: market.id }); expect(seen(s, c)[0]).toBe(`keeping ${other.name} company at the market stall`);
+  market.kind = 'bakery'; expect(seen(s, c)[0]).toBe(`keeping ${other.name} company at the shop`);
+  // Not one they hardly know, who only walks by, who works indoors, or in a town that does not know it.
+  c.relationships[other.id] = 0; expect(seen(s, c)[0]).toBe('resting in the grass'); c.relationships[other.id] = 10; other.current!.phase = 'walking'; expect(seen(s, c)[0]).toBe('resting in the grass'); other.current!.phase = 'doing'; at({ type: 'craft', recipe: 'bread', targetId: market.id }); expect(seen(s, c)[0]).toBe('resting in the grass');
+  at({ type: 'gather', targetId: 'n1' }); delete s.findFriends; expect(seen(s, c)[0]).toBe('resting in the grass');
+});
+test('whoever keeps a shop or the stall is turned to those who come, whichever way they walked up', () => {
+  const { s, c, rest } = idle(), market = Object.values(s.buildings).find(b => b.kind === 'market')!; rest(c, { x: market.pos.x - 1, y: market.pos.y + 1 }); c.facing = 'up'; c.current!.action = { type: 'wait', ticks: 90, shopId: market.id };
+  expect(characterView(s, c)).toMatchObject({ facing: 'down', serves: true }); c.driver = 'human'; expect(characterView(s, c).facing).toBe('up'); expect(characterView(s, c)).not.toHaveProperty('serves');
+});

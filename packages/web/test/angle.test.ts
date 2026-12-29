@@ -50,3 +50,6 @@ test('workers vary their angle without turning away from the job', () => {
   }
   expect(new Set(picks.map(p => turned('right', 'work', p).view)).size).toBe(3);
 });
+test('whoever serves in a shop shows their face at every turn, though not always the same way', () => {
+  const all = Array.from({ length: 30 }, (_, i) => turned('up', 'serve', i / 30)); expect(all.every(a => a.view === 'front' || a.view === 'down')).toBe(true); expect(new Set(all.map(a => a.view + a.flip)).size).toBe(3);
+});

@@ -1,4 +1,4 @@
-import { bowling, mates, beastBy, distance, fieldRect, footprint, inBed, isWet, nearHouses, playing, shelterOf, sightAt, tile, watched } from '@metaville/sim';
+import { bowling, mates, beastBy, distance, fieldRect, footprint, inBed, isWet, nearHouses, playing, shelterOf, sightAt, tile, watched, outAtWork, workmate } from '@metaville/sim';
 import { own, type Building, type Character, type Pos, type ResourceNode, type WorldState } from '@metaville/shared';
 
 const NEAR = 2, /** From here on a field is cut. */ RIPE = 4;
@@ -62,6 +62,7 @@ export function pastime(s: WorldState, c: Character): { doing: string; facing: C
     const o = s.characters[id]!, d = distance(c.pos, tile(o.pos));
     if (d > 0 && d < near && resting(o) && !shelterOf(s, o)) { friend = o; near = d; }
   }
+  const mate = friend ? undefined : workmate(s, c); if (mate) { const at = outAtWork(s, mate); return { doing: `keeping ${mate.name} company at ${at === 'stall' ? 'the market stall' : at === 'shop' ? 'the shop' : 'work'}`, facing: turn(c.pos, mate.pos), gazes: true }; }
   if (friend) return { doing: `keeping ${friend.name} company`, facing: turn(c.pos, friend.pos) };
   for (const id in s.creatures) {
     const a = s.creatures[id]!, d = distance(c.pos, tile(a.pos));

@@ -214,6 +214,8 @@ export type WorldState = {
   snowmen?: true;
   /** What something costs is all that it takes: at the sale, on the way there, and for each step until it is done. */
   fullCost?: true;
+  /** Whoever calls on a friend goes to where the friend is, and nobody waits at an empty house. */
+  findFriends?: true;
   /** Where wild flowers were dug up lately. */
   picked?: { x: number; y: number; tick: number }[];
   /** One meal is bought for now, and more for later for a third of what they have at most. */

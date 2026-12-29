@@ -28,6 +28,7 @@ import { coinsAfter, gainAt, gainFrom, whileDeciding } from './foresee';
 import { FUEL, lacksFuel } from './hearth';
 import { gardenRefusal, isPlanted } from './garden';
 import { flowerRefusal, flowerWork, flowersWanted, meadowNear } from './flowers';
+import { atEmptyDoor, besideThem, findFriend, likes, stepAside } from './company';
 import { restless, sightAt, views } from './sights';
 import { SNOWMAN, snowmanNear, snowmanRefusal } from './snowman';
 import { HANDY, mendsWith, needsRemedy, toWatch } from './trades';
@@ -989,7 +990,9 @@ function visit(s: WorldState, ch: Character): Action[] | null {
   const people = Object.values(s.characters), near = people.filter(c => c.id !== ch.id && c.status === 'awake' && !c.lodged && !isTune(c.current?.action) && !isGame(c.current?.action) && distance(ch.pos, tile(c.pos)) <= NEIGHBOURLY);
   if (near.length === 0) return null;
   // Rather somebody they like, if one is about.
-  const dear = s.lingers ? near.filter(c => likes(ch, c.id)) : [], { x, y } = pick(s.rng, dear.length > 0 ? dear : near).pos, beside = [{ x: x - 1, y }, { x: x + 1, y }, { x, y: y + 1 }].filter(p => isWalkable(s, p) && !isPlanted(s, p) && !atInn(s, p) && !isTucked(s, p) && !people.some(c => c.pos.x === p.x && c.pos.y === p.y));
+  const dear = s.lingers ? near.filter(c => likes(ch, c.id)) : [], who = pick(s.rng, dear.length > 0 ? dear : near), { x, y } = who.pos;
+  if (s.findFriends) { const to = besideThem(s, ch, who); return to ? [{ type: 'move', to }, pause(s)] : null; }
+  const beside = [{ x: x - 1, y }, { x: x + 1, y }, { x, y: y + 1 }].filter(p => isWalkable(s, p) && !isPlanted(s, p) && !atInn(s, p) && !isTucked(s, p) && !people.some(c => c.pos.x === p.x && c.pos.y === p.y));
   return beside.length > 0 ? [{ type: 'move', to: pick(s.rng, beside) }, pause(s)] : null;
 }
 /** How seldom somebody at rest gets up only to be somewhere else. */
@@ -1015,12 +1018,11 @@ function outing(s: WorldState, ch: Character): Action[] | null {
 /** Nothing to do, and nowhere they would rather be: they stay where they are a while longer. */
 function linger(s: WorldState, ch: Character): Action[] | null {
   // Nobody stays all morning before the door of somebody else.
-  if (s.outings && sightAt(s, ch)) return null;
+  const to = stepAside(s, ch); if (to) return [{ type: 'move', to }, { type: 'wait', ticks: int(s.rng, 150, 350) }]; if (to === null) return null;
+  if ((s.outings && sightAt(s, ch)) || atEmptyDoor(s, ch)) return null;
   if (!s.lingers || int(s.rng, 1, 6) === 1 || isPlanted(s, ch.pos) || atInn(s, ch.pos) || isTucked(s, ch.pos) || crowded(s, ch)) return null;
   return [{ type: 'wait', ticks: int(s.rng, 150, 350) }];
 }
-/** Whether they like them. */
-const likes = (ch: Character, id: Id | null): boolean => id !== null && (own(ch.relationships, id) ?? 0) >= 8;
 const SHORE = 20;
 /** Now and then, straight over to the water, where there is some close to the houses. */
 function shore(s: WorldState, ch: Character): Action[] | null {
@@ -1040,9 +1042,12 @@ function shore(s: WorldState, ch: Character): Action[] | null {
 function stroll(s: WorldState, ch: Character): Action[] {
   const wait = pause(s);
   // Home, a place for everybody, or where somebody they like lives. Nobody hangs about at the door of a stranger.
-  const all: Building[] = Object.values(s.buildings), known = s.lingers ? all.filter(b => b.id === ch.homeId || !['house', 'hut'].includes(b.kind) || Object.values(s.characters).some(o => o.homeId === b.id && likes(ch, o.id))) : [], buildings = known.length > 0 ? known : all;
+  const all: Building[] = Object.values(s.buildings), known = s.lingers ? all.filter(b => b.id === ch.homeId || !['house', 'hut'].includes(b.kind) || Object.values(s.characters).some(o => o.homeId === b.id && likes(ch, o.id))) : [];
+  // A friend who is out is looked for where they are. One who cannot be found is not called on.
+  const theirs = (b: Building): boolean => !!s.findFriends && b.id !== ch.homeId && ['house', 'hut'].includes(b.kind) && !b.site, buildings = known.length > 0 ? known.filter(b => !theirs(b) || findFriend(s, ch, b) !== null) : all.filter(b => !theirs(b));
   if (buildings.length === 0) return [wait];
-  const r = footprint(s.rules, pick(s.rng, buildings)), free: Pos[] = [];
+  const goal = pick(s.rng, buildings), friend = theirs(goal) ? findFriend(s, ch, goal) : null; if (friend !== null && friend !== 'home') return [{ type: 'move', to: friend }, wait];
+  const r = footprint(s.rules, goal), free: Pos[] = [];
   for (let y = r.y - 2; y < r.y + r.h + 2; y++) for (let x = r.x - 2; x < r.x + r.w + 2; x++) if (isWalkable(s, { x, y }) && !isPlanted(s, { x, y })) free.push({ x, y });
   // Looked at one by one, since most will do.
   while (free.length > 0) { const to = pick(s.rng, free); if (!atInn(s, to) && !isTucked(s, to)) return [{ type: 'move', to }, wait]; free.splice(free.indexOf(to), 1); }

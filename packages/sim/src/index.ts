@@ -44,6 +44,7 @@ export { holdStill, isOpen, keeperOf, keeps, shareOf, shopFor, shopFronts, shopO
 export { HANDY } from './trades';
 export { CLUMPS, flowerWork } from './flowers';
 export { sightAt } from './sights';
+export { outAtWork, workmate } from './company';
 export { snowmanAt } from './snowman';
 export { inBed, gardenOf, gardenRect, gardenRefusal, gardenWork } from './garden';
 export { fluteRefusal, isTune, playing } from './music';

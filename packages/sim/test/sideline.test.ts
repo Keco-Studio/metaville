@@ -25,6 +25,8 @@ test('nobody does it for a price that hardly pays for the herbs, nor with enough
 test('they fetch the herbs themselves, and no coin or thing comes from nowhere', () => {
   const { s, id } = town(20); const plan = routinePlan(s, id)[0]!; expect(plan.type).toBe('gather'); expect(s.nodes[(plan as { targetId: string }).targetId]!.kind).toBe('herb_patch');
   const work: string[] = [];
+  // A beast that wounds them would have them take the first one themselves.
+  s.creatures = {};
   // Whoever makes it for a living has none on sale: they would wait until that one is gone.
   for (const c of Object.values(s.characters)) if (c.job === 'healer') c.driver = 'human';
   for (let i = 0; i < 24000 && !work.includes('offer_posted'); i++) {

@@ -17,8 +17,8 @@ test('whoever has nothing to do stays for a while where they are, rather than hu
 });
 test('they go where they have something to do with: home, a place for everybody, or the home of somebody they like', () => {
   const near = (t: ReturnType<typeof idle>, id: string): number => { const r = footprint(t.s.rules, t.s.buildings[id]!); let n = 0; for (let i = 0; i < 1500; i++) { t.s.rng = { s: i * 7919 + 1 }; const a = routinePlan(t.s, t.c.id)[0]; if (a?.type === 'move' && a.to.x >= r.x - 2 && a.to.x < r.x + r.w + 2 && a.to.y >= r.y - 2 && a.to.y < r.y + r.h + 2) n++; } return n; };
-  const t = idle(); t.c.relationships[t.friend.id] = 12; for (const id of ['h1', 'm1', 'h2']) expect(near(t, id), id).toBeGreaterThan(20); expect(near(t, 'h3')).toBe(0);
-  const old = idle(); delete old.s.lingers; expect(near(old, 'h3')).toBeGreaterThan(20);
+  const t = idle(); t.c.relationships[t.friend.id] = 12; t.friend.pos = { x: 41, y: 55 }; for (const id of ['h1', 'm1', 'h2']) expect(near(t, id), id).toBeGreaterThan(20); expect(near(t, 'h3')).toBe(0);
+  const old = idle(); delete old.s.lingers; delete old.s.findFriends; expect(near(old, 'h3')).toBeGreaterThan(20);
 });
 test('of those who are about, they go over to somebody they like first', () => {
   const t = idle(); t.friend.pos = { x: 44, y: 46 }; t.stranger.pos = { x: 50, y: 50 }; t.c.relationships[t.friend.id] = 12; const to: string[] = [];
