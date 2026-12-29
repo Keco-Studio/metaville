@@ -141,3 +141,22 @@ test('stone broken out of a vein counts for an order of stone and not for one of
   for (const item of ['stone', 'ore'] as const) for (const queued of [true, false]) { expect(goes(item, null, queued)).toBe(true); expect(goes(item, item, queued), `${item} ${queued}`).toBe(false); expect(goes(item, item === 'ore' ? 'stone' : 'ore', queued), `other than ${item} ${queued}`).toBe(true); }
   expect(goes('ore', 'stone', true, false)).toBe(false);
 });
+/** An order at the market, a vein beside it with no rocks about, and a hunter with time on their hands. */
+function vein(item: 'stone' | 'ore', qty: number, flag = true) {
+  const t = board(item, qty, 5), o = t.of('farmer'); for (const n of Object.values(t.s.nodes)) if (n.kind === 'rock' || n.kind === 'ore_vein') n.amount = 0; t.s.nodes.v9 = { id: 'v9', kind: 'ore_vein', pos: { x: 46, y: 47 }, amount: 20, ownerId: null }; if (!flag) delete t.s.soundPlans; t.c.job = 'hunter';
+  const dig: Action = { type: 'gather', targetId: 'v9', ...(item === 'stone' ? { stone: true as const } : {}) }, digs = (): number => routinePlan(t.s, t.c.id).filter(a => a.type === 'gather' && a.targetId === 'v9').length; return { ...t, o, dig, digs };
+}
+test('an order draws no more work than it asks for, and what somebody has already got for it counts', () => {
+  for (const item of ['stone', 'ore'] as const) {
+    expect(vein(item, 2).digs()).toBe(2); expect(vein(item, 1).digs()).toBe(1); expect(vein(item, 9).digs()).toBe(4); expect(vein(item, 2, false).digs()).toBe(4);
+    // One is in the bag and the second is being broken out.
+    const at = (flag: boolean): number => { const t = vein(item, 2, flag); t.o.driver = 'routine'; t.give(t.o, item, 1); t.give(t.o, 'tool', 1); t.o.current = { action: t.dig, path: [], phase: 'doing', ticksLeft: 900, repaths: 0 }; return t.digs(); }; expect(at(true), item).toBe(0); expect(at(false), item).toBe(4);
+    // Both are in the bag, and nothing is said yet about bringing them.
+    const both = vein(item, 2); both.o.driver = 'routine'; both.give(both.o, item, 2); both.give(both.o, 'tool', 1); expect(both.digs(), item).toBe(0);
+  }
+});
+test('whoever is out on an errand stops when nobody wants it any more', () => {
+  const run = (flag: boolean): number => { const t = vein('stone', 4, flag); t.c.driver = 'routine'; let got = 0; const go = (n: number): void => { for (let i = 0; i < n; i++) { t.c.needs = { fed: 100, energy: 100, health: 100 }; got += applyTick(t.s, []).filter(e => e.type === 'item_gathered' && e.actorId === t.c.id).length; } }; while (got < 1) go(1);
+    const o = Object.values(t.s.offers).find(x => x.side === 'buy')!; t.rich.coins += o.coins; delete t.s.offers[o.id]; expect(t.c.plan.length).toBeGreaterThan(0); go(3000); return got; };
+  expect(run(true)).toBeLessThanOrEqual(2); expect(run(false)).toBeGreaterThan(2);
+});

@@ -59,7 +59,7 @@ const bagOf = (ch: Character): Record<string, number> => { const bag: Record<str
 const stacks = (bag: Record<string, number>): Character['items'] => Object.entries(bag).filter(([, qty]) => qty > 0).map(([item, qty]) => ({ item, qty, bornDay: 0, wear: 0 }));
 
 /** How things could stand for the laws to let them do this, or null if nothing that was thought of will do. */
-function search(s: WorldState, ch: Character, a: Action, now = false): Way | null {
+function search(s: WorldState, ch: Character, a: Action, now = false, fits: (coins: number) => boolean = () => true): Way | null {
   const rule = s.rules.actions[a.type]; if (!rule.enabled || rule.requires === false) return null;
   const base = a.type === 'craft' ? makingTicks(s, ch, a.recipe) : a.type === 'build' ? ('siteId' in a ? (a.inviteId ? INVITE_TICKS : STEP_TICKS) : MARK_TICKS) : 1;
   const args: Record<string, string | number> = { base_ticks: base }; for (const [k, v] of Object.entries(a)) if (typeof v === 'string' || typeof v === 'number') args[k] = v;
@@ -69,7 +69,7 @@ function search(s: WorldState, ch: Character, a: Action, now = false): Way | nul
   const vary = (id: Id): Character => { let c = people.get(id); if (!c) { const was = s.characters[id]!; c = { ...was, needs: { ...was.needs } }; people.set(id, c); bags.set(id, bagOf(was)); v.characters[id] = c; } return c; };
   const me = vary(ch.id), bag = bags.get(ch.id)!; me.coins = ch.coins; for (const [i, n] of Object.entries(takes)) bag[i] = Math.max(n, own(bag, i) ?? 0); me.items = stacks(bag);
   const c: RuleContext = { state: v, events: [], actorId: ch.id, targetId: 'targetId' in a ? a.targetId ?? undefined : undefined, args, work: { left: RULE_WORK }, depth: 0 };
-  const may = (): boolean => allowed(c, rule.requires) && me.coins >= price(c, a), purse = (id: Id | 'treasury'): number => (id === 'treasury' ? v.treasury : v.characters[id]!.coins);
+  const may = (): boolean => fits(me.coins) && allowed(c, rule.requires) && me.coins >= price(c, a), purse = (id: Id | 'treasury'): number => (id === 'treasury' ? v.treasury : v.characters[id]!.coins);
   if (may()) return { coins: new Map(), people }; if (now) return null;
   const { about, marks } = asked(c, rule.requires, rule.coins), purses = [...new Set<Id | 'treasury'>([ch.id, ...about.filter(x => x.sort === 'coins').map(x => x.id)])];
   const way = (): Way => ({ coins: new Map(purses.map(id => [id, purse(id)])), people });
@@ -99,9 +99,9 @@ function search(s: WorldState, ch: Character, a: Action, now = false): Way | nul
 }
 /**
  * Whether the laws would ever let them do this: as things are, or as they might yet be, with every coin in one purse only
- * and always with what the thing itself takes. What is refused in every case is forbidden, by a switch, a condition or a price.
+ * and always with what the thing itself takes. `fits` says with how many coins in their purse it would come up at all. What is refused in every case is forbidden, by a switch, a condition or a price.
  */
-export const everMay = (s: WorldState, ch: Character, a: Action): boolean => search(s, ch, a) !== null;
+export const everMay = (s: WorldState, ch: Character, a: Action, fits?: (coins: number) => boolean): boolean => search(s, ch, a, false, fits) !== null;
 /** The action has no requirements or fee to check against the person or quantity. */
 export const unrestricted = (s: WorldState, action: ActionName): boolean => {
   const r = s.rules.actions[action];
@@ -110,8 +110,8 @@ export const unrestricted = (s: WorldState, action: ActionName): boolean => {
 /** Whether the laws let them do this as things are, given what the thing itself takes. */
 export const mayNow = (s: WorldState, ch: Character, a: Action): boolean => unrestricted(s, a.type) || search(s, ch, a, true) !== null;
 /** The town as it could be, with nothing in it that does not add up, for them to be let do this. Null if they never would be. */
-export function wayTo(s: WorldState, ch: Character, a: Action): WorldState | null {
-  const way = search(s, ch, a); if (!way) return null;
+export function wayTo(s: WorldState, ch: Character, a: Action, fits?: (coins: number) => boolean): WorldState | null {
+  const way = search(s, ch, a, false, fits); if (!way) return null;
   const v: WorldState = { ...s, characters: { ...s.characters }, ledger: { ...s.ledger, items: { ...s.ledger.items } } }; let owed = 0;
   for (const [id, c] of way.people) {
     v.characters[id] = { ...c, coins: s.characters[id]!.coins }; const was = bagOf(s.characters[id]!), is = bagOf(c);

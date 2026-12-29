@@ -1,6 +1,6 @@
 import type { MemoryStore } from '@metaville/minds';
 import { atEase, called, pastime, whereto } from './pastime';
-import { atHearth, cooksAt, forAll, isLit, workThere, countItem, distance, footprint, holderOf, inSickbed, jobSite, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS, gardenOf, gardenWork, isGame, isTune, mates, yields } from '@metaville/sim';
+import { HANDY, atHearth, cooksAt, forAll, isLit, workThere, countItem, distance, footprint, holderOf, inSickbed, jobSite, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS, gardenOf, gardenWork, isGame, isTune, mates, yields } from '@metaville/sim';
 import { AREA_NAMES, own, type Action, type Building, type Character, type CharacterView, type Detail, type Place, type ResourceNode, type WorldState } from '@metaville/shared';
 
 /** How near two people are when they talk. */
@@ -16,7 +16,7 @@ function felling(c: Character, tree: ResourceNode): Pick<CharacterView, 'felling
   return { felling: { tree: tree.id, ...(rock ? { rock: true as const } : {}), ...(c.pos.x === x ? {} : { side: c.pos.x < x ? 'left' as const : 'right' as const }) } };
 }
 /** Without the tool that others have for this it takes longer, and there is none to be seen in their hands. */
-const bareHanded = (s: WorldState, c: Character, n: ResourceNode): boolean => { const tool = own(s.rules.nodes, n.kind)?.tool; return !!tool && countItem(s, holderOf(c), tool) === 0; };
+const bareHanded = (s: WorldState, c: Character, n: ResourceNode): boolean => countItem(s, holderOf(c), own(s.rules.nodes, n.kind)?.tool ?? HANDY) === 0;
 export function characterView(s: WorldState, c: Character): CharacterView {
   const home = inSickbed(s, c) ? sickbed(s) : c.status === 'asleep' && !c.lodged ? own(s.buildings, c.homeId) : undefined, a = c.status === 'awake' && c.current?.phase === 'doing' ? c.current.action : undefined;
   const site = a?.type === 'work_for' ? jobSite(s, c, a.employerId) : null, shop = site && 'building' in site ? site : undefined;

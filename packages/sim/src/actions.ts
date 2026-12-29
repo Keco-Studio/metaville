@@ -294,7 +294,7 @@ function context(s: WorldState, events: WorldEvent[], ch: Character, a: Action):
 }
 export const feeFor = (s: WorldState, id: string, a: Action): number => { const ch = s.characters[id]!; return price(context(s, [], ch, a), a); };
 /** What a sum comes to for somebody with this much in the purse. A price may depend on that. */
-function withPurse<T>(ch: Character, coins: number, fn: () => T): T { const own = ch.coins; ch.coins = coins; try { return fn(); } finally { ch.coins = own; } }
+export function withPurse<T>(ch: Character, coins: number, fn: () => T): T { const own = ch.coins; ch.coins = coins; try { return fn(); } finally { ch.coins = own; } }
 /** The coins left over from bringing this much of what somebody ordered, after the tax, the fee and the way there. */
 export function earns(s: WorldState, ch: Character, o: Offer, qty: number): number {
   const a: Action = { type: 'take_offer', offerId: o.id, qty }, total = qty * o.unitPrice;
@@ -438,6 +438,8 @@ export function fail(s: WorldState, events: WorldEvent[], ch: Character, error: 
   ch.plan = a ? ch.plan.filter(x => avoidKey(x) !== avoidKey(a)) : [];
   // Words planned for right after a deed are about it: "I took your four loaves" would now be a lie.
   if (a && a.type !== 'talk') while (ch.plan[0]?.type === 'talk') ch.plan.shift();
+  // What was not to be had cannot be eaten either.
+  if (s.soundPlans && a?.type === 'take_offer' && ch.plan[0]?.type === 'eat') ch.plan.shift();
   // A rest after a failed search, so nobody hunts for a way through a wall on every tick.
   ch.current = error === 'unreachable'
     ? { action: { type: 'wait', ticks: UNREACHABLE_REST }, path: [], phase: 'doing', ticksLeft: UNREACHABLE_REST, repaths: 0 }

@@ -84,3 +84,8 @@ test('only those who really play along are said to, a game alone is a game too, 
   expect(characterView(s, a)).toMatchObject({ doing: 'playing skittles', bowls: true }); b.pos = { x: 38, y: 40 }; expect(characterView(s, a).doing).toBe(`playing skittles with ${b.name}`); expect(characterView(s, b).doing).toBe(`playing skittles with ${a.name}`);
   b.pos = { x: 42, y: 40 }; a.current.held = 5; expect(characterView(s, b).doing).not.toContain('playing skittles'); expect(characterView(s, a).doing).toBe('waiting for a clear lane'); expect(characterView(s, a)).toMatchObject({ bowls: true, laneHeld: true });
 });
+test('a rod and a sickle are only seen in the hands of whoever has a tool', () => {
+  const s = createWorld(7, 11, 'wild'), c = Object.values(s.characters)[0]!, me = { kind: 'character' as const, id: c.id };
+  for (const kind of ['fishing_spot', 'field']) { s.nodes.x1 = { id: 'x1', kind, pos: { x: 20, y: 20 }, amount: 5, ownerId: null }; c.pos = { x: 20, y: 21 }; c.current = { action: { type: 'gather', targetId: 'x1' }, path: [], phase: 'doing', ticksLeft: 9, repaths: 0 };
+    destroyItem(s, me, 'tool', countItem(s, me, 'tool')); expect(characterView(s, c).bare, kind).toBe(true); createItem(s, me, 'tool', 1); expect(characterView(s, c).bare, kind).toBeUndefined(); }
+});

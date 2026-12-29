@@ -36,6 +36,8 @@ export type Character = {
   skills: Record<string, number>;
   /** They were only passing the time with what they did last. */
   idle?: true;
+  /** The order for which they are out fetching something. */
+  errand?: Id;
   /** They have a flute, good for this many tunes. */
   flute?: number;
   /** They have a set of skittles, good for this many games. */
@@ -186,6 +188,8 @@ export type WorldState = {
   logByLog?: true;
   /** Nobody stands about in a garden bed, as nobody does in a field. */
   offBeds?: true;
+  /** What is bought in hunger is eaten before more is bought, as many are taken as the law allows, and an order draws no more work than it asks for. */
+  soundPlans?: true;
   /** One meal is bought for now, and more for later for a third of what they have at most. */
   forLater?: true;
   /** What a game of skittles comes to is settled before anybody's turn in its last tick, and nobody plays from a bed or a field. */
