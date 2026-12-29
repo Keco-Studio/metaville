@@ -31,7 +31,7 @@ export const sitsDown = (v: Pick<CharacterView, 'status' | 'driver' | 'doing'>, 
   season !== 'winter' && v.status === 'awake' && v.driver !== 'human' && still > 1500 && (/^resting\b/.test(v.doing) || (sat && v.doing === 'pausing') || (/^(keeping .+ company|listening to .+ play)$/.test(v.doing) && (sat || still > 7000))) && !['rain', 'storm', 'snow'].includes(weather);
 /** What someone is putting in their mouth, if anything. Whoever takes wood back from the market is not eating it. */
 export const eaten = (doing: string): string | null => /^(eating|taking) (?!back )(.+ )?(\S+)$/.exec(doing)?.[3] ?? null;
-export type Tool = 'hands' | 'axe' | 'pick' | 'rod' | 'sickle' | 'hammer' | 'spoon' | 'peel' | 'saw' | 'spear' | 'spade' | 'hoe' | 'trowel' | 'can';
+export type Tool = 'hands' | 'axe' | 'pick' | 'rod' | 'sickle' | 'hammer' | 'spoon' | 'peel' | 'saw' | 'bow' | 'spade' | 'hoe' | 'trowel' | 'can';
 /** What somebody holds who works the ground. Null if they do not. */
 export const busyWith = (doing: string): Tool | null => own(GROUND, doing.split(' ')[0]!) ?? null;
 const GROUND: Record<string, Tool> = { digging: 'spade', planting: 'trowel', watering: 'can', tending: 'hoe', sowing: 'hands' };
@@ -44,16 +44,16 @@ const FREELY: Stroke = { x: [-1, 9], y: [20, 34], a: [-2.2, 0.55] };
 const STROKES: Partial<Record<Tool, Stroke>> = {
   spade: { x: [6, 8], y: [25, 32], a: [0.7, 1.3] }, hoe: { x: [-1, 9], y: [20, 33], a: [-2.2, 0.95] }, trowel: { x: [6, 9], y: [33, 37], a: [0.6, 1.15] }, can: { x: [8, 9], y: [29, 30], a: [0, 0.3] },
   rod: { x: [7, 8], y: [30, 31], a: [-0.75, -0.6] },
-  hammer: { x: [-1, 9], y: [20, 36], a: [-2.2, 0.8] }, spear: { x: [-3, 8], y: [28, 28], a: [0.1, 0.1] },
+  hammer: { x: [-1, 9], y: [20, 36], a: [-2.2, 0.8] }, bow: { x: [9, 9], y: [27, 27], a: [0, 0] },
 };
 /** At a table the hands stay above the top of it. */
 const AT_BENCH: Partial<Record<Tool, Stroke>> = {
   hammer: { x: [-1, 9], y: [18, 26], a: [-2, 0] }, saw: { x: [3, 9], y: [27, 27], a: [0.05, 0.05] }, spoon: { x: [6, 9], y: [23, 24], a: [0.5, 0.35] }, peel: { x: [2, 9], y: [27, 27], a: [0, 0] }, hands: { x: [6, 9], y: [24, 28], a: [0, 0] },
 };
 const strokeOf = (tool: Tool, bench = false): Stroke => (bench ? AT_BENCH[tool] : undefined) ?? STROKES[tool] ?? FREELY;
-const LENGTH: Partial<Record<Tool, number>> = { rod: 24, sickle: 7, hammer: 10, spoon: 12, saw: 3, spear: 20, spade: 13, hoe: 17, trowel: 3, can: 0, hands: 0 };
+const LENGTH: Partial<Record<Tool, number>> = { rod: 24, sickle: 7, hammer: 10, spoon: 12, saw: 3, bow: 0, spade: 13, hoe: 17, trowel: 3, can: 0, hands: 0 };
 /** How far the business end reaches past the handle. */
-const HEAD: Partial<Record<Tool, number>> = { saw: 12, spear: 7, spade: 7, trowel: 5, peel: 6, can: 9 };
+const HEAD: Partial<Record<Tool, number>> = { saw: 12, spade: 7, trowel: 5, peel: 6, can: 9 };
 /** Where the end of the tool is at the bottom of the stroke: how far before their feet, and how high, in pixels of the town. Somebody is stood so that this is where the work is. */
 export function tipOf(tool: Tool, bench = false): { out: number; up: number } {
   const { x, y, a } = strokeOf(tool, bench), long = (LENGTH[tool] ?? 16) + (HEAD[tool] ?? 0), k = (4 / 3) * (2 / 3);
@@ -164,7 +164,7 @@ export function person(o: Outfit, view: View, pose: Pose): Sprite {
   const reach = side ? [cx + mix(...go.x, hit), mix(...go.y, hit) + B] : [cx, mix(22, 35, hit) + B];
   const arm = (n: number, far = false): void => part(s, t => {
     const x0 = side ? cx - 0.5 : cx + n * 6.4, y0 = 28 + B, k = side ? -sw * n * 4.4 : 0;
-    const x1 = working ? reach[0] + (side ? 0 : n * 1.6) : side ? x0 + k + 0.6 : x0 + n * 1.6, y1 = working ? reach[1] : (side ? 36 - Math.abs(k) * 0.25 : 36 + sw * n * 1.2) + B, m = o.rolled ? 0.45 : 0.8;
+    const drawn = side && n > 0 && pose.kind === 'work' && pose.tool === 'bow' && hit < 0.7, x1 = working ? reach[0] + (side ? (drawn ? -10 : 0) : n * 1.6) : side ? x0 + k + 0.6 : x0 + n * 1.6, y1 = working ? reach[1] : (side ? 36 - Math.abs(k) * 0.25 : 36 + sw * n * 1.2) + B, m = o.rolled ? 0.45 : 0.8;
     limb(t, x0, y0, x1, y1, 2.1, 1.9, skin, far ? 0.5 : 0.76); limb(t, x0, y0, mix(x0, x1, m), mix(y0, y1, m), 2.6, 2.4, S, far ? 0.45 : 0.7); limb(t, x1, y1 + 0.6, x1, y1 + 0.7, 1.9, 1.9, skin, far ? 0.5 : 0.82);
     if (o.hurt && n < 0) { limb(t, mix(x0, x1, 0.42), mix(y0, y1, 0.42), mix(x0, x1, 0.8), mix(y0, y1, 0.8), 3, 2.8, P.plaster, 0.98); t.rect(Math.round(mix(x0, x1, 0.6)) - 1, Math.round(mix(y0, y1, 0.6)), 2, 2, P.red[3]!); }
   });
@@ -331,10 +331,16 @@ function quarter(o: Outfit, view: View, pose: Pose): Sprite {
 }
 
 function drawTool(t: Sprite, tool: Tool, x: number, y: number, a: number, side: boolean, /** On the way up. */ up = false): void {
+  if (tool === 'bow') {
+    // Held upright. The string is drawn back to the cheek with an arrow on it, and springs straight when that has flown.
+    const pull = up ? 9 : 1; for (let k = -12; k <= 12; k++) { const X = x + 3 - (k * k) / 26; t.px(X, y + k, P.wood[Math.abs(k) < 3 ? 2 : 4]!); t.px(X + 1, y + k, P.wood[1]!); }
+    for (let k = -11; k <= 11; k++) t.px(x - 3 - pull * (1 - Math.abs(k) / 12), y + k, P.plaster[4]!);
+    if (up) { for (let k = -pull - 2; k < 9; k++) t.px(x + k, y, P.wood[5]!); t.rect(x + 9, y - 1, 2, 3, P.iron[5]!); t.px(x + 11, y, P.iron[5]!); }
+    return;
+  }
   const len = LENGTH[tool] ?? 16, c = Math.cos(a) * (side ? 1 : 0.25), n = Math.sin(a);
-  for (let i = tool === 'spear' ? -12 : -3; i < len; i++) { const X = x + c * i, Y = y + n * i; t.px(X, Y, P.wood[4]); t.px(X, Y + 1, P.wood[2]); }
+  for (let i = -3; i < len; i++) { const X = x + c * i, Y = y + n * i; t.px(X, Y, P.wood[4]); t.px(X, Y + 1, P.wood[2]); }
   const hx = x + c * len, hy = y + n * len;
-  if (tool === 'spear') { for (let k = 0; k < 8; k++) for (let j = -2; j <= 2; j++) if (Math.abs(j) < 2.6 - k * 0.32) t.px(hx + c * k - n * j, hy + n * k + c * j, P.iron[j < 0 ? 5 : 3]); return; }
   // A flat blade with a rounded edge, and earth on it as it comes up.
   if (tool === 'spade' || tool === 'trowel') {
     const long = tool === 'spade' ? 8 : 6, wide = tool === 'spade' ? 3 : 1.5;

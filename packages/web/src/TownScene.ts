@@ -29,7 +29,7 @@ type Things = Extract<ServerMessage, { t: 'things' }>;
 type Image = Phaser.GameObjects.Image;
 /** Something that glides from tile to tile. */
 const LOOKS_WITHIN = 3.5;
-type Mover = { /** A blow given or taken: since when, how far off the other is, and which way it knocks them. */ struck?: { at: number; x: number; y: number; away: number }; /** Which way a creature last looked. */ left?: boolean;  sprite: Image; shade: Image; label?: Phaser.GameObjects.Text; feather?: Image; food?: Image; /** What they saw or hammer, on the ground before them. */ piece?: Image; at: Pos; from: Pos; to: Pos; start: number; ms: number; moved: number; seed: number; view?: CharacterView; species?: string;
+type Mover = { /** A blow given or taken: since when, how far off the other is, and which way it knocks them. */ struck?: { at: number; x: number; y: number; away: number }; /** Which way a creature last looked. */ left?: boolean;  sprite: Image; shade: Image; label?: Phaser.GameObjects.Text; feather?: Image; food?: Image; /** What they saw or hammer, on the ground before them. */ piece?: Image; at: Pos; from: Pos; to: Pos; start: number; ms: number; moved: number; seed: number; view?: CharacterView; species?: string; /** What a beast is about. */ mood?: Creature['mood']; /** An arrow on its way. */ arrow?: Image;
   /** How far to the side they stand, for others on the same spot. */
   aside?: number; /** How far up their name goes to clear the others. */ lift?: number;
   /** The building they are in, until when that holds, and what they make there. */
@@ -54,6 +54,8 @@ const AREA_COLOURS: Record<AreaView['use'], number> = { square: 0xf4c542, homes:
 /** How many pieces show that this many are for sale. */
 const heap = (n: number): number => (n < 4 ? 1 : n < 10 ? 2 : 3);
 const TILES_ACROSS = 12;
+/** How long each of the four pictures of a shot is shown. The arrow flies with the third. */
+const SHOT = 340;
 /** How large people and animals are drawn beside the buildings, so that a grown person walks upright through a door. */
 const BODY = 2 / 3;
 /** From the feet to just above the head, as drawn. */
@@ -443,7 +445,7 @@ export class TownScene extends Phaser.Scene {
 
   move(characters: CharacterView[], creatures: Creature[]): void {
     for (const c of characters) this.place(c.id, c.pos, c);
-    for (const a of creatures) this.place(a.id, a.pos, undefined, a.species);
+    for (const a of creatures) { this.place(a.id, a.pos, undefined, a.species); const m = this.movers.get(a.id); if (m) m.mood = a.mood; }
   }
 
   private lookOf(species: string): Look | undefined { return this.world && own(this.world.looks.species, species); }
@@ -475,7 +477,7 @@ export class TownScene extends Phaser.Scene {
   remove(id: Id): void {
     const m = this.movers.get(id);
     if (!m) return;
-    m.sprite.destroy(); m.shade.destroy(); m.label?.destroy(); m.feather?.destroy(); m.bubble?.destroy(); m.food?.destroy(); m.piece?.destroy(); m.hole?.destroy(); m.line?.destroy(); m.float?.destroy(); m.pins?.destroy(); m.ball?.destroy(); m.breath?.forEach(c => c.destroy()); m.pebble?.destroy(); m.posy?.destroy(); m.drops?.forEach(c => c.destroy()); m.rings?.forEach(c => c.destroy()); m.chips?.forEach(c => c.destroy());
+    m.sprite.destroy(); m.shade.destroy(); m.label?.destroy(); m.feather?.destroy(); m.bubble?.destroy(); m.food?.destroy(); m.piece?.destroy(); m.hole?.destroy(); m.arrow?.destroy(); m.line?.destroy(); m.float?.destroy(); m.pins?.destroy(); m.ball?.destroy(); m.breath?.forEach(c => c.destroy()); m.pebble?.destroy(); m.posy?.destroy(); m.drops?.forEach(c => c.destroy()); m.rings?.forEach(c => c.destroy()); m.chips?.forEach(c => c.destroy());
     this.movers.delete(id);
   }
 
@@ -803,7 +805,7 @@ export class TownScene extends Phaser.Scene {
     if (told !== document.body.dataset.signs) document.body.dataset.signs = told;
   }
   /** Where to draw somebody so that the end of their tool is at their work, and whether they look to the left. */
-  private atWork(m: Mover, v: CharacterView, tool: Tool): { x: number; y: number; left: boolean; depth: number; float?: { x: number; y: number } } | undefined {
+  private atWork(m: Mover, v: CharacterView, tool: Tool): { x: number; y: number; left: boolean; depth: number; float?: { x: number; y: number }; aim?: { x: number; y: number } } | undefined {
     const w = v.works, { out, up } = tipOf(tool); if (!w) return undefined;
     if ('building' in w) {
       const o = this.things.get(`building-${w.building}`), wall = o && extraOf(o.draw(0)).wall; if (!wall) return undefined;
@@ -816,6 +818,7 @@ export class TownScene extends Phaser.Scene {
     if (tool === 'rod') { const { x: tx, y: ty } = w as Pos, wet = (n: number): boolean => this.world?.terrain[ty * this.world.width + tx + n] === 'water', ahead = Math.abs(m.sprite.x - x) < TW * 0.6;
       // With the water right before or behind them they cast a little to the side, or the line would cross their face.
       const way = ahead ? wet(-1) && !wet(1) : m.sprite.x > x; return { x: m.sprite.x, y: m.sprite.y, left: way, depth: m.sprite.depth, float: ahead ? { x: x + (way ? -1 : 1) * TW * 0.85, y } : { x, y } }; }
+    if (tool === 'bow') return { x: m.sprite.x, y: m.sprite.y, left, depth: m.sprite.depth, aim: { x, y: y - 14 } };
     const far = out + (tool === 'hands' || beast ? 8 : 0), fy = y + (beast ? 5 : Math.min(up, 6) + 2);
     return { x: x + (left ? far : -far), y: fy, left, depth: this.depthAt(x / TW, fy / TH) + 0.01 };
   }
@@ -829,8 +832,8 @@ export class TownScene extends Phaser.Scene {
     m.sprite.setPosition(x, y).setDepth(this.depthAt(m.at.x, m.at.y));
     m.shade.setPosition(x + 3 * BODY, y).setAlpha(SHADOW * this.light.shadows);
     if (!v) {
-      const hop = k < 1 ? Math.floor(now / 140) % 2 : Math.floor((now + m.seed) / 700) % 2;
-      m.sprite.setTexture(this.pics.creature(m.species!, hop, this.lookOf(m.species!))).setFlipX(this.looksLeft(m, k < 1));
+      const hop = Math.floor((now + (k < 1 ? 0 : m.seed)) / (m.mood === 'fleeing' ? 80 : m.mood === 'bay' ? 320 : k < 1 ? 140 : m.mood === 'asleep' ? 1400 : 700)) % 2;
+      m.sprite.setTexture(this.pics.creature(m.species!, hop, this.lookOf(m.species!), m.mood)).setFlipX(this.looksLeft(m, k < 1));
       if (blow) m.sprite.setPosition(x + m.struck!.x * blow.toward, y + m.struck!.y * blow.toward - 14 * blow.toward);
       this.shine(m.sprite);
       return;
@@ -897,6 +900,11 @@ export class TownScene extends Phaser.Scene {
     } else if (m.breath) for (const p of m.breath) p.setVisible(false);
     // The hole they dig, with the earth beside it.
     if (act === 'spade' && k >= 1 && !m.inside) { m.hole ??= this.add.image(0, 0, this.pics.dug()).setOrigin(0.5, 0.5); m.hole.setPosition(Math.round(m.sprite.x + (m.sprite.flipX ? -1 : 1) * (tipOf('spade').out + 3)), Math.round(m.sprite.y)).setDepth(m.sprite.depth - 0.002).setFlipX(m.sprite.flipX); this.shine(m.hole); } else if (m.hole) { m.hole.destroy(); delete m.hole; }
+    const shot = job?.aim ? ((now + m.seed % 4000) % (SHOT * 4)) / SHOT - 2 : -1;
+    if (job?.aim && shot >= 0 && shot < 0.6 && !calm.matches) {
+      const q = shot / 0.6, ax = m.sprite.x + (job.left ? -10 : 10), ay = m.sprite.y - tipOf('bow').up, rise = Math.sin(q * Math.PI) * 5;
+      m.arrow ??= this.add.image(0, 0, this.pics.arrow()); m.arrow.setVisible(true).setPosition(ax + (job.aim.x - ax) * q, ay + (job.aim.y - ay) * q - rise).setRotation(Math.atan2(job.aim.y - ay, job.aim.x - ax)).setDepth(m.sprite.depth + 0.02); this.shine(m.arrow);
+    } else m.arrow?.setVisible(false);
     // The line from the end of the rod to the float.
     if (job?.float && !m.from2) {
       const { out, up } = tipOf('rod'), hx = m.sprite.x + (job.left ? -out : out), hy = m.sprite.y - up, bob = calm.matches ? 0 : Math.round(Math.sin(now / 500) * 1.5), fx = job.float.x, fy = job.float.y + bob;
@@ -946,7 +954,7 @@ export class TownScene extends Phaser.Scene {
     if (verb === 'bringing') return { kind: 'work', tool: 'hands', frame: Math.floor(t / 320) % 4 };
     if (verb === 'carving') return { kind: 'work', tool: 'hands', frame: Math.floor(t / 320) % 4 };
     const ground = busyWith(v.doing); if (ground) return { kind: 'work', tool: ground, frame: Math.floor(t / (ground === 'spade' || ground === 'hoe' ? 260 : 320)) % 4 };
-    if (verb === 'hunting') return { kind: 'work', tool: 'spear', frame: Math.floor(t / 230) % 4 };
+    if (verb === 'hunting') return { kind: 'work', tool: 'bow', frame: Math.floor(t / SHOT) % 4 };
     if (['gathering', 'making', 'repairing', 'building', 'working', 'laying'].includes(verb)) {
       const tool = v.bare ? 'hands' : verb === 'gathering' || verb === 'making' ? TOOLS[what] ?? 'hands' : 'hammer';
       return { kind: 'work', tool, frame: Math.floor(t / (tool === 'rod' ? 900 : STROKE)) % 4 };

@@ -2,6 +2,8 @@
 
 ## On main since 0.2.0
 
+Beasts behave like animals. A cragcat sleeps in its den through the middle of the day, hunts at dusk, creeps up on people and keeps still while they look its way. It turns on a hunter who has found it, and runs when a shot misses. Hunters use a bow.
+
 People work with the right tool, at the thing they are working on. They dig with a spade and tend with a hoe. A smith's hammer comes down on the anvil, a cook's spoon reaches the food, and a fisher casts a line and float onto the water.
 
 New **wild** villages build larger. A house covers 5 × 4 tiles instead of 4 × 3, and the inn covers 7 × 5. Saved and settled towns keep the sizes they have.

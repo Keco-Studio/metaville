@@ -6,6 +6,7 @@ import { holderOf, type ActionKind } from './kinds';
 import { distance, isWalkable, tile } from './path';
 import { next, pick } from './rng';
 import { SPEAR, atBay, fierceness, nearHouses, preyOf } from './beasts';
+import { mood, prowl } from './wits';
 
 const STEP_EVERY = 5;
 const MEAL_HOUR = 12;
@@ -27,7 +28,7 @@ export function runCreatures(s: WorldState, events: WorldEvent[]): void {
     // A creature holds still for whoever is making friends with it.
     const held = new Set<Id | null>(atBay(s));
     for (const c of Object.values(s.characters)) if (c.current?.phase === 'doing' && c.current.action.type === 'befriend') held.add(c.current.action.targetId);
-    for (const a of Object.values(s.creatures)) if (!held.has(a.id)) step(s, a);
+    for (const a of Object.values(s.creatures)) if (!held.has(a.id)) step(s, a); else if (s.wits && fierceness(s, a) > 0) mood(a, 'bay');
   }
   if (s.tick % TICKS_PER_HOUR === 0 && hourOf(s.tick) === MEAL_HOUR)
     for (const a of Object.values(s.creatures)) if (a.ownerId === null) forage(s, events, a);
@@ -58,6 +59,7 @@ function step(s: WorldState, a: Creature): void {
     a.pos = closer[0] ?? { ...owner.pos };
     return;
   }
+  if (s.wits && fierceness(s, a) > 0 && !nearHouses(s, a.pos)) return prowl(s, a);
   if (next(s.rng) < 0.5) return;
   // Where a house has gone up beside it, a beast makes off before anything else.
   if (fierceness(s, a) > 0 && nearHouses(s, a.pos)) { const p = wayOff(s, a.pos); if (p) a.pos = p; return; }

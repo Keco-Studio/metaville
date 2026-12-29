@@ -1,3 +1,4 @@
+import type { Creature } from '@metaville/shared';
 import { P, Sprite, at, cells, cl, fl, foliage, hash, noise, ramp, rgb, type Ramp } from './pixels';
 
 export function tree(seed: number, r: Ramp = P.leaf, big = 1): Sprite {
@@ -227,7 +228,8 @@ export function garden(v: number, /** Dug, sown, green, or in full growth. */ st
 // ---------- animals
 
 /** A boar as big as a barrel: a ridge of bristles, small eyes and two pale tusks. It faces right. */
-function tusker(f: number): Sprite {
+function tusker(f: number, mood?: Mood): Sprite {
+  if (mood === 'asleep') { const s = new Sprite(58, 44); s.ball(24, 32, 19, 9.5, P.bark, 0.6); s.ball(41, 35, 10, 6.5, P.bark, 0.72); for (let i = 0; i < 26; i++) for (let j = 0; j < 4; j++) s.px(10 + i - fl(j / 3), 24 - Math.sin((i / 26) * Math.PI) * 3 - j + 2, P.bark[i % 3 ? 0 : 1]!); s.ball(50, 37, 3.6, 3.4, P.pink, 0.5); s.rect(41, 33, 4, 1, '#33233f'); s.rect(47, 38, 2, 2, P.plaster[4]!); return s.outline(0.34); }
   const s = new Sprite(58, 44), hide = P.bark, step = f ? 1 : -1;
   for (const [x, far, go] of [[14, 1, step], [36, 1, -step], [18, 0, -step], [40, 0, step]] as const) { for (let j = 0; j < 9; j++) s.rect(x + (j > 4 ? go : 0), 32 + j - far, 5, 1, hide[far ? 1 : 2]!); s.rect(x + go, 40 - far, 5, 2, P.slate[0]!); }
   s.ball(24, 24, 18, 11.5, hide, 0.62); s.ball(35, 23, 12, 11.5, hide, 0.7); s.ball(44, 27, 9, 7.5, hide, 0.74);
@@ -237,25 +239,50 @@ function tusker(f: number): Sprite {
   for (const x of [44, 49]) for (let j = 0; j < 7; j++) s.rect(x + fl(j / 3), 33 - j, j < 4 ? 2 : 1, 1, P.plaster[j < 2 ? 2 : 4]!);
   s.rect(43, 21, 3, 3, '#33233f'); s.px(44, 21, rgb('#ffb14a')); s.rect(41, 19, 5, 1, hide[0]!);
   s.rect(4, 19, 2, 1, hide[1]!); s.rect(3, 20 + f, 2, 4, hide[1]!);
+  // At bay it tosses dust with a hoof, its tail straight up.
+  if (mood === 'bay') { s.rect(4, 11, 2, 9, hide[1]!); for (let i = 0; i < 5; i++) s.rect(6 + i * 3, 41 - ((i * 5 + f * 3) % 7), 2, 2, P.dirt[3]!); }
   return s.outline(0.34);
 }
 /** A long grey cat of the crags, striped and low to the ground, with bright eyes. It faces right. */
-function cragcat(f: number): Sprite {
-  const s = new Sprite(62, 40), fur = P.slate, step = f ? 2 : -2;
-  for (let i = 0; i < 17; i++) { const x = 12 - i * 0.55, y = 21 - i * 0.95 + Math.sin(i / 3 + f) * 1.6; s.ball(x, y, 2.3, 2.3, fur, i % 5 > 2 ? 0.3 : 0.62); }
-  for (const [x, far, go] of [[15, 1, step], [37, 1, -step], [19, 0, -step], [41, 0, step]] as const) { for (let j = 0; j < 12; j++) s.rect(x + (go * j) / 11, 25 + j - far, 4, 1, fur[far ? 1 : 3]!); s.ball(x + go + 3, 36.5 - far, 3.2, 1.8, fur, far ? 0.4 : 0.75); }
-  s.ball(18, 22, 9, 8, fur, 0.66); s.ball(29, 22, 13, 6.6, fur, 0.68); s.ball(40, 20, 8.5, 8, fur, 0.72); s.ball(30, 26, 11, 2.6, P.stone, 0.8);
-  for (const x of [15, 20, 25, 30, 35]) for (let j = 0; j < 7; j++) s.rect(x - fl(j / 3), 15 + j, 2, 1, fur[0]!);
-  s.ball(49, 16, 7.4, 6.6, fur, 0.76); s.ball(54, 19, 3.8, 3, P.stone, 0.86);
-  for (const x of [44, 51]) for (let j = 0; j < 6; j++) s.rect(x + 2 - fl(j / 2), 6 + j, 1 + j - fl(j / 3), 1, fur[j < 2 ? 0 : 3]!);
-  s.rect(49, 14, 3, 3, '#ffd24a'); s.rect(50, 14, 1, 3, '#33233f'); s.rect(55, 14, 2, 3, '#ffd24a'); s.rect(56, 14, 1, 3, '#33233f'); s.rect(48, 12, 5, 1, fur[0]!);
-  s.rect(56, 17, 2, 1, P.pink[2]!); s.rect(54, 21, 1, 2, P.plaster[4]!); s.rect(57, 20, 1, 2, P.plaster[4]!);
+function cragcat(f: number, mood?: Mood): Sprite {
+  const s = new Sprite(62, 44), fur = P.slate, step = f ? 2 : -2, dark = '#33233f', stripe = (x: number, y: number, n = 7): void => { for (let j = 0; j < n; j++) s.rect(x - fl(j / 3), y + j, 2, 1, fur[0]!); };
+  const face = (x: number, y: number, o: { ears: 'up' | 'flat'; eyes: 'open' | 'slit' | 'shut'; snarl?: boolean }): void => {
+    if (o.ears === 'up') for (const e of [-5, 2]) for (let j = 0; j < 6; j++) { s.rect(x + e + 2 - fl(j / 2), y - 10 + j, 1 + j - fl(j / 3), 1, fur[j < 2 ? 0 : 3]!); if (j > 2 && j < 5) s.px(x + e + 2, y - 10 + j, P.pink[2]!); }
+    else for (let j = 0; j < 7; j++) s.rect(x - 9 + j, y - 6 + fl(j / 3), 3, 2, fur[j < 2 ? 0 : 2]!);
+    s.ball(x, y, 7.4, 6.6, fur, 0.76); s.ball(x + 5, y + 3, 3.8, 3, P.stone, 0.86); s.rect(x - 2, y - 5, 1, 3, fur[0]!); s.rect(x + 1, y - 6, 1, 3, fur[0]!);
+    for (const e of [0, 6]) { if (o.eyes === 'shut') s.rect(x + e - 1, y - 1, 3, 1, dark); else { s.rect(x + e, y - 2, e ? 2 : 3, o.eyes === 'slit' ? 2 : 3, '#ffd24a'); s.rect(x + e + 1, y - 2, 1, o.eyes === 'slit' ? 2 : 3, dark); } }
+    if (o.eyes === 'slit') s.rect(x - 1, y - 3, 5, 1, fur[0]!); s.rect(x + 7, y + 1, 2, 1, P.pink[2]!);
+    if (o.snarl) { s.rect(x + 4, y + 4, 5, 4, P.red[0]!); s.rect(x + 4, y + 4, 1, 2, P.plaster[4]!); s.rect(x + 8, y + 4, 1, 2, P.plaster[4]!); s.px(x + 6, y + 7, P.pink[3]!); } else s.rect(x + 5, y + 5, 3, 1, fur[1]!);
+    for (const w of [0, 2]) s.rect(x + 9, y + 3 + w, 3, 1, P.stone[4]!);
+  };
+  if (mood === 'asleep') {
+    // Curled up, nose under its tail. It breathes.
+    s.ball(28, 33, 19, 9 + f * 0.6, fur, 0.64); for (const x of [16, 22, 28, 34]) stripe(x, 25, 6); face(42, 33, { ears: 'up', eyes: 'shut' });
+    for (let i = 0; i < 22; i++) s.ball(12 + i * 1.5, 40 + Math.sin(i / 7) * 1.4, 2.2, 2, fur, i % 5 > 2 ? 0.3 : 0.7); return s.outline(0.34);
+  }
+  if (mood === 'bay') {
+    // Its back is arched and every hair stands up; a paw is raised.
+    for (let i = 0; i < 18; i++) s.ball(12 - i * 0.2, 18 - i * 0.95, 2.6 + (i > 4 && i < 14 ? 1 : 0), 2.4, fur, i % 5 > 2 ? 0.3 : 0.62);
+    for (const [x, far] of [[17, 1], [21, 0], [36, 1]] as const) { for (let j = 0; j < 16; j++) s.rect(x - fl(j / 8), 25 + j - far, 4, 1, fur[far ? 1 : 3]!); s.ball(x + 1, 41 - far, 3.2, 1.8, fur, far ? 0.4 : 0.75); }
+    for (let j = 0; j < 9; j++) s.rect(41 + j, 26 + (f ? -j : fl(j / 2)) * 0.7, 4, 3, fur[3]!); for (const c of [0, 2]) s.rect(52, (f ? 20 : 30) + c, 3, 1, P.plaster[4]!);
+    s.ball(19, 21, 8.5, 9, fur, 0.66); s.ball(28, 16, 11, 8, fur, 0.7); s.ball(38, 20, 8, 8.5, fur, 0.72); for (const x of [17, 22, 27, 32, 37]) stripe(x, 10 + Math.abs(x - 27) / 3);
+    for (let i = 0; i < 13; i++) { const x = 14 + i * 2; s.rect(x, 12 - Math.sin((i / 12) * Math.PI) * 6 - (i & 1), 1, 4, fur[i & 1 ? 0 : 4]!); }
+    face(47, 20, { ears: 'flat', eyes: 'open', snarl: true }); return s.outline(0.34);
+  }
+  // Creeping it is pressed to the ground, its shoulders above its back and only the end of its tail alive.
+  const low = mood === 'stalking' ? 7 : 0, run = mood === 'fleeing', eat = mood === 'feeding', go = run ? step * 3 : step, y = 4 + low;
+  for (let i = 0; i < 17; i++) { const x = 12 - i * 0.55, lift = low ? 0.25 : run ? 0.15 : 0.95; s.ball(x, y + 21 - i * lift + Math.sin(i / 3 + f * (low && i < 11 ? 0 : 1.6)) * 1.6, 2.3, 2.3, fur, i % 5 > 2 ? 0.3 : 0.62); }
+  for (const [x, far, g] of [[15, 1, go], [37, 1, -go], [19, 0, -go], [41, 0, go]] as const) { for (let j = 0; j < 12 - low; j++) s.rect(x + (g * j) / 11, y + 25 + j - far, 4, 1, fur[far ? 1 : 3]!); s.ball(x + g + 3, 40.5 - far, 3.2, 1.8, fur, far ? 0.4 : 0.75); }
+  s.ball(18, y + 22, 9, low ? 6.5 : 8, fur, 0.66); s.ball(29, y + 22, 13, low ? 5.4 : 6.6, fur, 0.68); s.ball(40, y + 20 + (low ? 1 : 0), 8.5, low ? 7 : 8, fur, 0.72); s.ball(30, y + 26, 11, 2.6, P.stone, 0.8);
+  for (const x of [15, 20, 25, 30, 35]) stripe(x, y + 16, low ? 5 : 7);
+  face(eat ? 51 : 49, eat ? 31 + f : y + 16 + (low ? 4 : 0), { ears: low || run ? 'flat' : 'up', eyes: low ? 'slit' : eat ? 'shut' : 'open' });
   return s.outline(0.34);
 }
 
-export function creature(species: string, f: number): Sprite {
-  if (species === 'tusker') return tusker(f);
-  if (species === 'cragcat') return cragcat(f);
+export type Mood = NonNullable<Creature['mood']>;
+export function creature(species: string, f: number, mood?: Mood): Sprite {
+  if (species === 'tusker') return tusker(f, mood);
+  if (species === 'cragcat') return cragcat(f, mood);
   const s = new Sprite(36, 38), eyes = (y: number): void => {
     for (const x of [10, 22]) { s.rect(x, y, 4, 6, '#33233f'); s.rect(x, y, 2, 2, '#fffaf0'); s.px(x + 2, y + 4, rgb('#9a7a5a')); }
     s.rect(7, y + 6, 3, 2, '#f2a08a'); s.rect(26, y + 6, 3, 2, '#f2a08a'); s.px(16, y + 5, rgb('#8a4a4a')); s.rect(17, y + 6, 2, 1, '#8a4a4a'); s.px(19, y + 5, rgb('#8a4a4a'));

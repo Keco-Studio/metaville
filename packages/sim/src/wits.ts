@@ -1,0 +1,60 @@
+import { hourOf, own, type Creature, type Pos, type WorldState } from '@metaville/shared';
+import { SPEAR, nearHouses, preyOf } from './beasts';
+import { distance, isWalkable, tile } from './path';
+import { int, next, pick } from './rng';
+
+// What goes on in a beast's head. It has a den and sleeps there for part of the day. Otherwise it is on its way somewhere:
+// to food, over its ground, or home. It creeps up on people, and runs from a hunter who has missed it.
+
+/** From when to when each kind sleeps. The cat hunts at dusk and dawn; others sleep at night. */
+const SLEEPS: Record<string, [from: number, to: number]> = { cragcat: [9, 16] }, AT_NIGHT: [number, number] = [22, 5];
+/** How far from its den a beast ranges, how long it stays at its food, and how long it runs. */
+const RANGE = 14, STAYS = [120, 500] as const, RUNS = 90;
+/** How close somebody has to come to wake it. */
+const WAKES = 4;
+
+export function mood(a: Creature, m: Creature['mood'] | null): void { if (m) a.mood = m; else delete a.mood; }
+/** It has been shot at and runs for it. */
+export function bolt(s: WorldState, a: Creature): void { mood(a, 'fleeing'); a.until = s.tick + RUNS; delete a.to; }
+
+const asleepAt = (species: string, hour: number): boolean => { const [from, to] = own(SLEEPS, species) ?? AT_NIGHT; return from < to ? hour >= from && hour < to : hour >= from || hour < to; };
+const round = (p: Pos): Pos[] => [{ x: p.x, y: p.y - 1 }, { x: p.x + 1, y: p.y }, { x: p.x, y: p.y + 1 }, { x: p.x - 1, y: p.y }];
+/** Whether somebody is turned towards it. */
+const looksAt = (c: { pos: Pos; facing: string }, p: Pos): boolean => { const dx = p.x - c.pos.x, dy = p.y - c.pos.y; return Math.abs(dx) >= Math.abs(dy) ? c.facing === (dx < 0 ? 'left' : 'right') : c.facing === (dy < 0 ? 'up' : 'down'); };
+
+export function prowl(s: WorldState, a: Creature): void {
+  const habitat = own(s.rules.species, a.species)?.habitat, land = (p: Pos): boolean => s.terrain[p.y * s.width + p.x] === habitat, here = land(a.pos);
+  const open = round(a.pos).filter(p => isWalkable(s, p) && (!here || land(p)) && !nearHouses(s, p));
+  const go = (rank: (p: Pos) => number, better = true): boolean => {
+    const to = [...open].sort((p, q) => rank(p) - rank(q))[0]; if (!to || (better && rank(to) >= rank(a.pos))) return false;
+    a.pos = to; return true;
+  };
+  a.den ??= { ...a.pos };
+  if (a.mood === 'fleeing') {
+    if (s.tick >= (a.until ?? 0)) { mood(a, null); delete a.until; return; }
+    const from = Object.values(s.characters).filter(c => c.status === 'awake').sort((c, d) => distance(a.pos, tile(c.pos)) - distance(a.pos, tile(d.pos)))[0]; if (from) go(p => -distance(p, tile(from.pos))); return;
+  }
+  // Creeping up: still as a stone while they look its way, and never past the last leap.
+  const prey = preyOf(s, a); if (prey && (a.mood !== 'asleep' || distance(a.pos, tile(prey.pos)) <= WAKES)) {
+    mood(a, 'stalking'); delete a.to; delete a.until; const off = (p: Pos): number => Math.abs(distance(p, tile(prey.pos)) - SPEAR);
+    if (off(a.pos) > 0 && !(looksAt(prey, a.pos) && next(s.rng) < 0.6)) go(off); return;
+  }
+  if (a.mood === 'stalking' || a.mood === 'bay') mood(a, null);
+  const sleepy = asleepAt(a.species, hourOf(s.tick)) || (a.calmUntil ?? 0) > s.tick;
+  if (sleepy) { if (distance(a.pos, tile(a.den)) === 0) return mood(a, 'asleep'); a.to = { ...a.den }; } else if (a.mood === 'asleep') mood(a, null);
+  if (!sleepy && a.until !== undefined) { if (s.tick < a.until) return; delete a.until; mood(a, null); }
+  if (!a.to) a.to = somewhere(s, a, land);
+  // An easy walk, a step and a breath.
+  if ((s.tick / 5) % 2 !== 0) return;
+  const to = tile(a.to); if (distance(a.pos, to) > 1 && go(p => distance(p, to))) return;
+  // It is there, or something is in the way.
+  if (sleepy) { a.den = { ...a.pos }; delete a.to; return mood(a, 'asleep'); }
+  delete a.to; a.until = s.tick + int(s.rng, ...STAYS); mood(a, 'feeding');
+}
+/** Where to next: mostly to what it eats, and else to some other part of its ground. */
+function somewhere(s: WorldState, a: Creature, land: (p: Pos) => boolean): Pos {
+  const eats = own(s.rules.species, a.species)?.eats, den = tile(a.den!);
+  const food = next(s.rng) < 0.6 ? Object.values(s.nodes).filter(n => n.amount > 0 && own(s.rules.nodes, n.kind)?.item === eats && distance(n.pos, den) <= RANGE && !nearHouses(s, n.pos)).map(n => n.pos) : []; if (food.length > 0) return { ...pick(s.rng, food) };
+  for (let i = 0; i < 12; i++) { const p = { x: a.den!.x + int(s.rng, -RANGE, RANGE), y: a.den!.y + int(s.rng, -RANGE, RANGE) }; if (p.x >= 0 && p.y >= 0 && p.x < s.width && p.y < s.height && land(p) && isWalkable(s, p) && !nearHouses(s, p)) return p; }
+  return { ...a.den! };
+}

@@ -5,7 +5,7 @@ import { paving, roadbed } from './art/road';
 import type Phaser from 'phaser';
 import { SAIL_FRAMES, building, lamp, sack, sails, type Painted } from './art/buildings';
 import { CHUNK, waterSheet } from './art/ground';
-import { apples, boulder, bridge, bush, cat, chicken, cobbles, creature, fishing, flowers, garden, herbs, lean, lily, pine, reeds, slabs, snowman, stump, sunflowers, tree, wheat } from './art/nature';
+import { apples, boulder, bridge, bush, cat, chicken, cobbles, creature, type Mood, fishing, flowers, garden, herbs, lean, lily, pine, reeds, slabs, snowman, stump, sunflowers, tree, wheat } from './art/nature';
 import { inventedCreature, inventedPlant } from './art/invented';
 import { controlFeather, outfit, person, sleeper, type Outfit, type Pose, type View } from './art/people';
 import { pins, woodBall } from './art/games';
@@ -169,7 +169,8 @@ export class Pictures {
       return pose.kind === 'bed' ? sleeper(o) : person(o, view, pose);
     });
   }
-  creature(species: string, f: number, look?: Look): string { return this.make(`creature-${species}-${f}${tag(look)}`, () => (look ? inventedCreature(look, f) : creature(species, f))); }
+  creature(species: string, f: number, look?: Look, mood?: Mood): string { return this.make(`creature-${species}-${f}${tag(look)}${mood && !look ? `-${mood}` : ''}`, () => (look ? inventedCreature(look, f) : creature(species, f, mood))); }
+  arrow(): string { return this.make('arrow', () => { const s = new Sprite(18, 5); s.rect(2, 2, 13, 1, P.wood[5]!); s.rect(0, 1, 4, 1, P.red[4]!); s.rect(0, 3, 4, 1, P.red[4]!); s.rect(14, 1, 2, 3, P.iron[4]!); s.rect(16, 2, 2, 1, P.iron[5]!); return s; }); }
   chicken(f: number): string { return this.make(`chicken-${f}`, () => chicken(f)); }
   cat(f: number): string { return this.make(`cat-${f}`, () => cat(f)); }
 }

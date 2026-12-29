@@ -4,7 +4,7 @@ import { expect, test } from 'vitest';
 
 /** One person alone at work in the woods, a hundred steps' walk from any house, with beasts coming on from two sides. */
 function woods(driver: 'ai' | 'routine' | 'human', action: 'gather' | 'wait' | 'hunt', land: 'wild' | 'settled' = 'wild', seed = 1, more = false) {
-  const s = createWorld(7, 11, land), c = Object.values(s.characters).find(x => x.job === 'forager')!; s.rng.s = seed * 7919; for (const x of Object.values(s.characters)) { x.driver = 'human'; x.plan = []; x.current = null; x.pos = { x: 2, y: 2 }; }
+  const s = createWorld(7, 11, land); delete s.wits; const c = Object.values(s.characters).find(x => x.job === 'forager')!; s.rng.s = seed * 7919; for (const x of Object.values(s.characters)) { x.driver = 'human'; x.plan = []; x.current = null; x.pos = { x: 2, y: 2 }; }
   s.terrain = s.terrain.map(() => 'forest'); s.nodes = { n900: { id: 'n900', kind: 'herb_patch', pos: { x: 40, y: 60 }, amount: 6, ownerId: null } } as unknown as typeof s.nodes; for (const b of Object.values(s.buildings)) b.pos = { x: 40, y: 40 }; s.rules.nodes.herb_patch!.ticks = 3000;
   if (more) { s.nodes.n949 = { ...s.nodes.n900!, id: 'n949', pos: { x: 45, y: 62 } }; s.nodes.n950 = { ...s.nodes.n900!, id: 'n950', pos: { x: 80, y: 60 } }; }
   c.pos = { x: 40, y: 61 }; c.driver = driver; c.needs = { fed: 100, energy: 100, health: 100 }; createItem(s, { kind: 'character', id: c.id }, 'tool', 1); s.creatures = Object.fromEntries([46, 34].map((x, i) => [`a90${i}`, { id: `a90${i}`, species: 'tusker', pos: { x, y: 62 }, ownerId: null }])) as typeof s.creatures;

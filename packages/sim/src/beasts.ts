@@ -7,6 +7,7 @@ import { isNewLand } from './needs';
 import { distance, footprint, isWalkable, pathTo, tile, type Rect } from './path';
 import { next, pick } from './rng';
 import { HANDY, learn } from './trades';
+import { bolt } from './wits';
 
 // Beasts are the fierce kinds of creature. They keep to the wild, hurt whoever lingers beside them,
 // and are hunted for what they drop. They are why a town needs hunters, and medicine.
@@ -186,6 +187,7 @@ export const hunt: ActionKind<'hunt'> = {
     const got = next(s.rng) < Math.min(0.9, 0.6 + skill * 0.04), hurt = next(s.rng) < Math.max(0.1, 0.3 - skill * 0.03);
     learn(ch, 'hunting');
     if (got) { delete s.creatures[t.id]; createItem(s, holderOf(ch), kind.drops, CATCH); }
+    if (!got && s.wits) bolt(s, t);
     note(c, got ? 'hunted' : 'hunt_failed', { species: t.species, ...(got ? { item: kind.drops, qty: CATCH } : {}) });
     if (hurt) wound(c, ch, t, true);
   },

@@ -101,7 +101,9 @@ export type Building = { id: Id; kind: string; pos: Pos; ownerId: Id | null; con
 /** The tiles a building takes up, going by a table of kinds. */
 export const sizeOf = (kinds: Record<string, { w: number; h: number }>, b: Pick<Building, 'kind' | 'size'>): { w: number; h: number } => { const { w, h } = b.size ?? own(kinds, b.kind) ?? { w: 1, h: 1 }; return { w, h }; };
 export type ResourceNode = { id: Id; kind: string; pos: Pos; amount: number; ownerId: Id | null; /** A plot that is still grass, or dug and not sown. Nothing grows there yet. */ tilled?: 'grass' | 'dug' };
-export type Creature = { id: Id; species: string; pos: Pos; ownerId: Id | null; /** A beast that has just struck keeps its distance until this tick. */ calmUntil?: number };
+export type Creature = { id: Id; species: string; pos: Pos; ownerId: Id | null; /** A beast that has just struck keeps its distance until this tick. */ calmUntil?: number;
+  /** Where a beast sleeps, where it is going, and until when it stays at what it does. */ den?: Pos; to?: Pos; until?: number;
+  /** What a beast is about. Left out while it only walks. */ mood?: 'asleep' | 'feeding' | 'stalking' | 'bay' | 'fleeing' };
 /** `day` is when it was dropped. */
 export type Pile = { id: Id; pos: Pos; items: Stack[]; day: number };
 export type Offer = {
@@ -224,6 +226,8 @@ export type WorldState = {
   fairGames?: true;
   /** People carve flutes and play them of an evening, and others come to listen. */
   music?: true;
+  /** Beasts have a den, a time to sleep and somewhere to go. */
+  wits?: true;
   characters: Record<Id, Character>;
   buildings: Record<Id, Building>;
   nodes: Record<Id, ResourceNode>;
