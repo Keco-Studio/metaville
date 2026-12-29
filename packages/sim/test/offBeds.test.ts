@@ -6,7 +6,7 @@ import { applyTick, bringUpToDate, createWorld, routinePlan } from '../src/index
 function beds(flag = true): { s: WorldState; a: Character; b: Character; on: (p: Pos) => boolean } {
   const s = createWorld(7, 11, 'wild'), all = Object.values(s.characters), [a, b] = all as [Character, Character]; s.creatures = {}; s.nodes = {}; s.offers = {}; s.terrain = s.terrain.map(() => 'grass'); s.tick = 72000 + 10 * 3000; s.weather = { kind: 'clear', untilTick: 9e6 };
   const plots = [[36, 40], [44, 40], [40, 44]] as const; s.buildings = Object.fromEntries(plots.map(([x, y], i) => [`h${i}`, { id: `h${i}`, kind: 'hut', pos: { x: x + (i === 0 ? -5 : i === 1 ? 5 : 0), y: y + (i === 2 ? 4 : 0) }, ownerId: all[i]!.id, condition: 100, garden: { step: 4, at: { x, y }, tick: 0 } }])) as never;
-  for (const [i, c] of all.entries()) { c.driver = 'human'; c.plan = []; c.current = null; c.items = []; c.pos = { x: 5, y: 5 }; c.homeId = i < 3 ? `h${i}` : null; c.needs = { fed: 95, energy: 95, health: 100 }; } a.pos = { x: 41, y: 41 }; b.pos = { x: 43, y: 41 }; if (!flag) delete s.offBeds;
+  for (const [i, c] of all.entries()) { c.driver = 'human'; c.plan = []; c.current = null; c.items = []; c.pos = { x: 5, y: 5 }; c.homeId = i < 3 ? `h${i}` : null; c.needs = { fed: 95, energy: 95, health: 100 }; } a.pos = { x: 41, y: 41 }; b.pos = { x: 43, y: 41 }; if (!flag) { delete s.offBeds; delete s.outings; }
   return { s, a, b, on: p => plots.some(([x, y]) => p.x >= x && p.x < x + 3 && p.y >= y && p.y < y + 2) };
 }
 test('nobody goes to stand in a garden bed to rest or to keep somebody company, nor stays in one', () => {

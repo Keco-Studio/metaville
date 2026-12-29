@@ -90,3 +90,8 @@ test('whoever stands in a garden bed is said to, and does not rest there', () =>
   const { s, c, rest } = idle(); s.terrain = s.terrain.map(() => 'grass'); s.nodes = {}; const h = s.buildings[c.homeId!]!; h.pos = { x: 20, y: 20 }; h.garden = { step: 3, at: { x: 27, y: 24 }, tick: s.tick }; s.buildings = { [h.id]: h };
   rest(c, { x: 28, y: 24 }); expect(seen(s, c)[0]).toBe('standing in a garden bed'); rest(c, { x: 28, y: 27 }); expect(seen(s, c)[0]).not.toBe('standing in a garden bed');
 });
+test('whoever has gone to see the flowers of a neighbour is said to look at them, and is turned that way', () => {
+  const { s, c, other, rest } = idle(); s.outings = true; s.terrain = s.terrain.map(() => 'grass'); s.nodes = {}; const h = s.buildings[other.homeId!]!; h.kind = 'house'; h.ownerId = other.id; h.pos = { x: 20, y: 20 }; h.flowers = { n: 3, tick: 0 }; s.buildings = { [h.id]: h }; const r = footprint(s.rules, h), at = { x: 21, y: 20 + r.h + 1 };
+  rest(c, at); expect(characterView(s, c)).toMatchObject({ doing: `looking at ${other.name}'s flowers`, facing: 'up', gazes: true }); rest(c, { x: 5, y: 5 }); expect(characterView(s, c)).not.toHaveProperty('gazes');
+  delete h.flowers; h.site = { step: 1, has: {} } as never; rest(c, { x: 21, y: 20 + r.h + 1 }); rest(other, { x: 20, y: 20 + r.h }); other.current!.action = { type: 'build', siteId: h.id }; expect(characterView(s, c).doing).toBe(`watching ${other.name} at work`);
+});

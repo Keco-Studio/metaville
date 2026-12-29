@@ -1,4 +1,4 @@
-import { bowling, mates, beastBy, distance, fieldRect, footprint, inBed, isWet, nearHouses, playing, shelterOf, tile, watched } from '@metaville/sim';
+import { bowling, mates, beastBy, distance, fieldRect, footprint, inBed, isWet, nearHouses, playing, shelterOf, sightAt, tile, watched } from '@metaville/sim';
 import { own, type Building, type Character, type Pos, type ResourceNode, type WorldState } from '@metaville/shared';
 
 const NEAR = 2, /** From here on a field is cut. */ RIPE = 4;
@@ -49,13 +49,14 @@ const OPEN = 4, SPELL = 2400;
 const skipping = (s: WorldState, c: Character, dx: number, dy: number): boolean => s.season !== 'winter' && (Math.floor(s.tick / SPELL) + [...c.id].reduce((n, x) => n + x.charCodeAt(0), 0)) % 3 === 0
   && Array.from({ length: OPEN }, (_, i) => ({ x: c.pos.x + dx * (i + 1), y: c.pos.y + dy * (i + 1) })).every(p => p.x >= 0 && p.x < s.width && s.terrain[p.y * s.width + p.x] === 'water');
 /** What someone with nothing to do is looking at: only ever something that is really beside them. */
-export function pastime(s: WorldState, c: Character): { doing: string; facing: Character['facing']; skips?: true } | null {
+export function pastime(s: WorldState, c: Character): { doing: string; facing: Character['facing']; skips?: true; gazes?: true } | null {
   if (c.driver === 'human' || !resting(c) || isWet(s) || shelterOf(s, c)) return null;
   const master = watched(s, c); if (master) return { doing: `watching how ${master.name} works`, facing: turn(c.pos, master.pos) };
   const player = playing(s, c.pos, 4, c); if (player) return { doing: `listening to ${player.name} play`, facing: turn(c.pos, player.pos) };
   const host = bowling(s, c.pos, 3, c); if (host && !host.current?.held && mates(s, host).includes(c)) return { doing: `playing skittles with ${host.name}`, facing: turn(c.pos, host.pos) };
   // Whoever has to wait among what grows there does not lie down in it.
   if (inBed(s, c.pos)) return { doing: 'standing in a garden bed', facing: c.facing };
+  const x = sightAt(s, c); if (x) return { doing: x.what === 'flowers' ? `looking at ${x.by.name}'s flowers` : x.what === 'garden' ? `looking at ${x.by.name}'s garden` : `watching ${x.by.name} at work`, facing: turn(c.pos, x.to), gazes: true };
   let friend: Character | undefined, near = NEAR + 1;
   for (const id in s.characters) {
     const o = s.characters[id]!, d = distance(c.pos, tile(o.pos));

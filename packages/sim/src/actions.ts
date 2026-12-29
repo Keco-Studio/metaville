@@ -26,6 +26,7 @@ import { STAKES, markRefusal, meantFor, setAside } from './plan';
 import { STEP_TICKS, leastTicks } from './principles';
 import { agreement, closeProposal, postOffer, takeOffer, trade, workFor } from './market';
 import { moveOver } from './elbow';
+import { haveSeen } from './sights';
 import { FLOWER_TICKS, flowerRefusal, flowerWork, workFlowers } from './flowers';
 import { besideField, cutsOff, distance, footprint, inField, isRoad, mayDetour, isWalkable, pathTo, paved, stepTicks, tile, wayOff, type Rect } from './path';
 import { PAVE_TICKS, beginRoad, counts, nextTile, pave, paveRefusal, remember, roadComing, roadRefusal, tread } from './roads';
@@ -273,7 +274,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       return !b || !usable(s, b) || !isNewLand(s) ? 'bad_target' : b.kind !== 'market' && b.ownerId !== ch.id ? 'not_allowed' : by && by !== ch ? 'busy' : null;
     },
     // By habit they do something else for a while, so that others get a turn.
-    finish: (c, ch, a) => { if (a.flute) note(c, 'flute', { what: finishTune(c.state, ch) }); if (a.skittles) note(c, 'skittles', { what: finishGame(c.state, ch) }); if ((a.shopId || a.flute || a.skittles) && ch.driver === 'routine') ch.avoid[avoidKey(a)] = c.state.tick + (c.state.minds && own(c.state.buildings, a.shopId ?? null)?.ownerId === ch.id ? AVOID_TICKS / 5 : 2 * AVOID_TICKS); },
+    finish: (c, ch, a) => { if (!a.shopId && !a.flute && !a.skittles) haveSeen(c.state, ch); if (a.flute) note(c, 'flute', { what: finishTune(c.state, ch) }); if (a.skittles) note(c, 'skittles', { what: finishGame(c.state, ch) }); if ((a.shopId || a.flute || a.skittles) && ch.driver === 'routine') ch.avoid[avoidKey(a)] = c.state.tick + (c.state.minds && own(c.state.buildings, a.shopId ?? null)?.ownerId === ch.id ? AVOID_TICKS / 5 : 2 * AVOID_TICKS); },
   },
   trade, post_offer: postOffer, take_offer: takeOffer, work_for: workFor, befriend, hunt, petition,
 };

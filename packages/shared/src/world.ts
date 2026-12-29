@@ -40,6 +40,8 @@ export type Character = {
   errand?: Id;
   /** They carry a clump of wild flowers, to be planted at home. */
   posy?: true;
+  /** What they last went to look at, and when. */
+  saw?: { id: Id; tick: number };
   /** They have a flute, good for this many tunes. */
   flute?: number;
   /** They have a set of skittles, good for this many games. */
@@ -203,6 +205,8 @@ export type WorldState = {
   posies?: true;
   /** A sale is judged, charged and weighed by the number that really changes hands, and by what each side has in the end. */
   trueLots?: true;
+  /** Whoever has time to spare goes to see what others have made. */
+  outings?: true;
   /** One meal is bought for now, and more for later for a third of what they have at most. */
   forLater?: true;
   /** What a game of skittles comes to is settled before anybody's turn in its last tick, and nobody plays from a bed or a field. */

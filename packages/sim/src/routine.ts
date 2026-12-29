@@ -27,6 +27,7 @@ import { coinsAfter, gainAt, gainFrom, whileDeciding } from './foresee';
 import { FUEL, lacksFuel } from './hearth';
 import { gardenRefusal, isPlanted } from './garden';
 import { flowerRefusal, flowerWork, meadowNear } from './flowers';
+import { restless, sightAt, views } from './sights';
 import { HANDY, mendsWith, needsRemedy, toWatch } from './trades';
 import { BROKE, FEW, A_PILE, ENOUGH_STOCK, FIRST_PRICE, JOBS, OWN_FOOD, SLOW, SPARE_TO_SELL, askingPrice, enough, reserve, type Job } from './stock';
 export { A_PILE, FIRST_PRICE, JOBS, SLOW, askingPrice } from './stock';
@@ -53,7 +54,7 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 export const routinePlan = (s: WorldState, id: Id): Action[] => whileDeciding(() => decide(s, id));
 function decide(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!; delete ch.errand;
-  for (const habit of [heal, feed, rest, letGo, takeOn, equip, collect, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, keepStall, work, prepare, layRoad, helpTown, askWork, oddJob, errand, sideline, stay, shelter, listen, playAlong, evening, watch, music, skittles, visit, shore, improve, garden, blossom, mind, linger, stroll]) {
+  for (const habit of [heal, feed, rest, letGo, takeOn, equip, collect, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, keepStall, work, prepare, layRoad, helpTown, askWork, oddJob, errand, sideline, stay, shelter, listen, playAlong, evening, watch, music, skittles, visit, shore, improve, garden, blossom, mind, outing, linger, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
   }
@@ -977,8 +978,16 @@ function mind(s: WorldState, ch: Character): Action[] | null {
   const b = s.minds ? shopFor(s, ch) : undefined; if (!b || b.ownerId !== ch.id || !worthMinding(s, ch, b.id) || keeperOf(s, b)) return null;
   const a: Action = { type: 'wait', ticks: SHIFT, shopId: b.id }; return willing(s, ch, a) ? [a] : null;
 }
+/** After sitting for a while, over to something that is worth a look, on a dry day and where the way costs nothing. */
+const LOOK = 450;
+function outing(s: WorldState, ch: Character): Action[] | null {
+  const h = hourOf(s.tick); if (!restless(s, ch) || !unrestricted(s, 'move') || isWet(s) || h < 7 || h >= DUSK || (ch.illUntil ?? ch.hurtUntil) !== undefined) return null;
+  const all = views(s, ch); return all.length > 0 ? [{ type: 'move', to: pick(s.rng, all) }, { type: 'wait', ticks: LOOK }] : null;
+}
 /** Nothing to do, and nowhere they would rather be: they stay where they are a while longer. */
 function linger(s: WorldState, ch: Character): Action[] | null {
+  // Nobody stays all morning before the door of somebody else.
+  if (s.outings && sightAt(s, ch)) return null;
   if (!s.lingers || int(s.rng, 1, 6) === 1 || isPlanted(s, ch.pos) || atInn(s, ch.pos) || isTucked(s, ch.pos) || crowded(s, ch)) return null;
   return [{ type: 'wait', ticks: int(s.rng, 150, 350) }];
 }
