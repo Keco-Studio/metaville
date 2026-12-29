@@ -43,6 +43,12 @@ export function unkept(s: WorldState, ch: Character): Building | undefined {
   const b = isNewLand(s) && isTrading(s) ? marketOf(s, ch) : undefined; if (!b || !usable(s, b) || !Object.values(s.offers).some(o => o.side === 'sell' && shopOf(s, o, ch) === b)) return undefined;
   return Object.values(s.characters).some(c => c !== ch && [c.current?.action, ...c.plan].some(a => a?.type === 'wait' && a.shopId === b.id)) ? undefined : b;
 }
+/** What is for sale at each market, the most of it first: for those who watch. */
+export function marketStock(s: WorldState): Record<string, { item: string; qty: number }[]> {
+  const all: Record<string, Record<string, number>> = {};
+  for (const o of Object.values(s.offers)) { const by = own(s.characters, o.by), b = by && o.side === 'sell' && o.qty > 0 ? shopOf(s, o, by) : undefined; if (b?.kind === 'market') { const at = (all[b.id] ??= {}); at[o.item] = (own(at, o.item) ?? 0) + o.qty; } }
+  return Object.fromEntries(Object.entries(all).map(([id, at]) => [id, Object.entries(at).map(([item, qty]) => ({ item, qty })).sort((a, b) => b.qty - a.qty || (a.item < b.item ? -1 : 1))]));
+}
 /** What is on show in each shop, first of all what can be bought there now: for those who watch. */
 export function shopFronts(s: WorldState): Record<string, { wares: string; open: boolean }> {
   const all: Record<string, { wares: string; open: boolean }> = {}; if (!isNewLand(s)) return all;

@@ -51,6 +51,8 @@ type Pet = { sprite: Image; at: Pos; home: Pos; to: Pos; wait: number; /** The h
 
 const capital = (x: string): string => x.charAt(0).toUpperCase() + x.slice(1);
 const AREA_COLOURS: Record<AreaView['use'], number> = { square: 0xf4c542, homes: 0xe2553f, works: 0xb9b4c4, farms: 0xf0dc82 };
+/** How many pieces show that this many are for sale. */
+const heap = (n: number): number => (n < 4 ? 1 : n < 10 ? 2 : 3);
 const TILES_ACROSS = 12;
 /** How large people and animals are drawn beside the buildings, so that a grown person walks upright through a door. */
 const BODY = 2 / 3;
@@ -304,8 +306,8 @@ export class TownScene extends Phaser.Scene {
       const trade = b.kind === 'house' ? w.characters.find(c => c.id === b.ownerId)?.job : undefined;
       // Where people begin with a hut, a fire at home burns only as long as there is a log on it.
       const lit = !['house', 'hut'].includes(b.kind) || !own(w.sizes, 'hut') || b.fire !== undefined;
-      const step = b.site?.step, pile = stockOf(b.site?.has ?? {}), draw = (): string => step !== undefined ? this.pics.site(b.kind, d.w, d.h, step, pile) : this.pics.building(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, lit), { base, smoke, sails, door } = (draw(), extraOf(draw()));
-      const o = this.stand(id, b.pos.x + d.w / 2, b.pos.y + d.h / 2, draw, { tall: true, note: `${broken} ${step} ${pile.stone} ${pile.wood} ${lit} ${b.sale?.wares} ${b.sale?.open}`, base, depth: block.depth });
+      const step = b.site?.step, pile = stockOf(b.site?.has ?? {}), draw = (): string => step !== undefined ? this.pics.site(b.kind, d.w, d.h, step, pile) : this.pics.building(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, lit), { base, smoke, sails, door, slots } = (draw(), extraOf(draw())), goods = step === undefined && !broken ? (b.stock ?? []).slice(0, slots?.length ?? 0) : [];
+      const o = this.stand(id, b.pos.x + d.w / 2, b.pos.y + d.h / 2, draw, { tall: true, note: `${broken} ${step} ${pile.stone} ${pile.wood} ${lit} ${b.sale?.wares} ${b.sale?.open} ${goods.map(g => `${g.item}${heap(g.qty)}`)}`, base, depth: block.depth });
       // The inside changes while the outside stays as it is: a new chair, or a clock that fell to pieces.
       const here = this.things.get(id); if (here && step === undefined && !broken && b.kind !== 'market' && b.kind !== 'well' && d.look?.shape !== 'stall') here.within = night => this.pics.room(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, night, piecesOf(b), lit);
       // What they planted before the house, along its front.
@@ -326,8 +328,10 @@ export class TownScene extends Phaser.Scene {
       if (b.kind !== 'market' && b.kind !== 'well' && d.look?.shape !== 'stall') o.cold = !lit;
       if (sails) { const s = this.add.image(x + sails[0], y + sails[1], this.pics.sails(0)).setDepth(o.image.depth + 0.02); this.shine(s); this.turning.push(s); o.parts.push(s); }
       if (smoke && lit) for (let i = 0; i < 5; i++) { const s = this.add.image(0, 0, this.pics.puff()).setDepth(o.image.depth + 0.03); this.smoke.push({ image: s, x: x + smoke[0], y: y + smoke[1], at: i / 5 + hash(b.pos.x, i, 3) * 0.1 }); o.parts.push(s); }
+      // On the counters lies what is for sale, each kind in a crate of its own, and nothing else.
+      goods.forEach((g, n) => { for (let k = heap(g.qty) - 1; k >= 0; k--) { const [gx, gy] = slots![n]!, pic = this.add.image(Math.round(x + gx + [0, 3, -4][k]!), Math.round(y + gy + [4, -5, -12][k]!), this.pics.parcel(g.item)).setOrigin(0.5, 1).setScale(0.85).setDepth(o.image.depth + 0.02 - k / 1000); this.shine(pic); o.parts.push(pic); } });
       if (b.sale) {
-        const sx = Math.round((b.pos.x + d.w - 0.4) * TW), sy = Math.round((b.pos.y + d.h + 0.35) * TH), board = this.add.image(sx, sy, this.pics.saleSign(b.sale.open)).setOrigin(0.5, 1).setDepth(o.image.depth + 0.04), ware = this.add.image(sx - 2, sy - 19, this.pics.good(b.sale.wares)).setDepth(o.image.depth + 0.05).setAlpha(b.sale.open ? 1 : 0.55); for (const p of [board, ware]) p.setData('stays', true); o.parts.push(board, ware);
+        const sx = Math.round((b.pos.x + d.w - 0.4) * TW), sy = Math.round((b.pos.y + d.h + 0.35) * TH), board = this.add.image(sx, sy, this.pics.saleSign(b.sale.open)).setOrigin(0.5, 1).setDepth(o.image.depth + 0.04), ware = this.add.image(sx - 2, sy - 19, this.pics.parcel(b.sale.wares)).setDepth(o.image.depth + 0.05).setAlpha(b.sale.open ? 1 : 0.55); for (const p of [board, ware]) p.setData('stays', true); o.parts.push(board, ware);
       }
       if (!door) continue;
       const street = this.toStreet(Math.floor((x + door[0]) / TW), b.pos.y + d.h), long = Math.round((b.pos.y + d.h + street) * TH - y - door[1]);

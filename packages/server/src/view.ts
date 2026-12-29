@@ -1,6 +1,6 @@
 import type { MemoryStore } from '@metaville/minds';
 import { atEase, called, pastime, whereto } from './pastime';
-import { HANDY, atHearth, cooksAt, forAll, isLit, workThere, countItem, distance, footprint, holderOf, inSickbed, jobSite, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS, flowerWork, snowmanAt, gardenOf, gardenWork, isGame, isTune, mates, yields } from '@metaville/sim';
+import { HANDY, atHearth, cooksAt, forAll, isLit, workThere, countItem, distance, footprint, holderOf, inSickbed, jobSite, marketStock, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS, flowerWork, snowmanAt, gardenOf, gardenWork, isGame, isTune, mates, yields } from '@metaville/sim';
 import { AREA_NAMES, own, type Action, type Building, type Character, type CharacterView, type Detail, type Place, type ResourceNode, type WorldState } from '@metaville/shared';
 
 /** How near two people are when they talk. */
@@ -146,6 +146,6 @@ function describe(s: WorldState, a: Action, by?: string, /** How often they go t
 /** The home over whose fire somebody is making something. */
 const cooking = (s: WorldState, c: Character): string | undefined => { const a = c.current?.phase === 'doing' ? c.current.action : undefined; return a?.type === 'craft' ? atHearth(s, c, a)?.id : undefined; };
 export const placesOf = (s: WorldState): Place[] => {
-  const fronts = shopFronts(s), lit = new Set(Object.values(s.characters).map(c => cooking(s, c)));
-  return Object.values(s.buildings).map(b => { const sale = own(fronts, b.id), fire = b.fire ?? (lit.has(b.id) ? 0 : undefined); const lost = !!b.garden && !gardenOf(s, b); if (lost) { const { garden: _, ...rest } = b; b = rest; } return sale || fire !== b.fire ? { ...b, ...(sale ? { sale } : {}), ...(fire !== undefined ? { fire } : {}) } : b; });
+  const fronts = shopFronts(s), stalls = marketStock(s), lit = new Set(Object.values(s.characters).map(c => cooking(s, c)));
+  return Object.values(s.buildings).map(b => { const sale = own(fronts, b.id), fire = b.fire ?? (lit.has(b.id) ? 0 : undefined); const lost = !!b.garden && !gardenOf(s, b); if (lost) { const { garden: _, ...rest } = b; b = rest; } const stock = own(stalls, b.id); return sale || stock || fire !== b.fire ? { ...b, ...(sale ? { sale } : {}), ...(stock ? { stock } : {}), ...(fire !== undefined ? { fire } : {}) } : b; });
 };

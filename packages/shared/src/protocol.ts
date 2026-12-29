@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Disaster, Law, Season, Weather } from './laws';
 import type { Look } from './rules';
 /** A building as it is shown: what it has for sale, and whether somebody is there to sell it. */
-export type Place = Building & { sale?: { wares: string; open: boolean } };
+export type Place = Building & { sale?: { wares: string; open: boolean }; /** What lies on the counters of a market, the most of it first. */ stock?: { item: string; qty: number }[] };
 import type { AreaUse, Building, Character, Creature, Id, Pile, ResourceNode, Terrain, WorldEvent } from './world';
 
 /** What everyone can see of a character. */

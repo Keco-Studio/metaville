@@ -72,7 +72,7 @@ export type To = (x: number, y: number, z: number) => [number, number];
  * A building seen from above, turned so that its long front wall faces down and one end wall faces left. `base` is where
  * the middle of its ground lies in the picture, `shadow` lines up with the picture, and `door` is the foot of the door.
  */
-export type Painted = { sprite: Sprite; base: [number, number]; shadow: Sprite; smoke?: [number, number]; sails?: [number, number]; door?: [number, number]; /** The ground along the front, from its left end to its right, how wide that is and where the door comes. */ front?: { from: [number, number]; to: [number, number]; w: number; door: number } };
+export type Painted = { sprite: Sprite; base: [number, number]; shadow: Sprite; smoke?: [number, number]; sails?: [number, number]; door?: [number, number]; /** Where goods lie on the counters of a stall, on their lower edge. */ slots?: [number, number][]; /** The ground along the front, from its left end to its right, how wide that is and where the door comes. */ front?: { from: [number, number]; to: [number, number]; w: number; door: number } };
 
 /** How a building invented later is built, from its shape and its two colours. */
 function styled({ shape: s, colour, accent }: Look): Style {
@@ -103,6 +103,8 @@ export function insideOf(kind: string, w: number, h: number, seed: number, trade
   const { front, side } = plan(w, h);
   return { W: Math.round(front * (invented ? 1 : (own(STYLES, kind) ?? houseOf(trade, seed)).wide ?? 1)), D: side };
 }
+/** Whether it has an upper floor. */
+export const hasUpstairs = (kind: string, seed: number, trade?: string, invented = false): boolean => !invented && (own(STYLES, kind) ?? houseOf(trade, seed)).storeys === 2;
 /** Lays a building out with its nearest corner at cx, cy. */
 export const place = (cx: number, cy: number, D: number): To => (x, y, z) => [cx + x - (D - y), cy - x * RISE - (D - y) * FALL - z];
 
@@ -457,28 +459,27 @@ export function sails(frame: number): Sprite {
 
 function market(W: number, D: number, cloth: Ramp[] = [P.red, P.teal, P.blue], snow = false): Painted {
   if (snow) cloth = cloth.map(snowed);
-  const cx = D + EDGE, cy = Math.ceil(W * RISE + D * FALL + 98), s = new Sprite(W + D + EDGE * 2, cy + 14), to = place(cx, cy, D);
-  const n = Math.max(1, Math.round(W / 64)), each = W / n, goods = [[P.red, P.gold, P.leaf], [P.hay, P.violet, P.pink], [P.gold, P.red, P.olive]], d0 = Math.min(4, D / 5), deep = D - d0 - 4;
+  const cx = D + EDGE, cy = Math.ceil(W * RISE + D * FALL + 114), s = new Sprite(W + D + EDGE * 2, cy + 14), to = place(cx, cy, D);
+  const n = Math.max(1, Math.round(W / 64)), each = W / n, slots: [number, number][] = [], d0 = Math.min(4, D / 5), deep = D - d0 - 4;
   const post = (x: number, y: number, tall: number): void => { for (let z = 0; z < tall; z++) { const [X, Y] = to(x, y, z); for (let i = 0; i < 4; i++) s.px(X + i, Y, P.wood[4 - i]); } };
   for (let i = n - 1; i >= 0; i--) { // the far stall first
     const x0 = i * each + 4, w = each - 9;
-    post(x0, d0 - 2, 80); post(x0 + w - 2, d0 - 2, 80);
+    post(x0, d0 - 2, 96); post(x0 + w - 2, d0 - 2, 96);
     // A counter of planks with crates of goods on it.
     const planks = (len: number): Sprite => { const f = new Sprite(fl(len), 24); for (let y = 0; y < 24; y++) for (let x = 0; x < f.w; x++) f.px(x, y, x % 9 === 0 ? P.wood[1] : at(P.wood, cl(0.66 + (noise(x, y / 8, 1) - 0.5) * 0.3 - y * 0.008))); return f; };
     const [fx, fy] = to(x0, D - 4, 24), [gx, gy] = to(x0, d0, 24); s.slant(planks(deep), gx, gy, FALL, 0.2); s.slant(planks(w), fx, fy, -RISE);
     slab(s, to, x0 - 1, d0 - 1, 22, w + 2, deep + 2, 2, P.wood);
-    goods[i % 3].forEach((g, k) => {
-      const cw = w / 3 - 3, bx = x0 + 2 + (k * w) / 3; slab(s, to, bx, d0 + 4, 24, cw, deep - 10, 5, P.wood);
-      for (let a = 0; a < 3; a++) for (let b = 0; b < 4; b++) { const [X, Y] = to(bx + 2.5 + (a * (cw - 5)) / 2, d0 + 7 + (b * Math.max(2, deep - 16)) / 3, 31 + (a === 1 ? 1 : 0)); s.ball(X, Y, 2.8, 2.7, g, 0.68); }
-    });
-    post(x0, D - 5, 66); post(x0 + w - 2, D - 5, 66);
+    // Crates that slope toward whoever buys. They are empty: what is for sale is laid in them as it comes and goes.
+    for (let k = 0; k < 3; k++) { const cw = w / 3 - 3, bx = x0 + 2 + (k * w) / 3; slab(s, to, bx, d0 + 4, 24, cw, deep - 8, 4, P.wood); for (let y = 2; y < deep - 10; y += 0.5) for (let x = 2; x < cw - 1.5; x += 0.5) { const [X, Y] = to(bx + x, d0 + 4 + y, 28); s.px(X, Y, P.bark[y < 4 ? 0 : 1]!); } }
+    for (let k = 0; k < 3; k++) slots.push(to(x0 + 2 + (k * w) / 3 + (w / 3 - 3) / 2, d0 + deep - 9, 28).map(Math.round) as [number, number]);
+    post(x0, D - 5, 84); post(x0 + w - 2, D - 5, 84);
     // The awning slopes down toward the street.
     const run = D - d0 + 14, sheet = new Sprite(fl(each + 2), fl(run * 1.3)), v = run / sheet.h;
     for (let y = 0; y < sheet.h; y++) for (let x = 0; x < sheet.w; x++) { const m = x % 9; if (y > sheet.h - 5 && Math.abs(m - 4) > (y > sheet.h - 3 ? 2 : 3)) continue; sheet.px(x, y, at(fl(x / 9) & 1 ? (snow ? snowed(P.plaster) : P.plaster) : cloth[i % cloth.length], cl(0.95 - (y / sheet.h) * 0.3 - (m === 0 ? 0.1 : 0)))); }
-    const [ax, ay] = to(x0 - 4, d0 - 6, 84); s.lay(sheet, ax, ay, [1, -RISE], [v, v * FALL + (20 * v) / run]);
-    const [lx, ly] = to(x0 + w / 2, D + 5, 58); s.rect(lx, ly, 5, 7, '#ffd978'); s.rect(lx, ly - 1, 5, 1, P.iron[1]); s.light(fl(lx), fl(ly), 5, 7, '#ffe9a8');
+    const [ax, ay] = to(x0 - 4, d0 - 6, 100); s.lay(sheet, ax, ay, [1, -RISE], [v, v * FALL + (20 * v) / run]);
+    const [lx, ly] = to(x0 + w / 2, D + 5, 74); s.rect(lx, ly, 5, 7, '#ffd978'); s.rect(lx, ly - 1, 5, 1, P.iron[1]); s.light(fl(lx), fl(ly), 5, 7, '#ffe9a8');
   }
-  return { sprite: s.outline(0.4), base: to(W / 2, D / 2, 0), shadow: cast(s, to, W, D, 48, 0) };
+  return { sprite: s.outline(0.4), base: to(W / 2, D / 2, 0), shadow: cast(s, to, W, D, 60, 0), slots: slots.reverse() };
 }
 
 function well(snow = false): Sprite {

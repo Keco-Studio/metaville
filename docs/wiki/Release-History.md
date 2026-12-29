@@ -2,6 +2,14 @@
 
 ## On main since 0.2.0
 
+New **wild** villages build larger. A house covers 5 × 4 tiles instead of 4 × 3, and the inn covers 7 × 5. Saved and settled towns keep the sizes they have.
+
+Houses with two floors now have stairs and an upper floor, with the bed upstairs. The inn has guest beds. Each home shows the trade of whoever lives there and has walls of its own colour. Every town gets the new rooms, saved ones too.
+
+The market counters show what is really for sale there. An empty crate means nothing is on offer. When there are more kinds than crates, you see those with the most for sale.
+
+Every notch of the mouse wheel now zooms one step, however fast you turn it. The wheel also works over the caption.
+
 People and animals are now drawn at two thirds of their earlier size. A grown person fits through a front door, and buildings, trees and market stalls look larger beside them. Saved towns change too. Nothing in the town has moved.
 
 In wild villages, food and medicine bought by the town wait at the seller’s counter until the resident collects them. **Actions → Market → Fetch** takes you there for free. A resident who receives food at the counter rechecks a purchase already in progress. [See how to collect town aid](Market-Orders.md).
