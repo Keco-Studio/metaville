@@ -1,3 +1,4 @@
+import type { Solid } from '../sun';
 import { own, type Look, type Season } from '@metaville/shared';
 import { FALL, RISE, plan } from './angle';
 import { P, Sprite, at, blend, cells, cl, fbm, fl, foliage, hash, noise, ramp, rgb, tones, type Ramp } from './pixels';
@@ -70,9 +71,9 @@ const houseOf = (trade: string | undefined, seed: number): Style => { const all 
 export type To = (x: number, y: number, z: number) => [number, number];
 /**
  * A building seen from above, turned so that its long front wall faces down and one end wall faces left. `base` is where
- * the middle of its ground lies in the picture, `shadow` lines up with the picture, and `door` is the foot of the door.
+ * the middle of its ground lies in the picture, `solid` is the shape that throws its shade, and `door` is the foot of the door.
  */
-export type Painted = { sprite: Sprite; base: [number, number]; shadow: Sprite; smoke?: [number, number]; sails?: [number, number]; door?: [number, number]; /** The foot of the front wall, from its left end to its right. */ wall?: { from: [number, number]; to: [number, number] }; /** Where goods lie on the counters of a stall, on their lower edge. */ slots?: [number, number][]; /** The ground along the front, from its left end to its right, how wide that is and where the door comes. */ front?: { from: [number, number]; to: [number, number]; w: number; door: number } };
+export type Painted = { sprite: Sprite; base: [number, number]; solid?: Solid; smoke?: [number, number]; sails?: [number, number]; door?: [number, number]; /** The foot of the front wall, from its left end to its right. */ wall?: { from: [number, number]; to: [number, number] }; /** Where goods lie on the counters of a stall, on their lower edge. */ slots?: [number, number][]; /** The ground along the front, from its left end to its right, how wide that is and where the door comes. */ front?: { from: [number, number]; to: [number, number]; w: number; door: number } };
 
 /** How a building invented later is built, from its shape and its two colours. */
 function styled({ shape: s, colour, accent }: Look): Style {
@@ -91,7 +92,7 @@ export function building(kind: string, w: number, h: number, seed: number, look?
 function raise(kind: string, w: number, h: number, seed: number, look: Look | undefined, snow: boolean, trade?: string, lit = true): Painted {
   const roofed = (o: Style): Style => (snow ? { ...o, roof: snowed(o.roof), snow } : o);
   const { front, side } = plan(w, h);
-  if (kind === 'well') { const sprite = well(snow), at = place(24 - front / 2 + side / 2, sprite.h - 10 + (front * RISE + side * FALL) / 2, side); return { sprite, base: [24, sprite.h - 10], shadow: cast(sprite, at, front, side, 34, 0) }; }
+  if (kind === 'well') { const sprite = well(snow); return { sprite, base: [24, sprite.h - 10], solid: { W: front, D: side, tall: 30, ridge: 8, over: 0, floor: 22 } }; }
   if (kind === 'hut') return hut(w, h, seed, snow, false, lit);
   if (kind === 'market') return market(front, side, undefined, snow);
   if (look?.shape === 'stall') return market(front, side, [tones(look.colour), tones(look.accent)], snow);
@@ -107,17 +108,6 @@ export function insideOf(kind: string, w: number, h: number, seed: number, trade
 export const hasUpstairs = (kind: string, seed: number, trade?: string, invented = false): boolean => !invented && (own(STYLES, kind) ?? houseOf(trade, seed)).storeys === 2;
 /** Lays a building out with its nearest corner at cx, cy. */
 export const place = (cx: number, cy: number, D: number): To => (x, y, z) => [cx + x - (D - y), cy - x * RISE - (D - y) * FALL - z];
-
-/** The shade a block throws on the ground, away from a sun high on the left. */
-function cast(of: Sprite, to: To, W: number, D: number, tall: number, ridge: number): Sprite {
-  const s = new Sprite(of.w + 80, of.h + 30), c = rgb('#33148a'), [cx, cy] = to(0, D, 0);
-  for (let z = 0; z <= tall + ridge; z += 2) {
-    // Above the eaves only the ridge is left, so the block narrows toward its middle line.
-    const thin = z > tall ? ((z - tall) / ridge) * (D / 2) : 0;
-    for (let y = 0; y < W * RISE + D * FALL; y++) for (let x = -D; x < W; x++) { const back = (y - x * RISE) / (RISE + FALL), along = x + back; if (along >= 0 && along < W && back >= thin && back < D - thin) s.px(cx + x + z * 0.5, cy - y + z * 0.1, c); }
-  }
-  return s;
-}
 
 function window_(s: Sprite, x: number, y: number, w: number, h: number, shut: Ramp | null, box: boolean, seed: number): void {
   if (shut) for (const sx of [x - 8, x + w + 2]) {
@@ -352,7 +342,7 @@ function cottage(o: Style, kind: string, h: number, across: number, D: number, s
   const tub = (x: number, plants: boolean, n: number): void => { const [X, Y] = to(x, D + 4, 0); barrel(s, X, Y + 4, plants, n); };
   if (W >= 84 && !o.porch) { if (W > 120) tub(door + 34, R(8) < 0.7, seed + 1); tub(door - 30, true, seed); }
   if (D >= 40) { const [X, Y] = to(-3, D * (D >= 64 ? 0.24 : 0.6), 0); foliage(s, [[X - 7, Y - 8, 5], [X + 7, Y + 1, 5], [X, Y - 5, 6]], P.leaf, seed, 4); for (let i = 0; i < 5; i++) bloom(s, fl(X - 9 + i * 4.5), fl(Y - 10 + i * 2.4 - (i & 1) * 3), FLOWERS[seed % 3]); }
-  const out: Painted = { sprite: s.outline(0.4), base: to(W / 2, D / 2, 0), shadow: cast(s, to, W, D, eaves, ridge), smoke: to(hx + 7, hy + 5, cz + 8), door: step };
+  const out: Painted = { sprite: s.outline(0.4), base: to(W / 2, D / 2, 0), solid: { W, D, tall: eaves, ridge, over: 7, chimney: { x: hx, y: hy, w: 14, d: 10, top: cz } }, smoke: to(hx + 7, hy + 5, cz + 8), door: step };
   const out_ = D + (o.porch ? 36 : 15); out.front = { from: to(0, out_, 0), to: to(W, out_, 0), w: W, door }; out.wall = { from: to(0, D, 0), to: to(W, D, 0) };
   if (mill) out.sails = to(W * 0.2, D + brow + 4, eaves + 12);
   return out;
@@ -479,7 +469,7 @@ function market(W: number, D: number, cloth: Ramp[] = [P.red, P.teal, P.blue], s
     const [ax, ay] = to(x0 - 4, d0 - 6, 100); s.lay(sheet, ax, ay, [1, -RISE], [v, v * FALL + (20 * v) / run]);
     const [lx, ly] = to(x0 + w / 2, D + 5, 74); s.rect(lx, ly, 5, 7, '#ffd978'); s.rect(lx, ly - 1, 5, 1, P.iron[1]); s.light(fl(lx), fl(ly), 5, 7, '#ffe9a8');
   }
-  return { sprite: s.outline(0.4), base: to(W / 2, D / 2, 0), shadow: cast(s, to, W, D, 60, 0), slots: slots.reverse(), wall: { from: to(0, D, 0), to: to(W, D, 0) } };
+  return { sprite: s.outline(0.4), base: to(W / 2, D / 2, 0), solid: { W, D, tall: 74, ridge: 24, over: 5, floor: 70 }, slots: slots.reverse(), wall: { from: to(0, D, 0), to: to(W, D, 0) } };
 }
 
 function well(snow = false): Sprite {

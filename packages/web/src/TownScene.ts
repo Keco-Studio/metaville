@@ -21,6 +21,7 @@ import { hash, seedOf } from './art/pixels';
 import { decorate } from './decor';
 import { hoursOf, lightAt, unlit } from './light';
 import { stockOf } from './art/sites';
+import { Shadows, type Block as Block3, type Caster, type Lamp } from './shadows';
 import { Pictures, extraOf, lights } from './textures';
 import { cloudOf, fallOf, hazeOf, marksOf, burning } from './weather';
 
@@ -45,7 +46,7 @@ type Open = { of: Standing; image: Image; x: number; y: number; room: Omit<Room,
 /** The ground a building covers, and how near the viewer it counts as being. */
 type Block = { x: number; y: number; w: number; h: number; depth: number };
 /** Something that stands still. `draw` gives its picture for the wind of the moment. */
-type Standing = { glow?: Image; key: string; image: Image; parts: Phaser.GameObjects.GameObject[]; draw: (wind: number) => string; moves: boolean; bare: boolean; tall: boolean; /** No fire burns at home. */ cold?: boolean; /** Where the fire before a hut burns. */ ring?: Pos; /** What it looks like inside, if it has an inside. */ within?: (night: boolean) => { name: string; room: Omit<Room, 'sprite'> } };
+type Standing = { glow?: Image; /** What throws its shade. */ block?: Block3; caster?: Caster; key: string; image: Image; parts: Phaser.GameObjects.GameObject[]; draw: (wind: number) => string; moves: boolean; bare: boolean; tall: boolean; /** No fire burns at home. */ cold?: boolean; /** Where the fire before a hut burns. */ ring?: Pos; /** What it looks like inside, if it has an inside. */ within?: (night: boolean) => { name: string; room: Omit<Room, 'sprite'> } };
 /** An animal of no importance to the world, there to make it feel lived in. */
 type Pet = { sprite: Image; at: Pos; home: Pos; to: Pos; wait: number; /** The house a cat goes into when it is wet. */ house?: Id };
 
@@ -82,7 +83,7 @@ const CROWDED = 12;
 /** A head as it is drawn, and how far up a name goes to keep off one, in pixels on the screen. */
 const FACE = { w: 26 * BODY, h: 32 * BODY }, FURTHEST = 44;
 const DEPTH = { water: -4, land: -2, shadow: -1, sky: 1, standing: 1000, glow: 91_000, fall: 92_000, label: 100_000 };
-const SHADOW = 0.34;
+const SHADOW = 0.42;
 const WIND = [0, 1, 0, -1];
 const TOOLS: Record<string, Tool> = { wood: 'axe', stone: 'pick', ore: 'pick', fish: 'rod', grain: 'sickle', planks: 'hammer', plank: 'hammer', tools: 'hammer', tool: 'hammer' };
 /** How long people stay inside after they stop, so that nobody pops in and out between two loaves. */
@@ -102,7 +103,9 @@ export class TownScene extends Phaser.Scene {
   private blocks: Block[] = [];
   private pets: Pet[] = [];
   private lamps: Image[] = [];
-  private shades = new Set<Image>();
+  private shadows: Shadows | undefined;
+  /** What gives light after dark, and whose it is. */
+  private sources = new Set<Lamp & { of: string }>();
   private turning: Image[] = [];
   private smoke: { image: Image; x: number; y: number; at: number }[] = [];
   private motes: { image: Image; x: number; y: number; n: number }[] = [];
@@ -167,7 +170,7 @@ export class TownScene extends Phaser.Scene {
     this.world = w; this.scars = w.scars; this.tick = w.tick; this.jobs = []; this.fall = []; this.drops = [];
     // `removeAll` only takes them off the list: they would go on being tapped, and keep the pictures of their names.
     for (const o of [...this.children.list]) o.destroy();
-    this.movers.clear(); this.things.clear(); this.chunks.clear(); this.shades.clear();
+    this.movers.clear(); this.things.clear(); this.chunks.clear(); this.shadows?.destroy(); this.shadows = new Shadows(this, DEPTH.shadow); this.sources.clear();
     this.opened.clear(); this.noteRooms(); this.passing = []; this.notePassing(); this.fires = [];
     this.lamps = []; this.turning = []; this.smoke = []; this.hearths = []; this.motes = []; this.pets = []; this.signs = []; this.outlines = [];
     const key = `${w.width} ${w.terrain.join()} ${w.buildings.map(b => [b.kind, b.pos.x, b.pos.y, !!b.site]).join()}`, W = w.width * TW, H = w.height * TH;
@@ -253,9 +256,11 @@ export class TownScene extends Phaser.Scene {
     this.darken();
     this.light = lightAt(hoursOf(tick), hazeOf(this.weather, this.pics.season), cloudOf(this.weather));
     this.sky?.setFillStyle(this.light.sky);
-    if (this.light.sky !== before) for (const i of [...[...this.things.values()].map(o => o.image), ...this.turning, ...this.pets.map(p => p.sprite)]) this.shine(i);
+    if (this.light.sky !== before) for (const i of [...[...this.things.values()].flatMap(o => [o.image, ...(o.parts.filter(p => p.getData('wares')) as Image[])]), ...this.turning, ...this.pets.map(p => p.sprite)]) this.shine(i);
     this.setLight();
-    for (const s of this.shades) s.setAlpha(SHADOW * this.light.shadows);
+    this.shadows?.set(this.light.sun, cloudOf(this.weather).shadows);
+    // Whatever stands in the shade of a house is dimmer.
+    for (const o of this.things.values()) if (!o.block && !o.image.getData('flat')) this.dim(o.image, o.image.x, o.image.y - 6, true);
   }
 
   /** Ground that is set aside. */
@@ -322,18 +327,20 @@ export class TownScene extends Phaser.Scene {
       // The fire is out of doors, and burns before a hut in ruins as well.
       if (b.kind === 'hut' && smoke) {
         o.ring = { x: x + smoke[0], y: y + smoke[1] + 11 };
-        if (lit) { const flame = this.add.image(o.ring.x, o.ring.y, this.pics.flames(0)).setOrigin(0.5, 1).setDepth(o.image.depth + 0.02), glow = this.add.image(o.ring.x, o.ring.y - 8, this.pics.glow()).setDepth(DEPTH.glow).setBlendMode(Phaser.BlendModes.ADD).setScale(0.6); this.hearths.push({ flame, glow, seed: b.pos.x * 97 + b.pos.y * 31 }); o.parts.push(flame, glow); }
+        if (lit) { const flame = this.add.image(o.ring.x, o.ring.y, this.pics.flames(0)).setOrigin(0.5, 1).setDepth(o.image.depth + 0.02), glow = this.add.image(o.ring.x, o.ring.y - 8, this.pics.glow()).setDepth(DEPTH.glow).setBlendMode(Phaser.BlendModes.ADD).setScale(0.34), pool = this.pool(o.ring.x, o.ring.y, 1.7).setAlpha(this.light.lamps * 0.6).setData('strength', 0.6).setData('of', 'fire'); this.hearths.push({ flame, glow, seed: b.pos.x * 97 + b.pos.y * 31 }); this.lamps.push(pool); o.parts.push(flame, glow, pool); this.sources.add({ of: id, x: o.ring.x, y: o.ring.y, strength: 0.9 }); }
       }
       if (broken) { this.shine(o.image, 0x8f86a0); continue; }
       if (b.kind !== 'market' && b.kind !== 'well' && d.look?.shape !== 'stall') o.cold = !lit;
       if (sails) { const s = this.add.image(x + sails[0], y + sails[1], this.pics.sails(0)).setDepth(o.image.depth + 0.02); this.shine(s); this.turning.push(s); o.parts.push(s); }
       if (smoke && lit) for (let i = 0; i < 5; i++) { const s = this.add.image(0, 0, this.pics.puff()).setDepth(o.image.depth + 0.03); this.smoke.push({ image: s, x: x + smoke[0], y: y + smoke[1], at: i / 5 + hash(b.pos.x, i, 3) * 0.1 }); o.parts.push(s); }
       // On the counters lies what is for sale, each kind in a crate of its own, and nothing else.
-      goods.forEach((g, n) => { for (let k = heap(g.qty) - 1; k >= 0; k--) { const [gx, gy] = slots![n]!, pic = this.add.image(Math.round(x + gx + [0, 3, -4][k]!), Math.round(y + gy + [4, -5, -12][k]!), this.pics.parcel(g.item)).setOrigin(0.5, 1).setScale(0.85).setDepth(o.image.depth + 0.02 - k / 1000); this.shine(pic); o.parts.push(pic); } });
+      goods.forEach((g, n) => { for (let k = heap(g.qty) - 1; k >= 0; k--) { const [gx, gy] = slots![n]!, pic = this.add.image(Math.round(x + gx + [0, 3, -4][k]!), Math.round(y + gy + [4, -5, -12][k]!), this.pics.parcel(g.item)).setOrigin(0.5, 1).setScale(0.85).setDepth(o.image.depth + 0.02 - k / 1000).setData('wares', true); this.shine(pic); o.parts.push(pic); } });
       if (b.sale) {
         const sx = Math.round((b.pos.x + d.w - 0.4) * TW), sy = Math.round((b.pos.y + d.h + 0.35) * TH), board = this.add.image(sx, sy, this.pics.saleSign(b.sale.open)).setOrigin(0.5, 1).setDepth(o.image.depth + 0.04), ware = this.add.image(sx - 2, sy - 19, this.pics.parcel(b.sale.wares)).setDepth(o.image.depth + 0.05).setAlpha(b.sale.open ? 1 : 0.55); for (const p of [board, ware]) p.setData('stays', true); o.parts.push(board, ware);
       }
       if (!door) continue;
+      // Light falls out of the door onto the ground before it.
+      if (b.kind !== 'hut') { const dx = Math.round(x + door[0]), dy = Math.round(y + door[1]), spill = this.pool(dx - 6, dy + 8, 1.15).setAlpha(0).setData('strength', 0.5).setData('of', id); this.lamps.push(spill); o.parts.push(spill); this.sources.add({ of: id, x: dx, y: dy - 4, strength: 0.6 }); }
       const street = this.toStreet(Math.floor((x + door[0]) / TW), b.pos.y + d.h), long = Math.round((b.pos.y + d.h + street) * TH - y - door[1]);
       if (street && long > 8) { const p = this.add.image(x + door[0], y + door[1], this.pics.slabs(long)).setOrigin(0.5, 0).setDepth(DEPTH.shadow - 0.5).setData('stays', true); o.parts.push(p); }
     }
@@ -369,9 +376,11 @@ export class TownScene extends Phaser.Scene {
     this.setLight();
   }
   /** Gives something standing the color of the light, over any tint of its own. */
+  /** Notes how much shade somebody or something stands in. */
+  private dim(i: Image, x: number, y: number, atOnce = false): void { const now = this.shadows?.shaded(x, y) ?? 0, was = (i.getData('dim') as number | undefined) ?? 0; if (Math.abs(now - was) > 0.02) { i.setData('dim', was + (now - was) * 0.2); if (atOnce || Math.abs(now - was) < 0.05) i.setData('dim', now); this.shine(i); } }
   private shine(i: Image, own = (i.getData('own') as number | undefined) ?? 0xffffff): void {
     // What lies flat is under the evening sky already.
-    const sky = i.getData('flat') ? 0xffffff : this.light.sky, part = (n: number): number => Math.round((((own >> n) & 255) * ((sky >> n) & 255)) / 255) << n;
+    const sky = i.getData('flat') ? 0xffffff : this.light.sky, dim = 1 - ((i.getData('dim') as number | undefined) ?? 0) * 0.62, part = (n: number): number => Math.round((((own >> n) & 255) * ((sky >> n) & 255) * (n === 0 ? (1 + dim) / 2 : dim)) / 255) << n;
     i.setData('own', own).setTint(part(16) | part(8) | part(0));
   }
   private placeBlocks(t: Pick<Things, 'buildings' | 'road'>): void {
@@ -410,27 +419,29 @@ export class TownScene extends Phaser.Scene {
     const [sx, sy] = spot(x, y).map(Math.round), depth = o.depth ?? this.depthAt(x, y), foot = o.foot ?? 3, image = this.add.image(sx, sy, name).setOrigin(0.5, 1).setDepth(o.flat ? 0 : depth).setData('flat', !!o.flat), parts: Phaser.GameObjects.GameObject[] = [];
     if (o.base) image.setPosition(sx - o.base[0] + image.width / 2, sy - o.base[1] + image.height); else image.y += o.flat ? image.height / 2 : foot;
     const left = image.x - image.width / 2, top = image.y - image.height;
-    if (!o.flat && o.shade !== false) {
-      const s = this.add.image(left, o.base ? top : image.y - foot - 1, o.base ? `shadow-${name}` : this.pics.shadow(name, foot)).setOrigin(0).setDepth(DEPTH.shadow).setAlpha(SHADOW * this.light.shadows);
-      this.shades.add(s); parts.push(s);
-    }
+    const solid = o.base ? extraOf(name).solid : undefined, block = solid ? this.shadows!.block(solid, sx, sy, image) : undefined, caster = !o.base && !o.flat && o.shade !== false ? this.shadows!.cast(image, foot) : undefined;
     this.shine(image);
     const halos = lights.get(name);
     let glow: Image | undefined;
     if (halos) {
       const lamp = id.startsWith('decor'), shine = this.add.image(left, top, `glow-${name}`).setOrigin(0).setDepth(depth + 0.01), on = (l: Image, strength: number): void => { l.setData('strength', strength).setData('of', id).setAlpha(this.light.lamps * strength); this.lamps.push(l); parts.push(l); };
       on(shine, 0.95); glow = shine;
-      for (const [hx, hy, small] of halos) on(this.add.image(left + hx, top + hy + (lamp ? 14 : 4), this.pics.glow()).setDepth(DEPTH.glow).setBlendMode(Phaser.BlendModes.ADD).setScale(lamp ? 1.7 : small ? 0.8 : 0.7), lamp ? 0.8 : 0.42);
+      if (lamp) { this.sources.add({ of: id, x: sx, y: sy, strength: 1 }); on(this.pool(sx, sy, 2.6), 0.62); }
+      for (const [hx, hy, small] of halos) on(this.add.image(left + hx, top + hy + (lamp ? 14 : 4), this.pics.glow()).setDepth(DEPTH.glow).setBlendMode(Phaser.BlendModes.ADD).setScale(lamp ? 0.95 : small ? 0.42 : 0.38), lamp ? 0.8 : 0.42);
     }
-    const made: Standing = { key, image, parts, tall: !!o.tall, draw, moves: !!o.moves, bare: !!o.bare, ...(glow ? { glow } : {}) };
+    const made: Standing = { key, image, parts, tall: !!o.tall, draw, moves: !!o.moves, bare: !!o.bare, ...(glow ? { glow } : {}), ...(block ? { block } : {}), ...(caster ? { caster } : {}) };
     this.dress(made);
     this.things.set(id, made);
     return made;
   }
+  /** Light lying on the ground. */
+  private pool(x: number, y: number, size: number): Image { return this.add.image(x, y, this.pics.glow()).setDepth(DEPTH.sky + 0.5).setBlendMode(Phaser.BlendModes.ADD).setScale(size, size * 0.52); }
   private clear(o: Standing): void {
     const gone = new Set<unknown>(o.parts); this.signs = this.signs.filter(l => !gone.has(l)); this.outlines = this.outlines.filter(l => !gone.has(l));
     this.lamps = this.lamps.filter(l => !gone.has(l)); this.turning = this.turning.filter(l => !gone.has(l)); this.smoke = this.smoke.filter(l => !gone.has(l.image)); this.hearths = this.hearths.filter(l => !gone.has(l.flame));
-    for (const p of o.parts) { this.shades.delete(p as Image); p.destroy(); }
+    for (const p of o.parts) p.destroy();
+    if (o.block) this.shadows?.drop(o.block); if (o.caster) this.shadows?.drop(o.caster);
+    for (const [id, x] of this.things) if (x === o) for (const s of this.sources) if (s.of === id) this.sources.delete(s);
     o.image.destroy();
   }
 
@@ -636,7 +647,9 @@ export class TownScene extends Phaser.Scene {
       if (!o.tall) continue;
       i.setAlpha(near && i.visible && (veil.has(i) || this.inTheWay(i)) ? 0.42 : 1);
       o.glow?.setAlpha(i.alpha * this.light.lamps * 0.95);
+      o.block?.face.setAlpha(i.alpha).setVisible(i.visible);
     }
+    this.shadows?.draw(cam, [...[...this.movers.values()].flatMap(m => (m.sprite.visible && !m.inside && (!m.view || m.view.status === 'awake') ? [{ image: m.sprite, x: m.sprite.x, y: m.sprite.y }] : [])), ...this.pets.flatMap(p => (p.sprite.visible ? [{ image: p.sprite, x: p.sprite.x, y: p.sprite.y }] : []))], [...this.sources].filter(s => !this.dark.has(s.of) && !this.opened.has(s.of)), this.light.lamps);
     for (const o of this.opened.values()) o.image.setAlpha(veil.has(o.image) ? 0.42 : 1);
     this.drawFall(now, v, zoom, still);
     this.drawPassing(now); this.drawFires(now, still);
@@ -698,7 +711,7 @@ export class TownScene extends Phaser.Scene {
   private fires: { flame: Image; glow: Image; smoke: Image; since: number; x: number; y: number; seed: number }[] = [];
   private kindle(m: { x: number; y: number }, since: number): void {
     const [x, y] = spot(m.x, m.y), depth = this.depthAt(m.x, m.y), seed = Math.floor(hash(m.x, m.y, 7) * 4000), up = (pic: string, d: number): Image => this.add.image(x, y, pic).setDepth(d);
-    this.fires.push({ flame: up(this.pics.flames(0), depth + 0.01).setOrigin(0.5, 1).setScale(3), glow: up(this.pics.glow(), DEPTH.glow).setBlendMode(Phaser.BlendModes.ADD), smoke: up(this.pics.puff(), depth + 0.02).setTint(0x6a5a68), since, x, y, seed });
+    this.fires.push({ flame: up(this.pics.flames(0), depth + 0.01).setOrigin(0.5, 1).setScale(3), glow: up(this.pics.glow(), DEPTH.glow).setBlendMode(Phaser.BlendModes.ADD).setScale(0.6), smoke: up(this.pics.puff(), depth + 0.02).setTint(0x6a5a68), since, x, y, seed });
   }
   private drawFires(now: number, still: boolean): void {
     for (const h of this.hearths) { const t = still ? 0 : now + h.seed; h.flame.setTexture(this.pics.flames(Math.floor(t / 130) % 4)); h.glow.setAlpha(0.12 + this.light.lamps * 0.4 + Math.sin(t / 170) * 0.04); }
@@ -751,7 +764,7 @@ export class TownScene extends Phaser.Scene {
       if (made) o.stock.forEach((g, n) => g.setVisible(n < stocked(made.stock)).setTexture(this.pics.good(made.item)).setTint(tint));
       o.stone?.setTint(tint).setTexture(this.pics.millstone(busy ? Math.floor(now / 90) % 8 : 0));
       o.fire?.setTexture(this.pics.flames(still ? 0 : Math.floor(now / 130) % 4));
-      o.glow?.setAlpha(0.22 + evening * 0.5 + (still ? 0 : Math.sin(now / 170) * 0.05));
+      o.glow?.setAlpha(0.14 + evening * 0.66 + (still ? 0 : Math.sin(now / 170) * 0.05));
       o.steam.forEach((s, n) => { const k = (now / 2600 + n / o.steam.length) % 1, [sx, sy] = o.room.steam!; s.setVisible(busy && made!.part > 0).setPosition(Math.round(o.x + sx + Math.sin(k * 6 + n) * 3), Math.round(o.y + sy - k * 30)).setScale(0.34 + k * 0.7).setAlpha((1 - k) * 0.85).setTint(evening > 0.5 ? tint : 0xd3dcee); });
     }
   }
@@ -760,7 +773,7 @@ export class TownScene extends Phaser.Scene {
     const put = (p: readonly [number, number], pic: string, up: number): Image => this.add.image(x + p[0], y + p[1], pic).setDepth(d + up);
     const o: Open = { of, x, y, room, until: now + LINGER, places: new Map(), image: this.add.image(x, y, name).setOrigin(0).setDepth(d), steam: [], stock: room.stock.map(p => put(p, this.pics.good(''), 0.003).setOrigin(0.5, 16 / 18).setVisible(false)), ware: put(room.work, this.pics.wares('', 0), 0.01) };
     if (room.stone) o.stone = put(room.stone, this.pics.millstone(0), 0.005).setOrigin(0.5, 13 / 28);
-    if (room.fire && !of.cold) { o.fire = put(room.fire, this.pics.flames(0), 0.006).setOrigin(0.5, 1); o.glow = put(room.fire, this.pics.glow(), 0).setDepth(DEPTH.glow).setBlendMode(Phaser.BlendModes.ADD).setScale(0.7); }
+    if (room.fire && !of.cold) { o.fire = put(room.fire, this.pics.flames(0), 0.006).setOrigin(0.5, 1); o.glow = put(room.fire, this.pics.glow(), 0).setDepth(DEPTH.glow).setBlendMode(Phaser.BlendModes.ADD).setScale(0.95); }
     if (room.steam) for (let n = 0; n < 4; n++) o.steam.push(put(room.steam, this.pics.puff(), 0.008));
     this.opened.set(id, o); this.noteRooms();
     i.setVisible(false); for (const p of of.parts) if (!p.getData('stays')) (p as Image).setVisible(false);
@@ -851,7 +864,7 @@ export class TownScene extends Phaser.Scene {
     const inside = !!m.inside && !room, lying = v.status !== 'awake' && !m.inside, own = blow?.red ? 0xff7a6a : v.status === 'collapsed' ? 0x8888aa : v.ill ? 0xd2ecc4 : 0xffffff;
     m.sprite.setVisible(!inside).setAngle(lying ? -90 : 0); m.shade.setVisible(!inside && !abed);
     if (lying) m.sprite.setPosition(x + 28 * BODY, y - 8 * BODY);
-    this.shine(m.sprite, own);
+    this.dim(m.sprite, m.sprite.x, m.sprite.y); this.shine(m.sprite, own);
     if (room) {
       const [sx, sy, depth] = m.sprite.getData('spot') as [number, number, number], light = m.sprite.getData('light') as number, both = (n: number): number => Math.round((((own >> n) & 255) * ((light >> n) & 255)) / 255) << n;
       m.sprite.setPosition(sx, abed ? sy + (FOOT.y - CHIN) * BODY : sy).setDepth(depth).setTint(both(16) | both(8) | both(0));

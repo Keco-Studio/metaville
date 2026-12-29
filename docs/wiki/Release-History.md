@@ -2,6 +2,8 @@
 
 ## On main since 0.2.0
 
+The sun crosses the sky. People, trees, houses and stalls throw long shade to the left in the morning, short shade at noon and long shade to the right in the evening, and the moon does the same at night. Shade has soft edges, and whoever stands in the shade of a house is dimmer. Walls catch the light or lie in shade by the hour. After dark, lamps, doors and fires light the ground around them, and people near them throw shade away from the light.
+
 Beasts behave like animals. A cragcat sleeps in its den through the middle of the day, hunts at dusk, creeps up on people and keeps still while they look its way. It turns on a hunter who has found it, and runs when a shot misses. Hunters use a bow.
 
 People work with the right tool, at the thing they are working on. They dig with a spade and tend with a hoe. A smith's hammer comes down on the anvil, a cook's spoon reaches the food, and a fisher casts a line and float onto the water.

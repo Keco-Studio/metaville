@@ -17,11 +17,9 @@ import { FALL, fallOf, fallSheet, paintMark, splash } from './weather';
 
 // Turns painted pictures into textures, each made once, the first time it is needed.
 
-/** How far a shadow reaches to the side and down, for each pixel of height. */
-const SUN = { x: 0.5, y: 0.3 };
 /** Where each picture throws light. Its glowing parts are a picture of their own, named `glow-` and the key. */
 export const lights = new Map<string, Halo[]>();
-type Extras = Omit<Painted, 'sprite' | 'shadow'>;
+type Extras = Omit<Painted, 'sprite'>;
 const extras = new Map<string, Extras>();
 export const extraOf = (key: string): Extras => extras.get(key) ?? { base: [0, 0] };
 
@@ -67,25 +65,17 @@ export class Pictures {
   chunk(key: string, data: () => Uint8ClampedArray): string { return this.raw(key + this.suffix, CHUNK, CHUNK, data); }
   water(top: boolean): string { return this.raw(`water-${top}`, 256, 256, () => waterSheet(top)); }
 
-  /** The shadow a picture throws, falling away from the sun. `foot` is how far its feet are above its lower edge. */
-  shadow(key: string, foot = 2): string {
-    const name = `shadow-${key}`;
-    if (this.textures.exists(name)) return name;
-    const from = this.textures.get(key).getSourceImage() as HTMLCanvasElement, h = from.height - foot, c = canvas(Math.ceil(from.width + h * SUN.x), Math.ceil(h * SUN.y) + 3), g = c.getContext('2d')!;
-    g.imageSmoothingEnabled = false;
-    g.setTransform(1, 0, -SUN.x, -SUN.y, 0, 0); g.drawImage(from, 0, -h);
-    g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#33148a'; g.fillRect(0, 0, c.width, c.height);
-    this.textures.addCanvas(name, c);
-    return name;
-  }
+  /** Where feet or paws touch the ground it is darkest. */
   blob(): string {
-    return this.raw('blob', 34, 14, () => { const d = new Uint8ClampedArray(34 * 14 * 4); for (let y = 0; y < 14; y++) for (let x = 0; x < 34; x++) if (((x - 16.5) / 17) ** 2 + ((y - 6.5) / 7) ** 2 < 1) d.set([47, 26, 92, 255], (y * 34 + x) * 4); return d; });
+    return this.raw('blob', 34, 14, () => { const d = new Uint8ClampedArray(34 * 14 * 4); for (let y = 0; y < 14; y++) for (let x = 0; x < 34; x++) { const q = 1 - Math.hypot((x - 16.5) / 17, (y - 6.5) / 7); if (q > 0) d.set([26, 16, 64, Math.round(255 * Math.min(1, q * 1.7))], (y * 34 + x) * 4); } return d; });
   }
+  /** Light round a flame, falling off as light does. */
   glow(): string {
     if (!this.textures.exists('glow')) {
-      const c = canvas(128, 128), g = c.getContext('2d')!, q = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-      q.addColorStop(0, 'rgba(255,170,80,.75)'); q.addColorStop(0.3, 'rgba(255,150,70,.32)'); q.addColorStop(1, 'rgba(255,130,60,0)');
-      g.fillStyle = q; g.fillRect(0, 0, 128, 128); this.textures.addCanvas('glow', c);
+      const n = 256, c = canvas(n, n), g = c.getContext('2d')!, q = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+      for (let i = 0; i <= 24; i++) { const x = i / 24, a = 0.8 * (1 / (1 + 14 * x * x)) * (1 - x) ** 1.4; q.addColorStop(x, `rgba(255,${Math.round(196 - x * 66)},${Math.round(116 - x * 60)},${a.toFixed(4)})`); }
+      g.fillStyle = q; g.fillRect(0, 0, n, n); this.textures.addCanvas('glow', c)!.setFilter(1);
+      // Drawn at twice the size it is used in, so that it stays smooth close up.
     }
     return 'glow';
   }
@@ -96,11 +86,11 @@ export class Pictures {
 
   building(kind: string, w: number, h: number, seed: number, look?: Look, trade?: string, lit = true): string {
     const key = `building-${kind}-${w}x${h}-${kind === 'house' || kind === 'hut' ? `${trade ?? ''}${seed % 20}` : 0}${tag(look)}${kind === 'hut' && !lit ? '-out' : ''}${this.suffix}`;
-    return this.make(key, () => { const { sprite, shadow, ...rest } = building(kind, w, h, kind === 'house' || kind === 'hut' ? seed % 20 : seed, look, this.season, trade, lit); extras.set(key, rest); this.textures.addCanvas(`shadow-${key}`, canvas(shadow.w, shadow.h, shadow.d)); return sprite; });
+    return this.make(key, () => { const { sprite, ...rest } = building(kind, w, h, kind === 'house' || kind === 'hut' ? seed % 20 : seed, look, this.season, trade, lit); extras.set(key, rest); return sprite; });
   }
   site(kind: string, w: number, h: number, step: number, stock: Stock): string {
     const key = `site-${kind}-${w}x${h}-${step}${stock.stone ? '-stone' : ''}${stock.wood ? '-wood' : ''}`;
-    return this.make(key, () => { const { sprite, shadow, ...rest } = site(kind, w, h, step, w * 7 + step, stock); extras.set(key, rest); this.textures.addCanvas(`shadow-${key}`, canvas(shadow.w, shadow.h, shadow.d)); return sprite; });
+    return this.make(key, () => { const { sprite, ...rest } = site(kind, w, h, step, w * 7 + step, stock); extras.set(key, rest); return sprite; });
   }
   paving(v: number, open: readonly boolean[], worn = false): string { return this.make(`paving-${v}-${open.map(Number).join('')}-${worn}`, () => paving(v, open, worn)); }
   roadbed(v: number, open: readonly boolean[], peg: boolean): string { return this.make(`roadbed-${v}-${open.map(Number).join('')}-${peg}`, () => roadbed(v, open, peg)); }

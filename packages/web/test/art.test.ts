@@ -19,7 +19,7 @@ test('every kind of building can be painted at any size, even kinds invented lat
     for (const [w, h] of [[1, 1], [2, 5], [4, 3], [5, 3], [12, 8]]) {
       const b = building(kind, w, h, 3);
       expect(painted(b.sprite), `${kind} ${w}x${h}`).toBeGreaterThan(300);
-      for (const p of [b.sprite, b.shadow]) expect(p.d.length).toBe(Math.trunc(p.w) * Math.trunc(p.h) * 4);
+      for (const p of [b.sprite]) expect(p.d.length).toBe(Math.trunc(p.w) * Math.trunc(p.h) * 4);
     }
 });
 test('everyone can be painted in every pose, whatever their job or colours', () => {
