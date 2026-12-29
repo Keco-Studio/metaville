@@ -1,3 +1,4 @@
+import { frost } from './flowers';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, type Disaster, type Input, type Season, type Weather, type WorldEvent, type WorldState } from '@metaville/shared';
 import { leaveBare } from './bare';
 import { clampNeed } from './effects';
@@ -29,7 +30,7 @@ export function applyNature(s: WorldState, events: WorldEvent[], input: NatureIn
       s.weather = { kind: input.weather, untilTick: s.tick + input.hours * TICKS_PER_HOUR };
       return tell('weather_changed', { weather: input.weather, hours: input.hours });
     case 'set_season':
-      s.season = input.season;
+      s.season = input.season; if (s.season === 'winter') frost(s);
       return tell('season_changed', { season: input.season });
     case 'warn_disaster': {
       if (Object.keys(s.disasters).length > 0) return refuse('a disaster is already on its way');

@@ -15,6 +15,7 @@ import { PASS_MS, along, type Passing } from './exchange';
 import { throwAt } from './art/games';
 import { breathAt } from './art/breath';
 import { pebbleAt } from './art/pebbles';
+import { clumpsAt, dropAt, posyOf } from './art/flowerbeds';
 import { STROKE, chipsAt } from './art/chips';
 import { hash, seedOf } from './art/pixels';
 import { decorate } from './decor';
@@ -36,7 +37,7 @@ type Mover = { /** A blow given or taken: since when, how far off the other is, 
   /** Whom they look at while they talk. */
   gaze?: { id: Id; until: number };
   /** What they are at with somebody, the sign over their head for it, and which one is up now. */
-  sign?: { kind: 'talk'; with: Id; until: number } | { kind: 'trade'; until: number }; bubble?: Image; shown?: Sign; pins?: Image; ball?: Image; /** What flies off a tree or a rock. */ chips?: Image[]; /** What is seen of their breath in winter. */ breath?: Image[]; /** A pebble they throw, and its rings on the water. */ pebble?: Image; rings?: Image[];
+  sign?: { kind: 'talk'; with: Id; until: number } | { kind: 'trade'; until: number }; bubble?: Image; shown?: Sign; pins?: Image; ball?: Image; /** What flies off a tree or a rock. */ chips?: Image[]; /** What is seen of their breath in winter. */ breath?: Image[]; /** A pebble they throw, and its rings on the water. */ pebble?: Image; rings?: Image[]; /** Wild flowers, in the ground before them or in their arms. */ posy?: Image; /** The water they pour. */ drops?: Image[];
   /** Where they were drawn last, and where they step from when they go in or out. */
   drawn?: [number, number]; from2?: { x: number; y: number; at: number }; in?: string | undefined; /** They sit on the ground. */ sat?: boolean };
 /** A building with its roof off. `of` is the picture it stands in for. */
@@ -302,6 +303,12 @@ export class TownScene extends Phaser.Scene {
       const o = this.stand(id, b.pos.x + d.w / 2, b.pos.y + d.h / 2, draw, { tall: true, note: `${broken} ${step} ${pile.stone} ${pile.wood} ${lit} ${b.sale?.wares} ${b.sale?.open}`, base, depth: block.depth });
       // The inside changes while the outside stays as it is: a new chair, or a clock that fell to pieces.
       const here = this.things.get(id); if (here && step === undefined && !broken && b.kind !== 'market' && b.kind !== 'well' && d.look?.shape !== 'stall') here.within = night => this.pics.room(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, night, piecesOf(b), lit);
+      // What they planted before the house, along its front.
+      const front = b.flowers && here && step === undefined && !broken ? extraOf(draw()).front : undefined;
+      if (front) clumpsAt(front.w / TW, front.door / TW, b.flowers!.n).forEach((at, i) => {
+        const k = (at * TW) / front.w, l = here!.image.x - here!.image.width / 2, top = here!.image.y - here!.image.height, name = `flowers-${b.id}-${i}`; seen.add(name);
+        this.stand(name, (l + front.from[0] + (front.to[0] - front.from[0]) * k) / TW, (top + front.from[1] + (front.to[1] - front.from[1]) * k) / TH, wind => this.pics.decor('flowers', posyOf(b.id, i), wind), { moves: true, depth: block.depth + 0.012 + i / 1000 });
+      });
       if (!o) continue;
       if (step !== undefined) continue;
       const x = o.image.x - o.image.width / 2, y = o.image.y - o.image.height;
@@ -461,7 +468,7 @@ export class TownScene extends Phaser.Scene {
   remove(id: Id): void {
     const m = this.movers.get(id);
     if (!m) return;
-    m.sprite.destroy(); m.shade.destroy(); m.label?.destroy(); m.feather?.destroy(); m.bubble?.destroy(); m.food?.destroy(); m.piece?.destroy(); m.pins?.destroy(); m.ball?.destroy(); m.breath?.forEach(c => c.destroy()); m.pebble?.destroy(); m.rings?.forEach(c => c.destroy()); m.chips?.forEach(c => c.destroy());
+    m.sprite.destroy(); m.shade.destroy(); m.label?.destroy(); m.feather?.destroy(); m.bubble?.destroy(); m.food?.destroy(); m.piece?.destroy(); m.pins?.destroy(); m.ball?.destroy(); m.breath?.forEach(c => c.destroy()); m.pebble?.destroy(); m.posy?.destroy(); m.drops?.forEach(c => c.destroy()); m.rings?.forEach(c => c.destroy()); m.chips?.forEach(c => c.destroy());
     this.movers.delete(id);
   }
 
@@ -861,6 +868,15 @@ export class TownScene extends Phaser.Scene {
       m.breath ??= mist.map(() => this.add.image(0, 0, this.pics.puff()));
       mist.forEach((p, i) => { const puff = m.breath![i]!; puff.setVisible(true).setAlpha(p.alpha).setScale(p.size).setPosition(Math.round(m.sprite.x + way * (p.x + (aside ? 9 : 0))), Math.round(m.sprite.y - 32 + p.y)).setDepth(m.sprite.depth + 0.015); this.shine(puff, 0xc2d2ec); });
     } else if (m.breath) for (const p of m.breath) p.setVisible(false);
+    const digs = (v.doing === 'digging up wild flowers' || v.doing.startsWith('planting flowers')) && k >= 1, pours = v.doing.startsWith('watering the flowers') && k >= 1 && !m.inside && !calm.matches;
+    if ((digs || v.posy) && !m.inside) {
+      m.posy ??= this.add.image(0, 0, this.pics.dot()).setOrigin(0.5, 1); const away = view === 'up' || view === 'back', way = m.sprite.flipX ? -1 : 1;
+      m.posy.setVisible(true).setTexture(this.pics.decor('flowers', posyOf(v.id, 0), 0)).setPosition(Math.round(m.sprite.x + way * (digs ? 22 : 8)), Math.round(m.sprite.y + (digs ? 4 : -13))).setScale(digs ? 1 : 0.75).setDepth(m.sprite.depth + (away && !digs ? -0.001 : 0.01)); this.shine(m.posy);
+    } else if (m.posy) { m.posy.destroy(); delete m.posy; }
+    if (pours) {
+      m.drops ??= [0, 1, 2, 3].map(() => this.add.image(0, 0, this.pics.dot()).setScale(3, 4)); const way = m.sprite.flipX ? -1 : 1;
+      m.drops.forEach((c, i) => { const p = dropAt(now + m.seed % 900, i); c.setPosition(Math.round(m.sprite.x + way * (12 + p.x)), Math.round(m.sprite.y - 18 + p.y)).setAlpha(p.alpha).setDepth(m.sprite.depth + 0.02); this.shine(c, 0x8fd0ff); });
+    } else if (m.drops) { m.drops.forEach(c => c.destroy()); delete m.drops; }
     const throwing = v.skips && k >= 1 && !m.inside && !calm.matches ? pebbleAt(now + m.seed % 5200) : null;
     if (throwing) {
       const [dx, dy] = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[v.facing]!, x = m.sprite.x, y = m.sprite.y - 4;

@@ -32,7 +32,7 @@ export const sitsDown = (v: Pick<CharacterView, 'status' | 'driver' | 'doing'>, 
 export const eaten = (doing: string): string | null => /^(eating|taking) (?!back )(.+ )?(\S+)$/.exec(doing)?.[3] ?? null;
 export type Tool = 'hands' | 'axe' | 'pick' | 'rod' | 'sickle' | 'hammer' | 'spoon' | 'peel' | 'saw' | 'spear';
 /** What somebody holds who works the ground. Null if they do not. */
-export const busyWith = (doing: string): Tool | null => { const verb = doing.split(' ')[0]!; return verb === 'digging' ? 'pick' : verb === 'sowing' || verb === 'tending' ? 'hands' : null; };
+export const busyWith = (doing: string): Tool | null => { const verb = doing.split(' ')[0]!; return verb === 'digging' ? 'pick' : verb === 'sowing' || verb === 'tending' || verb === 'planting' || verb === 'watering' ? 'hands' : null; };
 /** Someone tucked up in bed: only the head shows, without a hat. The rest of the picture is empty. */
 export function sleeper(o: Outfit): Sprite {
   const s = person({ ...o, hat: null }, 'down', { kind: 'blink' }), out = new Sprite(s.w, s.h);

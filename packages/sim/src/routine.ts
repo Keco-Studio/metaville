@@ -26,6 +26,7 @@ import { PLENTY, lacking, materials, nextPiece, wantsPiece } from './furnish';
 import { coinsAfter, gainAt, gainFrom } from './foresee';
 import { FUEL, lacksFuel } from './hearth';
 import { gardenRefusal, isPlanted } from './garden';
+import { flowerRefusal, flowerWork, meadowNear } from './flowers';
 import { HANDY, mendsWith, needsRemedy, toWatch } from './trades';
 import { BROKE, FEW, A_PILE, ENOUGH_STOCK, FIRST_PRICE, JOBS, OWN_FOOD, SLOW, SPARE_TO_SELL, askingPrice, enough, reserve, type Job } from './stock';
 export { A_PILE, FIRST_PRICE, JOBS, SLOW, askingPrice } from './stock';
@@ -51,7 +52,7 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!; delete ch.errand;
-  for (const habit of [heal, feed, rest, letGo, takeOn, equip, collect, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, keepStall, work, prepare, layRoad, helpTown, askWork, oddJob, errand, sideline, stay, shelter, listen, playAlong, evening, watch, music, skittles, visit, shore, improve, garden, mind, linger, stroll]) {
+  for (const habit of [heal, feed, rest, letGo, takeOn, equip, collect, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, keepStall, work, prepare, layRoad, helpTown, askWork, oddJob, errand, sideline, stay, shelter, listen, playAlong, evening, watch, music, skittles, visit, shore, improve, garden, blossom, mind, linger, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
   }
@@ -900,6 +901,13 @@ const skittles = (s: WorldState, ch: Character): Action[] | null => (!s.games ||
 function garden(s: WorldState, ch: Character): Action[] | null {
   const h = hourOf(s.tick); if (!s.ownGardens || isWet(s) || h < 6 || h >= DUSK || ch.homeId === null || (ch.illUntil ?? ch.hurtUntil) !== undefined) return null;
   const a: Action = { type: 'build', gardenId: ch.homeId }; return gardenRefusal(s, ch, ch.homeId) === null && willing(s, ch, a) ? [a] : null;
+}
+/** With the garden seen to, they fetch flowers for the front of the house, or water those that stand there. */
+function blossom(s: WorldState, ch: Character): Action[] | null {
+  const h = hourOf(s.tick), b = own(s.buildings, ch.homeId ?? undefined); if (!s.posies || !b || isWet(s) || h < 6 || h >= DUSK || (ch.illUntil ?? ch.hurtUntil) !== undefined) return null;
+  const a: Action = { type: 'build', flowersId: b.id }, no = flowerRefusal(s, ch, b.id); if (!willing(s, ch, a) || (no !== null && (no !== 'bad_target' || b.ownerId !== ch.id))) return null;
+  if (flowerWork(ch, b) !== 'dig') return [a];
+  const to = meadowNear(s, b.pos), go: Action | null = to ? { type: 'move', to } : null; return go && affords(s, ch, go) ? [go, a, a] : null;
 }
 const NEIGHBOURLY = 25;
 /** Every so often a free hour goes into learning a trade, by watching somebody who knows it. */

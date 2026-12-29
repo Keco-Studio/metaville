@@ -1,6 +1,7 @@
 import { TUNE, fluteRefusal } from './music';
 import { GAME, skittlesRefusal } from './skittles';
 import { gardenRefusal, gardenWork } from './garden';
+import { flowerRefusal, flowerWork } from './flowers';
 import { usable } from './kinds';
 import { AREA_NAMES, own, type Action, type ActionError, type Building, type Bundle, type Character, type Id, type Offer, type Option, type Pos, type WorldState } from '@metaville/shared';
 import { PIECES, madeOf, nextPiece, plainHome } from './furnish';
@@ -122,6 +123,7 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
   if (home && buildings.includes(home)) add('here', `Furnish your home with ${PIECES[nextPiece(home)]!} · ${madeOf(s, home)}`, { type: 'build', furnishId: home.id, ...(s.ownParts ? { piece: nextPiece(home) } : {}) });
   if (fluteRefusal(s, c) === null) add('here', c.flute ? 'Play your flute for three minutes' : 'Carve a flute · 1 wood', { type: 'wait', ticks: TUNE, flute: true });
   if (skittlesRefusal(s, c) === null) add('here', c.skittles ? 'Play skittles for three minutes' : 'Carve skittles · 1 wood', { type: 'wait', ticks: GAME, skittles: true });
+  const front = buildings.find(b => b.id === c.homeId); if (front && flowerRefusal(s, c, front.id) === null) add('here', { dig: 'Dig up wild flowers for your home', plant: 'Plant the flowers by your home', water: 'Water the flowers by your home' }[flowerWork(c, front)], { type: 'build', flowersId: front.id });
   const own_ = buildings.find(b => b.id === c.homeId); if (own_ && gardenRefusal(s, c, own_.id) === null) add('here', { dig: 'Dig a garden beside your house', sow: 'Sow your garden · 1 berry', tend: 'Tend your garden' }[gardenWork(s, own_)], { type: 'build', gardenId: own_.id });
   for (const p of Object.values(s.proposals)) if (p.to === id && !(p.kind === 'work' && p.coins)) {
     const who = s.characters[p.from]?.name ?? 'someone';

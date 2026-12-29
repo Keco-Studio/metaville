@@ -38,6 +38,8 @@ export type Character = {
   idle?: true;
   /** The order for which they are out fetching something. */
   errand?: Id;
+  /** They carry a clump of wild flowers, to be planted at home. */
+  posy?: true;
   /** They have a flute, good for this many tunes. */
   flute?: number;
   /** They have a set of skittles, good for this many games. */
@@ -87,6 +89,7 @@ export const piecesOf = (b: Pick<Building, 'comfort' | 'pieces'>): number[] => (
 /** ownerId null means public. */
 export type Building = { id: Id; kind: string; pos: Pos; ownerId: Id | null; condition: number; /** How many pieces of furniture beyond the plainest there are, in a home. */ comfort?: number; /** Which ones, and the tick each was put up: -1 if nobody knows. */ pieces?: Record<string, number>; /** A log burns here until this tick. */ fire?: number;
   /** The bed they have dug beside a house: 1 dug, 2 sown, 3 green, 4 in full growth, and when it was last worked in. */ garden?: { step: number; at: Pos; tick: number };
+  /** The clumps of flowers before the house, and when they were last seen to. */ flowers?: { n: number; tick: number };
   /** Still being built: how many steps are done, and what has been brought. Gone once it is finished. */ site?: { step: number; has: Record<string, number>; /** The builder who was asked to raise it. */ builder?: Id; /** Who has brought something for it. */ hands?: Id[] };
   /** The ground it takes up, where the laws have since given its kind another size: what stands stays as it was built. */ size?: { w: number; h: number };
   /** What made somebody begin it. */ why?: string;
@@ -196,6 +199,8 @@ export type WorldState = {
   elbowRoom?: true;
   /** The price, the fee, the law and what they owe are weighed together, for the very number they buy or bring. */
   trueTerms?: true;
+  /** People bring wild flowers home and plant them before the house. */
+  posies?: true;
   /** One meal is bought for now, and more for later for a third of what they have at most. */
   forLater?: true;
   /** What a game of skittles comes to is settled before anybody's turn in its last tick, and nobody plays from a bed or a field. */
