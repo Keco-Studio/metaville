@@ -22,6 +22,9 @@ test('a small notch is enough, one way and straight back, and the size is shown 
   test.skip(info.project.name === 'phone', 'A phone has no wheel.');
   const { errors } = await open(page), box = (await page.locator('#stage').boundingBox())!, first = await zoomOf(page), shown = page.locator('#size'); await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await expect(shown).toHaveText(`${first * 100}%`);
   await page.mouse.wheel(0, 40); await expect.poll(() => zoomOf(page)).toBeLessThan(first); await page.mouse.wheel(0, -40); await expect.poll(() => zoomOf(page)).toBe(first);
+  // A browser tells of two quick notches in one go: they are two steps.
+  const names: number[] = []; for (const by of [120, -120]) { await page.mouse.wheel(0, by); await expect.poll(() => zoomOf(page)).not.toBe(names.at(-1) ?? first); names.push(await zoomOf(page)); await page.waitForTimeout(300); }
+  await page.mouse.wheel(0, -120); await page.waitForTimeout(300); const top = await zoomOf(page); await page.mouse.wheel(0, 240); await expect.poll(() => zoomOf(page)).toBe(names[0]); expect(top).toBeGreaterThan(first); while (await zoomOf(page) < first) { await page.mouse.wheel(0, -120); await page.waitForTimeout(300); }
   const nearer = page.getByRole('button', { name: 'Zoom in' }), farther = page.getByRole('button', { name: 'Zoom out' });
   for (let i = 0; i < 6 && await nearer.isEnabled(); i++) await nearer.click(); await expect(nearer).toBeDisabled(); await expect(shown).toHaveText('400%');
   for (let i = 0; i < 8 && await farther.isEnabled(); i++) await farther.click(); await expect(farther).toBeDisabled(); await expect(page.locator('body')).toHaveAttribute('data-whole', ''); await expect(nearer).toBeEnabled(); expect(errors).toEqual([]);

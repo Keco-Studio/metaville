@@ -1,6 +1,6 @@
 import type { MemoryStore } from '@metaville/minds';
 import { atEase, called, pastime, whereto } from './pastime';
-import { HANDY, worstPublicBuilding, atHearth, cooksAt, forAll, isLit, workThere, countItem, distance, footprint, holderOf, inSickbed, jobSite, marketStock, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS, flowerWork, snowmanAt, fieldRect, gardenOf, gardenRect, gardenWork, nextTile, isGame, isTune, mates, yields } from '@metaville/sim';
+import { HANDY, lodging, worstPublicBuilding, atHearth, cooksAt, forAll, isLit, workThere, countItem, distance, footprint, holderOf, inSickbed, jobSite, marketStock, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS, flowerWork, snowmanAt, fieldRect, gardenOf, gardenRect, gardenWork, nextTile, isGame, isTune, mates, yields } from '@metaville/sim';
 import { AREA_NAMES, own, type Action, type Building, type Character, type CharacterView, type Detail, type Place, type Pos, type ResourceNode, type WorldState } from '@metaville/shared';
 
 /** How near two people are when they talk. */
@@ -36,12 +36,12 @@ function worksAt(s: WorldState, c: Character, a: Action | undefined, spot: Resou
 /** Without the tool that others have for this it takes longer, and there is none to be seen in their hands. */
 const bareHanded = (s: WorldState, c: Character, n: ResourceNode): boolean => countItem(s, holderOf(c), own(s.rules.nodes, n.kind)?.tool ?? HANDY) === 0;
 export function characterView(s: WorldState, c: Character): CharacterView {
-  const home = inSickbed(s, c) ? sickbed(s) : c.status === 'asleep' && !c.lodged ? own(s.buildings, c.homeId) : undefined, a = c.status === 'awake' && c.current?.phase === 'doing' ? c.current.action : undefined;
+  const home = inSickbed(s, c) ? sickbed(s) : c.status === 'asleep' ? (c.lodged ? lodging(s) : own(s.buildings, c.homeId)) : undefined, a = c.status === 'awake' && c.current?.phase === 'doing' ? c.current.action : undefined;
   const site = a?.type === 'work_for' ? jobSite(s, c, a.employerId) : null, shop = site && 'building' in site ? site : undefined;
   const recipe = a?.type === 'craft' ? own(s.rules.recipes, a.recipe) : shop ? own(s.rules.recipes, shop.recipe) : undefined, maker = shop && a?.type === 'work_for' ? own(s.characters, a.employerId) ?? c : c,
     spot = site && 'node' in site ? site.node : a?.type === 'gather' ? own(s.nodes, a.targetId) : undefined,
     // A house has its hearth inside, a hut its fire in front.
-    hearth = a?.type === 'craft' ? atHearth(s, c, a) : undefined, place = home ?? shelterOf(s, c) ?? (hearth?.kind === 'house' && hearth.condition > 0 ? hearth : undefined) ?? shop?.building ?? (recipe?.building && a?.type === 'craft' ? own(s.buildings, a.targetId) : a?.type === 'eat' ? Object.values(s.buildings).find(b => b.kind === 'inn' && distance(c.pos, footprint(s.rules, b)) <= 1) : undefined);
+    hearth = a?.type === 'craft' ? atHearth(s, c, a) : undefined, place = home ?? shelterOf(s, c) ?? (hearth?.kind === 'house' && hearth.condition > 0 ? hearth : undefined) ?? shop?.building ?? (recipe?.building && a?.type === 'craft' ? own(s.buildings, a.targetId) : a?.type === 'eat' ? Object.values(s.buildings).find(b => b.kind === 'inn' && !b.site && b.condition > 0 && distance(c.pos, footprint(s.rules, b)) <= 1) : undefined);
   // Whoever plants or waters flowers is turned along the front of the house, to where they stand.
   const heap = a?.type === 'build' && 'snowmanId' in a ? snowmanAt(s, a.snowmanId) : null;
   const serves = a?.type === 'wait' && !!a.shopId && c.driver !== 'human', idle = pastime(s, c), front = a?.type === 'build' && 'flowersId' in a ? own(s.buildings, a.flowersId) : undefined;

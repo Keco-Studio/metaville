@@ -71,6 +71,12 @@ test('the first notch counts, however small it is, and so does the first one bac
 test('notches in quick succession all count, and slow small moves add up', () => {
   const e = (deltaY: number) => ({ deltaY, deltaMode: 0, ctrlKey: false }), run = (w: Wheel, by: number, n: number, gap: number): number => Array.from({ length: n }, (_, i) => w.turn(e(by), i * gap)).reduce<number>((a, b) => a + b, 0);
   expect(run(new Wheel(), 120, 3, 50)).toBe(-3); expect(run(new Wheel(), -120, 5, 30)).toBe(5); expect(run(new Wheel(), -4, 40, 16)).toBe(3);
+  // As fast as a hand can turn it, and several notches told of in one go.
+  expect(run(new Wheel(), 120, 3, 8)).toBe(-3); expect(run(new Wheel(), 100, 3, 17)).toBe(-3); expect(new Wheel().turn(e(240), 0)).toBe(-2); expect(new Wheel().turn(e(-1200), 0)).toBe(4);
+  // Small notches one after another, and lines.
+  expect(run(new Wheel(), 4, 3, 84)).toBe(-3); const lines = new Wheel(); expect([0, 10, 20].map(ms => lines.turn({ deltaY: 1, deltaMode: 1, ctrlKey: false }, ms))).toEqual([-1, -1, -1]);
+  // Two fingers that move or pinch slowly do not race through all sizes.
+  expect(run(new Wheel(), 45, 4, 35)).toBe(-1); expect(run(new Wheel(), 45, 4, 14)).toBe(-1); const pinch = new Wheel(); expect([0, 35, 70, 105].reduce((n, ms) => n + pinch.turn({ deltaY: 7, deltaMode: 0, ctrlKey: true }, ms), 0)).toBe(-1);
   // A hard swipe tells of large moves close together.
   expect(run(new Wheel(), 90, 30, 16)).toBeGreaterThanOrEqual(-4);
 });

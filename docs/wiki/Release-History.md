@@ -10,13 +10,15 @@ Beasts behave like animals. A cragcat sleeps in its den through the middle of th
 
 People work with the right tool, at the thing they are working on. They dig with a spade and tend with a hoe. A smith's hammer comes down on the anvil, a cook's spoon reaches the food, and a fisher casts a line and float onto the water. Whoever waters flowers stands over them, and whoever mends a hut or a market hits its wall. Bread made in the open is kneaded on a stump beside a small fire.
 
+A house under construction has the width and height of the finished one from the first day.
+
 New **wild** villages build larger. A house covers 5 × 4 tiles instead of 4 × 3, and the inn covers 7 × 5. Saved and settled towns keep the sizes they have.
 
-Houses with two floors now have stairs and an upper floor, with the bed upstairs. The inn has guest beds. Each home shows the trade of whoever lives there and has walls of its own colour. Every town gets the new rooms, saved ones too.
+Houses with two floors now have stairs and an upper floor, with the bed upstairs. The inn has guest beds, and each guest gets one of their own. People go up to bed by the stairs and come down the same way. The inn’s meals stand on a sideboard beside the stove. Each home shows the trade of whoever lives there and has walls of its own colour. Every town gets the new rooms, saved ones too.
 
-The market counters show what is really for sale there. An empty crate means nothing is on offer. When there are more kinds than crates, you see those with the most for sale.
+The market counters show what is really for sale there. An empty crate means nothing is on offer. In settled towns every market shows the same goods, because you can buy them at any of them. When there are more kinds than crates, you see those with the most for sale.
 
-Every notch of the mouse wheel now zooms one step, however fast you turn it. The wheel also works over the caption.
+Every notch of the mouse wheel now zooms one step, however fast you turn it. The wheel also works over the caption. Two fingers on a trackpad move through the sizes more slowly.
 
 People and animals are now drawn at two thirds of their earlier size. A grown person fits through a front door, and buildings, trees and market stalls look larger beside them. Saved towns change too. Nothing in the town has moved.
 

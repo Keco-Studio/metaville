@@ -15,6 +15,7 @@ import { PASS_MS, along, type Passing } from './exchange';
 import { throwAt } from './art/games';
 import { breathAt } from './art/breath';
 import { pebbleAt } from './art/pebbles';
+import { onTheWay, type Point as Step } from './climb';
 import { clumpsAt, dropAt, posyOf } from './art/flowerbeds';
 import { STROKE, chipsAt } from './art/chips';
 import { hash, seedOf } from './art/pixels';
@@ -40,9 +41,9 @@ type Mover = { /** A blow given or taken: since when, how far off the other is, 
   /** What they are at with somebody, the sign over their head for it, and which one is up now. */
   sign?: { kind: 'talk'; with: Id; until: number } | { kind: 'trade'; until: number }; bubble?: Image; /** What burns under what they cook in the open. */ twigs?: Image; shown?: Sign; pins?: Image; ball?: Image; /** What flies off a tree or a rock. */ chips?: Image[]; /** What is seen of their breath in winter. */ breath?: Image[]; /** A pebble they throw, and its rings on the water. */ pebble?: Image; rings?: Image[]; /** Wild flowers, in the ground before them or in their arms. */ posy?: Image; /** The water they pour, or the seed they sow. */ drops?: Image[]; /** The earth they turn over. */ hole?: Image; /** A fishing line and its float. */ line?: Image; float?: Image;
   /** Where they were drawn last, and where they step from when they go in or out. */
-  drawn?: [number, number]; from2?: { x: number; y: number; at: number }; in?: string | undefined; /** They sit on the ground. */ sat?: boolean };
+  drawn?: [number, number]; from2?: { x: number; y: number; at: number }; in?: string | undefined; /** They sit on the ground. */ sat?: boolean; /** What they were a moment ago, and when they went to bed. */ was?: string; dozed?: number; /** On the stairs, up or down. */ climbs?: { way: Step[]; at: number } };
 /** A building with its roof off. `of` is the picture it stands in for. */
-type Open = { of: Standing; image: Image; x: number; y: number; room: Omit<Room, 'sprite'>; until: number; ware?: Image; fire?: Image; glow?: Image; stone?: Image; steam: Image[]; stock: Image[]; /** Who keeps which place. */ places: Map<Id, number> };
+type Open = { of: Standing; image: Image; x: number; y: number; room: Omit<Room, 'sprite'>; until: number; ware?: Image; fire?: Image; glow?: Image; stone?: Image; steam: Image[]; stock: Image[]; /** Who keeps which place. */ places: Map<Id, number>; /** Who lies in which bed. */ beds: Map<Id, number> };
 /** The ground a building covers, and how near the viewer it counts as being. */
 type Block = { x: number; y: number; w: number; h: number; depth: number };
 /** Something that stands still. `draw` gives its picture for the wind of the moment. */
@@ -87,7 +88,7 @@ const SHADOW = 0.42;
 const WIND = [0, 1, 0, -1];
 const TOOLS: Record<string, Tool> = { wood: 'axe', stone: 'pick', ore: 'pick', fish: 'rod', grain: 'sickle', planks: 'hammer', plank: 'hammer', tools: 'hammer', tool: 'hammer' };
 /** How long people stay inside after they stop, so that nobody pops in and out between two loaves. */
-const LINGER = 1600, GAZE = 6000, STEP_IN = 380, GLIDE = 150, SHAKEN = 4500;
+const LINGER = 1600, GAZE = 6000, STEP_IN = 380, CLIMB = 1900, GLIDE = 150, SHAKEN = 4500;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 export class TownScene extends Phaser.Scene {
@@ -311,7 +312,7 @@ export class TownScene extends Phaser.Scene {
       const trade = b.kind === 'house' ? w.characters.find(c => c.id === b.ownerId)?.job : undefined;
       // Where people begin with a hut, a fire at home burns only as long as there is a log on it.
       const lit = !['house', 'hut'].includes(b.kind) || !own(w.sizes, 'hut') || b.fire !== undefined;
-      const step = b.site?.step, pile = stockOf(b.site?.has ?? {}), draw = (): string => step !== undefined ? this.pics.site(b.kind, d.w, d.h, step, pile) : this.pics.building(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, lit), { base, smoke, sails, door, slots } = (draw(), extraOf(draw())), goods = step === undefined && !broken ? (b.stock ?? []).slice(0, slots?.length ?? 0) : [];
+      const step = b.site?.step, pile = stockOf(b.site?.has ?? {}), draw = (): string => step !== undefined ? this.pics.site(b.kind, d.w, d.h, step, pile, b.pos.x * 7 + b.pos.y * 3, d.look, trade) : this.pics.building(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, lit), { base, smoke, sails, door, slots } = (draw(), extraOf(draw())), goods = step === undefined && (!broken || b.kind === 'market') ? (b.stock ?? []).slice(0, slots?.length ?? 0) : [];
       const o = this.stand(id, b.pos.x + d.w / 2, b.pos.y + d.h / 2, draw, { tall: true, note: `${broken} ${step} ${pile.stone} ${pile.wood} ${lit} ${b.sale?.wares} ${b.sale?.open} ${goods.map(g => `${g.item}${heap(g.qty)}`)}`, base, depth: block.depth });
       // The inside changes while the outside stays as it is: a new chair, or a clock that fell to pieces.
       const here = this.things.get(id); if (here && step === undefined && !broken && b.kind !== 'market' && b.kind !== 'well' && d.look?.shape !== 'stall') here.within = night => this.pics.room(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, night, piecesOf(b), lit);
@@ -329,12 +330,14 @@ export class TownScene extends Phaser.Scene {
         o.ring = { x: x + smoke[0], y: y + smoke[1] + 11 };
         if (lit) { const flame = this.add.image(o.ring.x, o.ring.y, this.pics.flames(0)).setOrigin(0.5, 1).setDepth(o.image.depth + 0.02), glow = this.add.image(o.ring.x, o.ring.y - 8, this.pics.glow()).setDepth(DEPTH.glow).setBlendMode(Phaser.BlendModes.ADD).setScale(0.34), pool = this.pool(o.ring.x, o.ring.y, 1.7).setAlpha(this.light.lamps * 0.6).setData('strength', 0.6).setData('of', 'fire'); this.hearths.push({ flame, glow, seed: b.pos.x * 97 + b.pos.y * 31 }); this.lamps.push(pool); o.parts.push(flame, glow, pool); this.sources.add({ of: id, x: o.ring.x, y: o.ring.y, strength: 0.9, burns: true }); }
       }
-      if (broken) { this.shine(o.image, 0x8f86a0); continue; }
+      // In a settled town a market sells on, however worn it is.
+      if (broken) { this.shine(o.image, 0x8f86a0); if (!goods.length) continue; }
       if (b.kind !== 'market' && b.kind !== 'well' && d.look?.shape !== 'stall') o.cold = !lit;
       if (sails) { const s = this.add.image(x + sails[0], y + sails[1], this.pics.sails(0)).setDepth(o.image.depth + 0.02); this.shine(s); this.turning.push(s); o.parts.push(s); }
       if (smoke && lit) for (let i = 0; i < 5; i++) { const s = this.add.image(0, 0, this.pics.puff()).setDepth(o.image.depth + 0.03); this.smoke.push({ image: s, x: x + smoke[0], y: y + smoke[1], at: i / 5 + hash(b.pos.x, i, 3) * 0.1 }); o.parts.push(s); }
       // On the counters lies what is for sale, each kind in a crate of its own, and nothing else.
-      goods.forEach((g, n) => { for (let k = heap(g.qty) - 1; k >= 0; k--) { const [gx, gy] = slots![n]!, pic = this.add.image(Math.round(x + gx + [0, 3, -4][k]!), Math.round(y + gy + [4, -5, -12][k]!), this.pics.parcel(g.item)).setOrigin(0.5, 1).setScale(0.85).setDepth(o.image.depth + 0.02 - k / 1000).setData('wares', true); this.shine(pic); o.parts.push(pic); } });
+      goods.forEach((g, n) => { for (let k = heap(g.qty) - 1; k >= 0; k--) { const [gx, gy] = slots![n]![k]!, pic = this.add.image(Math.round(x + gx), Math.round(y + gy), this.pics.parcel(g.item)).setOrigin(0.5, 1).setScale(0.85).setDepth(o.image.depth + 0.02 - k / 1000).setData('wares', true); this.shine(pic); o.parts.push(pic); } });
+      if (goods.length) { const posts = this.add.image(x, y, `${o.image.texture.key}-before`).setOrigin(0).setDepth(o.image.depth + 0.021).setData('wares', true); this.shine(posts, broken ? 0x8f86a0 : 0xffffff); o.parts.push(posts); }
       if (b.sale) {
         const sx = Math.round((b.pos.x + d.w - 0.4) * TW), sy = Math.round((b.pos.y + d.h + 0.35) * TH), board = this.add.image(sx, sy, this.pics.saleSign(b.sale.open)).setOrigin(0.5, 1).setDepth(o.image.depth + 0.04), ware = this.add.image(sx - 2, sy - 19, this.pics.parcel(b.sale.wares)).setDepth(o.image.depth + 0.05).setAlpha(b.sale.open ? 1 : 0.55); for (const p of [board, ware]) p.setData('stays', true); o.parts.push(board, ware);
       }
@@ -757,13 +760,15 @@ export class TownScene extends Phaser.Scene {
       // Whoever has no work here takes the seat, or a place to stand, and keeps it.
       const idle = who.filter(m => !m.inside!.making && m.view!.status === 'awake'), sit = o.room.sit;
       o.places = keepPlaces(o.places, idle.map(m => m.view!.id));
+      // Whoever is ill comes first: the first bed is theirs.
+      const beds = o.room.beds ?? [], abed = who.filter(m => m.view!.status === 'asleep').sort((a, b) => Number(!!b.view!.ill) - Number(!!a.view!.ill)); o.beds = keepPlaces(o.beds, abed.map(m => m.view!.id));
       let makers = 0;
       who.forEach(m => {
         const place = o.places.get(m.view!.id);
         // Whoever has no work to look at faces into the room.
         m.sprite.setData('sit', sit && place === 0 ? sit.flip : null);
         if (sit && place === 0) { const at = sit.at; m.sprite.setData('spot', [o.x + at[0], o.y + at[1], o.image.depth + 0.02 + at[1] / 1e5]).setData('light', tint); return; }
-        const places = place !== undefined && o.room.seats ? o.room.seats : o.room.spots, n = place !== undefined ? place - (sit ? 1 : 0) : makers++, busyAt = m.inside!.making, hold = busyAt && n === 0 && m.view!.status === 'awake' ? toolFor(busyAt.item, busyAt.part) : undefined, at = hold ? o.room.maker() : m.view!.status === 'asleep' && o.room.bed ? o.room.bed : places[n % places.length]!; m.sprite.setData('left', !!hold || at[0] > o.room.base[0]).setData('bench', !!hold).setData('spot', [o.x + at[0] + Math.floor(n / places.length) * 9, o.y + at[1], o.image.depth + 0.02 + at[1] / 1e5]).setData('light', tint); });
+        const places = place !== undefined && o.room.seats ? o.room.seats : o.room.spots, n = place !== undefined ? place - (sit ? 1 : 0) : makers++, busyAt = m.inside!.making, hold = busyAt && n === 0 && m.view!.status === 'awake' ? toolFor(busyAt.item, busyAt.part) : undefined, at = hold ? o.room.maker() : m.view!.status === 'asleep' && beds.length ? beds[o.beds.get(m.view!.id)! % beds.length]! : places[n % places.length]!; m.sprite.setData('left', !!hold || at[0] > o.room.base[0]).setData('bench', !!hold).setData('spot', [o.x + at[0] + Math.floor(n / places.length) * 9, o.y + at[1], o.image.depth + 0.02 + at[1] / 1e5]).setData('light', tint); });
       o.ware?.setVisible(!!made).setTint(tint); if (made) o.ware?.setTexture(this.pics.wares(made.item, made.part)).setOrigin(0.5, 23 / 26);
       if (made) o.stock.forEach((g, n) => g.setVisible(n < stocked(made.stock)).setTexture(this.pics.good(made.item)).setTint(tint));
       o.stone?.setTint(tint).setTexture(this.pics.millstone(busy ? Math.floor(now / 90) % 8 : 0));
@@ -775,7 +780,7 @@ export class TownScene extends Phaser.Scene {
   private openRoom(id: string, of: Standing, now: number): void {
     const { name, room } = of.within!(this.light.lamps > 0.5), i = of.image, { base } = extraOf(of.draw(0)), x = i.x - i.width / 2 + base[0] - room.base[0], y = i.y - i.height + base[1] - room.base[1], d = i.depth;
     const put = (p: readonly [number, number], pic: string, up: number): Image => this.add.image(x + p[0], y + p[1], pic).setDepth(d + up);
-    const o: Open = { of, x, y, room, until: now + LINGER, places: new Map(), image: this.add.image(x, y, name).setOrigin(0).setDepth(d), steam: [], stock: room.stock.map(p => put(p, this.pics.good(''), 0.003).setOrigin(0.5, 16 / 18).setVisible(false)), ware: put(room.work, this.pics.wares('', 0), 0.01) };
+    const o: Open = { of, x, y, room, until: now + LINGER, places: new Map(), beds: new Map(), image: this.add.image(x, y, name).setOrigin(0).setDepth(d), steam: [], stock: room.stock.map(p => put(p, this.pics.good(''), 0.003).setOrigin(0.5, 16 / 18).setVisible(false)), ware: put(room.work, this.pics.wares('', 0), 0.01) };
     if (room.stone) o.stone = put(room.stone, this.pics.millstone(0), 0.005).setOrigin(0.5, 13 / 28);
     if (room.fire && !of.cold) { o.fire = put(room.fire, this.pics.flames(0), 0.006).setOrigin(0.5, 1); o.glow = put(room.fire, this.pics.glow(), 0).setDepth(DEPTH.glow).setBlendMode(Phaser.BlendModes.ADD).setScale(0.95); }
     if (room.steam) for (let n = 0; n < 4; n++) o.steam.push(put(room.steam, this.pics.puff(), 0.008));
@@ -822,8 +827,10 @@ export class TownScene extends Phaser.Scene {
     if (told !== document.body.dataset.signs) document.body.dataset.signs = told;
   }
   /** Where to draw somebody so that the end of their tool is at their work, and whether they look to the left. */
-  private atWork(m: Mover, v: CharacterView, tool: Tool): { x: number; y: number; left: boolean; depth: number; float?: { x: number; y: number }; aim?: { x: number; y: number } } | undefined {
-    const w = v.works, { out, up } = tipOf(tool); if (!w) return undefined;
+  private atWork(m: Mover, v: CharacterView, tool: Tool): { x: number; y: number; left: boolean; depth: number; float?: { x: number; y: number }; aim?: { x: number; y: number }; high?: true } | undefined {
+    const w = v.works; if (!w) return undefined;
+    // A wall that stands is struck at the height of the chest, and what is only begun, down at the ground.
+    const begun = 'building' in w ? this.world?.buildings.find(b => b.id === w.building)?.site?.step : undefined, high = 'building' in w && !w.flowers && tool === 'hammer' && (begun === undefined || begun >= 3), { out, up } = tipOf(tool, high);
     if ('building' in w && w.flowers) {
       // At the clump that is nearest to them, with the water coming down on it.
       let best: Image | undefined; for (let i = 0; ; i++) { const f = this.things.get(`flowers-${w.building}-${i}`)?.image; if (!f) break; if (!best || Math.abs(f.x - m.sprite.x) < Math.abs(best.x - m.sprite.x)) best = f; }
@@ -832,7 +839,7 @@ export class TownScene extends Phaser.Scene {
     if ('building' in w) {
       const o = this.things.get(`building-${w.building}`), wall = o && extraOf(o.draw(0)).wall; if (!wall) return undefined;
       const { from, to } = wall, l = o.image.x - o.image.width / 2, top = o.image.y - o.image.height, k = Math.max(0.12, Math.min(0.9, (m.sprite.x + out - l - from[0]) / (to[0] - from[0])));
-      return { x: l + from[0] + (to[0] - from[0]) * k - out, y: top + from[1] + (to[1] - from[1]) * k + Math.max(9, up), left: false, depth: o.image.depth + 0.03 };
+      return { x: l + from[0] + (to[0] - from[0]) * k - out, y: top + from[1] + (to[1] - from[1]) * k + (high ? 9 : Math.max(9, up)), left: false, depth: o.image.depth + 0.03, ...(high ? { high: true as const } : {}) };
     }
     const beast = 'creature' in w ? this.movers.get(w.creature) : undefined; if ('creature' in w && !beast) return undefined;
     // A plant does not stand in the very middle of its tile.
@@ -868,7 +875,8 @@ export class TownScene extends Phaser.Scene {
     const turn = doing === 'rest' && v.status === 'awake' ? Math.floor((now + m.seed % TURN_MS) / TURN_MS) : 0, to = m.gaze && now < m.gaze.until ? this.movers.get(m.gaze.id) : undefined;
     const seat = room && v.status === 'awake' && (pose.kind === 'still' || pose.kind === 'blink') ? m.sprite.getData('sit') as boolean | null : null;
     const low = !m.inside && doing === 'rest' && sitsDown(v, now - m.start - m.ms, this.weather, m.sat, this.pics.season); m.sat = low;
-    const { view, flip } = low ? { view: 'front' as const, flip: hash(m.to.x, m.to.y, m.seed % 9973) < 0.5 } : typeof seat === 'boolean' ? { view: 'front' as const, flip: seat } : room ? { view: 'side' as const, flip: m.sprite.getData('left') as boolean } : v.bowls && doing === 'rest' ? { view: 'side' as const, flip: false } : (v.skips || v.gazes) && doing === 'rest' ? toward(v.facing === 'left' ? -1 : v.facing === 'right' ? 1 : 0, v.facing === 'up' ? -1 : v.facing === 'down' ? 1 : 0) : to && doing === 'rest' && v.status === 'awake' && (to.at.x !== m.at.x || to.at.y !== m.at.y) ? toward((to.at.x - m.at.x) * TW, (to.at.y - m.at.y) * TH) : turned(v.facing, v.serves && doing === 'rest' ? 'serve' : doing, hash(m.to.x * 2 + m.seed % 9973, m.to.y * 2, turn)), abed = !!room?.room.bed && v.status === 'asleep';
+    const { view, flip } = low ? { view: 'front' as const, flip: hash(m.to.x, m.to.y, m.seed % 9973) < 0.5 } : typeof seat === 'boolean' ? { view: 'front' as const, flip: seat } : room ? { view: 'side' as const, flip: m.sprite.getData('left') as boolean } : v.bowls && doing === 'rest' ? { view: 'side' as const, flip: false } : (v.skips || v.gazes) && doing === 'rest' ? toward(v.facing === 'left' ? -1 : v.facing === 'right' ? 1 : 0, v.facing === 'up' ? -1 : v.facing === 'down' ? 1 : 0) : to && doing === 'rest' && v.status === 'awake' && (to.at.x !== m.at.x || to.at.y !== m.at.y) ? toward((to.at.x - m.at.x) * TW, (to.at.y - m.at.y) * TH) : turned(v.facing, v.serves && doing === 'rest' ? 'serve' : doing, hash(m.to.x * 2 + m.seed % 9973, m.to.y * 2, turn)), abed = !!room?.room.beds?.length && v.status === 'asleep';
+    if (m.was === 'awake' && v.status === 'asleep') m.dozed = now; m.was = v.status;
     m.sprite.setTexture(this.pics.person(v, abed ? 'down' : view, abed ? { kind: 'bed' } : low ? { kind: pose.kind as 'still' | 'blink', sit: 'ground' } : typeof seat === 'boolean' ? { kind: pose.kind as 'still' | 'blink', sit: true } : pose)).setFlipX(flip && !abed)
       .setAlpha(v.status === 'awake' ? 1 : 0.9);
     // At home they are out of sight. Out of doors they lie on the ground.
@@ -889,12 +897,24 @@ export class TownScene extends Phaser.Scene {
     // Whoever works wood in the open is turned to it.
     const wood = still && !ring && !trunk ? workpiece(v) : null, west = v.facing === 'left';
     const act = pose.kind === 'work' ? pose.tool : undefined, job = act && still && !m.inside && !ring && !trunk && !wood ? this.atWork(m, v, act) : undefined;
-    if (job) m.sprite.setPosition(Math.round(job.x), Math.round(job.y)).setDepth(job.depth).setTexture(this.pics.person(v, 'side', job.aim && pose.kind === 'work' ? { ...pose, aim: aimAt(Math.abs(job.aim.x - job.x) - tipOf('bow').out, job.aim.y - job.y + tipOf('bow').up) } : pose)).setFlipX(job.left);
+    if (job) m.sprite.setPosition(Math.round(job.x), Math.round(job.y)).setDepth(job.depth).setTexture(this.pics.person(v, 'side', job.aim && pose.kind === 'work' ? { ...pose, aim: aimAt(Math.abs(job.aim.x - job.x) - tipOf('bow').out, job.aim.y - job.y + tipOf('bow').up) } : job.high && pose.kind === 'work' ? { ...pose, bench: true } : pose)).setFlipX(job.left);
     else if (act && still && !m.inside && !ring && !trunk && !wood && busyWith(v.doing)) m.sprite.setTexture(this.pics.person(v, 'side', pose)).setFlipX(west);
     if (wood) m.sprite.setTexture(this.pics.person(v, 'side', pose)).setFlipX(west);
-    const at = room ? 'room' : ring ? 'fire' : trunk ? 'tree' : job ? 'work' : undefined;
+    const upstairs = room && abed && room.room.climb, at = upstairs ? 'upstairs' : room ? 'room' : ring ? 'fire' : trunk ? 'tree' : job ? 'work' : undefined;
     // A step in or out takes a moment, so that neither they nor the view jump.
-    if (m.drawn && m.in !== at) m.from2 = { x: m.drawn[0], y: m.drawn[1], at: now };
+    // To a bed upstairs and down from it they take the stairs, on their feet.
+    if (m.in !== at) {
+      delete m.climbs; const steps = room?.room.climb?.map(([a, b]) => [room.x + a, room.y + b] as const);
+      if (steps && m.drawn && !calm.matches && Math.hypot(m.sprite.x - m.drawn[0], m.sprite.y - m.drawn[1]) < 400) {
+        if (upstairs && now - (m.dozed ?? -Infinity) < 3000) m.climbs = { way: [m.drawn, ...steps, [(m.sprite.getData('spot') as number[])[0]!, (m.sprite.getData('spot') as number[])[1]!]], at: now };
+        else if (m.in === 'upstairs' && at === 'room') m.climbs = { way: [...steps.reverse(), [m.sprite.x, m.sprite.y]], at: now };
+      }
+    }
+    if (m.climbs) {
+      const t = (now - m.climbs.at) / CLIMB; if (t >= 1) delete m.climbs;
+      else { const { x: px, y: py, left: to } = onTheWay(m.climbs.way, t); m.sprite.setPosition(Math.round(px), Math.round(py)).setTexture(this.pics.person(v, 'side', { kind: 'walk', frame: Math.floor((now - m.climbs.at) / 110) % 6 })).setFlipX(to); }
+    }
+    if (m.drawn && m.in !== at && !m.climbs && at !== 'upstairs' && m.in !== 'upstairs') m.from2 = { x: m.drawn[0], y: m.drawn[1], at: now };
     m.in = at;
     if (m.from2) { const t = (now - m.from2.at) / STEP_IN; if (t >= 1 || Math.hypot(m.sprite.x - m.from2.x, m.sprite.y - m.from2.y) > 400) delete m.from2; else m.sprite.setPosition(m.from2.x + (m.sprite.x - m.from2.x) * t, m.from2.y + (m.sprite.y - m.from2.y) * t); }
     m.drawn = [m.sprite.x, m.sprite.y]; if (room || ring || trunk || job || m.from2) m.shade.setPosition(m.sprite.x + 3 * BODY, m.sprite.y).setDepth(room ? room.image.depth + 0.004 : DEPTH.shadow + 0.5); else m.shade.setDepth(DEPTH.shadow + 0.5);
@@ -964,7 +984,7 @@ export class TownScene extends Phaser.Scene {
       m.feather.setPosition(lx, ly - TALL - (m.lift ?? 0) - 31 / zoom).setScale(1.5 / zoom).setVisible(true);
     } else if (m.feather) { m.feather.destroy(); delete m.feather; }
     if (!m.label) return;
-    const text = v.status === 'asleep' ? `${v.name} z z` : v.name;
+    const text = v.status === 'asleep' && !m.climbs ? `${v.name} z z` : v.name;
     if (m.label.text !== text) m.label.setText(text);
     // Names stay the same size on screen at any zoom.
     m.label.setPosition(lx, ly - TALL + (low ? LOW * 1.5 * BODY : 0) - (m.lift ?? 0)).setScale(1 / zoom).setVisible(!(inside && v.status === 'awake') && ((this.close && zoom >= 1) || v.id === this.followed));

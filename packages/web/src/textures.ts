@@ -19,7 +19,7 @@ import { FALL, fallOf, fallSheet, paintMark, splash } from './weather';
 
 /** Where each picture throws light. Its glowing parts are a picture of their own, named `glow-` and the key. */
 export const lights = new Map<string, Halo[]>();
-type Extras = Omit<Painted, 'sprite'>;
+type Extras = Omit<Painted, 'sprite' | 'before'>;
 const extras = new Map<string, Extras>();
 export const extraOf = (key: string): Extras => extras.get(key) ?? { base: [0, 0] };
 
@@ -86,11 +86,11 @@ export class Pictures {
 
   building(kind: string, w: number, h: number, seed: number, look?: Look, trade?: string, lit = true): string {
     const key = `building-${kind}-${w}x${h}-${kind === 'house' || kind === 'hut' ? `${trade ?? ''}${seed % 20}` : 0}${tag(look)}${kind === 'hut' && !lit ? '-out' : ''}${this.suffix}`;
-    return this.make(key, () => { const { sprite, ...rest } = building(kind, w, h, kind === 'house' || kind === 'hut' ? seed % 20 : seed, look, this.season, trade, lit); extras.set(key, rest); return sprite; });
+    return this.make(key, () => { const { sprite, before, ...rest } = building(kind, w, h, kind === 'house' || kind === 'hut' ? seed % 20 : seed, look, this.season, trade, lit); if (before) this.make(`${key}-before`, () => before); extras.set(key, rest); return sprite; });
   }
-  site(kind: string, w: number, h: number, step: number, stock: Stock): string {
-    const key = `site-${kind}-${w}x${h}-${step}${stock.stone ? '-stone' : ''}${stock.wood ? '-wood' : ''}`;
-    return this.make(key, () => { const { sprite, ...rest } = site(kind, w, h, step, w * 7 + step, stock); extras.set(key, rest); return sprite; });
+  site(kind: string, w: number, h: number, step: number, stock: Stock, seed = 0, look?: Look, trade?: string): string {
+    const key = `site-${kind}-${w}x${h}-${kind === 'house' ? `${trade ?? ''}${seed % 20}-` : ''}${step}${stock.stone ? '-stone' : ''}${stock.wood ? '-wood' : ''}${tag(look)}`;
+    return this.make(key, () => { const { sprite, ...rest } = site(kind, w, h, step, w * 7 + step, stock, { seed: kind === 'house' ? seed % 20 : seed, trade, look }); extras.set(key, rest); return sprite; });
   }
   paving(v: number, open: readonly boolean[], worn = false): string { return this.make(`paving-${v}-${open.map(Number).join('')}-${worn}`, () => paving(v, open, worn)); }
   roadbed(v: number, open: readonly boolean[], peg: boolean): string { return this.make(`roadbed-${v}-${open.map(Number).join('')}-${peg}`, () => roadbed(v, open, peg)); }

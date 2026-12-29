@@ -79,9 +79,9 @@ test('the last stones of a road already begun are paid for out of what the town 
   expect(at(3, 60)).toBeNull(); expect(at(4, 60)).toBe('no_coins'); expect(at(4, 200)).toBeNull(); expect(at(1, 2)).toBe('no_coins');
   const { s, ids } = town(), c = s.characters[ids[1]!]!; s.roads = { laid: [], worn: [c.pos.y * s.width + c.pos.x + 1] }; createItem(s, { kind: 'character', id: c.id }, 'stone', 1); s.ledger.coins += 60 - s.treasury; s.treasury = 60; expect(actionError(s, c.id, { type: 'build', pave: true })).toBe('no_coins');
 });
-test('a free town that lets somebody plan lays a road by itself, and pays for no more than lies there', () => {
+test.each([4, 5])('a free town that lets somebody plan lays a road by itself, and pays for no more than lies there: town %i', seed => {
   // Which day it is depends on how the town gets on. In some the last stones wait until there is money for them.
-  const s = createWorld(5, 11, 'wild'), told: string[] = []; for (let i = 0; i < 72_000 * 11 && !told.includes('road_finished'); i++) told.push(...applyTick(s, i === 3000 ? [{ kind: 'set_rules', rules: { ...s.rules, offices: OFFICE } }] : []).filter(e => e.type.startsWith('road_')).map(e => e.type));
+  const s = createWorld(seed, 11, 'wild'), told: string[] = []; for (let i = 0; i < 72_000 * 11 && !told.includes('road_finished'); i++) told.push(...applyTick(s, i === 3000 ? [{ kind: 'set_rules', rules: { ...s.rules, offices: OFFICE } }] : []).filter(e => e.type.startsWith('road_')).map(e => e.type));
   expect(told.slice(0, 2)).toEqual(['road_begun', 'road_finished']); expect(s.roads!.laid.length).toBeGreaterThanOrEqual(5); expect(audit(s)).toEqual([]); expect(probe(s).findings).toEqual([]);
 }, 30_000);
 test('a stone works loose after many steps, and is laid again by somebody who is paid for it', () => {

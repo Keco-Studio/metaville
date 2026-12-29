@@ -256,7 +256,7 @@ $('back').onclick = () => { page.view = 'close'; layout(); scene.setClose(true);
 // Scrolling, or two fingers, brings the picture nearer or farther, wherever it is.
 // The caption lets it through, unless there is more of it to scroll to.
 const wheel = new Wheel(), onPicture = (e: Event): boolean => { const on = e.target as HTMLElement, said = on.closest('#caption'); return !on.closest('#control-menu, #away') && !(said && [said, ...said.querySelectorAll('*')].some(x => x.scrollHeight > x.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(x).overflowY))); };
-$('stage').addEventListener('wheel', e => { if (!onPicture(e)) return; e.preventDefault(); const step = wheel.turn(e, performance.now()); if (step) scene.zoom(step > 0, e); }, { passive: false });
+$('stage').addEventListener('wheel', e => { if (!onPicture(e)) return; e.preventDefault(); const step = wheel.turn(e, performance.now()); for (let n = Math.abs(step); n > 0; n--) scene.zoom(step > 0, e); }, { passive: false });
 scene.zoomed = (size, nearer, farther) => { $('size').textContent = `${Math.round(size * 100)}%`; ($('nearer') as HTMLButtonElement).disabled = !nearer; ($('farther') as HTMLButtonElement).disabled = !farther; };
 $('nearer').onclick = () => scene.zoom(true); $('farther').onclick = () => scene.zoom(false);
 let apart = 0;
