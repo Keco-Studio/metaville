@@ -296,6 +296,7 @@ export class TownScene extends Phaser.Scene {
       const d = { ...sizeOf(w.sizes, b), look: own(w.sizes, b.kind)?.look }, id = `building-${b.id}`, broken = b.condition <= 0, block = this.blocks.find(k => k.x === b.pos.x && k.y === b.pos.y)!;
       seen.add(id);
       const bed = `garden-${b.id}`; if (b.garden) { const { at, step } = b.garden, v = Math.floor(hash(b.pos.x, b.pos.y, 110) * 4) + (4 - step) * 4; seen.add(bed); if (!this.things.has(bed)) this.weed(at); this.stand(bed, at.x + 1.5, at.y + 1, () => this.pics.decor('garden', v, 0), { flat: true }); }
+      if (b.snowman) { const { at, step } = b.snowman, name = `snowman-${b.id}`, v = Math.floor(hash(at.x, at.y, 57) * 12) * 4 + step; seen.add(name); this.stand(name, at.x + 0.5, at.y + 0.5, () => this.pics.decor('snowman', v, 0), { note: String(step) }); }
       const trade = b.kind === 'house' ? w.characters.find(c => c.id === b.ownerId)?.job : undefined;
       // Where people begin with a hut, a fire at home burns only as long as there is a log on it.
       const lit = !['house', 'hut'].includes(b.kind) || !own(w.sizes, 'hut') || b.fire !== undefined;

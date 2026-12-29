@@ -1,4 +1,4 @@
-import { P, Sprite, at, cells, cl, fl, foliage, hash, noise, rgb, type Ramp } from './pixels';
+import { P, Sprite, at, cells, cl, fl, foliage, hash, noise, ramp, rgb, type Ramp } from './pixels';
 
 export function tree(seed: number, r: Ramp = P.leaf, big = 1): Sprite {
   const w = fl(96 * big), h = fl(116 * big), s = new Sprite(w, h), cx = w / 2, b = h - 2;
@@ -121,6 +121,21 @@ export function blossom(s: { px(x: number, y: number, c: number[]): void }, x: n
   const c = rgb(petal);
   for (const [a, b] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) { s.px(x + a, y + b, c); s.px(x + a * 2, y + b * 2, a + b > 0 ? c.map(v => v * 0.82) : c); }
   s.px(x, y, rgb(eye));
+}
+/** The scarves people have to spare. */
+const SCARVES = [P.red, P.teal, P.gold, P.violet, P.green, P.blue];
+/** A snowman, from the first ball to the last button. */
+export function snowman(step: number, seed: number): Sprite {
+  const s = new Sprite(40, 58), scarf = SCARVES[seed % SCARVES.length]!, snow = ramp('#8fa6cc', '#adc0de', '#ccdaee', '#e4edf7', '#f6fafd', '#ffffff');
+  s.ball(20, 46, 13, 10, snow, 0.72); if (step > 1) s.ball(20, 32, 9.5, 8, snow, 0.76); if (step < 3) return s.outline(0.62);
+  for (const [x, way] of [[11, -1], [29, 1]] as const) { for (let i = 0; i < 9; i++) s.px(x + way * i, 31 - fl(i * 0.7), P.bark[i > 5 ? 3 : 2]!); s.px(x + way * 6, 25, P.bark[3]!); s.px(x + way * 6, 24, P.bark[3]!); }
+  s.ball(20, 19, 7.5, 7, snow, 0.8);
+  s.rect(13, 25, 14, 3, scarf[3]!); s.rect(13, 27, 14, 1, scarf[1]!); s.rect(23, 27, 4, 8, scarf[2]!); s.rect(23, 34, 4, 1, scarf[4]!);
+  for (const x of [17, 23]) s.rect(x, 17, 2, 2, P.slate[0]!); for (let i = 0; i < 6; i++) s.rect(20 + i, 20 + (i > 3 ? 1 : 0), 1, i > 3 ? 1 : 2, P.gold[i > 3 ? 3 : 2]!);
+  for (const y of [31, 36, 43]) s.rect(19, y, 2, 2, P.slate[1]!);
+  if (seed % 2) { s.rect(11, 11, 18, 2, P.slate[1]!); s.rect(14, 3, 12, 9, P.slate[2]!); s.rect(14, 9, 12, 2, scarf[2]!); s.rect(15, 3, 3, 6, P.slate[3]!); }
+  else { s.ball(20, 11, 7.5, 5, scarf, 0.6); s.rect(12, 12, 16, 3, scarf[4]!); s.ball(20, 5, 2.5, 2.5, snow, 0.8); }
+  return s.outline(0.62);
 }
 export function sunflowers(seed: number): Sprite {
   const s = new Sprite(40, 54);

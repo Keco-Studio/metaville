@@ -27,6 +27,7 @@ import { STEP_TICKS, leastTicks } from './principles';
 import { agreement, closeProposal, postOffer, takeOffer, trade, workFor } from './market';
 import { moveOver } from './elbow';
 import { haveSeen } from './sights';
+import { SNOW_TICKS, snowmanRefusal, snowmanSide, workSnowman } from './snowman';
 import { FLOWER_TICKS, flowerRefusal, flowerWork, workFlowers } from './flowers';
 import { besideField, cutsOff, distance, footprint, inField, isRoad, mayDetour, isWalkable, pathTo, paved, stepTicks, tile, wayOff, type Rect } from './path';
 import { PAVE_TICKS, beginRoad, counts, nextTile, pave, paveRefusal, remember, roadComing, roadRefusal, tread } from './roads';
@@ -132,7 +133,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     },
   },
   build: {
-    reach: (s, ch, a) => ('siteId' in a ? (a.inviteId ? personReach(s, a.inviteId, 2) : frontReach(s, a.siteId)) : 'repairId' in a ? frontReach(s, a.repairId) : 'furnishId' in a ? buildingReach(s, a.furnishId) : 'flowersId' in a ? (s.buildings[a.flowersId] && flowerWork(ch, s.buildings[a.flowersId]!) !== 'dig' ? frontReach(s, a.flowersId) : null) : 'gardenId' in a ? (r => (r ? { rect: r, range: 0 } : null))(gardenAt(s, a.gardenId)) : 'roadTo' in a ? frontReach(s, a.roadTo) : 'pave' in a ? (p => (p ? { rect: tile(p), range: 1 } : null))(nextTile(s)) : 'area' in a ? { rect: { ...a.at, w: a.w, h: a.h }, range: 1 } : { rect: footprint(s.rules, { kind: a.kind, pos: a.at }), range: 1 }),
+    reach: (s, ch, a) => ('snowmanId' in a ? (r => (r ? { rect: r, range: 0 } : null))(snowmanSide(s, a.snowmanId)) : 'siteId' in a ? (a.inviteId ? personReach(s, a.inviteId, 2) : frontReach(s, a.siteId)) : 'repairId' in a ? frontReach(s, a.repairId) : 'furnishId' in a ? buildingReach(s, a.furnishId) : 'flowersId' in a ? (s.buildings[a.flowersId] && flowerWork(ch, s.buildings[a.flowersId]!) !== 'dig' ? frontReach(s, a.flowersId) : null) : 'gardenId' in a ? (r => (r ? { rect: r, range: 0 } : null))(gardenAt(s, a.gardenId)) : 'roadTo' in a ? frontReach(s, a.roadTo) : 'pave' in a ? (p => (p ? { rect: tile(p), range: 1 } : null))(nextTile(s)) : 'area' in a ? { rect: { ...a.at, w: a.w, h: a.h }, range: 1 } : { rect: footprint(s.rules, { kind: a.kind, pos: a.at }), range: 1 }),
     check: (s, ch, a, later) => {
       if ('siteId' in a) { const b = own(s.buildings, a.siteId); if (!b?.site) return 'bad_target';
         if (!a.inviteId) return siteRefusal(s, b, ch);
@@ -153,6 +154,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       }
       if ('gardenId' in a) return gardenRefusal(s, ch, a.gardenId);
       if ('flowersId' in a) return flowerRefusal(s, ch, a.flowersId);
+      if ('snowmanId' in a) return snowmanRefusal(s, ch, a.snowmanId);
       if ('roadTo' in a) return roadRefusal(s, ch, a.roadTo);
       if ('pave' in a) return paveRefusal(s, ch);
       if ('area' in a) return markRefusal(s, ch, { ...a.at, w: a.w, h: a.h, use: a.area });
@@ -164,7 +166,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       const others = { ...s, characters: Object.fromEntries(Object.entries(s.characters).filter(([id]) => id !== ch.id)) };
       return !siteFree(others, site, later) ? 'bad_target' : meantFor(s, a.kind, site) || roadComing(s, site) ? 'planned' : cutsOff(others, site) ? 'blocks_way' : isNewLand(s) && causeFor(s, ch, a.kind) === null ? 'no_reason' : null;
     },
-    baseTicks: (s, ch, a) => ('flowersId' in a ? FLOWER_TICKS[flowerWork(ch, own(s.buildings, a.flowersId) ?? {})] : 'repairId' in a ? 300 : 'furnishId' in a ? 600 : 'gardenId' in a ? GARDEN_TICKS : 'pave' in a ? PAVE_TICKS : 'siteId' in a ? (a.inviteId ? INVITE_TICKS : STEP_TICKS) : MARK_TICKS),
+    baseTicks: (s, ch, a) => ('snowmanId' in a ? SNOW_TICKS : 'flowersId' in a ? FLOWER_TICKS[flowerWork(ch, own(s.buildings, a.flowersId) ?? {})] : 'repairId' in a ? 300 : 'furnishId' in a ? 600 : 'gardenId' in a ? GARDEN_TICKS : 'pave' in a ? PAVE_TICKS : 'siteId' in a ? (a.inviteId ? INVITE_TICKS : STEP_TICKS) : MARK_TICKS),
     finish: (c, ch, a) => {
       const s = c.state;
       if ('siteId' in a) {
@@ -200,6 +202,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         note(c, 'furnished', { comfort: b.comfort!, thing: PIECES[had]! });
         return 'reported';
       }
+      if ('snowmanId' in a) { const done = workSnowman(s, s.buildings[a.snowmanId]!); if (done) note(c, 'snowman', done); return 'reported'; }
       if ('flowersId' in a) { note(c, 'flowers', workFlowers(s, ch, s.buildings[a.flowersId]!)); return 'reported'; }
       if ('gardenId' in a) { note(c, 'garden_worked', { step: workGarden(s, ch, s.buildings[a.gardenId]!) }); return 'reported'; }
       if ('roadTo' in a) { const r = beginRoad(s, ch, a.roadTo); clearBeds(s); note(c, 'road_begun', { to: s.buildings[a.roadTo]!.kind, tiles: r.tiles.length, why: r.why }); return 'reported'; }
@@ -294,7 +297,7 @@ const kindOf = (a: Action): ActionKind<any> => KINDS[a.type];
 function context(s: WorldState, events: WorldEvent[], ch: Character, a: Action): RuleContext {
   const args: Record<string, string | number> = { base_ticks: kindOf(a).baseTicks?.(s, ch, a) ?? 1 };
   for (const [k, v] of Object.entries(inFact(s, a))) if (typeof v === 'string' || typeof v === 'number') args[k] = v;
-  const targetId = 'targetId' in a ? a.targetId ?? undefined : 'repairId' in a ? a.repairId : 'furnishId' in a ? a.furnishId : 'gardenId' in a ? a.gardenId : 'flowersId' in a ? a.flowersId : undefined;
+  const targetId = 'targetId' in a ? a.targetId ?? undefined : 'repairId' in a ? a.repairId : 'furnishId' in a ? a.furnishId : 'gardenId' in a ? a.gardenId : 'flowersId' in a ? a.flowersId : 'snowmanId' in a ? a.snowmanId : undefined;
   return { state: s, events, actorId: ch.id, targetId, args, work: { left: RULE_WORK }, depth: 0 };
 }
 export const feeFor = (s: WorldState, id: string, a: Action): number => { const ch = s.characters[id]!; return price(context(s, [], ch, a), a); };

@@ -5,7 +5,7 @@ import { paving, roadbed } from './art/road';
 import type Phaser from 'phaser';
 import { SAIL_FRAMES, building, lamp, sack, sails, type Painted } from './art/buildings';
 import { CHUNK, waterSheet } from './art/ground';
-import { apples, boulder, bridge, bush, cat, chicken, cobbles, creature, fishing, flowers, garden, herbs, lean, lily, pine, reeds, slabs, stump, sunflowers, tree, wheat } from './art/nature';
+import { apples, boulder, bridge, bush, cat, chicken, cobbles, creature, fishing, flowers, garden, herbs, lean, lily, pine, reeds, slabs, snowman, stump, sunflowers, tree, wheat } from './art/nature';
 import { inventedCreature, inventedPlant } from './art/invented';
 import { controlFeather, outfit, person, sleeper, type Outfit, type Pose, type View } from './art/people';
 import { pins, woodBall } from './art/games';
@@ -150,6 +150,7 @@ export class Pictures {
       case 'garden': return this.outdoors(`garden-${v}`, () => garden(v % 4, 4 - Math.floor(v / 4)));
       case 'edge': return this.outdoors(`edge-${v}`, () => (v % 3 === 0 ? pine(v, 118 + (v % 2) * 14) : tree(v + 50, [P.leaf, P.leaf2, P.leaf, P.pink, P.leaf2, P.gold][Math.floor(hash(v, 1, 8) * 6)])));
       case 'flowers': return this.outdoors(`flowers-${v}-${wind}`, () => sway(flowers(v, v + 1), 0.3));
+      case 'snowman': return this.make(`snowman-${v}`, () => snowman(v % 4, v >> 2));
       case 'sunflowers': return this.outdoors(`sunflowers-${v}-${wind}`, () => sway(sunflowers(v), 0.3));
       case 'reeds': return this.outdoors(`reeds-${v}-${wind}`, () => sway(reeds(v), 0.2));
       case 'shore': return this.outdoors(`shore-${v}`, () => boulder(v + 60, 26 + (v % 4) * 7, 22 + (v % 3) * 7));

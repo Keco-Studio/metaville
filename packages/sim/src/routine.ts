@@ -28,6 +28,7 @@ import { FUEL, lacksFuel } from './hearth';
 import { gardenRefusal, isPlanted } from './garden';
 import { flowerRefusal, flowerWork, meadowNear } from './flowers';
 import { restless, sightAt, views } from './sights';
+import { SNOWMAN, snowmanNear, snowmanRefusal } from './snowman';
 import { HANDY, mendsWith, needsRemedy, toWatch } from './trades';
 import { BROKE, FEW, A_PILE, ENOUGH_STOCK, FIRST_PRICE, JOBS, OWN_FOOD, SLOW, SPARE_TO_SELL, askingPrice, enough, reserve, type Job } from './stock';
 export { A_PILE, FIRST_PRICE, JOBS, SLOW, askingPrice } from './stock';
@@ -54,7 +55,7 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 export const routinePlan = (s: WorldState, id: Id): Action[] => whileDeciding(() => decide(s, id));
 function decide(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!; delete ch.errand;
-  for (const habit of [heal, feed, rest, letGo, takeOn, equip, collect, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, keepStall, work, prepare, layRoad, helpTown, askWork, oddJob, errand, sideline, stay, shelter, listen, playAlong, evening, watch, music, skittles, visit, shore, improve, garden, blossom, mind, outing, linger, stroll]) {
+  for (const habit of [heal, feed, rest, letGo, takeOn, equip, collect, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, keepStall, work, prepare, layRoad, helpTown, askWork, oddJob, errand, sideline, stay, shelter, listen, playAlong, evening, watch, music, skittles, visit, shore, improve, garden, blossom, snowman, mind, outing, linger, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
   }
@@ -958,6 +959,12 @@ function blossom(s: WorldState, ch: Character): Action[] | null {
   const a: Action = { type: 'build', flowersId: b.id }, no = flowerRefusal(s, ch, b.id); if (!willing(s, ch, a) || (no !== null && (no !== 'bad_target' || b.ownerId !== ch.id))) return null;
   if (flowerWork(ch, b) !== 'dig') return [a];
   const to = meadowNear(s, b.pos), go: Action | null = to ? { type: 'move', to } : null; return go && affords(s, ch, go) ? [go, a, a] : null;
+}
+/** Now and then, on a clear day with snow on the ground, somebody makes a snowman, unless there is one close by. Once begun it gets its head. */
+function snowman(s: WorldState, ch: Character): Action[] | null {
+  const h = hourOf(s.tick), b = own(s.buildings, ch.homeId ?? undefined); if (!s.snowmen || s.season !== 'winter' || !b || isWet(s) || h < 7 || h >= DUSK || (ch.illUntil ?? ch.hurtUntil) !== undefined) return null;
+  const begun = b.snowman?.step ?? 0; if (snowmanRefusal(s, ch, b.id) !== null || (begun === 0 && (snowmanNear(s, b) || int(s.rng, 0, SELDOM * 3) > 0))) return null;
+  const a: Action = { type: 'build', snowmanId: b.id }; return willing(s, ch, a) ? Array.from({ length: SNOWMAN - begun }, () => a) : null;
 }
 const NEIGHBOURLY = 25;
 /** Every so often a free hour goes into learning a trade, by watching somebody who knows it. */

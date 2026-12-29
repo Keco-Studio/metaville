@@ -4,9 +4,10 @@ import { gardenOf, gardenRect, isPlanted } from './garden';
 import { nearHouses } from './beasts';
 import { distance, footprint, isTucked, isWalkable, tile, type Rect } from './path';
 import { atInn } from './shelter';
+import { SNOWMAN } from './snowman';
 
 /** What there is to see at a place: flowers before a house, a bed with something growing in it, or somebody at work on a new building. */
-export type Sight = { at: Building; what: 'flowers' | 'garden' | 'building'; /** What they turn to. */ to: Pos; /** Whose work it is. */ by: Character };
+export type Sight = { at: Building; what: 'flowers' | 'garden' | 'building' | 'snowman'; /** What they turn to. */ to: Pos; /** Whose work it is. */ by: Character };
 /** From here on there is more to a bed than earth. */
 const GREEN = 3;
 /** How long somebody sits before they get up to see something; how far they go; and how much better they come to like people by it. */
@@ -22,7 +23,8 @@ function sightsOf(s: WorldState, c: Character, b: Building): { sight: Sight; fro
   }
   const by = own(s.characters, b.ownerId); if (!by || by.id === c.id || b.id === c.homeId) return out;
   if (b.flowers) out.push({ sight: { at: b, what: 'flowers', to: middle(r), by }, from: p => p.y === r.y + r.h + 1 && p.x >= r.x && p.x < r.x + r.w });
-  const g = gardenOf(s, b); if (g && g.step >= GREEN) { const bed = gardenRect(g); out.push({ sight: { at: b, what: 'garden', to: middle(bed), by }, from: p => distance(p, bed) === 1 }); }
+  const m = b.snowman; if (m && m.step >= SNOWMAN) out.push({ sight: { at: b, what: 'snowman', to: m.at, by }, from: p => p.y === m.at.y && Math.abs(p.x - m.at.x) === 1 });
+  const g = s.snowmen && s.season === 'winter' ? undefined : gardenOf(s, b); if (g && g.step >= GREEN) { const bed = gardenRect(g); out.push({ sight: { at: b, what: 'garden', to: middle(bed), by }, from: p => distance(p, bed) === 1 }); }
   return out;
 }
 /** What somebody who stands here has before them, if anything. */

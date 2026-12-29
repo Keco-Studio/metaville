@@ -29,8 +29,10 @@ function free(s: WorldState, home: Building, at: Pos): boolean {
 /** Their garden, unless a road or a building has taken the ground since. */
 export const gardenOf = (s: WorldState, b: Building): Garden | undefined => (b.garden && free(s, b, b.garden.at) ? b.garden : undefined);
 export const inBed = (s: WorldState, p: Pos): boolean => { for (const id in s.buildings) { const b = s.buildings[id]!; if (b.garden && distance(p, gardenRect(b.garden)) === 0 && gardenOf(s, b)) return true; } return false; };
+/** Where a snowman stands. */
+const bySnow = (s: WorldState, p: Pos): boolean => { for (const id in s.buildings) { const at = s.buildings[id]!.snowman?.at; if (at && at.x === p.x && at.y === p.y) return true; } return false; };
 /** Where something is growing, so that nobody stands about there. */
-export const isPlanted = (s: WorldState, p: Pos): boolean => inField(s, p) || (!!s.offBeds && inBed(s, p));
+export const isPlanted = (s: WorldState, p: Pos): boolean => inField(s, p) || (!!s.offBeds && inBed(s, p)) || (s.season === 'winter' && bySnow(s, p));
 /** Beside the house, or before it with room to walk. */
 function spotFor(s: WorldState, b: Building): Pos | undefined {
   const r = footprint(s.rules, b);
@@ -42,7 +44,7 @@ const day = (tick: number): number => Math.floor(tick / TICKS_PER_DAY);
 
 export function gardenRefusal(s: WorldState, ch: Character, id: string): ActionError | null {
   const b = own(s.buildings, id); if (!b || id !== ch.homeId || b.ownerId !== ch.id) return 'bad_target';
-  if (!s.ownGardens || b.kind !== 'house' || b.site || b.condition <= 0) return 'invalid';
+  if (!s.ownGardens || b.kind !== 'house' || b.site || b.condition <= 0 || (s.snowmen && s.season === 'winter')) return 'invalid';
   const g = gardenOf(s, b); if (!g) return spotFor(s, b) ? null : 'invalid';
   // What was done today has to grow first.
   return day(g.tick) >= day(s.tick) ? 'invalid' : g.step === 1 && countItem(s, holderOf(ch), SEED) === 0 ? 'no_item' : null;

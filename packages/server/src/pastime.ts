@@ -56,7 +56,7 @@ export function pastime(s: WorldState, c: Character): { doing: string; facing: C
   const host = bowling(s, c.pos, 3, c); if (host && !host.current?.held && mates(s, host).includes(c)) return { doing: `playing skittles with ${host.name}`, facing: turn(c.pos, host.pos) };
   // Whoever has to wait among what grows there does not lie down in it.
   if (inBed(s, c.pos)) return { doing: 'standing in a garden bed', facing: c.facing };
-  const x = sightAt(s, c); if (x) return { doing: x.what === 'flowers' ? `looking at ${x.by.name}'s flowers` : x.what === 'garden' ? `looking at ${x.by.name}'s garden` : `watching ${x.by.name} at work`, facing: turn(c.pos, x.to), gazes: true };
+  const x = sightAt(s, c); if (x) return { doing: x.what === 'flowers' ? `looking at ${x.by.name}'s flowers` : x.what === 'snowman' ? `looking at ${x.by.name}'s snowman` : x.what === 'garden' ? `looking at ${x.by.name}'s garden` : `watching ${x.by.name} at work`, facing: turn(c.pos, x.to), gazes: true };
   let friend: Character | undefined, near = NEAR + 1;
   for (const id in s.characters) {
     const o = s.characters[id]!, d = distance(c.pos, tile(o.pos));

@@ -92,6 +92,7 @@ export const piecesOf = (b: Pick<Building, 'comfort' | 'pieces'>): number[] => (
 export type Building = { id: Id; kind: string; pos: Pos; ownerId: Id | null; condition: number; /** How many pieces of furniture beyond the plainest there are, in a home. */ comfort?: number; /** Which ones, and the tick each was put up: -1 if nobody knows. */ pieces?: Record<string, number>; /** A log burns here until this tick. */ fire?: number;
   /** The bed they have dug beside a house: 1 dug, 2 sown, 3 green, 4 in full growth, and when it was last worked in. */ garden?: { step: number; at: Pos; tick: number };
   /** The clumps of flowers before the house, and when they were last seen to. */ flowers?: { n: number; tick: number };
+  /** The snowman beside the house, and how far it has got. */ snowman?: { step: number; at: Pos };
   /** Still being built: how many steps are done, and what has been brought. Gone once it is finished. */ site?: { step: number; has: Record<string, number>; /** The builder who was asked to raise it. */ builder?: Id; /** Who has brought something for it. */ hands?: Id[] };
   /** The ground it takes up, where the laws have since given its kind another size: what stands stays as it was built. */ size?: { w: number; h: number };
   /** What made somebody begin it. */ why?: string;
@@ -209,6 +210,8 @@ export type WorldState = {
   outings?: true;
   /** Whoever takes up another trade sells what is left of the old one. */
   clearOut?: true;
+  /** In the snow, people make snowmen beside their homes, and leave their gardens alone. */
+  snowmen?: true;
   /** One meal is bought for now, and more for later for a third of what they have at most. */
   forLater?: true;
   /** What a game of skittles comes to is settled before anybody's turn in its last tick, and nobody plays from a bed or a field. */
