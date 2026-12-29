@@ -339,6 +339,11 @@ export function mostOf(s: WorldState, ch: Character, want: number, some: (qty: n
 }
 /** Whether they can pay for it once they are there with this much. */
 const canPayFor = (s: WorldState, ch: Character, a: Action, left: number): boolean => left >= 0 && withPurse(ch, left, () => left >= due(context(s, [], ch, a), ch, a));
+/** What is left after this, by the first of these ways on which they can pay for it and are let do it. Null if there is none. */
+export function remains(s: WorldState, ch: Character, a: Action, purses: number[], may: (ch: Character) => boolean): number | null {
+  const there = purses.find(left => canPayFor(s, ch, a, left)); if (there === undefined) return null;
+  return withPurse(ch, there, () => (may(ch) ? there - due(context(s, [], ch, a), ch, a) : null));
+}
 /** The most of it that leaves this much in the purse, with the way there and the fee; 0 if not even one does. */
 export function mostLeaving(s: WorldState, ch: Character, want: number, some: (qty: number) => Action, keep: number): number {
   if (want <= 0) return 0;
@@ -440,7 +445,7 @@ export function fail(s: WorldState, events: WorldEvent[], ch: Character, error: 
   // Words planned for right after a deed are about it: "I took your four loaves" would now be a lie.
   if (a && a.type !== 'talk') while (ch.plan[0]?.type === 'talk') ch.plan.shift();
   // What was not to be had cannot be eaten either.
-  if (s.soundPlans && a?.type === 'take_offer' && ch.plan[0]?.type === 'eat') ch.plan.shift();
+  const meal = ch.plan[0]; if (s.soundPlans && a?.type === 'take_offer' && meal?.type === 'eat' && (!s.trueTerms || (ch.driver === 'routine' && countItem(s, holderOf(ch), meal.item) === 0))) ch.plan.shift();
   // A rest after a failed search, so nobody hunts for a way through a wall on every tick.
   ch.current = error === 'unreachable'
     ? { action: { type: 'wait', ticks: UNREACHABLE_REST }, path: [], phase: 'doing', ticksLeft: UNREACHABLE_REST, repaths: 0 }

@@ -86,3 +86,7 @@ test('with open water before them they skip pebbles across it now and then; not 
   const some = all(), n = some.filter(d => d === 'skipping pebbles on the water').length; expect(n).toBeGreaterThan(5); expect(n).toBeLessThan(30); expect(some).toContain('watching the water');
   s.season = 'winter'; expect(new Set(all())).toEqual(new Set(['watching the water'])); s.season = 'summer'; s.terrain[5 * s.width + 2] = 'grass'; expect(new Set(all())).toEqual(new Set(['watching the water']));
 });
+test('whoever stands in a garden bed is said to, and does not rest there', () => {
+  const { s, c, rest } = idle(); s.terrain = s.terrain.map(() => 'grass'); s.nodes = {}; const h = s.buildings[c.homeId!]!; h.pos = { x: 20, y: 20 }; h.garden = { step: 3, at: { x: 27, y: 24 }, tick: s.tick }; s.buildings = { [h.id]: h };
+  rest(c, { x: 28, y: 24 }); expect(seen(s, c)[0]).toBe('standing in a garden bed'); rest(c, { x: 28, y: 27 }); expect(seen(s, c)[0]).not.toBe('standing in a garden bed');
+});
