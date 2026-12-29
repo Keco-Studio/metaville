@@ -58,5 +58,13 @@ test('what is under the pointer stays under it', () => {
 });
 test('one notch of a wheel is one step, and a pad is not faster than the eye', () => {
   const w = new Wheel(), e = (deltaY: number, more = {}) => ({ deltaY, deltaMode: 0, ctrlKey: false, ...more }); expect(w.turn(e(-100), 0)).toBe(1); expect(w.turn(e(100), 300)).toBe(-1); expect(w.turn(e(3, { deltaMode: 1 }), 900)).toBe(-1);
-  const pad = new Wheel(); let steps = 0; for (let ms = 0; ms < 1000; ms += 16) steps += pad.turn(e(-20), 5000 + ms); expect(steps).toBeGreaterThan(3); expect(steps).toBeLessThanOrEqual(8); expect(new Wheel().turn(e(-4), 0)).toBe(0); expect(new Wheel().turn(e(-12, { ctrlKey: true }), 0)).toBe(1);
+  const pad = new Wheel(); let steps = 0; for (let ms = 0; ms < 1000; ms += 16) steps += pad.turn(e(-20), 5000 + ms); expect(steps).toBeGreaterThan(3); expect(steps).toBeLessThanOrEqual(8); expect(new Wheel().turn(e(-12, { ctrlKey: true }), 0)).toBe(1);
+});
+test('the first notch counts, however small it is, and so does the first one back', () => {
+  const e = (deltaY: number, deltaMode = 0) => ({ deltaY, deltaMode, ctrlKey: false });
+  for (const [n, mode] of [[40, 0], [4, 0], [1, 1], [100, 0]] as const) { const w = new Wheel(); expect([w.turn(e(-n, mode), 0), w.turn(e(n, mode), 420), w.turn(e(n, mode), 840), w.turn(e(-n, mode), 890)], `${n}`).toEqual([1, -1, -1, 1]); }
+  // Moving sideways is no notch.
+  expect(new Wheel().turn(e(0), 0)).toBe(0);
+  // A mouse that is turned on and on, in small notches, goes on.
+  const w = new Wheel(); let steps = 0; for (let i = 0; i < 10; i++) steps += w.turn(e(-40), i * 100); expect(steps).toBeGreaterThanOrEqual(4);
 });

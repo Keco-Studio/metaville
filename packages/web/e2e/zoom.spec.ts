@@ -18,6 +18,14 @@ test('scrolling goes out to the whole town and in again, and a name brings one b
   // The picture can be dragged close up as well.
   await page.mouse.move(box.x + 300, box.y + 300); await page.mouse.down(); await page.mouse.move(box.x + 200, box.y + 200, { steps: 5 }); await page.mouse.up(); await expect(page.getByRole('button', { name: /^Follow / })).toBeVisible(); expect(errors).toEqual([]);
 });
+test('a small notch is enough, one way and straight back, and the size is shown with its limits', async ({ page }, info) => {
+  test.skip(info.project.name === 'phone', 'A phone has no wheel.');
+  const { errors } = await open(page), box = (await page.locator('#stage').boundingBox())!, first = await zoomOf(page), shown = page.locator('#size'); await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await expect(shown).toHaveText(`${first * 100}%`);
+  await page.mouse.wheel(0, 40); await expect.poll(() => zoomOf(page)).toBeLessThan(first); await page.mouse.wheel(0, -40); await expect.poll(() => zoomOf(page)).toBe(first);
+  const nearer = page.getByRole('button', { name: 'Zoom in' }), farther = page.getByRole('button', { name: 'Zoom out' });
+  for (let i = 0; i < 6 && await nearer.isEnabled(); i++) await nearer.click(); await expect(nearer).toBeDisabled(); await expect(shown).toHaveText('400%');
+  for (let i = 0; i < 8 && await farther.isEnabled(); i++) await farther.click(); await expect(farther).toBeDisabled(); await expect(page.locator('body')).toHaveAttribute('data-whole', ''); await expect(nearer).toBeEnabled(); expect(errors).toEqual([]);
+});
 test('there is a sign over two who talk beside each other, and none once they part', async ({ page }) => {
   const { say, errors } = await open(page), body = page.locator('body'), a = (await body.getAttribute('data-following'))!, b = a === 'c1' ? 'c2' : 'c1', tick = Number(await body.getAttribute('data-tick'));
   const put = (id: string, x: number, y: number) => ({ id, name: id === a ? 'Ana' : 'Ben', look: { skin: '#c98f68', hair: '#503428', outfit: '#397889' }, pos: { x, y }, facing: 'down', status: 'awake', driver: 'routine', job: 'baker', thought: '', doing: 'resting' });

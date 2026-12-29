@@ -255,6 +255,8 @@ $('back').onclick = () => { page.view = 'close'; layout(); scene.setClose(true);
 // Scrolling, or two fingers, brings the picture nearer or farther, wherever it is.
 const wheel = new Wheel(), onPicture = (e: Event): boolean => !(e.target as HTMLElement).closest('#control-menu, #away, #caption');
 $('stage').addEventListener('wheel', e => { if (!onPicture(e)) return; e.preventDefault(); const step = wheel.turn(e, performance.now()); if (step) scene.zoom(step > 0, e); }, { passive: false });
+scene.zoomed = (size, nearer, farther) => { $('size').textContent = `${Math.round(size * 100)}%`; ($('nearer') as HTMLButtonElement).disabled = !nearer; ($('farther') as HTMLButtonElement).disabled = !farther; };
+$('nearer').onclick = () => scene.zoom(true); $('farther').onclick = () => scene.zoom(false);
 let apart = 0;
 const fingers = (e: TouchEvent): { far: number; x: number; y: number } => { const [a, b] = e.touches; return { far: Math.hypot(a!.clientX - b!.clientX, a!.clientY - b!.clientY), x: (a!.clientX + b!.clientX) / 2, y: (a!.clientY + b!.clientY) / 2 }; };
 $('game').addEventListener('touchstart', e => { if (e.touches.length === 2) { apart = fingers(e).far; scene.pinching = true; } else if (e.touches.length === 1) scene.pinching = false; }, { passive: true });

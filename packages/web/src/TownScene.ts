@@ -8,7 +8,7 @@ import { leap, roost } from './pets';
 import { TH, TW, inFront, spot } from './art/angle';
 import { CHUNK, Land, groundJobs } from './art/ground';
 import { covers, type Pane } from './cover';
-import { besideTrees, type ByTree, keepPlaces, spread, stackNames } from './crowd';
+import { besideTrees, placeByTree, type ByTree, keepPlaces, spread, stackNames } from './crowd';
 import { busyWith, eaten, sitsDown, CHIN, FOOT, LOW, SEAT, toward, turned, type Pose, type Tool } from './art/people';
 import { stocked, workpiece, type Room } from './art/rooms';
 import { PASS_MS, along, type Passing } from './exchange';
@@ -50,7 +50,7 @@ const TILES_ACROSS = 12;
 /** How far beside the fire a cook stands. */
 const BY_FIRE = 27;
 /** And how far beside the trunk a woodcutter does. */
-const BY_TREE = 24, /** And how far from them the next on that side. */ NEXT_TO = 28;
+
 /** How far before them lies the wood they work. */
 const BY_WOOD = 25;
 const DRAG = 6;
@@ -493,11 +493,15 @@ export class TownScene extends Phaser.Scene {
   /** How large things are drawn, in points of the page. */
   private get size(): number { return (this.glide?.to ?? this.cameras.main.zoom) / this.density; }
   private looksAt(): Pos { const c = this.cameras.main; return { x: c.scrollX + c.width / 2, y: c.scrollY + c.height / 2 }; }
+  /** The smallest the picture may be: where the whole town fits, if it does. */
+  private least(width: number, height: number, dots: number): number { const all = this.world && fitTown(this.houses(this.world), width * dots, height * dots, [], dots > 1); return this.controlled ? 1 : all ? Math.min(1, all.zoom / dots) : 0.5; }
+  /** Told how large the picture is now, and whether it can come nearer or go farther. */
+  zoomed: (size: number, nearer: boolean, farther: boolean) => void = () => {};
   /** One step nearer or farther, with what is under this point of the page staying there. */
   zoom(up: boolean, at?: Pos): void {
     if (!this.world || !this.started) return;
     const box = this.game.canvas.getBoundingClientRect(), wide = box.width, high = box.height, dots = densityFor(this.houses(this.world), wide, high, devicePixelRatio);
-    const all = fitTown(this.houses(this.world), wide * dots, high * dots, [], dots > 1), least = this.controlled ? 1 : all ? Math.min(1, all.zoom / dots) : 0.5, was = this.size, is = nextZoom(was, up, least);
+    const all = fitTown(this.houses(this.world), wide * dots, high * dots, [], dots > 1), least = this.least(wide, high, dots), was = this.size, is = nextZoom(was, up, least);
     if (Math.abs(is - was) < 0.01) return;
     if (!up && !this.controlled && all && is === least) { this.close = false; this.dragged = false; this.level = null; this.eye = null; this.glide = null; return this.fit(); }
     // Whoever is followed stays in the middle. Coming down from above, one goes where one points.
@@ -535,6 +539,7 @@ export class TownScene extends Phaser.Scene {
     const close = Math.max(1, Math.round(Math.max(width, height * 0.8) / (TILES_ACROSS * TW)));
     const w = this.world, all = this.close || !w ? null : fitTown(this.houses(w), width, height, (this.last ?? w).nodes.filter(n => n.kind === 'field').map(n => ({ x: (n.pos.x - 2) * TW, y: n.pos.y * TH, w: 5 * TW, h: 2 * TH })), this.density > 1, this.covers());
     this.whole = !!all; document.body.toggleAttribute('data-whole', this.whole); cam.setZoom(this.close ? this.level ?? close : all ? all.zoom : width >= 900 ? 1 : 0.5); document.body.dataset.zoom = String(Math.round((cam.zoom / this.density) * 100) / 100);
+    const size = cam.zoom / this.density, least = this.least(width / this.density, height / this.density, w ? densityFor(this.houses(w), width / this.density, height / this.density, devicePixelRatio) : 1); this.zoomed(size, nextZoom(size, true, least) > size * 1.01, nextZoom(size, false, least) < size * 0.99);
     // Land that is not as high as the view stands in the middle of it, clear of the clock and the buttons.
     const high = w ? w.height * TH : 0, short = all && high < height / all.zoom;
     if (w) { const over = short ? Math.ceil((height / all.zoom - high) / 2) : 0; cam.setBounds(0, -over, w.width * TW, high + 2 * over); }
@@ -801,10 +806,10 @@ export class TownScene extends Phaser.Scene {
       m.sprite.setPosition(sx, abed ? sy + FOOT.y - CHIN : sy).setDepth(depth).setTint(both(16) | both(8) | both(0));
     }
     // Whoever cooks before a hut does it at the fire, wherever along the front they stand.
-    const still = k >= 1 && !room, ring = v.atFire && still ? this.things.get(`building-${v.atFire}`)?.ring : undefined, trunk = v.felling && still ? this.things.get(`node-${v.felling.tree}`)?.image : undefined, by = trunk && this.felling.get(v.id), left = by?.side === 'left';
+    const still = k >= 1 && !room, ring = v.atFire && still ? this.things.get(`building-${v.atFire}`)?.ring : undefined, by = v.felling && still ? this.felling.get(v.id) : undefined, trunk = by && this.things.get(`node-${by.tree}`)?.image, left = by?.side === 'left';
     if (ring) m.sprite.setPosition(Math.round(ring.x - BY_FIRE), Math.round(ring.y + 5)).setTexture(this.pics.person(v, 'side', pose)).setFlipX(false);
     // A tree would hide whoever cuts it from behind or from close beside it, so they are drawn next to the trunk.
-    if (trunk) m.sprite.setPosition(Math.round(trunk.x + (left ? -1 : 1) * (BY_TREE + (by?.n ?? 0) * NEXT_TO)), Math.round(trunk.y + 3)).setDepth(trunk.depth + 0.01).setTexture(this.pics.person(v, 'side', pose)).setFlipX(!left);
+    if (trunk && by) { const p = placeByTree(by); m.sprite.setPosition(Math.round(trunk.x + p.x), Math.round(trunk.y + p.y)).setDepth(trunk.depth + 0.01 + (p.y + 20) / 1e4).setTexture(this.pics.person(v, 'side', pose)).setFlipX(!left); }
     // Whoever works wood in the open is turned to it.
     const wood = still && !ring && !trunk ? workpiece(v) : null, west = v.facing === 'left';
     if (wood) m.sprite.setTexture(this.pics.person(v, 'side', pose)).setFlipX(west);
@@ -842,6 +847,8 @@ export class TownScene extends Phaser.Scene {
     if (making ?? v.making) { const tool = own(CRAFTS, (making ?? v.making)!.item) ?? 'hands'; return { kind: 'work', tool, frame: Math.floor(t / (tool === 'hammer' ? 190 : 320)) % 4 }; }
     const [verb, what] = v.doing.split(' ');
     if (verb === 'bringing') return { kind: 'work', tool: 'hands', frame: Math.floor(t / 320) % 4 };
+    // No room at the tree: they wait for a place.
+    if (v.felling && !this.felling.has(v.id)) return { kind: 'still' };
     const ground = busyWith(v.doing); if (ground) return { kind: 'work', tool: ground, frame: Math.floor(t / (ground === 'pick' ? 210 : 320)) % 4 };
     if (verb === 'hunting') return { kind: 'work', tool: 'spear', frame: Math.floor(t / 230) % 4 };
     if (['gathering', 'making', 'repairing', 'building', 'working', 'laying'].includes(verb)) {

@@ -22,6 +22,7 @@ import { isOpen, shopFor, shopOf, unkept } from './shops';
 import { PLENTY, lacking, materials, nextPiece, wantsPiece } from './furnish';
 import { coinsAfter, gainAt, gainFrom } from './foresee';
 import { FUEL, lacksFuel } from './hearth';
+import { gardenRefusal } from './garden';
 import { HANDY, mendsWith, needsRemedy, toWatch } from './trades';
 import { A_PILE, ENOUGH_STOCK, FIRST_PRICE, JOBS, OWN_FOOD, SLOW, SPARE_TO_SELL, askingPrice, enough, reserve, type Job } from './stock';
 export { A_PILE, FIRST_PRICE, JOBS, SLOW, askingPrice } from './stock';
@@ -47,7 +48,7 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!;
-  for (const habit of [heal, feed, rest, letGo, takeOn, equip, collect, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, keepStall, work, prepare, layRoad, helpTown, askWork, oddJob, errand, sideline, stay, shelter, evening, watch, garden, visit, shore, improve, stroll]) {
+  for (const habit of [heal, feed, rest, letGo, takeOn, equip, collect, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, keepStall, work, prepare, layRoad, helpTown, askWork, oddJob, errand, sideline, stay, shelter, evening, watch, visit, shore, improve, garden, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
   }
@@ -792,7 +793,7 @@ const stay = (s: WorldState, ch: Character): Action[] | null =>
 /** With time to spare on a dry day they see to the garden, if there is something to do in it. */
 function garden(s: WorldState, ch: Character): Action[] | null {
   const h = hourOf(s.tick); if (!s.ownGardens || isWet(s) || h < 6 || h >= DUSK || ch.homeId === null || (ch.illUntil ?? ch.hurtUntil) !== undefined) return null;
-  const a: Action = { type: 'build', gardenId: ch.homeId }; return willing(s, ch, a) ? [a] : null;
+  const a: Action = { type: 'build', gardenId: ch.homeId }; return gardenRefusal(s, ch, ch.homeId) === null && willing(s, ch, a) ? [a] : null;
 }
 const NEIGHBOURLY = 25;
 /** Every so often a free hour goes into learning a trade, by watching somebody who knows it. */

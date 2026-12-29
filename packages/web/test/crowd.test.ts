@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { besideTrees, keepPlaces, spread, stackNames } from '../src/crowd';
+import { besideTrees, placeByTree, keepPlaces, spread, stackNames } from '../src/crowd';
 
 const at = (id: string, x: number, y = 0) => ({ id, x, y });
 test('whoever has a spot to themselves stands in the middle of it', () => { expect([...spread([at('a', 1), at('b', 2)]).values()]).toEqual([0, 0]); });
@@ -44,4 +44,12 @@ test('those who cut one tree each have a place of their own beside it, and keep 
   expect(besideTrees(many, [behind]).get('vale')).toEqual(one.get('vale')); expect(besideTrees(two, [behind, { id: 'x', tree: 'other' }]).get('x')).toEqual({ tree: 'other', side: 'right', n: 0 });
   // Whoever came from behind goes where there is most room.
   expect(besideTrees(new Map(), [{ id: 'd', tree: 't', side: 'right' }, { id: 'z', tree: 't' }]).get('z')!.side).toBe('left'); expect(besideTrees(new Map(), [{ id: 'a', tree: 't' }, { id: 'd', tree: 't', side: 'right' }]).get('a')!.side).toBe('left');
+});
+test('nobody cuts a tree from further off than an axe reaches, and nobody shares a place', () => {
+  const five = 'abcde'.split('').map(id => ({ id, tree: 't', side: 'right' as const })), all = besideTrees(new Map(), five), spots = [...all.values()].map(placeByTree);
+  for (const p of spots) expect(Math.hypot(p.x, p.y)).toBeLessThanOrEqual(50); expect(new Set(spots.map(p => `${p.x} ${p.y}`)).size).toBe(5);
+  // Nobody moves when those between leave, and whoever comes next takes the nearest place.
+  const fewer = besideTrees(all, five.slice(2)); for (const c of five.slice(2)) expect(fewer.get(c.id)).toEqual(all.get(c.id)); expect(besideTrees(fewer, [...five.slice(2), { id: 'x', tree: 't', side: 'right' }]).get('x')).toEqual({ tree: 't', side: 'right', n: 0 });
+  // There is only so much room: the seventh waits a turn, and gets it.
+  const seven = [...five, { id: 'f', tree: 't' }, { id: 'g', tree: 't' }], full = besideTrees(new Map(), seven); expect(full.size).toBe(6); expect(full.has('g')).toBe(false); expect(besideTrees(full, seven.slice(1)).has('g')).toBe(true);
 });

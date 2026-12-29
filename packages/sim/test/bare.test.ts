@@ -23,3 +23,14 @@ test('as long as there is some left they go on, and so do those a person plays, 
   const mine = last(); mine.b.driver = 'human'; run(mine.s, 8); expect(at(mine.b)).toBe(mine.tree);
   const old = last(); delete old.s.leaveBare; run(old.s, 8); expect(at(old.b)).toBe(old.tree); bringUpToDate(old.s); expect(old.s.leaveBare).toBe(true);
 });
+test('what grows again at dawn is not given to whoever had only just begun', () => {
+  for (const turned of [false, true]) for (const off of [-1, 0, 1]) {
+    const { s, a, b, tree } = last(); s.tick = 87000 + off - 5; b.driver = 'ai'; if (turned) s.characters = Object.fromEntries(Object.entries(s.characters).reverse());
+    const had = [wood(s, a), wood(s, b)]; run(s, 12); expect([wood(s, a) - had[0]!, wood(s, b) - had[1]!], `${turned} ${off}`).toEqual([1, 0]); expect(b.current?.ticksLeft ?? 0, `${turned} ${off}`).not.toBe(1);
+  }
+});
+test('a rule that empties a tree is noticed too, and so is one that was empty when an older town is opened', () => {
+  const old = last(); delete old.s.leaveBare; old.s.nodes[old.tree]!.amount = 0; old.a.current = null; bringUpToDate(old.s); run(old.s, 3); expect(at(old.b)).not.toBe(old.tree);
+  // Opened again, it is as it was.
+  const again = last(); bringUpToDate(again.s); expect(again.b.current!.ticksLeft).toBe(2000);
+});

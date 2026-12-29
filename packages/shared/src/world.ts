@@ -68,6 +68,8 @@ export type ActiveAction = { action: Action; path: Pos[]; phase: 'walking' | 'do
   from?: Pos;
   /** Begun before food was made at home: it is finished where it was begun. */
   anywhere?: true;
+  /** Somebody else has taken the last of it: they come away with nothing, even if more grows in that very moment. */
+  bare?: true;
 };
 
 /** Which pieces stand in a home. Towns saved before pieces had a date know only how many, and they came in order. */

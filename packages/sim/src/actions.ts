@@ -631,7 +631,7 @@ function complete(s: WorldState, events: WorldEvent[], ch: Character, a: Action)
   if (keepsQuiet(s, ch, a)) return;
   if (hasCome(s, ch, a)) { ch.current = null; ch.plan = []; return; }
   // Asked once more before anything is paid: the order may have shrunk while they stood there.
-  const c = context(s, events, ch, a), kind = kindOf(a), error = tooLate(s, ch, a) ? 'bad_target' : refusal(c, ch, a) ?? (notAsAgreed(s, a) ? 'no_reason' : null);
+  const c = context(s, events, ch, a), kind = kindOf(a), error = ch.current?.bare ? 'empty' : tooLate(s, ch, a) ? 'bad_target' : refusal(c, ch, a) ?? (notAsAgreed(s, a) ? 'no_reason' : null);
   if (error) return fail(s, events, ch, error, a);
   const reach = a.type === 'sleep' ? null : kind.reach?.(s, ch, a);
   if (reach && !inPlace(ch, a, reach)) return approach(s, events, ch);

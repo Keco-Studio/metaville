@@ -5,6 +5,6 @@ export function leaveBare(s: WorldState, n: ResourceNode): void {
   if (!s.leaveBare || n.amount >= 1 || n.tilled) return;
   for (const id in s.characters) {
     const c = s.characters[id]!, cur = c.current;
-    if (c.driver !== 'human' && cur?.phase === 'doing' && cur.action.type === 'gather' && cur.action.targetId === n.id) cur.ticksLeft = Math.min(cur.ticksLeft, 1);
+    if (c.driver !== 'human' && cur?.phase === 'doing' && cur.action.type === 'gather' && cur.action.targetId === n.id) { cur.ticksLeft = Math.min(cur.ticksLeft, 1); cur.bare = true; }
   }
 }

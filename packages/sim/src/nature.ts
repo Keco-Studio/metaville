@@ -73,7 +73,7 @@ function strike(s: WorldState, kind: Disaster['kind']): void {
     for (const b of Object.values(s.buildings)) if (hit(b)) b.condition = clampNeed(b.condition - by);
   };
   switch (kind) {
-    case 'blight': for (const n of Object.values(s.nodes)) if (n.kind === 'field') n.amount = Math.floor(n.amount / 2); return;
+    case 'blight': for (const n of Object.values(s.nodes)) if (n.kind === 'field') { n.amount = Math.floor(n.amount / 2); leaveBare(s, n); } return;
     case 'quake': return wear(25, () => true);
     case 'flood': return wear(40, b => {
       const r = footprint(s.rules, b);

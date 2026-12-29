@@ -1,3 +1,4 @@
+import { leaveBare } from './bare';
 import { ENGINE_VALUES, MAX_VALUE, own, type Effect, type Expr, type Id, type ItemRef, type Pos, type RuleSet, type Who, type WorldEvent, type WorldState } from '@metaville/shared';
 import { RULE_WORK, WorkLimit, evalCond, evalExpr, ownable, spend, whoCharacter, whoHolder, type RuleContext } from './expr';
 import { burnCoins, countItem, createItem, destroyItem, mintCoins, moveCoins, moveItem, type Purse } from './inventory';
@@ -92,7 +93,7 @@ function runEffect(c: RuleContext, f: Effect, most = Infinity): number {
     }
     case 'change_node': {
       const n = own(s.nodes, c.targetId), by = qtyOf(c, f.by);
-      if (n) n.amount = Math.min(own(s.rules.nodes, n.kind)?.max ?? n.amount, Math.max(0, n.amount + by));
+      if (n) { n.amount = Math.min(own(s.rules.nodes, n.kind)?.max ?? n.amount, Math.max(0, n.amount + by)); leaveBare(s, n); }
       return 0;
     }
     case 'set_terrain': {

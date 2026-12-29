@@ -49,6 +49,9 @@
   [hidden] { display: none !important; }
   button { font: inherit; color: inherit; cursor: pointer; }
   #doors { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; } a.box { color: inherit; text-decoration: none; padding: 6px 12px; min-height: 40px; display: flex; align-items: center; } a.box:hover { background: #ffe3a1; } a.box:focus-visible { outline: 3px solid #e09a2c; outline-offset: 2px; }
+  #zoom { display: flex; align-items: center; padding: 0 2px; } #zoom button { min-width: 34px; min-height: 36px; padding: 0; background: none; border: 0; border-radius: 4px; font-weight: bold; font-size: 20px; } #zoom button:hover:enabled { background: #ffe3a1; } #zoom button:disabled { opacity: 0.35; cursor: default; } #size { min-width: 5ch; text-align: center; }
+  /* Two fingers do it there. */
+  @media (max-width: 699px) { #zoom { display: none; } }
   button.box { padding: 6px 12px; min-height: 40px; }
   button.box:hover { background: #ffe3a1; }
   button:focus-visible { outline: 3px solid #e09a2c; outline-offset: 2px; }
@@ -92,7 +95,7 @@
     <div id="game"></div>
     <div id="top">
       <div class="box"><div id="clock">Metaville</div><div id="climate"></div><a id="guide" href="/system.html">How it works</a></div>
-      <div id="doors"><a id="join" class="box" href="/join.html" hidden>Join in</a><button id="take" class="box" type="button" hidden>Take control</button><button id="back" class="box" type="button" hidden></button><button id="view" class="box" type="button">Whole town</button></div>
+      <div id="doors"><a id="join" class="box" href="/join.html" hidden>Join in</a><button id="take" class="box" type="button" hidden>Take control</button><button id="back" class="box" type="button" hidden></button><div id="zoom" class="box" role="group" aria-label="Size of the picture"><button id="farther" type="button" aria-label="Zoom out">−</button><span id="size"></span><button id="nearer" type="button" aria-label="Zoom in">+</button></div><button id="view" class="box" type="button">Whole town</button></div>
     </div>
     <section id="control-bar" class="box" aria-label="Your character" hidden><p></p><small></small><button class="box" id="actions" type="button" disabled>Actions</button> <span id="control-idle"></span></section>
     <div id="pad" aria-label="Movement" hidden>

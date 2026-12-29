@@ -32,6 +32,8 @@ test('where a road or a building has taken the bed they begin another', () => {
 test('whoever goes by habit does it in their spare time, on a dry day; never in the rain, nor in towns of before', () => {
   const wants = (t: ReturnType<typeof home>): boolean => { t.c.driver = 'routine'; for (let i = 0; i < 40; i++) if (routinePlan(t.s, t.c.id).some(a => a.type === 'build' && 'gardenId' in a)) return true; return false; };
   expect(wants(home())).toBe(true); const wet = home(); wet.s.weather.kind = 'rain'; expect(wants(wet)).toBe(false);
+  // Nor is it tried in vain: in a hut, with nothing to sow, or twice on a day.
+  const hut = home(); hut.b.kind = 'hut'; expect(wants(hut)).toBe(false); const none = home(0); ask(none); none.s.tick += 72000; expect(wants(none)).toBe(false); const done = home(); ask(done); expect(wants(done)).toBe(false);
   const old = home(); delete old.s.ownGardens; expect(wants(old)).toBe(false); expect(actionError(old.s, old.c.id, old.dig)).toBe('invalid');
   // Their houses were shown with one all along, so they have it.
   bringUpToDate(old.s); expect(old.s.ownGardens).toBe(true); expect(old.b.garden).toMatchObject({ step: 4 });
