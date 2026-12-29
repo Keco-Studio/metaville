@@ -4,7 +4,7 @@ import { type Building, TICKS_PER_DAY, isNight, own, type Action, type ActionErr
 import { GARDEN_TICKS, clearBeds, gardenAt, gardenRefusal, workGarden } from './garden';
 import { leaveBare } from './bare';
 import { hunt } from './beasts';
-import { INVITE_TICKS, MARK_TICKS, makingTicks, allowed, isSmall, mayChat, number, price, isGift } from './costs';
+import { INVITE_TICKS, MARK_TICKS, inFact, makingTicks, unrestricted, allowed, isSmall, mayChat, number, price, isGift } from './costs';
 import { befriend, helpFactor } from './creatures';
 import { inSickbed, poorly, sickbedFor } from './sickbed';
 import { answer, oneRoof, shelterOf, spokenLately, stillSo } from './shelter';
@@ -20,7 +20,7 @@ import { SITE_STEPS, forAll, isBuilder, isShared, pullDown, siteRefusal, workOn 
 import { causeFor, feel, has, isNewLand } from './needs';
 import { AVOID_TICKS, avoidKey, buildingReach, frontReach, holderOf, inFront, isWhole, personReach, usable, type ActionKind, type Reach } from './kinds';
 import { petition } from './laws';
-import { gainFrom } from './foresee';
+import { coinsAfter, gainFrom, moreToPay, saleTax } from './foresee';
 import { moveOn } from './residents';
 import { STAKES, markRefusal, meantFor, setAside } from './plan';
 import { STEP_TICKS, leastTicks } from './principles';
@@ -292,7 +292,7 @@ const kindOf = (a: Action): ActionKind<any> => KINDS[a.type];
 
 function context(s: WorldState, events: WorldEvent[], ch: Character, a: Action): RuleContext {
   const args: Record<string, string | number> = { base_ticks: kindOf(a).baseTicks?.(s, ch, a) ?? 1 };
-  for (const [k, v] of Object.entries(a)) if (typeof v === 'string' || typeof v === 'number') args[k] = v;
+  for (const [k, v] of Object.entries(inFact(s, a))) if (typeof v === 'string' || typeof v === 'number') args[k] = v;
   const targetId = 'targetId' in a ? a.targetId ?? undefined : 'repairId' in a ? a.repairId : 'furnishId' in a ? a.furnishId : 'gardenId' in a ? a.gardenId : 'flowersId' in a ? a.flowersId : undefined;
   return { state: s, events, actorId: ch.id, targetId, args, work: { left: RULE_WORK }, depth: 0 };
 }
@@ -302,6 +302,10 @@ export function withPurse<T>(ch: Character, coins: number, fn: () => T): T { con
 /** The coins left over from bringing this much of what somebody ordered, after the tax, the fee and the way there. */
 export function earns(s: WorldState, ch: Character, o: Offer, qty: number): number {
   const a: Action = { type: 'take_offer', offerId: o.id, qty }, total = qty * o.unitPrice;
+  if (s.trueLots) {
+    const after = coinsAfter(s, ch.id, a); if (after !== undefined) return after === null ? -Infinity : after - ch.coins;
+    const left = remains(s, ch, a, pursesThere(s, ch, a), () => true); return left === null ? -Infinity : left + total - saleTax(s, total) - ch.coins;
+  }
   return total - Math.floor((total * num(s.rules, 'tax.sale_percent')) / 100) - feeFor(s, ch.id, a) - (ch.coins - Math.max(...pursesThere(s, ch, a)));
 }
 /** What is left in the purse after so many steps, each charged as it will be. Less than nothing if it runs out on the way. */
@@ -485,6 +489,7 @@ export function advance(s: WorldState, events: WorldEvent[], ch: Character, peop
   const calling = caller(s, ch, people);
   if (calling) { lookAt(ch, tile(calling.pos)); cur.ticksLeft = 1; return; }
   if (hasCome(s, ch, cur.action)) { ch.current = null; ch.plan = []; return; }
+  const short = fewer(s, events, ch); if (short === 'again') { ch.current = null; ch.plan = []; return; } if (short) return fail(s, events, ch, short, cur.action);
   const next = cur.path[0];
   // A law or the town plan may have made the plot useless since they set out. They ask before every step, not only once they are there.
   // So may whoever lays a stone: the road may have been given up, or the next stone belong somewhere else by now.
@@ -545,7 +550,18 @@ function hasCome(s: WorldState, ch: Character, a: Action): boolean {
 /** What they are on the way for is off the board, or so little of it is left that by habit they would rather not. */
 function tooLate(s: WorldState, ch: Character, a: Action): boolean {
   if (a.type !== 'take_offer' || !isNewLand(s)) return false;
-  const o = own(s.offers, a.offerId); return !o || (ch.driver === 'routine' && o.side === 'buy' && o.by !== ch.id && o.qty < a.qty && earns(s, ch, o, o.qty) <= 0);
+  const o = own(s.offers, a.offerId); return !o || (!s.trueLots && ch.driver === 'routine' && o.side === 'buy' && o.by !== ch.id && o.qty < a.qty && earns(s, ch, o, o.qty) <= 0);
+}
+/** Whether the number they take makes no difference but to the price. */
+export const plain = (s: WorldState, ch: Character, a: Action): boolean => unrestricted(s, a.type) && !moreToPay(s, a, ch.id);
+/** Less is left of it than they set out for. By habit they think again, unless one more or less is all the same; anybody else takes what there is, if the law lets them and it comes to no more than they said yes to. */
+function fewer(s: WorldState, events: WorldEvent[], ch: Character): ActionError | 'again' | null {
+  const cur = ch.current!, a = cur.action, o = s.trueLots && a.type === 'take_offer' ? own(s.offers, a.offerId) : undefined; if (!o || a.type !== 'take_offer' || o.qty >= a.qty) return null;
+  const rest: Action = { ...a, qty: o.qty }, c = context(s, events, ch, rest), bought = o.side === 'sell' && o.by !== ch.id;
+  if (ch.driver === 'routine') { if (!plain(s, ch, rest) || (o.side === 'buy' && o.by !== ch.id && earns(s, ch, o, o.qty) <= 0)) return 'again'; }
+  else if (!allowed(c, s.rules.actions.take_offer.requires)) return 'not_allowed';
+  else if (due(c, ch, rest) > price({ ...c, args: { ...c.args, qty: a.qty } }, a) + (bought ? a.qty * o.unitPrice : 0)) return 'no_reason';
+  cur.action = rest; return null;
 }
 /** The laws take more for this sale than they did when its owner said yes to it. */
 function notAsAgreed(s: WorldState, a: Action): boolean {
@@ -651,6 +667,7 @@ function complete(s: WorldState, events: WorldEvent[], ch: Character, a: Action)
   if (job && !bound) return approach(s, events, ch);
   if (keepsQuiet(s, ch, a)) return;
   if (hasCome(s, ch, a)) { ch.current = null; ch.plan = []; return; }
+  if (ch.current) { const short = fewer(s, events, ch); if (short === 'again') { ch.current = null; ch.plan = []; return; } if (short) return fail(s, events, ch, short, a); a = ch.current.action; }
   // Asked once more before anything is paid: the order may have shrunk while they stood there.
   const c = context(s, events, ch, a), kind = kindOf(a), error = ch.current?.bare ? 'empty' : tooLate(s, ch, a) ? 'bad_target' : refusal(c, ch, a) ?? (notAsAgreed(s, a) ? 'no_reason' : null);
   if (error) return fail(s, events, ch, error, a);

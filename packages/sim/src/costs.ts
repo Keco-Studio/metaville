@@ -17,6 +17,9 @@ export function isGift(s: WorldState, id: Id | undefined, a: { type: ActionName 
 /** What a deed costs under the laws in force: whole coins, and never less than none. */
 export const price = (c: RuleContext, a: { type: ActionName }): number => isGift(c.state, c.actorId, a) ? 0 : Math.max(0, Math.floor(number(c, c.state.rules.actions[a.type].coins)));
 
+/** The same, but for no more than there is left on offer. */
+export function inFact(s: WorldState, a: Action): Action { const o = s.trueLots && a.type === 'take_offer' ? own(s.offers, a.offerId) : undefined; return o && a.type === 'take_offer' && o.qty < a.qty ? { ...a, qty: o.qty } : a; }
+
 /** `small` marks what habit says to pass the time. Nobody can ask for it: what comes in from outside has no such field, so whatever a person or an AI says, they mean, in whatever words. */
 export type Talk = Extract<Action, { type: 'talk' }> & { small?: true };
 export const isSmall = (a: Action): a is Talk => a.type === 'talk' && (a as Talk).small === true;
@@ -62,7 +65,7 @@ const stacks = (bag: Record<string, number>): Character['items'] => Object.entri
 function search(s: WorldState, ch: Character, a: Action, now = false, fits: (coins: number) => boolean = () => true): Way | null {
   const rule = s.rules.actions[a.type]; if (!rule.enabled || rule.requires === false) return null;
   const base = a.type === 'craft' ? makingTicks(s, ch, a.recipe) : a.type === 'build' ? ('siteId' in a ? (a.inviteId ? INVITE_TICKS : STEP_TICKS) : MARK_TICKS) : 1;
-  const args: Record<string, string | number> = { base_ticks: base }; for (const [k, v] of Object.entries(a)) if (typeof v === 'string' || typeof v === 'number') args[k] = v;
+  const args: Record<string, string | number> = { base_ticks: base }; for (const [k, v] of Object.entries(inFact(s, a))) if (typeof v === 'string' || typeof v === 'number') args[k] = v;
   const takes: Record<string, number> = a.type === 'craft' ? own(s.rules.recipes, a.recipe)?.in ?? {} : a.type === 'post_offer' && a.side === 'sell' ? { [a.item]: a.qty } : {};
   // One person at a time is changed in here, and never the town itself.
   const people = new Map<Id, Character>(), bags = new Map<Id, Record<string, number>>(), v: WorldState = { ...s, characters: { ...s.characters } };

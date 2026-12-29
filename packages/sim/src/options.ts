@@ -27,6 +27,7 @@ const reasons: Record<ActionError, string> = {
 
 export function explain(error: ActionError, a?: Action): string {
   if (error === 'bad_target' && a?.type === 'take_offer') return 'That offer has sold out or expired.';
+  if (error === 'no_reason' && a?.type === 'take_offer') return 'Somebody else was there first, and the laws take more for the few that are left. Look at it again.';
   if (error === 'no_reason' && a?.type === 'trade') return 'The laws take more for it now than when you said yes. Look at it again.';
   if (error === 'busy' && a?.type === 'trade') return 'Somebody is at work in it. Answer again when they are done.';
   if (error === 'bad_target' && a?.type === 'build' && 'furnishId' in a) return 'That is not what your home needs next. Look at Nearby again.';

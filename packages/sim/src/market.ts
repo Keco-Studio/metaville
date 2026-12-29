@@ -152,7 +152,7 @@ export const takeOffer: ActionKind<'take_offer'> = {
     const left = isNewLand(s) && o.side === 'buy' && !isAtMarket(s, s.characters[o.by]!), me = holderOf(ch), poster = { kind: 'character' as const, id: o.by }, held = { kind: 'offer' as const, id: o.id };
     if (o.side === 'sell') { moveItem(s, held, me, o.item, qty); moveCoins(s, me, poster, total); }
     else { moveItem(s, me, isNewLand(s) ? orderedBy(s, o, qty) : poster, o.item, qty); moveCoins(s, held, me, total); }
-    o.qty -= qty; o.sold = (o.sold ?? 0) + qty;
+    o.qty -= qty; o.sold = (o.sold ?? 0) + qty; if (s.trueLots) c.args = { item: o.item, qty, total };
     if (o.qty === 0) {
       delete s.offers[o.id];
       // Sold out within a day: ask a little more next time.

@@ -143,7 +143,7 @@ test('stone broken out of a vein counts for an order of stone and not for one of
 });
 /** An order at the market, a vein beside it with no rocks about, and a hunter with time on their hands. */
 function vein(item: 'stone' | 'ore', qty: number, flag = true) {
-  const t = board(item, qty, 5), o = t.of('farmer'); for (const n of Object.values(t.s.nodes)) if (n.kind === 'rock' || n.kind === 'ore_vein') n.amount = 0; t.s.nodes.v9 = { id: 'v9', kind: 'ore_vein', pos: { x: 46, y: 47 }, amount: 20, ownerId: null }; if (!flag) delete t.s.soundPlans; t.c.job = 'hunter';
+  const t = board(item, qty, 5), o = t.of('farmer'); for (const n of Object.values(t.s.nodes)) if (n.kind === 'rock' || n.kind === 'ore_vein') n.amount = 0; t.s.nodes.v9 = { id: 'v9', kind: 'ore_vein', pos: { x: 46, y: 47 }, amount: 20, ownerId: null }; if (!flag) { delete t.s.soundPlans; delete t.s.trueLots; } t.c.job = 'hunter';
   const dig: Action = { type: 'gather', targetId: 'v9', ...(item === 'stone' ? { stone: true as const } : {}) }, digs = (): number => routinePlan(t.s, t.c.id).filter(a => a.type === 'gather' && a.targetId === 'v9').length; return { ...t, o, dig, digs };
 }
 test('an order draws no more work than it asks for, and what somebody has already got for it counts', () => {

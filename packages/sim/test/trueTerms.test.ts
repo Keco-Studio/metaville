@@ -9,7 +9,7 @@ import { atStall } from './helpers';
 const bag = (c: Character) => ({ kind: 'character' as const, id: c.id }), qty = { arg: 'qty' };
 /** A dry morning at the market. Nobody but whom a test names does anything by habit. */
 function market(flag = true) {
-  const s = createWorld(7, 11, 'wild'), all = Object.values(s.characters), of = (job: string): Character => all.find(c => c.job === job)!; s.creatures = {}; s.offers = {}; s.tick = 72000 + 10 * 3000; s.weather = { kind: 'clear', untilTick: 9e6 }; if (!flag) delete s.trueTerms;
+  const s = createWorld(7, 11, 'wild'), all = Object.values(s.characters), of = (job: string): Character => all.find(c => c.job === job)!; s.creatures = {}; s.offers = {}; s.tick = 72000 + 10 * 3000; s.weather = { kind: 'clear', untilTick: 9e6 }; if (!flag) { delete s.trueTerms; delete s.trueLots; }
   s.buildings.m1 = { id: 'm1', kind: 'market', pos: { x: 47, y: 47 }, ownerId: null, condition: 100 } as never; for (const id in s.nodes) if (['rock', 'ore_vein'].includes(s.nodes[id]!.kind)) s.nodes[id]!.amount = 0;
   for (const c of all) { c.driver = 'human'; c.plan = []; c.current = null; c.needs = { fed: 100, energy: 100, health: 100 }; for (const k of new Set(c.items.map(i => i.item))) destroyItem(s, bag(c), k, countItem(s, bag(c), k)); createItem(s, bag(c), 'tool', 1); }
   const purse = (c: Character, n: number): void => { s.treasury += c.coins - n; c.coins = n; };

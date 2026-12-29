@@ -131,6 +131,11 @@ test('the daily check sees when a sale leaves its owner poorer, however the law 
     // Somebody who looks only at the price they are offered.
     const see = vi.spyOn(foresee, 'gainFrom').mockReturnValue(9); expect(probe(v, only).findings.map(f => f.id), `${coins} and ${amount}`).toEqual(['sale_at_a_loss']); see.mockRestore(); }
 });
+test('the daily check sees when what was ordered is brought at a loss, and when the last few are sold against the law', () => {
+  const town = (rule: object, flag = true) => { const s = createWorld(7, 11, 'wild'); if (!flag) delete s.trueLots; s.buildings.m1 = { id: 'm1', kind: 'market', pos: { x: 47, y: 47 }, ownerId: null, condition: 100 } as never; s.rules = { ...s.rules, actions: { ...s.rules.actions, take_offer: { ...s.rules.actions.take_offer, ...rule } } } as never; return s; }, only = (id: string) => EXPERIMENTS.filter(e => e.id === id);
+  const loss = { effects: [{ do: 'transfer_coins', from: 'actor', to: 'treasury', amount: 7 }] }, pairs = { requires: { cmp: '>=', a: { arg: 'qty' }, b: 2 } };
+  for (const [id, rule] of [['goods_at_a_loss', loss], ['last_of_them', pairs]] as const) { expect(only(id)).toHaveLength(1); expect(probe(town(rule), only(id)), id).toMatchObject({ tried: 1, findings: [], skipped: [] }); expect(probe(town({}), only(id)), id).toMatchObject({ findings: [], skipped: [] }); expect(probe(town(rule, false), only(id)).findings.map(f => f.id)).toEqual([id]); }
+});
 test('a game that is lost because somebody stopped on the lane is found', () => {
   const s = createWorld(1, 11, 'wild'); run(s, 3000); delete s.lanes; expect(probe(s).findings.map(f => JSON.stringify(f)).join()).toContain('stand_on_the_lane');
 });

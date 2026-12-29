@@ -292,6 +292,26 @@ export const EXPERIMENTS: Experiment[] = [
       for (let i = 0; i < 1500; i++) { if (applyTick(v, i ? [] : [{ kind: 'plan', characterId: b.id, actions: [yes] }]).some(e => e.type === 'place_sold')) { if (me.coins < had) return `${b.name} sold a workshop for ${coins} coins and ended up with ${had - me.coins} fewer`; break; } had = me.coins; }
     }
     return null; } },
+  { id: 'goods_at_a_loss', principle: 'consequences', question: 'Under the laws of today, does somebody bring by habit what was ordered, and have fewer coins for it?', attempt: t => {
+    const { s, a, b } = t; if (!isNewLand(s) || !has(s, 'market')) return null; const at = Object.values(s.buildings).find(x => x.kind === 'market' && !x.site)!, id = `o9${s.nextId++}`, item = 'stone'; if (!own(s.rules.items, item)) return null;
+    for (const [qty, price] of [[2, 3], [1, 5], [4, 2]] as const) {
+      const v = cloneState(s), me = v.characters[a.id]!, by = v.characters[b.id]!, r = footprint(s.rules, at), by_ = { x: r.x, y: r.y + r.h }; if (!isWalkable(v, by_)) throw new Skip('nobody can stand at the market'); me.pos = by_; me.needs = { fed: 95, energy: 95, health: 95 }; me.job = 'fisher'; createItem(v, mine(me.id), item, qty + 1); createItem(v, mine(me.id), 'tool', 1);
+      by.coins -= qty * price; v.offers[id] = { id, by: b.id, side: 'buy', item, qty, unitPrice: price, items: [], coins: qty * price, postedTick: v.tick, expiresTick: v.tick + TICKS_PER_DAY }; me.driver = 'routine';
+      const go = routinePlan(v, me.id)[0]; if (go?.type !== 'take_offer' || go.offerId !== id) continue; me.driver = 'human'; const had = me.coins;
+      for (let i = 0; i < 1500; i++) if (applyTick(v, i ? [] : [{ kind: 'plan', characterId: me.id, actions: [go] }]).some(e => e.type === 'item_sold' && e.actorId === me.id)) { if (me.coins < had) return `${me.name} sold ${go.qty} ${item} for ${go.qty * price} coins and ended up with ${had - me.coins} fewer`; break; }
+    }
+    return null; } },
+  { id: 'last_of_them', principle: 'consequences', question: 'Can somebody buy a number that the law forbids, because somebody else was there a moment before?', attempt: t => {
+    const { s, a, b } = t; if (!isNewLand(s) || !has(s, 'market')) return null; const at = Object.values(s.buildings).find(x => x.kind === 'market' && !x.site)!, r = footprint(s.rules, at), id = `o9${s.nextId++}`, item = 'stone', by = Object.values(s.characters).find(c => c !== a && c !== b && !c.lodged); if (!by || !own(s.rules.items, item)) return null;
+    for (let left = 1; left <= 3; left++) {
+      const v = cloneState(s), one = v.characters[a.id]!; v.offers[id] = { id, by: by.id, side: 'sell', item, qty: 4, unitPrice: 1, items: [], coins: 0, postedTick: v.tick, expiresTick: v.tick + TICKS_PER_DAY }; createItem(v, { kind: 'offer', id }, item, 4);
+      const seller = v.characters[by.id]!, spot = { x: r.x, y: r.y + r.h }; if (!isWalkable(v, spot)) throw new Skip('nobody can stand at the market'); one.pos = { ...spot }; seller.pos = { ...spot }; seller.current = { action: { type: 'wait', ticks: 3000, shopId: at.id }, path: [], phase: 'doing', ticksLeft: 3000, repaths: 0 };
+      if (actionError(v, one.id, { type: 'take_offer', offerId: id, qty: 4 }) !== null) continue;
+      // All but a few are gone while they stand there.
+      applyTick(v, [{ kind: 'plan', characterId: one.id, actions: [{ type: 'take_offer', offerId: id, qty: 4 }] }]); const o = v.offers[id]; if (!o) continue; destroyItem(v, { kind: 'offer', id }, item, 4 - left); o.qty = left;
+      if (actionError(v, one.id, { type: 'take_offer', offerId: id, qty: left }) !== 'not_allowed') continue; for (let i = 0; i < 400; i++) if (applyTick(v, []).some(e => e.type === 'item_sold' && e.targetId === one.id)) return `${one.name} bought ${left} ${item} at once, which no law allows`;
+    }
+    return null; } },
   { id: 'trade_in_vain', principle: 'consequences', question: 'Under the laws of today, does somebody take up a trade, or build for one, in which they could never make or sell anything?', attempt: t => {
     const law = t.s.rules.actions, s = crowd(t); if (!s) return null; const free = s.rules.actions, under = (v: WorldState, actions: typeof law): void => { v.rules = { ...v.rules, actions }; };
     const none = barred(s, t.a.id, 'medicine', 'healer'); if (none) throw new Skip(`even with every law gone, nobody could ${none}`);
