@@ -1,10 +1,11 @@
 import type { Character, WorldState } from '@metaville/shared';
 import { expect, test } from 'vitest';
 import { applyTick, audit, bringUpToDate, createWorld, keeperOf, routinePlan } from '../src/index';
+import { smaller } from './sizes-of-old';
 
 /** A quiet morning. A carpenter has a workshop, some way off, with planks for sale in it, and nothing to do. */
 function morning(): { s: WorldState; c: Character } {
-  const s = createWorld(7, 11, 'wild'), c = Object.values(s.characters)[0]!; s.creatures = {}; s.nodes = {}; s.offers = {}; s.buildings = {}; s.terrain = s.terrain.map(() => 'grass'); s.tick = 72000 + 9 * 3000; s.weather = { kind: 'clear', untilTick: 1e9 };
+  const s = smaller(createWorld(7, 11, 'wild')), c = Object.values(s.characters)[0]!; s.creatures = {}; s.nodes = {}; s.offers = {}; s.buildings = {}; s.terrain = s.terrain.map(() => 'grass'); s.tick = 72000 + 9 * 3000; s.weather = { kind: 'clear', untilTick: 1e9 };
   for (const x of Object.values(s.characters)) { x.driver = 'human'; x.plan = []; x.current = null; x.items = []; x.coins = 200; x.relationships = {}; x.needs = { fed: 100, energy: 100, health: 100 }; x.pos = { x: 5, y: 5 }; x.homeId = null; }
   s.buildings.h1 = { id: 'h1', kind: 'hut', pos: { x: 40, y: 40 }, ownerId: c.id, condition: 100 }; s.buildings.w1 = { id: 'w1', kind: 'workshop', pos: { x: 52, y: 40 }, ownerId: c.id, condition: 100 };
   c.homeId = 'h1'; c.job = 'carpenter'; c.pos = { x: 47, y: 48 }; c.driver = 'routine'; c.items = [];

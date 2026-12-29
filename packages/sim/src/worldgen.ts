@@ -50,6 +50,9 @@ const WORKPLACES: [kind: string, at: Spot, ownerJob: string | null][] = [
   ['bakery', [43, 51], 'baker'], ['workshop', [56, 51], 'carpenter'], ['well', [47, 47], null],
 ];
 
+/** What the buildings of a wild town measure. The settled one was laid out for smaller ones. */
+const ROOMIER: [kind: string, w: number, h: number][] = [['house', 5, 4], ['mill', 5, 5], ['bakery', 5, 4], ['healer', 6, 4], ['workshop', 6, 4], ['inn', 7, 5], ['market', 6, 3]];
+
 /** `settled` begins with a whole town; `wild` with open land, where each has a hut and a plot and must build the rest. */
 export function createWorld(seed: number, residents: 10 | 11 | 25, start: 'settled' | 'wild' = 'settled'): WorldState {
   const s: WorldState = {
@@ -99,6 +102,8 @@ function openLand(s: WorldState, seed: number, residents: number): void {
 function homestead(s: WorldState, jobs: string[], who: number[], seed: number): void {
   // Only these towns know huts: in the others nobody has a use for the straw.
   s.rules.buildings.hut = { name: 'Hut', w: 4, h: 3, cost: { wood: 5, grain: 2 }, decayPerDay: 6 };
+  // Whoever builds here has the room for it: a house one can move about in, and workplaces that are larger than any house.
+  for (const [kind, w, h] of ROOMIER) Object.assign(s.rules.buildings[kind]!, { w, h });
   // What can be done with one's own hands and a fire, slowly, before there is a workshop, a mill or an oven.
   Object.assign(s.rules.recipes, {
     plank_by_hand: { in: { wood: 2 }, out: 'plank', qty: 1, building: null, ticks: 400, skill: 'handwork' },

@@ -2,10 +2,11 @@ import { TICKS_PER_DAY as DAY, type RuleChange, type WorldEvent, type WorldState
 import { expect, test } from 'vitest';
 import { applyChanges, applyTick, audit, cloneState, createItem, createWorld, hashState, lawful, optionsFor, routinePlan, undoOf } from '../src/index';
 import { C, plan } from './helpers';
+import { smaller } from './sizes-of-old';
 
 const office = (more: object = {}): RuleChange => ({ in: 'offices', key: 'planner', to: { name: 'Planner', chosenBy: 'vote', seats: 1, days: 7, powers: ['build'], about: 'Decides what is built for everyone.', ...more } });
 function town(more: object = {}, start: 'wild' | 'settled' = 'wild') {
-  const s = createWorld(1, 11, start), all = Object.values(s.characters), events: WorldEvent[] = [], r = lawful(s, [office(more)]); if (!r.ok) throw new Error(r.reason);
+  const s = smaller(createWorld(1, 11, start)), all = Object.values(s.characters), events: WorldEvent[] = [], r = lawful(s, [office(more)]); if (!r.ok) throw new Error(r.reason);
   for (const c of all) c.driver = 'human';
   s.rules = r.rules; const go = (n: number) => { for (let i = 0; i < n; i++) { for (const c of all) c.needs = { fed: 100, energy: 100, health: 100 }; events.push(...applyTick(s, [])); } }; go(3000);
   const vote = (by: number, whom: number, text = 'They know the land.') => { applyTick(s, [plan(all[by]!.id, { type: 'petition', officeId: 'planner', choiceId: all[whom]!.id, text })]).forEach(e => events.push(e)); go(60); };
@@ -14,7 +15,7 @@ function town(more: object = {}, start: 'wild' | 'settled' = 'wild') {
 const called = (s: WorldState, kind: string) => Object.values(s.buildings).filter(b => b.kind === kind);
 
 test('nobody decides for a town until the rules say that somebody does', () => {
-  const s = createWorld(1, 11, 'wild'); for (let i = 0; i < 6000; i++) applyTick(s, []); expect(s.offices).toBeUndefined(); expect(s.rules.offices).toBeUndefined();
+  const s = smaller(createWorld(1, 11, 'wild')); for (let i = 0; i < 6000; i++) applyTick(s, []); expect(s.offices).toBeUndefined(); expect(s.rules.offices).toBeUndefined();
 });
 test('an office is a rule like any other: it is checked, and can be taken back without a trace', () => {
   const s = createWorld(1, 11), before = hashState(s); expect(lawful(s, [office()]).ok).toBe(true);

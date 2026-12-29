@@ -1,6 +1,7 @@
 import type { Input, RuleChange, WorldState } from '@metaville/shared';
 import { expect, test } from 'vitest';
 import { applyTick, audit, createWorld, deserialize, distance, footprint, isWalkable, probe, serialize } from '../src/index';
+import { smaller } from './sizes-of-old';
 
 const wider = (s: WorldState, w: number, h = 3): RuleChange[] => [{ in: 'buildings', key: 'house', to: { ...s.rules.buildings.house!, w, h } }];
 const boxes = (s: WorldState, ids = Object.keys(s.buildings)) => ids.map(id => footprint(s.rules, s.buildings[id]!));
@@ -19,7 +20,7 @@ test('a law about the size of houses leaves those that stand as they were built'
   expect(footprint(s.rules, { kind: 'house', pos: { x: 1, y: 1 } }).w).toBe(5); expect(boxes(deserialize(serialize(s)), ids)).toEqual(before);
 });
 test('a house marked out during the notice keeps its size, and so does one built under the law when it is taken back', () => {
-  const s = createWorld(4, 11, 'wild'), old = { ...s.rules.buildings.house! }, put = (id: string, x: number): void => { s.buildings[id] = { id, kind: 'house', pos: { x, y: 3 }, ownerId: null, condition: 100, site: { step: 1, has: {} } }; s.nextId++; };
+  const s = smaller(createWorld(4, 11, 'wild')), old = { ...s.rules.buildings.house! }, put = (id: string, x: number): void => { s.buildings[id] = { id, kind: 'house', pos: { x, y: 3 }, ownerId: null, condition: 100, site: { step: 1, has: {} } }; s.nextId++; };
   put('b1001', 3); enact(s, wider(s, 6, 4)); put('b1002', 12); expect(boxes(s, ['b1001', 'b1002']).map(r => [r.w, r.h])).toEqual([[4, 3], [6, 4]]);
   applyTick(s, [{ kind: 'repeal_law', lawId: 'l1', title: 'Houses', changes: [{ in: 'buildings', key: 'house', to: old }] }]); put('b1003', 22);
   expect(s.rules.buildings.house!.w).toBe(4); expect(boxes(s, ['b1001', 'b1002', 'b1003']).map(r => [r.w, r.h])).toEqual([[4, 3], [6, 4], [4, 3]]);
