@@ -144,3 +144,9 @@ test('a law withdrawn just before a pause is not shown as coming while the town 
   await new Promise<void>(done => { const off = loop.onTick(x => { if (x.tick % 5 !== 2) return; off(); delete x.laws.l900; loop.pause(); done(); }); });
   await vi.waitFor(() => expect(coming(got)).toBe(0), 3000); expect(loop.paused).toBe(true);
 });
+test('whoever has been watching is told when a beast is gone, once', async () => {
+  const server = await startServer({ port: 0, dbPath: join(mkdtempSync(join(tmpdir(), 'metaville-')), 'world.db'), seed: 1, residents: 11, land: 'wild' }); open.push(server); const { loop } = server.inside; loop.pause();
+  const ws = new WebSocket(`ws://127.0.0.1:${server.port}/ws`), got: ServerMessage[] = []; ws.on('message', (m, b) => got.push(unpack(m, b))); await new Promise(r => ws.once('open', r)); await vi.waitFor(() => { if (!got.some(m => m.t === 'world')) throw new Error('not yet'); }, 5000);
+  const id = Object.keys(loop.state.creatures)[0]!; delete loop.state.creatures[id]; loop.resume(); loop.step(); loop.step(); loop.pause(); await vi.waitFor(() => { if (!got.some(m => m.t === 'gone')) throw new Error('not yet'); }, 5000);
+  expect(got.filter(m => m.t === 'gone')).toEqual([{ t: 'gone', id }]); ws.close();
+});

@@ -43,12 +43,12 @@ type Stroke = { x: [number, number]; y: [number, number]; a: [number, number] };
 const FREELY: Stroke = { x: [-1, 9], y: [20, 34], a: [-2.2, 0.55] };
 const STROKES: Partial<Record<Tool, Stroke>> = {
   spade: { x: [6, 8], y: [25, 32], a: [0.7, 1.3] }, hoe: { x: [-1, 9], y: [20, 33], a: [-2.2, 0.95] }, trowel: { x: [6, 9], y: [33, 37], a: [0.6, 1.15] }, can: { x: [8, 9], y: [29, 30], a: [0, 0.3] },
-  rod: { x: [7, 8], y: [30, 31], a: [-0.75, -0.6] },
+  /* Held still: the line hangs from the end of it. */ rod: { x: [8, 8], y: [31, 31], a: [-0.6, -0.6] },
   hammer: { x: [-1, 9], y: [20, 36], a: [-2.2, 0.8] }, bow: { x: [9, 9], y: [27, 27], a: [0, 0] },
 };
 /** At a table the hands stay above the top of it. */
 const AT_BENCH: Partial<Record<Tool, Stroke>> = {
-  hammer: { x: [-1, 9], y: [18, 26], a: [-2, 0] }, saw: { x: [3, 9], y: [27, 27], a: [0.05, 0.05] }, spoon: { x: [6, 9], y: [23, 24], a: [0.5, 0.35] }, peel: { x: [2, 9], y: [27, 27], a: [0, 0] }, hands: { x: [6, 9], y: [24, 28], a: [0, 0] },
+  /* The iron lies on an anvil, higher than what is on a board. */ hammer: { x: [-1, 9], y: [12, 19], a: [-2, 0] }, saw: { x: [3, 9], y: [27, 27], a: [0.05, 0.05] }, spoon: { x: [6, 9], y: [23, 24], a: [0.5, 0.35] }, peel: { x: [2, 9], y: [27, 27], a: [0, 0] }, hands: { x: [6, 9], y: [24, 28], a: [0, 0] },
 };
 const strokeOf = (tool: Tool, bench = false): Stroke => (bench ? AT_BENCH[tool] : undefined) ?? STROKES[tool] ?? FREELY;
 const LENGTH: Partial<Record<Tool, number>> = { rod: 24, sickle: 7, hammer: 10, spoon: 12, saw: 3, bow: 0, spade: 13, hoe: 17, trowel: 3, can: 0, hands: 0 };
@@ -59,6 +59,8 @@ export function tipOf(tool: Tool, bench = false): { out: number; up: number } {
   const { x, y, a } = strokeOf(tool, bench), long = (LENGTH[tool] ?? 16) + (HEAD[tool] ?? 0), k = (4 / 3) * (2 / 3);
   return { out: (x[1] + Math.cos(a[1]) * long) * k, up: (AT.y - (y[1] + UP + 1 + Math.sin(a[1]) * long)) * k };
 }
+/** Where a bow points at what is so far ahead and so far down. */
+export const aimAt = (ahead: number, down: number): number => Math.max(-6, Math.min(6, Math.round((Math.atan2(down, Math.max(0, ahead)) * 12) / Math.PI)));
 /** Someone tucked up in bed: only the head shows, without a hat. The rest of the picture is empty. */
 export function sleeper(o: Outfit): Sprite {
   const s = person({ ...o, hat: null }, 'down', { kind: 'blink' }), out = new Sprite(s.w, s.h);
@@ -68,7 +70,7 @@ export function sleeper(o: Outfit): Sprite {
 /** How far down the picture of a person their head ends. */
 export const CHIN = 47;
 /** `ground`: on the grass with their knees drawn up, always half turned toward the viewer. */
-export type Pose = { kind: 'still' | 'blink'; sit?: true | 'ground' } | { kind: 'walk'; frame: number } | { kind: 'work'; frame: number; tool: Tool; /** At a table. */ bench?: boolean } | { kind: 'eat'; up: boolean; sit?: true };
+export type Pose = { kind: 'still' | 'blink'; sit?: true | 'ground' } | { kind: 'walk'; frame: number } | { kind: 'work'; frame: number; tool: Tool; /** At a table. */ bench?: boolean; /** Where a bow points, in twelfths of half a turn: below 0 upwards. */ aim?: number } | { kind: 'eat'; up: boolean; sit?: true };
 /** How much lower someone is while they sit, in dots of their picture. */
 export const SEAT = 6, LOW = 10;
 
@@ -168,7 +170,7 @@ export function person(o: Outfit, view: View, pose: Pose): Sprite {
     limb(t, x0, y0, x1, y1, 2.1, 1.9, skin, far ? 0.5 : 0.76); limb(t, x0, y0, mix(x0, x1, m), mix(y0, y1, m), 2.6, 2.4, S, far ? 0.45 : 0.7); limb(t, x1, y1 + 0.6, x1, y1 + 0.7, 1.9, 1.9, skin, far ? 0.5 : 0.82);
     if (o.hurt && n < 0) { limb(t, mix(x0, x1, 0.42), mix(y0, y1, 0.42), mix(x0, x1, 0.8), mix(y0, y1, 0.8), 3, 2.8, P.plaster, 0.98); t.rect(Math.round(mix(x0, x1, 0.6)) - 1, Math.round(mix(y0, y1, 0.6)), 2, 2, P.red[3]!); }
   });
-  const tool = (): void => { if (pose.kind === 'work' && pose.tool !== 'hands') part(s, t => drawTool(t, pose.tool, reach[0], reach[1], side ? mix(...go.a, hit) : mix(-1.57, 1.2, hit), side, hit < 0.7)); };
+  const tool = (): void => { if (pose.kind === 'work' && pose.tool !== 'hands') part(s, t => drawTool(t, pose.tool, reach[0], reach[1], side ? mix(...go.a, hit) + ((pose.aim ?? 0) * Math.PI) / 12 : mix(-1.57, 1.2, hit), side, hit < 0.7)); };
 
   if (!up) part(s, back); else if (working) tool();
   if (side) { arm(-1, true); leg(-1, true); leg(1); } else { leg(-1); leg(1); }
@@ -333,9 +335,11 @@ function quarter(o: Outfit, view: View, pose: Pose): Sprite {
 function drawTool(t: Sprite, tool: Tool, x: number, y: number, a: number, side: boolean, /** On the way up. */ up = false): void {
   if (tool === 'bow') {
     // Held upright. The string is drawn back to the cheek with an arrow on it, and springs straight when that has flown.
-    const pull = up ? 9 : 1; for (let k = -12; k <= 12; k++) { const X = x + 3 - (k * k) / 26; t.px(X, y + k, P.wood[Math.abs(k) < 3 ? 2 : 4]!); t.px(X + 1, y + k, P.wood[1]!); }
-    for (let k = -11; k <= 11; k++) t.px(x - 3 - pull * (1 - Math.abs(k) / 12), y + k, P.plaster[4]!);
-    if (up) { for (let k = -pull - 2; k < 9; k++) t.px(x + k, y, P.wood[5]!); t.rect(x + 9, y - 1, 2, 3, P.iron[5]!); t.px(x + 11, y, P.iron[5]!); }
+    const pull = up ? 9 : 1, c = Math.cos(a), n = Math.sin(a), at = (ahead: number, down: number, colour: RGB): void => t.px(Math.round(x + ahead * c - down * n), Math.round(y + ahead * n + down * c), colour);
+    // Half a dot at a time, or there would be gaps in it when it points up or down.
+    for (let k = -12; k <= 12; k += 0.5) { const bend = 3 - (k * k) / 26; at(bend + 1, k, P.wood[1]!); at(bend, k, P.wood[Math.abs(k) < 3 ? 2 : 4]!); }
+    for (let k = -11; k <= 11; k += 0.5) at(-3 - pull * (1 - Math.abs(k) / 12), k, P.plaster[4]!);
+    if (up) { for (let k = -pull - 2; k < 9; k += 0.5) at(k, 0, P.wood[5]!); for (let k = 9; k < 12; k += 0.5) for (let d = k < 11 ? -1 : 0; d <= (k < 11 ? 1 : 0); d++) at(k, d, P.iron[5]!); }
     return;
   }
   const len = LENGTH[tool] ?? 16, c = Math.cos(a) * (side ? 1 : 0.25), n = Math.sin(a);

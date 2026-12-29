@@ -12,7 +12,7 @@ const PAD = 24;
 type Laid = { box: Phaser.GameObjects.Container; pic: Image };
 export type Caster = { from: Image; foot: number; laid: Laid };
 export type Block = { solid: Solid; x: number; y: number; image: Image; face: Phaser.GameObjects.Graphics; shapes: Point[][] };
-export type Lamp = { x: number; y: number; strength: number };
+export type Lamp = { x: number; y: number; strength: number; /** A fire out of doors, that nobody puts out at bedtime. */ burns?: true };
 type Body = { image: Image; x: number; y: number };
 
 /** All the shade on the ground, painted together so that where two shades cross it is no darker, and softened at its edges. */
@@ -79,7 +79,9 @@ export class Shadows {
   }
   /** Paints what can be seen. `lamps` burn at that strength, and whoever stands by one throws shade away from it. */
   draw(cam: Phaser.Cameras.Scene2D.Camera, bodies: Body[], lamps: Lamp[], burning: number): void {
-    const v = cam.worldView, seen = this.seen;
+    // The view as it will be drawn now. `worldView` is that of the frame before: while it moves, a strip at the edge would have no shade.
+    const wide = cam.width / cam.zoom, high = cam.height / cam.zoom, left = (cam.useBounds ? cam.clampX(cam.scrollX) : cam.scrollX) + (cam.width - wide) / 2, top = (cam.useBounds ? cam.clampY(cam.scrollY) : cam.scrollY) + (cam.height - high) / 2;
+    const v = { x: left, y: top, width: wide, height: high, right: left + wide, bottom: top + high }, seen = this.seen;
     // Shade moves slowly: it is painted afresh every other frame, or every fourth with the whole town in view, unless the view has left what is painted.
     if (!this.stale && ++this.frame % (cam.zoom >= 1 ? 2 : 4) !== 0 && seen.zoom === cam.zoom && v.x >= seen.x && v.y >= seen.y && v.right <= seen.right && v.bottom <= seen.bottom) return;
     if (this.stale) this.trace();

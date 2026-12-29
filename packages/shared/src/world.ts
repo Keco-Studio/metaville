@@ -102,7 +102,7 @@ export type Building = { id: Id; kind: string; pos: Pos; ownerId: Id | null; con
 export const sizeOf = (kinds: Record<string, { w: number; h: number }>, b: Pick<Building, 'kind' | 'size'>): { w: number; h: number } => { const { w, h } = b.size ?? own(kinds, b.kind) ?? { w: 1, h: 1 }; return { w, h }; };
 export type ResourceNode = { id: Id; kind: string; pos: Pos; amount: number; ownerId: Id | null; /** A plot that is still grass, or dug and not sown. Nothing grows there yet. */ tilled?: 'grass' | 'dug' };
 export type Creature = { id: Id; species: string; pos: Pos; ownerId: Id | null; /** A beast that has just struck keeps its distance until this tick. */ calmUntil?: number;
-  /** Where a beast sleeps, where it is going, and until when it stays at what it does. */ den?: Pos; to?: Pos; until?: number;
+  /** Where a beast sleeps, where it is going, and until when it stays at what it does. */ den?: Pos; to?: Pos; until?: number; /** The day of its last meal. */ ate?: number;
   /** What a beast is about. Left out while it only walks. */ mood?: 'asleep' | 'feeding' | 'stalking' | 'bay' | 'fleeing' };
 /** `day` is when it was dropped. */
 export type Pile = { id: Id; pos: Pos; items: Stack[]; day: number };

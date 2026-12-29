@@ -15,7 +15,21 @@ test('a beast walks to somewhere and does not turn on the spot', () => {
   const { s, cat } = town(); s.tick = 17 * TICKS_PER_HOUR; const way: { x: number; y: number }[] = [{ ...cat.pos }]; live(s, 3 * TICKS_PER_HOUR, () => { const p = way.at(-1)!; if (p.x !== cat.pos.x || p.y !== cat.pos.y) way.push({ ...cat.pos }); });
   const back = way.filter((p, i) => i > 1 && p.x === way[i - 2]!.x && p.y === way[i - 2]!.y).length; expect(way.length).toBeGreaterThan(10); expect(back / way.length).toBeLessThan(0.15);
 });
-test('it creeps up to somebody, keeps still while they look, and strikes from no nearer than a leap', () => {
+test('while somebody looks its way it does not stir, and once they turn it comes on', () => {
+  const { s, cat } = town(), c = Object.values(s.characters)[0] as Character; s.tick = 17 * TICKS_PER_HOUR; c.status = 'awake'; c.pos = { x: cat.pos.x - 5, y: cat.pos.y }; c.facing = 'right'; const from = { ...cat.pos };
+  live(s, 300); expect(cat.mood).toBe('stalking'); expect(cat.pos).toEqual(from); c.facing = 'left'; live(s, 60); expect(cat.pos).not.toEqual(from);
+});
+test('it feeds only on what grows right beside it, once a day, and never in its sleep', () => {
+  const { s, cat } = town(), herbs = () => Object.values(s.nodes).filter(n => n.kind === 'herb_patch').map(n => n.amount), sum = () => herbs().reduce((n, x) => n + x, 0); for (const a of Object.values(s.creatures)) if (a !== cat) delete s.creatures[a.id];
+  s.tick = 11 * TICKS_PER_HOUR; let had = sum(), meals = 0; const by = Object.values(s.nodes).filter(n => n.kind === 'herb_patch');
+  live(s, 3 * TICKS_PER_DAY, () => { const now = sum(); if (now < had) { meals++; expect(cat.mood).toBe('feeding'); expect(Math.min(...by.map(n => Math.abs(n.pos.x - cat.pos.x) + Math.abs(n.pos.y - cat.pos.y)))).toBeLessThanOrEqual(1); } had = now; }); expect(meals).toBeLessThanOrEqual(4); expect(meals).toBeGreaterThan(0);
+});
+test('it wakes when a house goes up beside its den, and finds itself another', () => {
+  const { s, cat } = town(); s.tick = 10 * TICKS_PER_HOUR; live(s, TICKS_PER_HOUR); expect(cat.mood).toBe('asleep'); const den = { ...cat.den! };
+  s.buildings.b900 = { id: 'b900', kind: 'house', pos: { x: den.x + 1, y: den.y }, ownerId: null, condition: 100 }; let was = { ...cat.pos };
+  live(s, 1500, () => { if (cat.pos.x !== was.x || cat.pos.y !== was.y) expect(cat.mood).not.toBe('asleep'); was = { ...cat.pos }; }); expect(cat.mood).toBe('asleep'); expect(cat.den).not.toEqual(den);
+});
+test('it creeps up to somebody, and strikes from no nearer than a leap', () => {
   const { s, cat } = town(), c = Object.values(s.characters)[0] as Character; s.tick = 17 * TICKS_PER_HOUR; c.status = 'awake'; c.pos = { x: cat.pos.x + 5, y: cat.pos.y }; c.facing = 'right'; live(s, 5); expect(cat.mood).toBe('stalking'); live(s, 200);
   expect(Math.abs(cat.pos.x - c.pos.x) + Math.abs(cat.pos.y - c.pos.y)).toBeLessThanOrEqual(5); expect(Math.abs(cat.pos.x - c.pos.x) + Math.abs(cat.pos.y - c.pos.y)).toBeGreaterThanOrEqual(2);
 });
@@ -26,6 +40,6 @@ test('it turns on a hunter who has found it, and runs when the shot goes wide', 
   expect(cat.mood).toBe('fleeing'); s.creatures[cat.id] = cat; c.current = null; live(s, 60); expect(Math.abs(cat.pos.x - c.pos.x) + Math.abs(cat.pos.y - c.pos.y)).toBeGreaterThan(Math.abs(from.x - c.pos.x) + 1); live(s, 60); expect(cat.mood).not.toBe('fleeing');
 });
 test('beasts never come among the houses, and there is meat to be had as before', () => {
-  const s = createWorld(2, 11, 'wild'); let caught = 0, hurt = 0; for (let i = 0; i < 6 * TICKS_PER_DAY; i++) for (const e of applyTick(s, [])) { if (e.type === 'hunted') caught++; if (e.type === 'wounded') hurt++; }
-  const near = Object.values(s.creatures).filter((a: Creature) => fierceness(s, a) > 0 && Object.values(s.buildings).some(b => distance(a.pos, { ...b.pos, w: 4, h: 3 }) <= 1)); expect(near).toEqual([]); console.log({ caught, hurt }); expect(caught).toBeGreaterThan(5);
+  const s = createWorld(2, 11, 'wild'); let caught = 0; for (let i = 0; i < 6 * TICKS_PER_DAY; i++) for (const e of applyTick(s, [])) { if (e.type === 'hunted') caught++; if (e.type === 'wounded') expect(String(e.data.beast)).toMatch(/^a\d+$/); }
+  const near = Object.values(s.creatures).filter((a: Creature) => fierceness(s, a) > 0 && Object.values(s.buildings).some(b => distance(a.pos, { ...b.pos, w: 4, h: 3 }) <= 1)); expect(near).toEqual([]); expect(caught).toBeGreaterThan(5);
 });

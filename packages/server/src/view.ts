@@ -1,6 +1,6 @@
 import type { MemoryStore } from '@metaville/minds';
 import { atEase, called, pastime, whereto } from './pastime';
-import { HANDY, atHearth, cooksAt, forAll, isLit, workThere, countItem, distance, footprint, holderOf, inSickbed, jobSite, marketStock, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS, flowerWork, snowmanAt, fieldRect, gardenOf, gardenRect, gardenWork, nextTile, isGame, isTune, mates, yields } from '@metaville/sim';
+import { HANDY, worstPublicBuilding, atHearth, cooksAt, forAll, isLit, workThere, countItem, distance, footprint, holderOf, inSickbed, jobSite, marketStock, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS, flowerWork, snowmanAt, fieldRect, gardenOf, gardenRect, gardenWork, nextTile, isGame, isTune, mates, yields } from '@metaville/sim';
 import { AREA_NAMES, own, type Action, type Building, type Character, type CharacterView, type Detail, type Place, type Pos, type ResourceNode, type WorldState } from '@metaville/shared';
 
 /** How near two people are when they talk. */
@@ -22,9 +22,11 @@ const beside = (p: Pos, r: { x: number; y: number; w: number; h: number }): Pos 
 };
 /** What somebody has their hands on out of doors, so that they are shown at it. A tree or a rock is told by `felling`. */
 function worksAt(s: WorldState, c: Character, a: Action | undefined, spot: ResourceNode | undefined): Pick<CharacterView, 'works'> {
-  if (spot) return ['tree', 'rock', 'ore_vein'].includes(spot.kind) || (!spot.tilled && spot.amount < 1) ? {} : { works: spot.kind === 'field' ? beside(c.pos, fieldRect(spot.pos)) : { ...spot.pos } };
+  if (spot) return ['tree', 'rock', 'ore_vein'].includes(spot.kind) || (!spot.tilled && spot.amount < 1) ? {} : { works: spot.kind === 'field' ? beside(c.pos, fieldRect(spot.pos)) : { ...spot.pos, node: spot.id } };
   if (a?.type === 'hunt') return own(s.creatures, a.targetId) ? { works: { creature: a.targetId } } : {};
+  if (a?.type === 'work_for' && a.employerId === 'treasury') { const b = worstPublicBuilding(s); return b ? { works: { building: b.id } } : {}; }
   if (a?.type !== 'build') return {};
+  if ('flowersId' in a) return own(s.buildings, a.flowersId)?.flowers && !c.posy ? { works: { building: a.flowersId, flowers: true } } : {};
   if ('repairId' in a) return own(s.buildings, a.repairId) ? { works: { building: a.repairId } } : {};
   if ('siteId' in a) return !a.inviteId && own(s.buildings, a.siteId)?.site ? { works: { building: a.siteId } } : {};
   if ('gardenId' in a) { const b = own(s.buildings, a.gardenId), g = b && gardenOf(s, b); return { works: beside(c.pos, g ? gardenRect(g) : { x: c.pos.x, y: c.pos.y, w: 2, h: 1 }) }; }

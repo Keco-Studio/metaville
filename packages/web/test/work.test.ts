@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { busyWith, outfit, person, tipOf, toolFor, type Tool } from '../src/art/people';
+import { aimAt, busyWith, outfit, person, tipOf, toolFor, type Tool } from '../src/art/people';
 import { room } from '../src/art/rooms';
 import { building } from '../src/art/buildings';
 import { site } from '../src/art/sites';
@@ -11,7 +11,7 @@ test('each job is done with the tool for it', () => {
 });
 test('what works the ground comes down to the ground, and what works at a bench stays above it', () => {
   for (const tool of ['spade', 'hoe', 'trowel'] as const) { const t = tipOf(tool); expect(Math.abs(t.up), tool).toBeLessThan(6); expect(t.out, tool).toBeGreaterThan(8); }
-  for (const tool of ['hammer', 'saw', 'spoon', 'peel', 'hands'] as const) { const t = tipOf(tool, true); expect(t.up, tool).toBeGreaterThan(14); expect(t.up, tool).toBeLessThan(27); }
+  for (const tool of ['hammer', 'saw', 'spoon', 'peel', 'hands'] as const) { const t = tipOf(tool, true); expect(t.up, tool).toBeGreaterThan(14); expect(t.up, tool).toBeLessThan(33); }
 });
 test('the tip is where the tool is drawn', () => {
   const o = outfit({ id: 'c1', name: 'Fenn', job: 'carpenter', look: { hair: '#a34e2b', shirt: '#c45d8a' } } as Parameters<typeof outfit>[0]);
@@ -23,8 +23,9 @@ test('the tip is where the tool is drawn', () => {
 });
 test('whoever makes something stands on the floor at the end of the table, within reach of it', () => {
   for (const [kind, w, h, item] of [['workshop', 4, 3, 'tool'], ['workshop', 6, 4, 'plank'], ['inn', 5, 3, 'meal'], ['inn', 7, 5, 'meal'], ['bakery', 4, 3, 'bread'], ['bakery', 5, 4, 'pie'], ['healer', 4, 3, 'medicine'], ['healer', 6, 4, 'medicine'], ['mill', 4, 3, 'flour'], ['mill', 5, 5, 'flour'], ['house', 4, 3, 'meal'], ['house', 5, 4, 'meal']] as const)
-    for (const part of [0, 1, 2] as const) { const r = room(kind, w, h, 1), [x, y] = r.maker(toolFor(item, part)); expect(r.sprite.on(x, y - 1) && r.sprite.on(x - 5, y) && r.sprite.on(x + 5, y), `${kind} ${w}x${h} ${item} ${part} at ${x},${y}`).toBe(true); expect(x).toBeGreaterThan(r.work[0]); }
+    for (const part of [0, 1, 2] as const) { const r = room(kind, w, h, 1), [x, y] = r.maker(), { out, up } = tipOf(toolFor(item, part), true); expect(Math.abs(x - out - r.work[0]), `${kind} ${w}x${h} ${item} ${part}: across`).toBeLessThan(17); expect(r.work[1] - (y - up), `${kind} ${w}x${h} ${item} ${part}: above`).toBeGreaterThan(-1); expect(r.work[1] - (y - up)).toBeLessThan(18); expect(r.sprite.on(x, y - 1) && r.sprite.on(x - 5, y) && r.sprite.on(x + 5, y), `${kind} ${w}x${h} ${item} ${part} at ${x},${y}`).toBe(true); expect(x).toBeGreaterThan(r.work[0]); }
 });
 test('a building and a building site have a wall to work at', () => {
-  for (const p of [building('house', 5, 4, 1), building('market', 6, 3, 1), site('house', 5, 4, 2, 1, { stone: true, wood: true }), site('hut', 4, 3, 1, 1, { stone: false, wood: false })]) { expect(p.wall!.to[0]).toBeGreaterThan(p.wall!.from[0]); expect(p.wall!.to[1]).toBeLessThan(p.wall!.from[1]); }
+  for (const p of [building('house', 5, 4, 1), building('market', 6, 3, 1), site('house', 5, 4, 2, 1, { stone: true, wood: true }), site('hut', 4, 3, 1, 1, { stone: false, wood: false }), building('hut', 4, 3, 1)]) { expect(p.wall!.to[0]).toBeGreaterThan(p.wall!.from[0]); expect(p.wall!.to[1]).toBeLessThan(p.wall!.from[1]); }
 });
+test('a bow points where the beast is, up and down as well', () => { expect([aimAt(50, 0), aimAt(0, -50), aimAt(-9, 50), aimAt(40, -40)]).toEqual([0, -6, 6, -3]); });

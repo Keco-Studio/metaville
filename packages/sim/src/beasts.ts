@@ -125,7 +125,7 @@ export function runBeasts(s: WorldState, events: WorldEvent[]): void {
 function wound(c: RuleContext, ch: Character, a: Creature, hunting: boolean): void {
   const left = clampNeed(ch.needs.health - fierceness(c.state, a)); ch.needs.health = hunting ? left : Math.max(Math.min(ch.needs.health, WOUND_LEAVES), left);
   ch.hurtUntil = c.state.tick + WOUND_DAYS * TICKS_PER_DAY;
-  note(c, 'wounded', { by: a.species, hunting: hunting ? 1 : 0 });
+  note(c, 'wounded', { by: a.species, beast: a.id, hunting: hunting ? 1 : 0 });
   // Struck on the way to another beast they turn back, if the next wound could lay them low. Whoever is played by a person decides that alone.
   if (ch.driver !== 'human' && huntsForLife(c.state, ch)) dropHunt(ch, hunting);
 }

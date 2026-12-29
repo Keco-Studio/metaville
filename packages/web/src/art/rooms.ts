@@ -21,7 +21,7 @@ export type Room = {
   /** Where the cat lies when it comes in. */
   mat?: [number, number];
   /** Where somebody stands who works there with this tool, turned to the left: at the end of the table, so that the tool meets the work. */
-  maker(tool: Tool): [number, number];
+  maker(): [number, number];
   /** Where finished goods are kept. */
   stock: [number, number][];
   /** What is being made lies here. */
@@ -111,7 +111,9 @@ export function room(kind: string, w: number, h: number, seed: number, trade?: s
   s.slant(inner(kind, W, look, kind === 'mill' ? [left] : [fl(kind === 'inn' ? W * 0.38 : left)], seed, night, two), fl(bx), fl(by) - tall_, -RISE);
   s.slant(inner(kind, D, look, D > 60 ? [fl(D * 0.5)] : [], seed + 3, night, two), fl(ex), fl(ey) - tall_, FALL, 0.16);
 
-  const out: Room = { sprite: s, base: to(W / 2, D / 2, 0), spots: [spotAt(W - 92, D * 0.52), home && roomy ? spotAt(W * 0.6, D * 0.86) : spotAt(W - 122, D * 0.86), spotAt(W - 46, D * 0.94)], work: [0, 0], stock: [], maker: tool => { const { out: far, up } = tipOf(tool, true); return [Math.round(out.work[0] + 7 + far), Math.round(out.work[1] - 6 + up)]; } };
+  const out: Room = { sprite: s, base: to(W / 2, D / 2, 0), spots: [spotAt(W - 92, D * 0.52), home && roomy ? spotAt(W * 0.6, D * 0.86) : spotAt(W - 122, D * 0.86), spotAt(W - 46, D * 0.94)], work: [0, 0], stock: [], maker: () => stand };
+  /** One place for all that is done at a table, clear of it, however long the tool is: nobody jumps when they change it. */ let stand: [number, number] = [0, 0];
+  const table_ = (right: number, front: number, high: number): void => { out.work = to(right - 12, front - 6, high); stand = to(right + 4, front - 6 + BY_TABLE, 0).map(Math.round) as [number, number]; };
   // On a shelf, or in a row on the floor.
   const keep = (x: number, y: number, z: number, dx: number, dy = 0): void => { out.stock = Array.from({ length: 5 }, (_, n) => to(x + n * dx, y + n * dy, z).map(Math.round) as [number, number]); };
   // Too small a hut for furniture along the wall.
@@ -167,7 +169,7 @@ export function room(kind: string, w: number, h: number, seed: number, trade?: s
     // A larger house has a second chair by the fire and something green.
     if (D > 95) { pot(s, to, W - 12, D - 12, 0, seed); slab(s, to, W * 0.42 + 2, 34, 0, 20, 8, 8, P.wood); }
     if (two) { gallery(s, to, W); out.bed = bed(s, to, W - 32, 3, UPSTAIRS, 27, 36, cover); if (W - FLIGHT > 60) { slab(s, to, FLIGHT + 8, 3, UPSTAIRS, 18, 11, 12, P.wood); pot(s, to, FLIGHT + 17, 9, UPSTAIRS + 12, seed + 5); } rail(s, to, W); }
-    out.work = to(W * 0.12 + 11, D * 0.34 + 12, 18);
+    table_(W * 0.12 + 26, D * 0.34 + 17, 18);
   } else if (roomy) {
     if (kind === 'inn') {
       shelf(s, to, W * 0.62, 46, 46, () => {}); keep(W * 0.62 + 5, 4, 47, 9); if (!two) shelf(s, to, 8, 44, 40, bottle, 7);
@@ -215,8 +217,8 @@ export function room(kind: string, w: number, h: number, seed: number, trade?: s
     } else { shelf(s, to, W * 0.5, 42, 40, jar); { const [X, Y] = to(16, 14, 0); barrel(s, X, Y, false, seed); } }
     if (kind === 'inn') { rug(s, to, W * 0.2, D * 0.62, 44, 22, P.red); if (D > 120) { laid(s, to, W * 0.44, D * 0.42, seed); laid(s, to, 12, D * 0.5, seed + 1); pot(s, to, W - 10, D - 10, 0, seed); } }
     table(s, to, tx, ty, wide, deep, tall, kind === 'healer' ? P.plaster : P.wood);
-    out.work = to(tx + 14, ty + deep / 2 + 3, tall);
-  } else out.work = to(W / 2, D / 2, 0);
+    table_(tx + wide, ty + deep, tall);
+  } else { out.work = to(W / 2, D / 2, 0); stand = to(W / 2 + 14, D / 2 + 4, 0).map(Math.round) as [number, number]; }
   out.work = out.work.map(Math.round) as [number, number];
   // What is left of the near walls, with a gap for the door.
   const cut = home ? P.plaster : kind === 'mill' ? P.stone : P.wood, gap = fl(W / 2) - 15;
@@ -333,10 +335,19 @@ export function millstone(f: number): Sprite {
   return s.outline(0.4);
 }
 
-/** What somebody saws or hammers out of doors, where there is no bench. Null if they do nothing of the kind. */
-export const workpiece = (v: { status: string; indoors?: string | undefined; making?: { item: string } | undefined }): 'plank' | 'tool' | null => {
-  const item = v.status === 'awake' && !v.indoors ? v.making?.item : undefined; return item === 'plank' || item === 'tool' ? item : null;
+/** How much nearer to the viewer than their work somebody stands, so that their hands come down on it. */
+const BY_TABLE = 4;
+/** What somebody makes out of doors, where there is no bench and no hearth: wood, or something to eat over a few twigs. Null if they do nothing of the kind. */
+export const workpiece = (v: { status: string; indoors?: string | undefined; making?: { item: string } | undefined }): string | null => {
+  const item = v.status === 'awake' && !v.indoors ? v.making?.item : undefined; return item && ['plank', 'tool', 'bread', 'pie', 'meal'].includes(item) ? item : null;
 };
+/** What is cooked out of doors stands on a stump, as high as a table is. */
+export function onStump(item: string, part: Part): Sprite {
+  const s = new Sprite(36, 44);
+  for (let y = 23; y < 42; y++) { const hw = 11 + Math.max(0, y - 37); for (let x = -hw; x < hw; x++) s.px(17 + x, y, at(P.bark, cl(0.6 - (x / hw) * 0.35 + (hash(x, 1, 4) - 0.5) * 0.3))); }
+  s.ball(17, 23, 11, 4.5, P.wood, 0.85); s.outline(0.4); s.stamp(wares(item, part), 0, 0);
+  return s;
+}
 /** It lies on the ground before them, on its lower edge: a log that becomes boards, or a stick that gets a head of stone. */
 export function onGround(item: 'plank' | 'tool', part: 0 | 1 | 2): Sprite {
   const s = new Sprite(32, 18), log = (x: number, y: number, long: number): void => {

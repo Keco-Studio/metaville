@@ -167,6 +167,7 @@ function receive(m: ServerMessage): void {
       return setTick(m.tick);
     }
     case 'gone':
+      if (!people.has(m.id)) return scene.remove(m.id);
       people.delete(m.id); scene.remove(m.id);
       showPeople([...people.values()], id => pin(id)); markPerson(pinned);
       if (onStage?.id === m.id) onStage = null;
@@ -178,7 +179,7 @@ function receive(m: ServerMessage): void {
     case 'events': {
       addNews(m.events, name);
       for (const e of m.events) if (e.type === 'disaster_struck') scene.strike(e.data.disaster as Disaster['kind'], e.tick);
-      for (const e of m.events) if (e.type === 'wounded' && e.actorId) scene.pounce(e.actorId, String(e.data.by));
+      for (const e of m.events) if (e.type === 'wounded' && e.actorId) scene.pounce(e.actorId, String(e.data.by), e.data.beast === undefined ? undefined : String(e.data.beast));
       for (const e of m.events) { const all = passings(e); if (all.length > 0) scene.pass(all); if (['item_sold', 'traded', 'gave', 'place_sold', 'hired'].includes(e.type)) scene.deal(e.actorId, e.targetId, String(e.data.shop ?? ''), e.data.keeper === undefined ? undefined : String(e.data.keeper)); }
       for (const e of m.events) if (e.type === 'talked' && e.actorId && e.targetId) scene.talk(e.actorId, e.targetId);
       for (const e of m.events) if (e.type === 'talked' && e.actorId) dialogue.say({ who: e.actorId, ...(e.targetId ? { to: e.targetId } : {}), text: String(e.data.text), kind: 'speech', tick: e.tick });

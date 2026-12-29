@@ -6,9 +6,9 @@ People live as who they are. What is said of somebody decides when they get up a
 
 The sun crosses the sky. People, trees, houses and stalls throw long shade to the left in the morning, short shade at noon and long shade to the right in the evening, and the moon does the same at night. Shade has soft edges, and whoever stands in the shade of a house is dimmer. Walls catch the light or lie in shade by the hour. After dark, lamps, doors and fires light the ground around them, and people near them throw shade away from the light.
 
-Beasts behave like animals. A cragcat sleeps in its den through the middle of the day, hunts at dusk, creeps up on people and keeps still while they look its way. It turns on a hunter who has found it, and runs when a shot misses. Hunters use a bow.
+Beasts behave like animals. A cragcat sleeps in its den through the middle of the day, hunts at dusk, creeps up on people and keeps still while they look its way. It turns on a hunter who has found it, and runs when a shot misses. Hunters use a bow and point it at the beast, up and down as well as to the sides. A cragcat eats once a day, only of what grows beside it. A beast that has been killed falls over and is gone at once for everybody watching.
 
-People work with the right tool, at the thing they are working on. They dig with a spade and tend with a hoe. A smith's hammer comes down on the anvil, a cook's spoon reaches the food, and a fisher casts a line and float onto the water.
+People work with the right tool, at the thing they are working on. They dig with a spade and tend with a hoe. A smith's hammer comes down on the anvil, a cook's spoon reaches the food, and a fisher casts a line and float onto the water. Whoever waters flowers stands over them, and whoever mends a hut or a market hits its wall. Bread made in the open is kneaded on a stump beside a small fire.
 
 New **wild** villages build larger. A house covers 5 × 4 tiles instead of 4 × 3, and the inn covers 7 × 5. Saved and settled towns keep the sizes they have.
 

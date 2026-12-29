@@ -358,7 +358,7 @@ function canMake(s: WorldState, id: Id, building: string, recipe: string): boole
   return r.building === building && Object.entries(r.in).every(([i, n]) => countItem(s, { kind: 'character', id }, i) >= n);
 }
 
-function worstPublicBuilding(s: WorldState): Building | undefined {
+export function worstPublicBuilding(s: WorldState): Building | undefined {
   return Object.values(s.buildings).filter(b => b.ownerId === null && b.condition < 100).sort((a, b) => a.condition - b.condition)[0];
 }
 

@@ -1,4 +1,5 @@
-import { hourOf, own, type Creature, type Pos, type WorldState } from '@metaville/shared';
+import { dayOf, hourOf, own, type Creature, type Pos, type WorldState } from '@metaville/shared';
+import { leaveBare } from './bare';
 import { SPEAR, nearHouses, preyOf } from './beasts';
 import { distance, isWalkable, tile } from './path';
 import { int, next, pick } from './rng';
@@ -37,7 +38,7 @@ export function prowl(s: WorldState, a: Creature): void {
   // Creeping up: still as a stone while they look its way, and never past the last leap.
   const prey = preyOf(s, a); if (prey && (a.mood !== 'asleep' || distance(a.pos, tile(prey.pos)) <= WAKES)) {
     mood(a, 'stalking'); delete a.to; delete a.until; const off = (p: Pos): number => Math.abs(distance(p, tile(prey.pos)) - SPEAR);
-    if (off(a.pos) > 0 && !(looksAt(prey, a.pos) && next(s.rng) < 0.6)) go(off); return;
+    if (off(a.pos) > 0 && !looksAt(prey, a.pos)) go(off); return;
   }
   if (a.mood === 'stalking' || a.mood === 'bay') mood(a, null);
   const sleepy = asleepAt(a.species, hourOf(s.tick)) || (a.calmUntil ?? 0) > s.tick;
@@ -49,12 +50,15 @@ export function prowl(s: WorldState, a: Creature): void {
   const to = tile(a.to); if (distance(a.pos, to) > 1 && go(p => distance(p, to))) return;
   // It is there, or something is in the way.
   if (sleepy) { a.den = { ...a.pos }; delete a.to; return mood(a, 'asleep'); }
-  delete a.to; a.until = s.tick + int(s.rng, ...STAYS); mood(a, 'feeding');
+  // One meal a day, and only of what grows right beside it. Elsewhere it stops to look about.
+  delete a.to; a.until = s.tick + int(s.rng, ...STAYS); const eats = own(s.rules.species, a.species)?.eats, day = dayOf(s.tick);
+  const food = a.ate === day ? undefined : Object.values(s.nodes).find(n => n.amount > 0 && own(s.rules.nodes, n.kind)?.item === eats && distance(a.pos, tile(n.pos)) <= 1); if (!food) return mood(a, null);
+  a.ate = day; food.amount--; leaveBare(s, food); mood(a, 'feeding');
 }
 /** Where to next: mostly to what it eats, and else to some other part of its ground. */
 function somewhere(s: WorldState, a: Creature, land: (p: Pos) => boolean): Pos {
   const eats = own(s.rules.species, a.species)?.eats, den = tile(a.den!);
-  const food = next(s.rng) < 0.6 ? Object.values(s.nodes).filter(n => n.amount > 0 && own(s.rules.nodes, n.kind)?.item === eats && distance(n.pos, den) <= RANGE && !nearHouses(s, n.pos)).map(n => n.pos) : []; if (food.length > 0) return { ...pick(s.rng, food) };
+  const food = next(s.rng) < (a.ate === dayOf(s.tick) ? 0.2 : 0.8) ? Object.values(s.nodes).filter(n => n.amount > 0 && own(s.rules.nodes, n.kind)?.item === eats && distance(n.pos, den) <= RANGE && !nearHouses(s, n.pos)).map(n => n.pos) : []; if (food.length > 0) return { ...pick(s.rng, food) };
   for (let i = 0; i < 12; i++) { const p = { x: a.den!.x + int(s.rng, -RANGE, RANGE), y: a.den!.y + int(s.rng, -RANGE, RANGE) }; if (p.x >= 0 && p.y >= 0 && p.x < s.width && p.y < s.height && land(p) && isWalkable(s, p) && !nearHouses(s, p)) return p; }
   return { ...a.den! };
 }
