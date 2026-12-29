@@ -37,6 +37,21 @@ Choose **Take control** on **Yours** or on the town screen when signed in with a
 
 Walking stops when the connection drops. The server returns control after 15 seconds disconnected or five minutes without input. Your character keeps the consequences of the actions you took. AI decisions resume when a working key and budget are available.
 
+## Check what an action costs
+
+Walking is free in a new town. If the rules change, open **Actions** and check the button for two kinds of charges. You can read past decisions under **Laws**.
+
+- **For the way** is the cost of reaching the place where your character can act. Each step costs coins as you take it. If the person you are meeting can move, the menu gives an estimate.
+- **By law** is a separate fee for the action. Add it to any price or wage you agree to pay. For example, hiring someone for **6 coins** with a fee of **3 coins** takes **9 coins**. If the fee depends on details you still have to enter, the button warns you.
+
+In this village Robin has **50 coins**. Walking home costs **37** and baking costs **8**. After the walk and the work, Robin has **5 coins** and a fresh loaf.
+
+![Robin’s Nearby menu lists two grain, 37 coins for the way home and 8 coins by law for making bread.](images/action-fees.png)
+
+When you choose a building and edit the site coordinates, the form shows the price per step if the town charges a fixed rate. [See why you may need to step off the plot](Village-Life.md#why-a-building-takes-time).
+
+If you pick a destination you cannot afford to reach, your character stays put. Hold a direction to walk as far as your coins allow. [See where people eat and sleep when money runs short](Village-Life.md#when-the-walk-costs-too-much).
+
 ## Make a loaf
 
 In a wild village, put **2 grain** in your bag and open **Actions → Nearby**. Look for **Make 1 Bread**. If you have a home, your character walks to the front to bake. Check the price before you choose. The number of tiles tells you how far away the building is. The charge follows the path to the door, even if you are just behind the house.
@@ -45,7 +60,7 @@ Robin has enough grain, but this town charges a coin per step. The walk to the d
 
 ![Robin has two grain and 16 coins. The menu shows a 37-coin walk home.](images/baking-trip.png)
 
-When the loaf is ready, your bag has one more bread and two fewer grain. A town can also charge a separate fee for making goods. The price marked **for the way** covers the walk only. [See which fire the baker uses](Village-Life.md#bread-by-the-fire).
+When the loaf is ready, your bag has one more bread and two fewer grain. [See which fire the baker uses](Village-Life.md#bread-by-the-fire).
 
 ## Furnish your house
 

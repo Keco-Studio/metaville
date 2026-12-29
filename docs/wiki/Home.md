@@ -15,6 +15,7 @@ You can start a town without an account or an AI key. Leave the server running a
 | Start a new valley and keep my existing save | [Getting started](Getting-Started.md) |
 | Follow someone, join a town or hand control back | [Player guide](Player-Guide.md) |
 | Collect a paid order or pick up medicine the town bought for you | [Market orders](Market-Orders.md) |
+| Read the prices on action buttons | [Check what an action costs](Player-Guide.md#check-what-an-action-costs) |
 | Bake with two grain and check the cost of going home | [Make a loaf](Player-Guide.md#make-a-loaf) |
 | Find the materials for a clock or replace a broken chair | [Furnish a home](Village-Life.md#furnish-a-home) |
 | Understand why a workshop is unfinished or a trade falls through | [Village life](Village-Life.md) |

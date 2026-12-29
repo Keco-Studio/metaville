@@ -10,6 +10,8 @@ In a wild village the [three decorative pieces](Village-Life.md#furnish-a-home) 
 
 Residents of wild villages now [bake by the fire at home](Village-Life.md#bread-by-the-fire). **Nearby** shows the cost of walking to the door and prevents a trip the baker cannot afford. [Check which bread orders carry over](Running-a-Town.md#update-an-existing-town) when updating a saved town. A message about a changed furnishing order now leaves the movement arrows clear.
 
+The [action menu now separates walking costs from fees](Player-Guide.md#check-what-an-action-costs). Residents check whether they can afford the whole trip before setting out. Holding a direction still lets you walk one step at a time. [Check what happens to a journey in progress](Running-a-Town.md#update-an-existing-town) when you open an older save.
+
 ## 0.2.0, 28 December 2026
 
 ### Shops and market orders

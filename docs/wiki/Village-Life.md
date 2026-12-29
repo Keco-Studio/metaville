@@ -6,12 +6,22 @@ Start with a question the town can answer. If there is no bread at market, look 
 
 A marked site is a promise to build. The owner still needs supplies and skilled labour.
 
+In this settled town Robin chose **Actions → Town → Build House** while standing on the edge of the proposed plot. Robin had to step off it first. One coin for the step and two for marking the site left Robin with **two of the original five coins**. The stakes show where the house will go. The site still needs ten planks and six units of stone.
+
+![Robin stands beside a newly marked plot with two coins left, five bread and a tool.](images/marked-site.png)
+
 1. **Find a site.** The footprint must fit the terrain, other buildings and the town plan. Space beside a road can matter.
 2. **Bring supplies.** Each building has a material list. A delivery moves the goods out of the carrier's inventory. Carrying stone elsewhere in town leaves the site short.
 3. **Find a builder.** A trained carpenter or a resident who has learned building can do the skilled work. Someone without that experience can invite a builder. When wages are due, the payer must have the coins.
 4. **Finish five stages.** Work proceeds through the foundation, frame, walls, roof and finishing touches. A site can stand unfinished while the town waits for supplies, a builder or payment.
 
 **How to learn building** — own the site or deliver materials to it, then stay awake within three tiles of the footprint while a qualified builder completes a stage. Each such stage teaches one lesson. Five lessons qualify someone to build independently. Walking past a carpenter or watching unrelated workshop work gives no building credit.
+
+## When the walk costs too much
+
+A resident with a hot meal and four coins wants to eat at the inn. The walk costs more than four coins. If eating itself is free, the resident eats on the spot and keeps all four coins. The same goes for sleep when a bed is out of reach.
+
+Some tasks need a particular place. Gathering berries five steps away at a coin per step, with a two-coin gathering fee, takes **seven coins**. A resident with six stays put. [Check the charges in Actions](Player-Guide.md#check-what-an-action-costs). Walking to [collect food or medicine the town bought for you](Market-Orders.md) remains free.
 
 ## Bread by the fire
 
