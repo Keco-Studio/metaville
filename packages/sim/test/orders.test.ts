@@ -130,5 +130,5 @@ test('whatever a law takes on the way to the market is counted, however it takes
 test('whoever owes the builder buys one meal and not three', () => {
   const buys = (coins: number, site: boolean): number => { const t = board('', 0, 0), b = Object.values(t.s.buildings)[0]!, cost = t.s.rules.buildings.healer!.cost; t.rich.items = []; t.purse(t.rich, coins); t.rich.needs = { fed: 40, energy: 100, health: 100 }; for (const id in t.s.nodes) delete t.s.nodes[id]; if (site) t.s.buildings.b901 = { ...b, id: 'b901', kind: 'healer', ownerId: t.rich.id, pos: { x: 60, y: 60 }, site: { step: 0, has: { ...cost } } as never };
     t.s.offers.o905 = { id: 'o905', by: t.c.id, side: 'sell', item: 'fish', qty: 6, unitPrice: 4, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(t.s, { kind: 'offer', id: 'o905' }, 'fish', 6); atStall(t.s, t.s.offers.o905!.by); t.rich.driver = 'routine'; const a = t.first(t.rich); return a.type === 'take_offer' ? a.qty : 0; };
-  expect(buys(26, false)).toBe(3); expect(buys(26, true)).toBe(1); expect(buys(8, true)).toBe(1); expect(buys(90, true)).toBe(3);
+  expect(buys(40, false)).toBe(3); expect(buys(40, true)).toBe(1); expect(buys(8, true)).toBe(1); expect(buys(110, true)).toBe(3);
 });

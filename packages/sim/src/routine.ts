@@ -120,6 +120,11 @@ function within(s: WorldState, ch: Character, want: number, some: (qty: number) 
   return Math.max(0, qty);
 }
 
+/** Something to eat now, if the builder can still be paid, and a few for later: for a third of what they have at most, and never down to their last coins. */
+function provide(s: WorldState, ch: Character, o: Offer): Action[] | null {
+  const debt = owed(s, ch), leave = Math.max(BROKE, Math.ceil((ch.coins - debt) * 2 / 3));
+  const later = s.forLater ? within(s, ch, Math.min(OWN_FOOD, o.qty), n => ({ type: 'take_offer', offerId: o.id, qty: n }), debt + leave) : OWN_FOOD; return spend(s, ch, o, Math.max(1, later));
+}
 const inBag = (s: WorldState, ch: Character): boolean => ch.items.some(i => (own(s.rules.items, i.item)?.feeds ?? 0) > 0);
 function heal(s: WorldState, ch: Character): Action[] | null {
   const need = needsRemedy(s, ch); if (need === null) return null;
@@ -143,16 +148,16 @@ function feed(s: WorldState, ch: Character): Action[] | null {
   const fair = (o: Offer | undefined): boolean => !!o && o.unitPrice <= FAIR_FOOD * (own(s.rules.items, o.item)?.feeds ?? 0);
   const treat = ch.coins - owed(s, ch) >= COMFORTABLE && foods.filter(f => (f[1].feeds > (carried?.[1].feeds ?? 0) || change(f)) && !products(s, ch).includes(f[0]))
     .map(([i]) => cheapest(s, ch, i)).find(fair);
-  const dish = treat && spend(s, ch, treat, OWN_FOOD); if (dish) return dish;
+  const dish = treat && provide(s, ch, treat); if (dish) return dish;
   if (carried) return [{ type: 'eat', item: carried[0] }];
   const offers = foods.flatMap(([i, d]) => { const o = cheapest(s, ch, i); return o ? [{ o, per: o.unitPrice / d.feeds }] : []; });
   offers.sort((a, b) => a.per - b.per);
   // One meal at any rate, and some for later if the builder is paid for.
-  if (offers[0] && fair(offers[0].o)) return spend(s, ch, offers[0].o, OWN_FOOD) ?? buy(s, ch, offers[0].o, 1);
+  if (offers[0] && fair(offers[0].o)) return provide(s, ch, offers[0].o) ?? buy(s, ch, offers[0].o, 1);
   const wild = open(s, ch, n => (own(s.rules.items, own(s.rules.nodes, n.kind)?.item)?.feeds ?? 0) > 0);
   // Near their end nobody fills a basket first.
   if (wild) return gatherAt(wild, starving(s, ch) ? 1 : 3);
-  return offers[0] ? spend(s, ch, offers[0].o, OWN_FOOD) ?? buy(s, ch, offers[0].o, 1) : null;
+  return offers[0] ? provide(s, ch, offers[0].o) ?? buy(s, ch, offers[0].o, 1) : null;
 }
 
 /** With this much energy nobody goes to bed yet. */
