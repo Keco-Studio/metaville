@@ -19,4 +19,9 @@ test.describe('on a screen with an odd number of dots', () => {
     for (let i = 0; i < 4; i++) { await page.getByRole('button', { name: 'Whole town' }).click(); await expect(body).toHaveAttribute('data-whole', ''); await page.locator('#people button').first().click(); await page.getByRole('button', { name: /^Follow / }).click(); await expect(body).not.toHaveAttribute('data-whole'); }
     await expect.poll(wide).toBeLessThan(1); expect(await wide()).toBeGreaterThan(-0.01);
   });
+  test('nothing of the whole town is cut off at the edge, however high the screen is', async ({ page }) => {
+    await page.goto('/'); const body = page.locator('body'); await expect(body).toHaveAttribute('data-status', 'live'); await page.getByRole('button', { name: 'Whole town' }).click(); await expect(body).toHaveAttribute('data-whole', '');
+    const over = () => page.evaluate(() => { const r = document.querySelector('#game canvas')!.getBoundingClientRect(), s = document.querySelector('#stage')!.getBoundingClientRect(); return { high: r.height - s.height, wide: r.width - s.width }; });
+    for (const height of [852, 791, 817, 799, 821, 844]) { await page.setViewportSize({ width: 390, height }); await expect.poll(async () => { const o = await over(); return Math.max(o.high, o.wide) < 0.5 && Math.min(o.high, o.wide) > -0.01; }, `${height}`).toBe(true); }
+  });
 });

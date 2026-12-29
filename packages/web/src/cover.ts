@@ -9,3 +9,10 @@ export function covers(front: Pane, behind: Pane): boolean {
   for (let y = y0 + STEP / 2; y < y1; y += STEP) for (let x = x0 + STEP / 2; x < x1; x += STEP) if (front.solid(x - front.x, y - front.y) && behind.solid(x - behind.x, y - behind.y) && ++n >= ENOUGH) return true;
   return false;
 }
+
+/** Which of the things in front of somebody turn see-through, given the places on them that each one hides, a bit for each. What they hide together counts. */
+export function veils<T>(hidden: ReadonlyMap<T, number>): Set<T> {
+  let all = 0, n = 0; for (const bits of hidden.values()) all |= bits;
+  for (let rest = all; rest; rest &= rest - 1) n++;
+  return new Set(n < 2 ? [] : [...hidden].flatMap(([thing, bits]) => (bits ? [thing] : [])));
+}

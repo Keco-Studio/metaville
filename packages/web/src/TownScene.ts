@@ -7,12 +7,13 @@ import type { Sign } from './art/signs';
 import { leap, roost } from './pets';
 import { TH, TW, inFront, spot } from './art/angle';
 import { CHUNK, Land, groundJobs } from './art/ground';
-import { covers, type Pane } from './cover';
+import { covers, veils, type Pane } from './cover';
 import { besideTrees, placeByTree, type ByTree, keepPlaces, spread, stackNames } from './crowd';
 import { busyWith, eaten, sitsDown, CHIN, FOOT, LOW, SEAT, toward, turned, type Pose, type Tool } from './art/people';
 import { stocked, workpiece, type Room } from './art/rooms';
 import { PASS_MS, along, type Passing } from './exchange';
 import { throwAt } from './art/games';
+import { STROKE, chipsAt } from './art/chips';
 import { hash, seedOf } from './art/pixels';
 import { decorate } from './decor';
 import { hoursOf, lightAt, unlit } from './light';
@@ -33,7 +34,7 @@ type Mover = { /** A blow given or taken: since when, how far off the other is, 
   /** Whom they look at while they talk. */
   gaze?: { id: Id; until: number };
   /** What they are at with somebody, the sign over their head for it, and which one is up now. */
-  sign?: { kind: 'talk'; with: Id; until: number } | { kind: 'trade'; until: number }; bubble?: Image; shown?: Sign; pins?: Image; ball?: Image;
+  sign?: { kind: 'talk'; with: Id; until: number } | { kind: 'trade'; until: number }; bubble?: Image; shown?: Sign; pins?: Image; ball?: Image; /** What flies off a tree or a rock. */ chips?: Image[];
   /** Where they were drawn last, and where they step from when they go in or out. */
   drawn?: [number, number]; from2?: { x: number; y: number; at: number }; in?: string | undefined; /** They sit on the ground. */ sat?: boolean };
 /** A building with its roof off. `of` is the picture it stands in for. */
@@ -458,7 +459,7 @@ export class TownScene extends Phaser.Scene {
   remove(id: Id): void {
     const m = this.movers.get(id);
     if (!m) return;
-    m.sprite.destroy(); m.shade.destroy(); m.label?.destroy(); m.feather?.destroy(); m.bubble?.destroy(); m.food?.destroy(); m.piece?.destroy(); m.pins?.destroy(); m.ball?.destroy();
+    m.sprite.destroy(); m.shade.destroy(); m.label?.destroy(); m.feather?.destroy(); m.bubble?.destroy(); m.food?.destroy(); m.piece?.destroy(); m.pins?.destroy(); m.ball?.destroy(); m.chips?.forEach(c => c.destroy());
     this.movers.delete(id);
   }
 
@@ -599,22 +600,25 @@ export class TownScene extends Phaser.Scene {
     const cooking = [...this.movers].filter(([, m]) => m.in === 'fire').map(([id]) => id).join(' '); if (cooking !== document.body.dataset.cooking) document.body.dataset.cooking = cooking;
     this.clearNames(now, zoom, ease);
     const up = [...this.movers].flatMap(([id, m]) => (m.shown ? [`${m.shown}:${id}`] : [])).join(' '); if (up !== this.overheads) document.body.dataset.over = this.overheads = up;
-    const target = this.followed && !this.dragged ? this.movers.get(this.followed)?.sprite : undefined, seen = target?.visible ? target : undefined;
+    const who = this.followed ? this.movers.get(this.followed)?.sprite : undefined, target = this.dragged ? undefined : who, seen = who?.visible ? who : undefined;
     // With the whole town in view there is no need to move for anyone.
     if (target && !this.whole) cam.centerOn(Math.round(target.x), Math.round(target.y - 30));
     this.work();
     this.paintLand();
     const v = cam.worldView, wind = still ? 0 : WIND[Math.floor(now / 520) % 4], gust = wind !== this.wind;
     this.wind = wind;
+    // Whoever is being followed can always be seen, even behind a tree and a roof.
+    const before = new Map<Image, number>(); if (seen) for (const all of [this.things, this.opened]) for (const o of all.values()) { const i = o.image; if (i.visible && i.depth > seen.depth && (!('tall' in o) || o.tall)) before.set(i, this.hides(i, seen)); }
+    const veil = veils(before);
     for (const o of this.things.values()) {
       const i = o.image, near = i.x + i.width > v.x && i.x - i.width < v.right && i.y > v.y && i.y - i.height < v.bottom;
       if (gust && o.moves && near) i.setTexture(o.draw(wind));
-      // Whoever is being followed can always be seen, even behind a tree, and so can a room that is open.
+      // A room that is open can be seen as well.
       if (!o.tall) continue;
-      i.setAlpha(near && i.visible && ((seen && i.depth > seen.depth && this.hides(i, seen)) || this.inTheWay(i)) ? 0.42 : 1);
+      i.setAlpha(near && i.visible && (veil.has(i) || this.inTheWay(i)) ? 0.42 : 1);
       o.glow?.setAlpha(i.alpha * this.light.lamps * 0.95);
     }
-    for (const o of this.opened.values()) o.image.setAlpha(seen && o.image.depth > seen.depth && this.hides(o.image, seen) ? 0.42 : 1);
+    for (const o of this.opened.values()) o.image.setAlpha(veil.has(o.image) ? 0.42 : 1);
     this.drawFall(now, v, zoom, still);
     this.drawPassing(now); this.drawFires(now, still);
     if (still) return;
@@ -625,7 +629,6 @@ export class TownScene extends Phaser.Scene {
     this.drawMotes(now, v);
   }
 
-  /** Whether a picture really covers a good part of someone, and is not only beside them. */
   /** Whether it stands in front of a room that is open. Neither of them moves, so each pair of pictures is looked at once. */
   private inTheWay(i: Image): boolean {
     for (const { image: room } of this.opened.values()) {
@@ -637,16 +640,17 @@ export class TownScene extends Phaser.Scene {
     return false;
   }
   private pane(i: Image): Pane { return { x: i.x - i.width * i.originX, y: i.y - i.height * i.originY, w: i.width, h: i.height, solid: (x, y) => !!this.textures.getPixelAlpha(Math.floor(x), Math.floor(y), i.texture.key) }; }
-  private hides(i: Image, who: Image): boolean {
+  /** Which places on somebody a picture covers, a bit for each. */
+  private hides(i: Image, who: Image): number {
     const x = Math.round(who.x - i.x + i.width * i.originX), y = Math.round(who.y - i.y + i.height * i.originY);
-    if (x < -14 || y < 0 || x > i.width + 14 || y - 60 > i.height) return false;
+    if (x < -14 || y < 0 || x > i.width + 14 || y - 60 > i.height) return 0;
     // Reading a picture is slow, so it is done again only after one of them has moved.
-    const key = `${x} ${y} ${i.texture.key}`, old = i.getData('hides') as { key: string; is: boolean } | undefined;
-    if (old?.key === key) return old.is;
-    let n = 0;
-    for (const [a, b] of [[0, -54], [0, -38], [0, -16], [-11, -38], [11, -38]] as const) if (this.textures.getPixelAlpha(x + a, y + b, i.texture.key)) n++;
-    i.setData('hides', { key, is: n >= 2 });
-    return n >= 2;
+    const key = `${x} ${y} ${i.texture.key}`, old = i.getData('hides') as { key: string; bits: number } | undefined;
+    if (old?.key === key) return old.bits;
+    let bits = 0;
+    ([[0, -54], [0, -38], [0, -16], [-11, -38], [11, -38]] as const).forEach(([a, b], n) => { if (this.textures.getPixelAlpha(x + a, y + b, i.texture.key)) bits |= 1 << n; });
+    i.setData('hides', { key, bits });
+    return bits;
   }
 
   /** Tells the page, and its tests, which buildings are open. */
@@ -843,6 +847,11 @@ export class TownScene extends Phaser.Scene {
       m.food ??= this.add.image(0, 0, this.pics.bite('flute')); const sway = calm.matches ? 0 : Math.round(Math.sin(now / 420) * 1.5);
       m.sprite.setTexture(this.pics.person(v, 'down', { kind: 'eat', up: true })).setFlipX(false); m.food.setTexture(this.pics.bite('flute')).setPosition(m.sprite.x + 5, m.sprite.y - 32 + sway).setDepth(m.sprite.depth + (room ? 1e-6 : 0.01)); if (room) m.food.setTint(m.sprite.getData('light') as number); else this.shine(m.food);
     } else if (m.food) { m.food.destroy(); delete m.food; }
+    const flying = trunk && !m.from2 && pose.kind === 'work' && (pose.tool === 'axe' || pose.tool === 'pick') && !calm.matches ? chipsAt(now + m.seed % 4000) : [];
+    if (flying.length > 0) {
+      m.chips ??= flying.map((_, i) => this.add.image(0, 0, this.pics.dot()).setScale(i % 2 ? 3 : 4)); const colour = v.felling?.rock ? 0xe4e0e8 : 0xffdf9e;
+      flying.forEach((c, i) => { const chip = m.chips![i]!; chip.setVisible(true).setPosition(Math.round(m.sprite.x + (left ? 20 : -20) + c.x), Math.round(m.sprite.y - 18 + c.y)).setDepth(m.sprite.depth + 0.02); this.shine(chip, colour); });
+    } else if (m.chips) for (const c of m.chips) c.setVisible(false);
     if (v.bowls && k >= 1 && !room) {
       const t = calm.matches || v.laneHeld ? { ball: 0, down: 0 } : throwAt(now + m.seed % 6000), end = m.sprite.x + LANE * TW;
       m.pins ??= this.add.image(0, 0, this.pics.pins(0)).setOrigin(0.5, 1); m.pins.setTexture(this.pics.pins(t.down)).setPosition(end, m.sprite.y + 4).setDepth(m.sprite.depth - 0.001); this.shine(m.pins);
@@ -871,7 +880,7 @@ export class TownScene extends Phaser.Scene {
     if (verb === 'hunting') return { kind: 'work', tool: 'spear', frame: Math.floor(t / 230) % 4 };
     if (['gathering', 'making', 'repairing', 'building', 'working', 'laying'].includes(verb)) {
       const tool = verb === 'gathering' || verb === 'making' ? TOOLS[what] ?? 'hands' : 'hammer';
-      return { kind: 'work', tool, frame: Math.floor(t / (tool === 'rod' ? 900 : 210)) % 4 };
+      return { kind: 'work', tool, frame: Math.floor(t / (tool === 'rod' ? 900 : STROKE)) % 4 };
     }
     return { kind: t % 3600 < 130 ? 'blink' : 'still' };
   }
