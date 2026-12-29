@@ -52,12 +52,16 @@ type Pet = { sprite: Image; at: Pos; home: Pos; to: Pos; wait: number; /** The h
 const capital = (x: string): string => x.charAt(0).toUpperCase() + x.slice(1);
 const AREA_COLOURS: Record<AreaView['use'], number> = { square: 0xf4c542, homes: 0xe2553f, works: 0xb9b4c4, farms: 0xf0dc82 };
 const TILES_ACROSS = 12;
+/** How large people and animals are drawn beside the buildings, so that a grown person walks upright through a door. */
+const BODY = 2 / 3;
+/** From the feet to just above the head, as drawn. */
+const TALL = 72 * BODY;
 /** How far beside the fire a cook stands. */
-const BY_FIRE = 27;
+const BY_FIRE = 27 * BODY;
 /** And how far beside the trunk a woodcutter does. */
 
 /** How far before them lies the wood they work. */
-const BY_WOOD = 25;
+const BY_WOOD = 25 * BODY;
 /** So much further from the middle of a rock than from a trunk. */
 const BY_ROCK = 18;
 /** As many tiles as the sim keeps clear for it. */
@@ -72,7 +76,7 @@ const TURN_MS = 9000;
 /** More than this in the air at once and nobody could follow it. */
 const CROWDED = 12;
 /** A head as it is drawn, and how far up a name goes to keep off one, in pixels on the screen. */
-const FACE = { w: 26, h: 32 }, FURTHEST = 44;
+const FACE = { w: 26 * BODY, h: 32 * BODY }, FURTHEST = 44;
 const DEPTH = { water: -4, land: -2, shadow: -1, sky: 1, standing: 1000, glow: 91_000, fall: 92_000, label: 100_000 };
 const SHADOW = 0.34;
 const WIND = [0, 1, 0, -1];
@@ -429,8 +433,8 @@ export class TownScene extends Phaser.Scene {
   private addPets(w: World): void {
     w.buildings.filter(b => b.kind === 'house').slice(0, 7).forEach((b, i) => {
       const d = sizeOf(w.sizes, b), home = { x: b.pos.x + d.w / 2, y: b.pos.y + d.h + 1 };
-      for (let n = 0; n < (i % 3 === 0 ? 3 : i % 3 === 1 ? 1 : 0); n++) this.pets.push({ sprite: this.add.image(0, 0, this.pics.chicken(0)).setOrigin(0.5, 1), at: { x: home.x + n * 0.6 - 0.6, y: home.y }, home, to: home, wait: n * 900 });
-      if (i % 3 === 2) { const at = { x: home.x + 1.6, y: home.y - 0.5 }, [x, y] = spot(at.x, at.y); this.pets.push({ sprite: this.add.image(x, y, this.pics.cat(0)).setOrigin(0.5, 1).setDepth(this.depthAt(at.x, at.y)), at, home, to: home, wait: Infinity, house: b.id }); }
+      for (let n = 0; n < (i % 3 === 0 ? 3 : i % 3 === 1 ? 1 : 0); n++) this.pets.push({ sprite: this.add.image(0, 0, this.pics.chicken(0)).setOrigin(0.5, 1).setScale(BODY), at: { x: home.x + n * 0.6 - 0.6, y: home.y }, home, to: home, wait: n * 900 });
+      if (i % 3 === 2) { const at = { x: home.x + 1.6, y: home.y - 0.5 }, [x, y] = spot(at.x, at.y); this.pets.push({ sprite: this.add.image(x, y, this.pics.cat(0)).setOrigin(0.5, 1).setScale(BODY).setDepth(this.depthAt(at.x, at.y)), at, home, to: home, wait: Infinity, house: b.id }); }
     });
     for (const p of this.pets) this.shine(p.sprite);
   }
@@ -447,8 +451,8 @@ export class TownScene extends Phaser.Scene {
     let m = this.movers.get(id);
     if (!m) {
       const sprite = this.add.image(0, 0, view ? this.pics.person(view, 'down', { kind: 'still' }) : this.pics.creature(species!, 0, this.lookOf(species!)));
-      sprite.setOrigin(0.5, view ? FOOT.y / sprite.height : 0.95);
-      const shade = this.add.image(0, 0, this.pics.blob()).setDepth(DEPTH.shadow + 0.5).setAlpha(SHADOW);
+      sprite.setOrigin(0.5, view ? FOOT.y / sprite.height : 0.95).setScale(BODY);
+      const shade = this.add.image(0, 0, this.pics.blob()).setDepth(DEPTH.shadow + 0.5).setAlpha(SHADOW).setScale(BODY);
       m = { sprite, shade, at: to, from: to, to, start: now, ms: 1, moved: now, seed: seedOf(id), ...(species ? { species } : {}) };
       if (view) {
         sprite.setData('id', id).setInteractive({ hitArea: new Phaser.Geom.Rectangle(20, 12, 48, 74), hitAreaCallback: Phaser.Geom.Rectangle.Contains, useHandCursor: true });
@@ -780,7 +784,7 @@ export class TownScene extends Phaser.Scene {
     for (const l of this.outlines) l.setVisible(!this.close);
     const shown = [...this.movers].flatMap(([id, m]) => (m.label?.visible ? [{ id, m, l: m.label }] : []));
     // Whoever walks by is soon gone: a name does not make way for them.
-    const faces = shown.length === 0 ? [] : [...this.movers].flatMap(([id, m]) => (m.view?.status === 'awake' && m.sprite.visible && time >= m.start + m.ms + 400 ? [{ id, x: m.sprite.x, y: m.sprite.y - (FOOT.y - CHIN), w: FACE.w, h: FACE.h }] : []));
+    const faces = shown.length === 0 ? [] : [...this.movers].flatMap(([id, m]) => (m.view?.status === 'awake' && m.sprite.visible && time >= m.start + m.ms + 400 ? [{ id, x: m.sprite.x, y: m.sprite.y - (FOOT.y - CHIN) * BODY, w: FACE.w, h: FACE.h }] : []));
     const up = stackNames(shown.map(({ id, m, l }) => ({ id, x: l.x, y: l.y + (m.lift ?? 0), w: l.displayWidth + 2 / zoom, h: l.displayHeight + ((m.feather ? 26 : 2) + (m.shown ? (zoom >= 1 ? 41 : 28) : 0)) / zoom, walks: time < m.start + m.ms + 400 })), faces, FURTHEST / zoom);
     for (const { id, m, l } of shown) {
       const was = m.lift ?? 0, want = up.get(id)!;
@@ -804,7 +808,7 @@ export class TownScene extends Phaser.Scene {
     const blow = m.struck && leap(now - m.struck.at, calm.matches); if (!blow) delete m.struck;
     const [middle, y] = spot(m.at.x, m.at.y), x = Math.round(middle + (m.aside ?? 0) + (blow && v ? blow.flinch * m.struck!.away : 0));
     m.sprite.setPosition(x, y).setDepth(this.depthAt(m.at.x, m.at.y));
-    m.shade.setPosition(x + 3, y).setAlpha(SHADOW * this.light.shadows);
+    m.shade.setPosition(x + 3 * BODY, y).setAlpha(SHADOW * this.light.shadows);
     if (!v) {
       const hop = k < 1 ? Math.floor(now / 140) % 2 : Math.floor((now + m.seed) / 700) % 2;
       m.sprite.setTexture(this.pics.creature(m.species!, hop, this.lookOf(m.species!))).setFlipX(this.looksLeft(m, k < 1));
@@ -824,17 +828,17 @@ export class TownScene extends Phaser.Scene {
     // At home they are out of sight. Out of doors they lie on the ground.
     const inside = !!m.inside && !room, lying = v.status !== 'awake' && !m.inside, own = blow?.red ? 0xff7a6a : v.status === 'collapsed' ? 0x8888aa : v.ill ? 0xd2ecc4 : 0xffffff;
     m.sprite.setVisible(!inside).setAngle(lying ? -90 : 0); m.shade.setVisible(!inside && !abed);
-    if (lying) m.sprite.setPosition(x + 28, y - 8);
+    if (lying) m.sprite.setPosition(x + 28 * BODY, y - 8 * BODY);
     this.shine(m.sprite, own);
     if (room) {
       const [sx, sy, depth] = m.sprite.getData('spot') as [number, number, number], light = m.sprite.getData('light') as number, both = (n: number): number => Math.round((((own >> n) & 255) * ((light >> n) & 255)) / 255) << n;
-      m.sprite.setPosition(sx, abed ? sy + FOOT.y - CHIN : sy).setDepth(depth).setTint(both(16) | both(8) | both(0));
+      m.sprite.setPosition(sx, abed ? sy + (FOOT.y - CHIN) * BODY : sy).setDepth(depth).setTint(both(16) | both(8) | both(0));
     }
     // Whoever cooks before a hut does it at the fire, wherever along the front they stand.
     const still = k >= 1 && !room, ring = v.atFire && still ? this.things.get(`building-${v.atFire}`)?.ring : undefined, by = v.felling && still ? this.felling.get(v.id) : undefined, trunk = by && this.things.get(`node-${by.tree}`)?.image, left = by?.side === 'left';
     if (ring) m.sprite.setPosition(Math.round(ring.x - BY_FIRE), Math.round(ring.y + 5)).setTexture(this.pics.person(v, 'side', pose)).setFlipX(false);
     // A tree would hide whoever cuts it from behind or from close beside it, so they are drawn next to the trunk.
-    if (trunk && by) { const p = placeByTree(by), wide = v.felling?.rock ? (left ? -BY_ROCK : BY_ROCK) : 0; m.sprite.setPosition(Math.round(trunk.x + p.x + wide), Math.round(trunk.y + p.y)).setDepth(trunk.depth + 0.01 + (p.y + 20) / 1e4).setTexture(this.pics.person(v, 'side', pose)).setFlipX(!left); }
+    if (trunk && by) { const p = placeByTree(by), wide = v.felling?.rock ? (left ? -BY_ROCK : BY_ROCK) : 0; m.sprite.setPosition(Math.round(trunk.x + p.x * BODY + wide), Math.round(trunk.y + p.y)).setDepth(trunk.depth + 0.01 + (p.y + 20) / 1e4).setTexture(this.pics.person(v, 'side', pose)).setFlipX(!left); }
     // Whoever works wood in the open is turned to it.
     const wood = still && !ring && !trunk ? workpiece(v) : null, west = v.facing === 'left';
     if (wood) m.sprite.setTexture(this.pics.person(v, 'side', pose)).setFlipX(west);
@@ -843,40 +847,40 @@ export class TownScene extends Phaser.Scene {
     if (m.drawn && m.in !== at) m.from2 = { x: m.drawn[0], y: m.drawn[1], at: now };
     m.in = at;
     if (m.from2) { const t = (now - m.from2.at) / STEP_IN; if (t >= 1 || Math.hypot(m.sprite.x - m.from2.x, m.sprite.y - m.from2.y) > 400) delete m.from2; else m.sprite.setPosition(m.from2.x + (m.sprite.x - m.from2.x) * t, m.from2.y + (m.sprite.y - m.from2.y) * t); }
-    m.drawn = [m.sprite.x, m.sprite.y]; if (room || ring || trunk || m.from2) m.shade.setPosition(m.sprite.x + 3, m.sprite.y).setDepth(room ? room.image.depth + 0.004 : DEPTH.shadow + 0.5); else m.shade.setDepth(DEPTH.shadow + 0.5);
-    if (wood) { m.piece ??= this.add.image(0, 0, this.pics.piece(wood, 0)).setOrigin(0.5, 1); m.piece.setTexture(this.pics.piece(wood, v.making!.part)).setPosition(m.sprite.x + (west ? -BY_WOOD : BY_WOOD), m.sprite.y + 4).setFlipX(west).setDepth(m.sprite.depth + 0.01); this.shine(m.piece); } else if (m.piece) { m.piece.destroy(); delete m.piece; }
-    const lx = lying ? x : m.sprite.x, ly = lying ? y : abed ? m.sprite.y - 12 : m.sprite.y;
+    m.drawn = [m.sprite.x, m.sprite.y]; if (room || ring || trunk || m.from2) m.shade.setPosition(m.sprite.x + 3 * BODY, m.sprite.y).setDepth(room ? room.image.depth + 0.004 : DEPTH.shadow + 0.5); else m.shade.setDepth(DEPTH.shadow + 0.5);
+    if (wood) { m.piece ??= this.add.image(0, 0, this.pics.piece(wood, 0)).setOrigin(0.5, 1).setScale(BODY); m.piece.setTexture(this.pics.piece(wood, v.making!.part)).setPosition(m.sprite.x + (west ? -BY_WOOD : BY_WOOD), m.sprite.y + 4).setFlipX(west).setDepth(m.sprite.depth + 0.01); this.shine(m.piece); } else if (m.piece) { m.piece.destroy(); delete m.piece; }
+    const lx = lying ? x : m.sprite.x, ly = lying ? y : abed ? m.sprite.y - 12 * BODY : m.sprite.y;
     // Whoever eats holds the food, and lifts it to their mouth now and then.
     const eats = v.status === 'awake' && k >= 1 ? eaten(v.doing) : null;
     if (eats) {
-      m.food ??= this.add.image(0, 0, this.pics.bite('bread'));
+      m.food ??= this.add.image(0, 0, this.pics.bite('bread')).setScale(BODY);
       const up = !calm.matches && (now + m.seed % 1300) % 1300 < 520;
       m.sprite.setTexture(this.pics.person(v, 'down', { kind: 'eat', up, ...(typeof seat === 'boolean' ? { sit: true as const } : {}) })).setFlipX(false);
-      m.food.setTexture(this.pics.bite(eats)).setPosition(m.sprite.x, m.sprite.y - (up ? 30 : 21) + (typeof seat === 'boolean' ? SEAT * 1.5 : 0)).setDepth(m.sprite.depth + (room ? 1e-6 : 0.01)); if (room) m.food.setTint(m.sprite.getData('light') as number); else this.shine(m.food);
+      m.food.setTexture(this.pics.bite(eats)).setPosition(m.sprite.x, m.sprite.y - ((up ? 30 : 21) - (typeof seat === 'boolean' ? SEAT * 1.5 : 0)) * BODY).setDepth(m.sprite.depth + (room ? 1e-6 : 0.01)); if (room) m.food.setTint(m.sprite.getData('light') as number); else this.shine(m.food);
     } else if (v.plays && k >= 1) {
       // Held to the lips, and swayed a little.
-      m.food ??= this.add.image(0, 0, this.pics.bite('flute')); const sway = calm.matches ? 0 : Math.round(Math.sin(now / 420) * 1.5);
-      m.sprite.setTexture(this.pics.person(v, 'down', { kind: 'eat', up: true })).setFlipX(false); m.food.setTexture(this.pics.bite('flute')).setPosition(m.sprite.x + 5, m.sprite.y - 32 + sway).setDepth(m.sprite.depth + (room ? 1e-6 : 0.01)); if (room) m.food.setTint(m.sprite.getData('light') as number); else this.shine(m.food);
+      m.food ??= this.add.image(0, 0, this.pics.bite('flute')).setScale(BODY); const sway = calm.matches ? 0 : Math.round(Math.sin(now / 420) * 1.5);
+      m.sprite.setTexture(this.pics.person(v, 'down', { kind: 'eat', up: true })).setFlipX(false); m.food.setTexture(this.pics.bite('flute')).setPosition(m.sprite.x + 5 * BODY, m.sprite.y - 32 * BODY + sway).setDepth(m.sprite.depth + (room ? 1e-6 : 0.01)); if (room) m.food.setTint(m.sprite.getData('light') as number); else this.shine(m.food);
     } else if (m.food) { m.food.destroy(); delete m.food; }
     const flying = trunk && !m.from2 && pose.kind === 'work' && (pose.tool === 'axe' || pose.tool === 'pick') && !calm.matches ? chipsAt(now + m.seed % 4000) : [];
     if (flying.length > 0) {
-      m.chips ??= flying.map((_, i) => this.add.image(0, 0, this.pics.dot()).setScale(i % 2 ? 3 : 4)); const colour = v.felling?.rock ? 0xe4e0e8 : 0xffdf9e;
-      flying.forEach((c, i) => { const chip = m.chips![i]!; chip.setVisible(true).setPosition(Math.round(m.sprite.x + (left ? 20 : -20) + c.x), Math.round(m.sprite.y - 18 + c.y)).setDepth(m.sprite.depth + 0.02); this.shine(chip, colour); });
+      m.chips ??= flying.map((_, i) => this.add.image(0, 0, this.pics.dot()).setScale((i % 2 ? 3 : 4) * BODY)); const colour = v.felling?.rock ? 0xe4e0e8 : 0xffdf9e;
+      flying.forEach((c, i) => { const chip = m.chips![i]!; chip.setVisible(true).setPosition(Math.round(m.sprite.x + ((left ? 20 : -20) + c.x) * BODY), Math.round(m.sprite.y + (c.y - 18) * BODY)).setDepth(m.sprite.depth + 0.02); this.shine(chip, colour); });
     } else if (m.chips) for (const c of m.chips) c.setVisible(false);
     const mist = this.pics.season === 'winter' && v.status === 'awake' && !m.inside && !eats && !v.plays && !calm.matches && !((view === 'back' || view === 'up') && !ring && !trunk && !wood) ? breathAt(now + m.seed % 3000) : [];
     if (mist.length > 0) {
       const aside = view === 'side' || !!ring || !!trunk || !!wood, way = m.sprite.flipX ? -1 : 1;
       m.breath ??= mist.map(() => this.add.image(0, 0, this.pics.puff()));
-      mist.forEach((p, i) => { const puff = m.breath![i]!; puff.setVisible(true).setAlpha(p.alpha).setScale(p.size).setPosition(Math.round(m.sprite.x + way * (p.x + (aside ? 9 : 0))), Math.round(m.sprite.y - 32 + p.y)).setDepth(m.sprite.depth + 0.015); this.shine(puff, 0xc2d2ec); });
+      mist.forEach((p, i) => { const puff = m.breath![i]!; puff.setVisible(true).setAlpha(p.alpha).setScale(p.size * BODY).setPosition(Math.round(m.sprite.x + way * (p.x + (aside ? 9 : 0)) * BODY), Math.round(m.sprite.y + (p.y - 32) * BODY)).setDepth(m.sprite.depth + 0.015); this.shine(puff, 0xc2d2ec); });
     } else if (m.breath) for (const p of m.breath) p.setVisible(false);
     const digs = (v.doing === 'digging up wild flowers' || v.doing.startsWith('planting flowers')) && k >= 1, pours = v.doing.startsWith('watering the flowers') && k >= 1 && !m.inside && !calm.matches;
     if ((digs || v.posy) && !m.inside) {
       m.posy ??= this.add.image(0, 0, this.pics.dot()).setOrigin(0.5, 1); const away = view === 'up' || view === 'back', way = m.sprite.flipX ? -1 : 1;
-      m.posy.setVisible(true).setTexture(this.pics.decor('flowers', posyOf(v.id, 0), 0)).setPosition(Math.round(m.sprite.x + way * (digs ? 22 : 8)), Math.round(m.sprite.y + (digs ? 4 : -13))).setScale(digs ? 1 : 0.75).setDepth(m.sprite.depth + (away && !digs ? -0.001 : 0.01)); this.shine(m.posy);
+      m.posy.setVisible(true).setTexture(this.pics.decor('flowers', posyOf(v.id, 0), 0)).setPosition(Math.round(m.sprite.x + way * (digs ? 22 : 8) * BODY), Math.round(m.sprite.y + (digs ? 4 : -13) * BODY)).setScale(digs ? 1 : 0.75 * BODY).setDepth(m.sprite.depth + (away && !digs ? -0.001 : 0.01)); this.shine(m.posy);
     } else if (m.posy) { m.posy.destroy(); delete m.posy; }
     if (pours) {
       m.drops ??= [0, 1, 2, 3].map(() => this.add.image(0, 0, this.pics.dot()).setScale(3, 4)); const way = m.sprite.flipX ? -1 : 1;
-      m.drops.forEach((c, i) => { const p = dropAt(now + m.seed % 900, i); c.setPosition(Math.round(m.sprite.x + way * (12 + p.x)), Math.round(m.sprite.y - 18 + p.y)).setAlpha(p.alpha).setDepth(m.sprite.depth + 0.02); this.shine(c, 0x8fd0ff); });
+      m.drops.forEach((c, i) => { const p = dropAt(now + m.seed % 900, i); c.setPosition(Math.round(m.sprite.x + way * (12 + p.x) * BODY), Math.round(m.sprite.y + (p.y - 18) * BODY)).setAlpha(p.alpha).setDepth(m.sprite.depth + 0.02); this.shine(c, 0x8fd0ff); });
     } else if (m.drops) { m.drops.forEach(c => c.destroy()); delete m.drops; }
     const throwing = v.skips && k >= 1 && !m.inside && !calm.matches ? pebbleAt(now + m.seed % 5200) : null;
     if (throwing) {
@@ -892,14 +896,14 @@ export class TownScene extends Phaser.Scene {
     } else if (m.pins) { m.pins.destroy(); m.ball?.destroy(); delete m.pins; delete m.ball; }
     if (v.driver === 'human') {
       m.feather ??= this.add.image(0, 0, this.pics.feather()).setDepth(DEPTH.label + 1);
-      m.feather.setPosition(lx, ly - 72 - (m.lift ?? 0) - 31 / zoom).setScale(1.5 / zoom).setVisible(true);
+      m.feather.setPosition(lx, ly - TALL - (m.lift ?? 0) - 31 / zoom).setScale(1.5 / zoom).setVisible(true);
     } else if (m.feather) { m.feather.destroy(); delete m.feather; }
     if (!m.label) return;
     const text = v.status === 'asleep' ? `${v.name} z z` : v.name;
     if (m.label.text !== text) m.label.setText(text);
     // Names stay the same size on screen at any zoom.
-    m.label.setPosition(lx, ly - 72 + (low ? LOW * 1.5 : 0) - (m.lift ?? 0)).setScale(1 / zoom).setVisible(!(inside && v.status === 'awake') && ((this.close && zoom >= 1) || v.id === this.followed));
-    this.drawSign(m, v, lx, ly - 72 + (low ? LOW * 1.5 : 0) - (m.lift ?? 0) - (m.label.displayHeight || 0) - (m.feather ? 22 / zoom : 0), now, zoom);
+    m.label.setPosition(lx, ly - TALL + (low ? LOW * 1.5 * BODY : 0) - (m.lift ?? 0)).setScale(1 / zoom).setVisible(!(inside && v.status === 'awake') && ((this.close && zoom >= 1) || v.id === this.followed));
+    this.drawSign(m, v, lx, ly - TALL + (low ? LOW * 1.5 * BODY : 0) - (m.lift ?? 0) - (m.label.displayHeight || 0) - (m.feather ? 22 / zoom : 0), now, zoom);
   }
 
   private pose(v: CharacterView, moving: boolean, t: number, making?: CharacterView['making']): Pose {

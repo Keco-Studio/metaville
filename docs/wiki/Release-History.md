@@ -2,6 +2,8 @@
 
 ## On main since 0.2.0
 
+People and animals are now drawn at two thirds of their earlier size. A grown person fits through a front door, and buildings, trees and market stalls look larger beside them. Saved towns change too. Nothing in the town has moved.
+
 In wild villages, food and medicine bought by the town wait at the seller’s counter until the resident collects them. **Actions → Market → Fetch** takes you there for free. A resident who receives food at the counter rechecks a purchase already in progress. [See how to collect town aid](Market-Orders.md).
 
 When a resident leaves or a claim expires, uncollected goods stay beside the counter. This also applies to personal orders.
