@@ -1,3 +1,4 @@
+import { TUNE, fluteRefusal } from './music';
 import { gardenRefusal, gardenWork } from './garden';
 import { usable } from './kinds';
 import { AREA_NAMES, own, type Action, type ActionError, type Building, type Bundle, type Character, type Id, type Offer, type Option, type Pos, type WorldState } from '@metaville/shared';
@@ -117,6 +118,7 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
   for (const b of buildings) if (!b.site && b.condition < 100) add('here', 'Repair ' + s.rules.buildings[b.kind]!.name, { type: 'build', repairId: b.id });
   const home = plainHome(s, s.characters[id]!);
   if (home && buildings.includes(home)) add('here', `Furnish your home with ${PIECES[nextPiece(home)]!} · ${madeOf(s, home)}`, { type: 'build', furnishId: home.id, ...(s.ownParts ? { piece: nextPiece(home) } : {}) });
+  if (fluteRefusal(s, c) === null) add('here', c.flute ? 'Play your flute for three minutes' : 'Carve a flute · 1 wood', { type: 'wait', ticks: TUNE, flute: true });
   const own_ = buildings.find(b => b.id === c.homeId); if (own_ && gardenRefusal(s, c, own_.id) === null) add('here', { dig: 'Dig a garden beside your house', sow: 'Sow your garden · 1 berry', tend: 'Tend your garden' }[gardenWork(s, own_)], { type: 'build', gardenId: own_.id });
   for (const p of Object.values(s.proposals)) if (p.to === id && !(p.kind === 'work' && p.coins)) {
     const who = s.characters[p.from]?.name ?? 'someone';

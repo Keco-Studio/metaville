@@ -478,11 +478,11 @@ export class TownScene extends Phaser.Scene {
   private drawSign(m: Mover, v: CharacterView, x: number, y: number, now: number, zoom: number): void {
     // While they are still at it, and for a moment after. Whoever walks off has stopped talking.
     if (m.sign?.kind === 'talk' && !this.beside(m, m.sign.with)) delete m.sign;
-    const said = this.beside(m, v.talks), kind: Sign | null = v.status !== 'awake' || !m.sprite.visible ? null : m.sign && now < m.sign.until ? m.sign.kind : said ? 'talk' : null;
+    const said = this.beside(m, v.talks), kind: Sign | null = v.status !== 'awake' || !m.sprite.visible ? null : v.plays ? 'tune' : m.sign && now < m.sign.until ? m.sign.kind : said ? 'talk' : null;
     if (m.sign && now >= m.sign.until) delete m.sign;
     if (!kind) { m.bubble?.destroy(); delete m.bubble; delete m.shown; return; }
     m.bubble ??= this.add.image(0, 0, this.pics.sign(kind, 0)).setOrigin(0.5, 1).setDepth(DEPTH.label + 1); m.shown = kind;
-    m.bubble.setTexture(this.pics.sign(kind, calm.matches || kind === 'trade' ? 0 : Math.floor(now / 260) % 4)).setPosition(Math.round(x), Math.round(y - 2 / zoom)).setScale((zoom >= 1 ? 3 : 2) / zoom);
+    m.bubble.setTexture(this.pics.sign(kind, calm.matches || kind === 'trade' ? 0 : kind === 'tune' ? Math.floor(now / 520) % 2 : Math.floor(now / 260) % 4)).setPosition(Math.round(x), Math.round(y - 2 / zoom)).setScale((zoom >= 1 ? 3 : 2) / zoom);
   }
 
   /** Whoever has moved the picture is left where they are, until they ask for somebody. */
@@ -828,6 +828,10 @@ export class TownScene extends Phaser.Scene {
       const up = !calm.matches && (now + m.seed % 1300) % 1300 < 520;
       m.sprite.setTexture(this.pics.person(v, 'down', { kind: 'eat', up, ...(typeof seat === 'boolean' ? { sit: true as const } : {}) })).setFlipX(false);
       m.food.setTexture(this.pics.bite(eats)).setPosition(m.sprite.x, m.sprite.y - (up ? 30 : 21) + (typeof seat === 'boolean' ? SEAT * 1.5 : 0)).setDepth(m.sprite.depth + (room ? 1e-6 : 0.01)); if (room) m.food.setTint(m.sprite.getData('light') as number); else this.shine(m.food);
+    } else if (v.plays && k >= 1) {
+      // Held to the lips, and swayed a little.
+      m.food ??= this.add.image(0, 0, this.pics.bite('flute')); const sway = calm.matches ? 0 : Math.round(Math.sin(now / 420) * 1.5);
+      m.sprite.setTexture(this.pics.person(v, 'down', { kind: 'eat', up: true })).setFlipX(false); m.food.setTexture(this.pics.bite('flute')).setPosition(m.sprite.x + 5, m.sprite.y - 32 + sway).setDepth(m.sprite.depth + (room ? 1e-6 : 0.01)); if (room) m.food.setTint(m.sprite.getData('light') as number); else this.shine(m.food);
     } else if (m.food) { m.food.destroy(); delete m.food; }
     if (v.driver === 'human') {
       m.feather ??= this.add.image(0, 0, this.pics.feather()).setDepth(DEPTH.label + 1);
@@ -849,6 +853,7 @@ export class TownScene extends Phaser.Scene {
     if (verb === 'bringing') return { kind: 'work', tool: 'hands', frame: Math.floor(t / 320) % 4 };
     // No room at the tree: they wait for a place.
     if (v.felling && !this.felling.has(v.id)) return { kind: 'still' };
+    if (verb === 'carving') return { kind: 'work', tool: 'hands', frame: Math.floor(t / 320) % 4 };
     const ground = busyWith(v.doing); if (ground) return { kind: 'work', tool: ground, frame: Math.floor(t / (ground === 'pick' ? 210 : 320)) % 4 };
     if (verb === 'hunting') return { kind: 'work', tool: 'spear', frame: Math.floor(t / 230) % 4 };
     if (['gathering', 'making', 'repairing', 'building', 'working', 'laying'].includes(verb)) {

@@ -16,7 +16,8 @@ import { aim, loadOf, lotOf } from './may';
 import { idleRooms, isIdle, leastFor, worthOf } from './rooms';
 import { SITE_STEPS, builderOf, canWorkOn, fee, forAll, isBuilder, isShared, missing, ready } from './sites';
 import { int, pick } from './rng';
-import { greet, isWet, atInn, evening, shelter } from './shelter';
+import { greet, isWet, atInn, evening, shelter, shelterOf } from './shelter';
+import { isTune, listen, tune } from './music';
 import { beside } from './upkeep';
 import { isOpen, shopFor, shopOf, unkept } from './shops';
 import { PLENTY, lacking, materials, nextPiece, wantsPiece } from './furnish';
@@ -48,7 +49,7 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!;
-  for (const habit of [heal, feed, rest, letGo, takeOn, equip, collect, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, keepStall, work, prepare, layRoad, helpTown, askWork, oddJob, errand, sideline, stay, shelter, evening, watch, visit, shore, improve, garden, stroll]) {
+  for (const habit of [heal, feed, rest, letGo, takeOn, equip, collect, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, keepStall, work, prepare, layRoad, helpTown, askWork, oddJob, errand, sideline, stay, shelter, listen, evening, watch, music, visit, shore, improve, garden, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
   }
@@ -173,6 +174,14 @@ export function stopForTonight(s: WorldState, ch: Character): void {
   if (!s.byDaylight || ch.driver !== 'routine' || ch.status !== 'awake' || !isNight(s.tick) || ch.needs.energy >= RESTED) return;
   const next = ch.current ? (ch.current.phase === 'walking' ? ch.current.action : undefined) : ch.plan[0]; if (!canWait(next) || (ch.needs.fed < 50 && !inBag(s, ch) && isFood(s, next!))) return;
   ch.current = null; ch.plan = [];
+}
+
+/** Whoever rests in the open when it begins to rain, or walked into it, goes in. Looked at now and then. */
+export function comeIn(s: WorldState, ch: Character): void {
+  const a = ch.current?.phase === 'doing' ? ch.current.action : undefined;
+  if (!s.dryWait || ch.driver !== 'routine' || ch.status !== 'awake' || a?.type !== 'wait' || a.shopId || s.tick % 25 || !isWet(s) || shelterOf(s, ch)) return;
+  const waits = Object.values(s.proposals).some(p => p.from === ch.id || p.to === ch.id), dry = shelter(s, ch, waits ? IN_CALL : Infinity);
+  if (dry && dry[0]!.type === 'move' && willing(s, ch, dry[0]!)) { ch.current = null; ch.plan = dry; }
 }
 
 const jobOf = (ch: Character): Job => own(JOBS, ch.job) ?? {};
@@ -790,6 +799,7 @@ const pause = (s: WorldState): Action => ({ type: 'wait', ticks: int(s.rng, 30, 
 /** Whoever has asked for something, or been asked, stays where the other can find them. */
 const stay = (s: WorldState, ch: Character): Action[] | null =>
   Object.values(s.proposals).some(p => p.from === ch.id || p.to === ch.id) ? (s.dryWait ? shelter(s, ch, IN_CALL) : null) ?? [pause(s)] : null;
+const music = (s: WorldState, ch: Character): Action[] | null => tune(s, ch, item => spareOf(s, ch, item));
 /** With time to spare on a dry day they see to the garden, if there is something to do in it. */
 function garden(s: WorldState, ch: Character): Action[] | null {
   const h = hourOf(s.tick); if (!s.ownGardens || isWet(s) || h < 6 || h >= DUSK || ch.homeId === null || (ch.illUntil ?? ch.hurtUntil) !== undefined) return null;
@@ -806,7 +816,7 @@ function watch(s: WorldState, ch: Character): Action[] | null {
 function visit(s: WorldState, ch: Character): Action[] | null {
   const word = isNewLand(s) && !isWet(s) ? greet(s, ch) : null; if (word) return [word, pause(s)];
   if (int(s.rng, 0, 2) > 0) return null;
-  const people = Object.values(s.characters), near = people.filter(c => c.id !== ch.id && c.status === 'awake' && !c.lodged && distance(ch.pos, tile(c.pos)) <= NEIGHBOURLY);
+  const people = Object.values(s.characters), near = people.filter(c => c.id !== ch.id && c.status === 'awake' && !c.lodged && !isTune(c.current?.action) && distance(ch.pos, tile(c.pos)) <= NEIGHBOURLY);
   if (near.length === 0) return null;
   const { x, y } = pick(s.rng, near).pos, beside = [{ x: x - 1, y }, { x: x + 1, y }, { x, y: y + 1 }].filter(p => isWalkable(s, p) && !inField(s, p) && !atInn(s, p) && !isTucked(s, p) && !people.some(c => c.pos.x === p.x && c.pos.y === p.y));
   return beside.length > 0 ? [{ type: 'move', to: pick(s.rng, beside) }, pause(s)] : null;

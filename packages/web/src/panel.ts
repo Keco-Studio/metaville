@@ -1,4 +1,4 @@
-import { AREA_NAMES, type AreaUse } from '@metaville/shared';
+import { AREA_NAMES, asTold, type AreaUse } from '@metaville/shared';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, type CharacterView, type Detail, type Id, type ServerMessage, type WorldEvent } from '@metaville/shared';
 import type { Line } from './dialogue';
 
@@ -62,6 +62,7 @@ export function sentence(e: WorldEvent, name: (id: Id | undefined) => string): s
     case 'first_made': return `${a} made the first ${pretty(d.item)}`;
     case 'furniture_broke': return `${d.thing} in ${a}'s home fell to pieces`;
     case 'furnished': return `${a} put ${d.thing} in their home`;
+    case 'flute': return d.what === 'carved' ? `${a} carved a flute` : null;
     case 'garden_worked': return d.step === 1 ? `${a} dug a garden beside their house` : null;
     case 'repaired': return `${a} repaired ${aPlace(d.kind)}`;
     case 'befriended': return `${a} made friends with a ${pretty(d.species)}`;
@@ -242,7 +243,7 @@ export function showDetail(d: Detail | null, doing: string, name: (id: Id | unde
     ...(d.waiting ?? []).map(w => el('p', `${w.gift ? 'Paid for by the town' : 'Ordered'}, and waiting at the ${w.at}: ${some(w.qty, w.item)}`)),
     el('p', coins(c.coins)),
     ...(c.thought && c.driver === 'ai' ? [thought] : []),
-    ...c.goals.slice(0, 2).map(g => el('p', `Wants to ${g.charAt(0).toLowerCase()}${g.slice(1)}`)),
+    ...c.goals.slice(0, 2).map(g => el('p', `Wants to ${asTold(g)}`)),
     ...(d.feelings.length > 0 ? [el('p', feelingsLine(d.feelings))] : []),
   );
   // Whoever tapped a name far down the panel would otherwise see nothing happen. On a phone only the panel scrolls, and only a filled card is as high as it will be.

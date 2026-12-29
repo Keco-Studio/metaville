@@ -1,6 +1,8 @@
 import { P, Sprite, type RGB } from './pixels';
 
-export type Sign = 'talk' | 'trade';
+export type Sign = 'talk' | 'trade' | 'tune';
+/** Two notes: somebody plays. */
+const NOTES = ['   nn', ' nnnn', ' n  n', ' n  n', 'nn nn', 'nn nn'];
 const BUBBLE = [
   '  xxxxxxxxxxxxx  ',
   ' xwwwwwwwwwwwwwx ',
@@ -23,6 +25,7 @@ export function signOf(kind: Sign, f: number): Sprite {
   const s = new Sprite(17, 13), paint = (rows: string[], x0: number, y0: number, of: Record<string, RGB>): void => rows.forEach((row, y) => [...row].forEach((c, x) => { if (of[c]) s.px(x0 + x, y0 + y, of[c]!); }));
   paint(BUBBLE, 0, 0, { x: P.bark[0]!, w: [255, 250, 236] });
   if (kind === 'trade') paint(COIN, 5, 1, { o: P.gold[1]!, y: P.gold[4]! });
+  else if (kind === 'tune') paint(NOTES, f % 2 ? 7 : 4, f % 2 ? 1 : 2, { n: P.violet[1]! });
   else for (let i = 0; i < 3; i++) for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) s.px(3 + i * 4 + x, (i === f ? 3 : 4) + y, P.bark[1]!);
   return s;
 }

@@ -1,3 +1,4 @@
+import { TUNE, finishTune, fluteRefusal } from './music';
 import { type Building, TICKS_PER_DAY, isNight, own, type Action, type ActionError, type ActionName, type Character, type Id, type Offer, type Pos, type Proposal, type WorldEvent, type WorldState } from '@metaville/shared';
 import { GARDEN_TICKS, gardenAt, gardenRefusal, workGarden } from './garden';
 import { leaveBare } from './bare';
@@ -262,12 +263,12 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
   wait: {
     reach: (s, _ch, a) => (a.shopId ? frontReach(s, a.shopId) : null),
     check: (s, ch, a) => {
-      if (!isWhole(a.ticks)) return 'invalid'; if (!a.shopId) return null;
+      if (!isWhole(a.ticks)) return 'invalid'; if (a.flute) return a.shopId || a.ticks < TUNE ? 'invalid' : fluteRefusal(s, ch); if (!a.shopId) return null;
       const b = own(s.buildings, a.shopId), by = b && keeperOf(s, b);
       return !b || !usable(s, b) || !isNewLand(s) ? 'bad_target' : b.kind !== 'market' && b.ownerId !== ch.id ? 'not_allowed' : by && by !== ch ? 'busy' : null;
     },
     // By habit they do something else for a while, so that others get a turn.
-    finish: (c, ch, a) => { if (a.shopId && ch.driver === 'routine') ch.avoid[avoidKey(a)] = c.state.tick + 2 * AVOID_TICKS; },
+    finish: (c, ch, a) => { if (a.flute) note(c, 'flute', { what: finishTune(c.state, ch) }); if ((a.shopId || a.flute) && ch.driver === 'routine') ch.avoid[avoidKey(a)] = c.state.tick + 2 * AVOID_TICKS; },
   },
   trade, post_offer: postOffer, take_offer: takeOffer, work_for: workFor, befriend, hunt, petition,
 };

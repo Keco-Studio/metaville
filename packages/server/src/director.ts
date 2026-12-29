@@ -1,4 +1,4 @@
-import { AREA_NAMES, type AreaUse, TICKS_PER_HOUR, TICKS_PER_SECOND, dayOf, hourOf, isNight, own, type Character, type Id, type Law, type Scene, type WorldEvent, type WorldState } from '@metaville/shared';
+import { AREA_NAMES, asTold, type AreaUse, TICKS_PER_HOUR, TICKS_PER_SECOND, dayOf, hourOf, isNight, own, type Character, type Id, type Law, type Scene, type WorldEvent, type WorldState } from '@metaville/shared';
 import { distance, footprint, tile } from '@metaville/sim';
 import { doing } from './view';
 
@@ -113,6 +113,7 @@ export class Director {
       case 'building_built': return this.add(s, a, 15, () => `${name(a)} has built a ${thing('buildings', d.kind)}`);
       case 'furniture_broke': return this.add(s, a, 12, () => `${d.thing} in ${name(a)}'s home has fallen to pieces`);
       case 'furnished': return this.add(s, a, 15, () => `${name(a)} has put ${d.thing} in their home`);
+      case 'flute': return d.what === 'carved' ? this.add(s, a, 15, () => `${name(a)} has carved a flute`) : undefined;
       case 'garden_worked': return d.step === 1 ? this.add(s, a, 15, () => `${name(a)} has dug a garden beside their house`) : undefined;
       case 'repaired': return this.add(s, a, 15, () => `${name(a)} has repaired a ${thing('buildings', d.kind)}`);
       case 'wounded': return this.add(s, a, 45, () => `${name(a)} was wounded by a ${thing('species', d.by)}`);
@@ -123,7 +124,7 @@ export class Director {
 
   /** The first that says something and fits. */
   private caption(s: WorldState, c: Character): string {
-    const n = this.news.get(c.id), fresh = n && s.tick - n.tick < FRESH ? n.text() : '', aim = c.goals[0]?.trim() ?? '', goal = aim && `wants to ${aim.charAt(0).toLowerCase()}${aim.slice(1).replace(/[.!]+$/, '')}`, now = doing(s, c);
+    const n = this.news.get(c.id), fresh = n && s.tick - n.tick < FRESH ? n.text() : '', aim = c.goals[0]?.trim() ?? '', goal = aim && `wants to ${asTold(aim.replace(/[.!]+$/, ''))}`, now = doing(s, c);
     const lines = [
       isNight(s.tick) && Object.values(s.characters).every(x => x.status === 'asleep') ? asleep(s.tick) : '',
       c.status === 'collapsed' ? `${c.name} has collapsed` : '',

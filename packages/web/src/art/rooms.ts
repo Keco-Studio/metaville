@@ -247,6 +247,7 @@ export function wares(item: string, part: Part): Sprite {
 export function bite(food: string): Sprite {
   const s = new Sprite(16, 14);
   if (food === 'meal') { s.ball(8, 9, 6.5, 4, P.plaster, 0.8); s.ball(8, 7, 5.5, 2, P.gold, 0.6); s.rect(6, 5, 2, 2, P.red[3]!); }
+  else if (food === 'flute') { s.rect(1, 6, 14, 3, P.bark[1]!); s.rect(2, 6, 12, 2, P.wood[4]!); for (const x of [5, 8, 11]) s.px(x, 7, P.bark[0]!); }
   else if (food === 'bread') loaf(s, 8, 12);
   else if (food === 'pie') pie(s, 8, 12, 6);
   else if (food === 'fish') { s.ball(7, 8, 5, 2.6, P.blue, 0.78); s.rect(11, 5, 3, 6, P.blue[2]!); s.px(4, 7, P.iron[0]!); }

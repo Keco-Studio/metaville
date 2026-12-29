@@ -59,7 +59,7 @@ export function createWorld(seed: number, residents: 10 | 11 | 25, start: 'settl
     treasury: START_TREASURY, ledger: { coins: START_TREASURY + residents * START_COINS, items: {} },
     rules: defaultRules(), ruleVersion: 1, weather: { kind: 'clear', untilTick: 0 }, season: 'summer', disasters: {}, lastDisaster: null,
   };
-  if (start === 'wild') { s.ownParts = true; s.homeFires = true; s.sureTrips = true; s.byDaylight = true; s.roomFirst = true; s.leaveBare = true; s.ownGardens = true; s.dryWait = true; openLand(s, seed, residents); } else shapeLand(s, seed);
+  if (start === 'wild') { s.ownParts = true; s.homeFires = true; s.sureTrips = true; s.byDaylight = true; s.roomFirst = true; s.leaveBare = true; s.ownGardens = true; s.dryWait = true; s.music = true; openLand(s, seed, residents); } else shapeLand(s, seed);
   const all = [...JOBS.filter(j => j !== 'hunter'), ...MORE_JOBS], who = residents === 11 ? [...all.slice(0, 10).keys(), HUNTER] : [...all.slice(0, residents).keys()], jobs = who.map(i => all[i]!);
   if (start === 'wild') { homestead(s, jobs, who, seed); founders(s, seed); return s; }
   // Families pick from different plots near the place where they work.

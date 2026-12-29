@@ -1,10 +1,10 @@
-import { beastBy, distance, fieldRect, footprint, isWet, nearHouses, shelterOf, tile, watched } from '@metaville/sim';
+import { beastBy, distance, fieldRect, footprint, isWet, nearHouses, playing, shelterOf, tile, watched } from '@metaville/sim';
 import { own, type Building, type Character, type Pos, type ResourceNode, type WorldState } from '@metaville/shared';
 
 const NEAR = 2, /** From here on a field is cut. */ RIPE = 4;
 const turn = (from: Pos, to: Pos): Character['facing'] =>
   Math.abs(to.x - from.x) >= Math.abs(to.y - from.y) ? (to.x < from.x ? 'left' : 'right') : to.y < from.y ? 'up' : 'down';
-const resting = (c: Character): boolean => c.status === 'awake' && !c.lodged && (c.current ? c.current.phase === 'doing' && c.current.action.type === 'wait' && !c.current.action.shopId : c.plan.length === 0);
+const resting = (c: Character): boolean => c.status === 'awake' && !c.lodged && (c.current ? c.current.phase === 'doing' && c.current.action.type === 'wait' && !c.current.action.shopId && !c.current.action.flute : c.plan.length === 0);
 
 const beside = (s: WorldState, at: Pos): { place: Building | undefined; off: number } => {
   let place: Building | undefined, off = NEAR + 1;
@@ -45,6 +45,7 @@ function outdoors(s: WorldState, c: Character): { doing: string; facing: Charact
 export function pastime(s: WorldState, c: Character): { doing: string; facing: Character['facing'] } | null {
   if (c.driver === 'human' || !resting(c) || isWet(s) || shelterOf(s, c)) return null;
   const master = watched(s, c); if (master) return { doing: `watching how ${master.name} works`, facing: turn(c.pos, master.pos) };
+  const player = playing(s, c.pos, 4, c); if (player) return { doing: `listening to ${player.name} play`, facing: turn(c.pos, player.pos) };
   let friend: Character | undefined, near = NEAR + 1;
   for (const id in s.characters) {
     const o = s.characters[id]!, d = distance(c.pos, tile(o.pos));
