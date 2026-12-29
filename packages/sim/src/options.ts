@@ -24,6 +24,7 @@ export function explain(error: ActionError, a?: Action): string {
   if (error === 'bad_target' && a?.type === 'take_offer') return 'That offer has sold out or expired.';
   if (error === 'no_reason' && a?.type === 'trade') return 'The laws take more for it now than when you said yes. Look at it again.';
   if (error === 'busy' && a?.type === 'trade') return 'Somebody is at work in it. Answer again when they are done.';
+  if (error === 'bad_target' && a?.type === 'build' && 'furnishId' in a) return 'That is not what your home needs next. Look at Nearby again.';
   if (error === 'bad_target' && a?.type === 'build') return 'You cannot build there.';
   if (error === 'no_coins' && a?.type === 'work_for' && a.employerId === 'treasury') return 'The town does not have enough coins to pay for that now.';
   if (error === 'no_coins' && a?.type === 'build' && 'siteId' in a) return 'Whoever pays for it does not have enough coins for the next step.';
@@ -78,7 +79,7 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
     add('people', `Put ${p.name} forward as ${s.rules.offices[officeId]!.name}${o.votes[id] === p.id ? ' · your choice now' : ''}`, { type: 'petition', officeId, choiceId: p.id, text: 'Why' }, 'text');
   for (const b of buildings) if (!b.site && b.condition < 100) add('here', 'Repair ' + s.rules.buildings[b.kind]!.name, { type: 'build', repairId: b.id });
   const home = plainHome(s, s.characters[id]!);
-  if (home && buildings.includes(home)) add('here', `Furnish your home with ${PIECES[nextPiece(home)]!} · ${madeOf(home)}`, { type: 'build', furnishId: home.id, piece: nextPiece(home) });
+  if (home && buildings.includes(home)) add('here', `Furnish your home with ${PIECES[nextPiece(home)]!} · ${madeOf(s, home)}`, { type: 'build', furnishId: home.id, ...(s.ownParts ? { piece: nextPiece(home) } : {}) });
   for (const p of Object.values(s.proposals)) if (p.to === id && !(p.kind === 'work' && p.coins)) {
     const who = s.characters[p.from]?.name ?? 'someone';
     if (p.place) { const b = own(s.buildings, p.place); if (b) { const gain = gainFrom(s, p) ?? p.give.coins - feeFor(s, id, { type: 'trade', accept: p.id }), taken = p.give.coins - gain; add('people', `Sell ${who} your ${roomName(s, b)} at ${b.pos.x}, ${b.pos.y} for ${coins(p.give.coins)}${taken > 0 ? ` · the laws take ${taken} for it · you end up with ${gain === 0 ? 'as much as before' : `${coins(Math.abs(gain))} ${gain < 0 ? 'less' : 'more'}`}` : ''}`, { type: 'trade', accept: p.id, atLeast: gain }, 'sure'); } continue; }

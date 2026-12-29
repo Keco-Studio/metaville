@@ -326,9 +326,9 @@ function properFood(s: WorldState, me: Character): string | false {
 
 /** For those with more coins than they need: something of their own to spend them on, which pays the carpenter. */
 function nicerHome(s: WorldState, me: Character): string | false {
-  const home = wantsPiece(s, me), lacks = home ? partsFor(home, i => countItem(s, holderOf(me), i)) : [];
+  const home = wantsPiece(s, me), lacks = home ? partsFor(s, home, i => countItem(s, holderOf(me), i)) : [];
   if (!home || !s.rules.actions.build.enabled || (me.coins < PLENTY && lacks.length > 0)) return false;
-  const said = `You could furnish your home with ${madeOf(home)}: ${PIECES[nextPiece(home)]} would come next, ${nextPiece(home) < USEFUL_PIECES ? 'and you would sleep faster and catch fewer colds' : 'a fine thing to look at'}.`;
+  const said = `You could furnish your home with ${madeOf(s, home)}: ${PIECES[nextPiece(home)]} would come next, ${nextPiece(home) < USEFUL_PIECES ? 'and you would sleep faster and catch fewer colds' : 'a fine thing to look at'}.`;
   if (lacks.length === 0) return `${said} You have them: {"type":"build","furnishId":"${home.id}","piece":${nextPiece(home)}}`;
   const o = Object.values(s.offers).filter(x => x.side === 'sell' && lacks.some(([i]) => i === x.item) && x.by !== me.id).sort((a, b) => a.unitPrice - b.unitPrice)[0];
   return !!o && s.rules.actions.take_offer.enabled && `${said} ${nameOf(s, o.by)} sells ${o.item}${o.item === 'plank' ? 's' : ''} for ${o.unitPrice}: {"type":"take_offer","offerId":"${o.id}","qty":${Math.min(o.qty, lacks.find(([i]) => i === o.item)![1])}}`;

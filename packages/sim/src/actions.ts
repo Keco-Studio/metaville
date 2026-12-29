@@ -4,7 +4,7 @@ import { INVITE_TICKS, MARK_TICKS, makingTicks, allowed, isSmall, mayChat, numbe
 import { befriend, helpFactor } from './creatures';
 import { inSickbed, poorly, sickbedFor } from './sickbed';
 import { answer, oneRoof, shelterOf, spokenLately, stillSo } from './shelter';
-import { PIECES, forPiece, lacking, materials, nextPiece, plainHome, setPiece, sleepShare, usefulIn } from './furnish';
+import { PIECES, lacking, namePieces, materials, nextPiece, plainHome, setPiece, sleepShare, usefulIn } from './furnish';
 import { CURES, HANDIER, HANDY, teach, learnFarm, trained, UNTRAINED, learn, mendsWith } from './trades';
 import { clampNeed, emit, limitNote, note, onlyTaught, relate, runEffects } from './effects';
 import { RULE_WORK, WorkLimit, num, type RuleContext } from './expr';
@@ -141,7 +141,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         const b = plainHome(s, ch); if (!b) return 'invalid';
         // They come in order. If something broke since this one was chosen, it is no longer its turn, and nothing is spent.
         if (a.piece !== undefined && a.piece !== nextPiece(b)) return 'bad_target';
-        return lacking(b, i => countItem(s, holderOf(ch), i)).length === 0 ? null : 'no_item';
+        return lacking(s, b, i => countItem(s, holderOf(ch), i)).length === 0 ? null : 'no_item';
       }
       if ('roadTo' in a) return roadRefusal(s, ch, a.roadTo);
       if ('pave' in a) return paveRefusal(s, ch);
@@ -184,7 +184,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         return 'reported';
       }
       if ('furnishId' in a) {
-        const b = s.buildings[a.furnishId]!, had = nextPiece(b); for (const [item, n] of materials(had)) destroyItem(s, holderOf(ch), item, n);
+        const b = s.buildings[a.furnishId]!, had = nextPiece(b); for (const [item, n] of materials(s, had)) destroyItem(s, holderOf(ch), item, n);
         // Where nothing wears out they come in order, and nobody asks how old they are.
         if (isNewLand(s)) setPiece(b, had, s.tick); else b.comfort = had + 1;
         note(c, 'furnished', { comfort: b.comfort!, thing: PIECES[had]! });
@@ -430,7 +430,7 @@ export function advance(s: WorldState, events: WorldEvent[], ch: Character, peop
     if (!action) return;
     const error = refusal(context(s, events, ch, action), ch, action);
     if (error) return fail(s, events, ch, error, action);
-    ch.current = { action: forPiece(s, action), path: [], phase: 'walking', ticksLeft: 0, repaths: 0 };
+    ch.current = { action: namePieces(s, [action])[0]!, path: [], phase: 'walking', ticksLeft: 0, repaths: 0 };
     return approach(s, events, ch);
   }
   const cur = ch.current;

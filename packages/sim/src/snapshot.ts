@@ -1,6 +1,5 @@
 import type { Character, WorldState } from '@metaville/shared';
 import type { Talk } from './costs';
-import { namePieces } from './furnish';
 import { writeDownJobs } from './market';
 import { RESERVE } from './principles';
 import { RESIDENTS } from './residents';
@@ -26,7 +25,7 @@ export function deserialize(text: string): WorldState {
   // For one version it was written down what the town had left for the day, not what it had spent: so much that no more is left now than then.
   const old = s.shopping as { left?: number; spent?: number } | undefined, share = Number(s.rules.values['town.spend_percent']) / 100;
   if (old && old.spent === undefined) { old.spent = share < 1 ? Math.max(0, Math.ceil((Math.floor(Math.max(0, s.treasury - RESERVE) * share) - (old.left ?? 0)) / (1 - share) - 1e-9)) : 0; delete old.left; }
-  writeDownJobs(s); namePieces(s); return s;
+  writeDownJobs(s); return s;
 }
 
 /** cyrb53 over the saved form. For spotting differences, not for security. */

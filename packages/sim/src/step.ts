@@ -10,6 +10,7 @@ import { applyNature, runNature } from './nature';
 import { arrive, edit, leave, lodge } from './newcomers';
 import { isWalkable } from './path';
 import { routinePlan } from './routine';
+import { namePieces } from './furnish';
 import { travel, visitPlan } from './travel';
 import { townShops } from './town';
 import { ageABit, collapse, onTheHour, runUpkeep } from './upkeep';
@@ -26,7 +27,7 @@ export function applyTick(s: WorldState, inputs: Input[]): WorldEvent[] {
   let people = Object.values(s.characters);
   for (const ch of people) {
     if (goesOn(s, ch)) continue;
-    if (ch.driver === 'routine' && isTurn(s, ch)) ch.plan = ch.visit ? visitPlan(s, ch, events) : routinePlan(s, ch.id);
+    if (ch.driver === 'routine' && isTurn(s, ch)) ch.plan = ch.visit ? visitPlan(s, ch, events) : namePieces(s, routinePlan(s, ch.id));
     if (ch.visit && !s.characters[ch.id]) { people = Object.values(s.characters); continue; }
     fall(s, events, ch); advance(s, events, ch, people); fall(s, events, ch);
   }
@@ -97,7 +98,7 @@ function applyToCharacter(s: WorldState, events: WorldEvent[], input: Exclude<Ex
     if (!ch.current) fail(s, events, ch, 'invalid');
     return;
   }
-  ch.plan = actions.data;
+  ch.plan = namePieces(s, actions.data, ch.current?.action);
   if (input.face && ch.plan.length === 0 && !ch.current) ch.facing = input.face;
   if (input.thought) {
     ch.thought = input.thought;

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { TICKS_PER_DAY, own, type Id, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
-import { applyTick, audit, deserialize, hush, serialize } from '@metaville/sim';
+import { applyTick, audit, deserialize, hush, serialize, useOwnParts } from '@metaville/sim';
 import Database from 'better-sqlite3';
 
 const KEEP_SNAPSHOTS = 144;
@@ -213,6 +213,8 @@ export class Store {
     this.transaction(() => {
       this.forgetAfter(tick);
       s = this.restore()!;
+      // Its past is as it was. From here on it lives by the prices of now, like any old town that is opened.
+      useOwnParts(s);
       this.hideAgain(s);
       this.saveSnapshot(s);
     });

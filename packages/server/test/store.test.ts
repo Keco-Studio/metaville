@@ -1,9 +1,10 @@
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { applyTick, audit, createWorld, hashState } from '@metaville/sim';
+import { applyTick, audit, countItem, createItem, createWorld, hashState, optionsFor, useOwnParts } from '@metaville/sim';
 import { expect, test } from 'vitest';
 import { MemoryBook, Store, WorldLoop } from '../src/index';
+import { startServer } from '../src/main';
 
 const file = (): string => join(mkdtempSync(join(tmpdir(), 'metaville-')), 'world.db');
 
@@ -157,4 +158,22 @@ test('a copy of the world holds nothing about accounts, not even in its empty sp
   const put = store.db.prepare('INSERT INTO requests VALUES (?, ?, 1)'); for (let i = 0; i < 2000; i++) put.run(`r${i}`, `someone-private-${i}`);
   store.copyTo(`${path}.copy`);
   expect(readFileSync(`${path}.copy`).includes('someone-private')).toBe(false); expect(new Store(`${path}.copy`).restore()!.tick).toBe(18_000);
+});
+
+test('what was made for planks before the prices changed stays made for planks, and work still under way takes nothing new', async () => {
+  for (const [ticks, planks, pieces] of [[900, 0, 4], [300, 8, 3]] as const) {
+    const path = file(), s = createWorld(7, 11, 'wild'), c = Object.values(s.characters)[0]!, b = Object.values(s.buildings)[0]!, bag = { kind: 'character' as const, id: c.id }; delete s.ownParts; s.creatures = {};
+    s.buildings.b900 = { ...b, id: 'b900', kind: 'house', ownerId: c.id, pos: { x: 60, y: 60 }, condition: 100, comfort: 3 }; delete s.buildings.b900.site; c.homeId = 'b900'; c.pos = { x: 60, y: 63 }; c.driver = 'human'; createItem(s, bag, 'plank', 8 - countItem(s, bag, 'plank')); createItem(s, bag, 'berries', 9);
+    const berries = countItem(s, bag, 'berries'), store = new Store(path), loop = new WorldLoop(s, store); loop.submit({ kind: 'plan', characterId: c.id, actions: [{ type: 'build', furnishId: 'b900' }] }); for (let i = 0; i < ticks; i++) loop.step(); expect(hashState(store.restore()!)).toBe(hashState(s)); store.close();
+    const again = await startServer({ port: 0, dbPath: path, residents: 11, seed: 7, land: 'wild' });
+    try { again.inside.loop.pause(); const w = again.inside.loop.state; expect(w.ownParts).toBe(true); for (let i = 0; i < 700; i++) applyTick(w, []); expect([countItem(w, bag, 'plank'), countItem(w, bag, 'berries'), w.buildings.b900!.comfort]).toEqual([planks, berries, pieces]); } finally { await again.close(); }
+  }
+});
+
+test('a world taken back to before the prices changed goes on with those of now, and no price is agreed to that later changes', () => {
+  const path = file(), s = createWorld(7, 11, 'wild'), c = Object.values(s.characters)[0]!, b = Object.values(s.buildings)[0]!; delete s.ownParts;
+  s.buildings.b900 = { ...b, id: 'b900', kind: 'house', ownerId: c.id, pos: { x: 60, y: 60 }, condition: 100, comfort: 4 }; delete s.buildings.b900.site; c.homeId = 'b900'; c.pos = { x: 60, y: 63 };
+  const offer = (w: typeof s) => optionsFor(w, c.id).find(o => o.label.startsWith('Furnish'))!; expect(offer(s).label).toContain('8 planks'); expect(offer(s).action).toEqual({ type: 'build', furnishId: 'b900' });
+  const store = new Store(path), start = s.tick, loop = new WorldLoop(s, store); for (let i = 0; i < 50; i++) loop.step(); useOwnParts(s); store.saveSnapshot(s);
+  const back = store.rewind(start, `${path}.copy`); expect(back.tick).toBe(start); expect(offer(back)).toMatchObject({ label: 'Furnish your home with a tall clock · 4 planks and 3 ore', action: { piece: 4 } }); expect(hashState(store.restore()!)).toBe(hashState(back)); store.close();
 });

@@ -133,6 +133,8 @@ export type WorldState = {
   terrain: Terrain[];
   /** Absent when replaying old saves from before travellers. */
   travel?: true;
+  /** Fine furniture is made of its own things. Absent in settled towns, and when replaying saves from when every piece cost the same planks. */
+  ownParts?: true;
   characters: Record<Id, Character>;
   buildings: Record<Id, Building>;
   nodes: Record<Id, ResourceNode>;
