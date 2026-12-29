@@ -1,5 +1,5 @@
 import { MAX_PLAN, hourOf, isNight, own, type Action, type Building, type Character, type Id, type Offer, type Pos, type Proposal, type ResourceNode, type WorldState } from '@metaville/shared';
-import { WALKING, actionError, beyond, earns, feeFor, mostLeaving, mostOf, purseAfter, paidFor, pursesThere } from './actions';
+import { VEIN, WALKING, actionError, beyond, earns, feeFor, mostLeaving, mostOf, purseAfter, paidFor, pursesThere } from './actions';
 import { beastBy, fierceness, nearHouses } from './beasts';
 import { mayUse, num } from './expr';
 import { countItem } from './inventory';
@@ -453,6 +453,11 @@ const spokenFor = (s: WorldState, ch: Character, n: ResourceNode): boolean => {
   for (const id in s.characters) { const c = s.characters[id]!; if (c !== ch) { takes(c.current?.action); c.plan.forEach(takes); } }
   return left <= 0;
 };
+/** Where no rock has any stone to spare, it is broken out of a vein of ore. */
+function quarry(s: WorldState, ch: Character, item: string, times: number, where: (n: ResourceNode) => boolean = () => true): Action[] | null {
+  if (!s.quarries || item !== STONE) return null;
+  const n = open(s, ch, x => x.kind === VEIN && x.amount >= SPARED && where(x) && !spokenFor(s, ch, x)); return n ? gatherAt(n, times).map(a => ({ ...a, stone: true }) as Action) : null;
+}
 /** One step towards having these: a tool first, then the wood or stone, then planks. */
 function fetch(s: WorldState, ch: Character, lacks: [string, number][], where: (n: ResourceNode) => boolean = () => true): Action[] | null {
   /** Made if they have what it takes by the laws in force, or else the first thing it lacks is fetched. */
@@ -461,7 +466,7 @@ function fetch(s: WorldState, ch: Character, lacks: [string, number][], where: (
     const short = Object.entries(r.in).find(([i, n]) => toUse(s, ch, i) < n);
     return short ? seek(short[0], times === 1 ? short[1] - toUse(s, ch, short[0]) : times) : [{ type: 'craft', recipe, targetId }];
   };
-  const seek = (item: string, times: number): Action[] | null => { const n = open(s, ch, x => own(s.rules.nodes, x.kind)?.item === item && where(x) && !spokenFor(s, ch, x)); return n ? gatherAt(n, times) : null; };
+  const seek = (item: string, times: number): Action[] | null => { const n = open(s, ch, x => own(s.rules.nodes, x.kind)?.item === item && where(x) && !spokenFor(s, ch, x)); return n ? gatherAt(n, times) : quarry(s, ch, item, times, where); };
   // First a tool: one piece of wood, one stone, and patience.
   if (holds(s, ch, HANDY) === 0) {
     const o = holds(s, ch, STONE) === 0 && ch.coins >= BROKE ? cheapest(s, ch, STONE) : undefined, tool = (o && o.unitPrice <= fairPrice(STONE) ? spend(s, ch, o, 1) : null) ?? make('tool_by_hand', null, 1);
@@ -564,6 +569,7 @@ function work(s: WorldState, ch: Character): Action[] | null {
     if (!item || holds(s, ch, item) + listed(s, ch, item) >= Math.max(ENOUGH_STOCK, aim(s, ch, item))) continue;
     const n = open(s, ch, kind);
     if (n) return gatherAt(n, 4);
+    const dug = quarry(s, ch, item, 4); if (dug) return dug;
   }
   // Whoever was taken on does that now.
   if (isNewLand(s) && helped(s, ch)) return null;
@@ -648,7 +654,7 @@ function sideline(s: WorldState, ch: Character): Action[] | null {
   for (const { item } of dear) {
     let hands = 0; for (const id in s.characters) { const c = s.characters[id]!; if (c !== ch && !products(s, c).includes(item) && [c.current?.action, ...c.plan].some(a => a?.type === 'gather' && own(s.rules.nodes, own(s.nodes, a.targetId)?.kind)?.item === item)) hands++; }
     const n = hands < ENOUGH_HANDS ? open(s, ch, x => own(s.rules.nodes, x.kind)?.item === item && x.amount >= SPARED && !spokenFor(s, ch, x)) : undefined;
-    if (n) return gatherAt(n, 4);
+    const got = n ? gatherAt(n, 4) : hands < ENOUGH_HANDS ? quarry(s, ch, item, 4) : null; if (got) return got;
   }
   return handwork(s, ch) ?? workshop(s, ch);
 }

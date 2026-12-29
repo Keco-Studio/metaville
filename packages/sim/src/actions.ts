@@ -71,8 +71,8 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       return t ? { rect: tile(t.pos), range: 1 } : null;
     },
     check: (s, ch, a) => {
-      if (own(s.piles, a.targetId)) return null;
-      const n = own(s.nodes, a.targetId), rule = n && own(s.rules.nodes, n.kind);
+      if (own(s.piles, a.targetId)) return a.stone ? 'invalid' : null;
+      const n = own(s.nodes, a.targetId), rule = n && own(s.rules.nodes, n.kind); if (a.stone && n && (!s.quarries || n.kind !== VEIN || !own(s.rules.items, 'stone'))) return 'invalid';
       if (!n || !rule) return 'bad_target';
       if (n.tilled) return n.tilled === 'dug' && countItem(s, holderOf(ch), rule.item) === 0 ? 'no_item' : null;
       if (rule.tool && !isNewLand(s) && countItem(s, holderOf(ch), rule.tool) === 0) return 'no_tool';
@@ -91,16 +91,16 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         note(c, 'picked_up');
         return 'reported';
       }
-      const n = s.nodes[a.targetId]!, rule = s.rules.nodes[n.kind]!, practise = (): void => { if (n.kind === 'field' && rule.skill === 'farming') learnFarm(s, ch); else if (!onlyTaught(s, rule.skill)) learn(ch, rule.skill); };
+      const n = s.nodes[a.targetId]!, rule = s.rules.nodes[n.kind]!, item = a.stone ? 'stone' : rule.item, practise = (): void => { if (n.kind === 'field' && rule.skill === 'farming') learnFarm(s, ch); else if (!onlyTaught(s, rule.skill)) learn(ch, rule.skill); };
       if (n.tilled === 'grass') { n.tilled = 'dug'; dig(s, n.pos); practise(); note(c, 'plot_dug'); return 'reported'; }
       if (n.tilled === 'dug') { destroyItem(s, me, rule.item, 1); delete n.tilled; practise(); note(c, 'plot_sown', { item: rule.item }); return 'reported'; }
       const qty = Math.min(n.amount, (own(ch.skills, rule.skill) ?? 0) >= 10 ? 2 : 1);
       n.amount -= qty; leaveBare(s, n);
-      createItem(s, me, rule.item, qty);
+      createItem(s, me, item, qty);
       const tool = rule.tool ?? HANDY;
       if (countItem(s, me, tool) > 0) wearTool(s, me, tool, own(s.rules.items, tool)?.wearLimit ?? null);
       practise();
-      c.args = { item: rule.item, qty };
+      c.args = { item, qty };
     },
   },
   craft: {
@@ -390,13 +390,15 @@ const due = (c: RuleContext, ch: Character, a: Action): number => (a.type === 'm
 const jobOf = (s: WorldState, ch: Character, a: Action): Proposal | undefined =>
   a.type === 'work_for' && a.employerId !== 'treasury' ? agreement(s, ch.id, a.employerId) : undefined;
 
+/** Where stone can be broken out besides the rocks. */
+export const VEIN = 'ore_vein';
 /** How far someone goes for another plant or rock of the same kind when theirs is bare. */
 const NEXT_ONE = 8;
-function nextOne(s: WorldState, ch: Character, targetId: Id): Action | undefined {
+function nextOne(s: WorldState, ch: Character, { targetId, stone }: Extract<Action, { type: 'gather' }>): Action | undefined {
   const bare = own(s.nodes, targetId), near = (n: { pos: Pos }): number => distance(bare!.pos, tile(n.pos));
   if (!bare || ch.driver === 'human') return undefined;
   const others = Object.values(s.nodes).filter(n => n.kind === bare.kind && n.amount > 0 && near(n) <= NEXT_ONE).sort((a, b) => near(a) - near(b));
-  return others.map(n => ({ type: 'gather' as const, targetId: n.id })).find(a => actionError(s, ch.id, a) === null);
+  return others.map(n => ({ type: 'gather' as const, targetId: n.id, ...(stone ? { stone } : {}) })).find(a => actionError(s, ch.id, a) === null);
 }
 
 /** How much more good food does when it is not the same as last time. */
@@ -422,7 +424,7 @@ function caller(s: WorldState, ch: Character, people: Character[]): Character | 
 }
 
 export function fail(s: WorldState, events: WorldEvent[], ch: Character, error: ActionError, a?: Action): void {
-  const other = error === 'empty' && a?.type === 'gather' ? nextOne(s, ch, a.targetId) : undefined;
+  const other = error === 'empty' && a?.type === 'gather' ? nextOne(s, ch, a) : undefined;
   if (other) { ch.current = null; ch.plan.unshift(other); return; }
   // A job that cannot be done is called off, and the wage goes back at once.
   const job = a && jobOf(s, ch, a);

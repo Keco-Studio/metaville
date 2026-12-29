@@ -12,6 +12,7 @@ import { isWalkable } from './path';
 import { comeIn, leaveShop, routinePlan, stopForTonight } from './routine';
 import { namePieces } from './furnish';
 import { byHand } from './hearth';
+import { keepLanes } from './skittles';
 import { travel, visitPlan } from './travel';
 import { townShops } from './town';
 import { ageABit, collapse, onTheHour, runUpkeep } from './upkeep';
@@ -24,6 +25,7 @@ export function applyTick(s: WorldState, inputs: Input[]): WorldEvent[] {
   s.tick++;
   for (const input of inputs) applyInput(s, events, input);
   if (s.travel) travel(s, events);
+  for (const ch of keepLanes(s)) fail(s, events, ch, 'bad_target', ch.current!.action);
   // Arrivals have already joined. Only a visitor walking out can change the roster during this tick.
   let people = Object.values(s.characters);
   for (const ch of people) {

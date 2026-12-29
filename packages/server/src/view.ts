@@ -12,8 +12,8 @@ const talksWith = (s: WorldState, c: Character): Character | undefined => (c.sta
 
 /** Whoever cuts from behind a tree or from its side. On a stump there is nothing to cut. */
 function felling(c: Character, tree: ResourceNode): Pick<CharacterView, 'felling'> {
-  const { x, y } = tree.pos; if (tree.amount < 1 || c.pos.y > y || (c.pos.y === y && c.pos.x === x)) return {};
-  return { felling: { tree: tree.id, ...(c.pos.x === x ? {} : { side: c.pos.x < x ? 'left' as const : 'right' as const }) } };
+  const { x, y } = tree.pos; const rock = tree.kind !== 'tree'; if (tree.amount < 1 || (c.pos.y > y && !rock) || (c.pos.y === y && c.pos.x === x)) return {};
+  return { felling: { tree: tree.id, ...(rock ? { rock: true as const } : {}), ...(c.pos.x === x ? {} : { side: c.pos.x < x ? 'left' as const : 'right' as const }) } };
 }
 export function characterView(s: WorldState, c: Character): CharacterView {
   const home = inSickbed(s, c) ? sickbed(s) : c.status === 'asleep' && !c.lodged ? own(s.buildings, c.homeId) : undefined, a = c.status === 'awake' && c.current?.phase === 'doing' ? c.current.action : undefined;
@@ -23,10 +23,10 @@ export function characterView(s: WorldState, c: Character): CharacterView {
     // A house has its hearth inside, a hut its fire in front.
     hearth = a?.type === 'craft' ? atHearth(s, c, a) : undefined, place = home ?? shelterOf(s, c) ?? (hearth?.kind === 'house' && hearth.condition > 0 ? hearth : undefined) ?? shop?.building ?? (recipe?.building && a?.type === 'craft' ? own(s.buildings, a.targetId) : a?.type === 'eat' ? Object.values(s.buildings).find(b => b.kind === 'inn' && distance(c.pos, footprint(s.rules, b)) <= 1) : undefined);
   const idle = pastime(s, c);
-  return { id: c.id, name: c.name, look: c.look, pos: c.pos, ...(c.visit ? { visiting: true as const } : {}), ...(isTune(a) && c.flute ? { plays: true as const } : {}), ...(isGame(a) && c.skittles && c.current?.phase === 'doing' ? { bowls: true as const } : {}), ...(talksWith(s, c) ? { talks: talksWith(s, c)!.id } : {}),
+  return { id: c.id, name: c.name, look: c.look, pos: c.pos, ...(c.visit ? { visiting: true as const } : {}), ...(isTune(a) && c.flute ? { plays: true as const } : {}), ...(isGame(a) && c.skittles && c.current?.phase === 'doing' ? { bowls: true as const, ...(c.current.held ? { laneHeld: true as const } : {}) } : {}), ...(talksWith(s, c) ? { talks: talksWith(s, c)!.id } : {}),
     // Right on top of it they turn to whoever is watching, or their back would hide the work.
     facing: (spot && distance(c.pos, tile(spot.pos)) === 0) || (a?.type === 'build' && 'gardenId' in a) || isTune(a) ? 'down' : isGame(a) ? 'right' : idle?.facing ?? c.facing, status: c.status, driver: c.driver, job: c.job, thought: c.thought, doing: seen(s, c, idle),
-    ...(place && distance(c.pos, footprint(s.rules, place)) <= 1 ? { indoors: place.id } : {}), ...(hearth?.kind === 'hut' ? { atFire: hearth.id } : {}), ...(spot?.kind === 'tree' ? felling(c, spot) : {}),
+    ...(place && distance(c.pos, footprint(s.rules, place)) <= 1 ? { indoors: place.id } : {}), ...(hearth?.kind === 'hut' ? { atFire: hearth.id } : {}), ...(spot && ['tree', 'rock', 'ore_vein'].includes(spot.kind) ? felling(c, spot) : {}),
     ...(recipe ? { making: { item: recipe.out, part: Math.max(0, Math.min(2, Math.floor((1 - c.current!.ticksLeft / (shop ? WORK_TICKS : recipe.ticks)) * 3))) as 0 | 1 | 2, stock: Math.min(20, countItem(s, holderOf(maker), recipe.out) + Object.values(s.offers).reduce((n, o) => n + (o.by === maker.id && o.side === 'sell' && o.item === recipe.out ? o.qty : 0), 0)) } } : {}), ...(c.illUntil !== undefined ? { ill: true as const } : {}), ...(c.hurtUntil !== undefined ? { hurt: true as const } : {}) };
 }
 
@@ -108,7 +108,7 @@ function describe(s: WorldState, a: Action, by?: string, /** How often they go t
   switch (a.type) {
     case 'move': { const c = own(s.characters, by), to = c ? whereto(s, c, a.to) : ''; return [to ? `walk${to}` : 'go somewhere', `walking${to}`]; }
     case 'gather': {
-      const n = own(s.nodes, a.targetId), x = n ? item(own(s.rules.nodes, n.kind)?.item) : 'things left on the ground';
+      const n = own(s.nodes, a.targetId), x = n ? item(a.stone ? 'stone' : own(s.rules.nodes, n.kind)?.item) : 'things left on the ground';
       const stage = n?.tilled ? (n.tilled === 'grass' ? 0 : 1) + before : 2;
       return stage === 0 ? ['dig over their plot', 'digging over their plot'] : stage === 1 ? [`sow ${x}`, `sowing ${x}`] : [`gather ${x}`, n && !n.tilled && n.amount < 1 ? `finding no ${x} left` : `gathering ${x}`];
     }
@@ -131,7 +131,7 @@ function describe(s: WorldState, a: Action, by?: string, /** How often they go t
     case 'befriend': return ['befriend a creature', 'befriending a creature'];
     case 'hunt': { const x = `hunt a ${(own(s.rules.species, own(s.creatures, a.targetId)?.species)?.name ?? 'beast').toLowerCase()}`; return [x, x.replace('hunt', 'hunting')]; }
     case 'petition': { const whom = 'choiceId' in a ? `${who(a.choiceId)} as ${own(s.rules.offices, a.officeId)?.name ?? 'leader'}` : ''; return whom ? [`speak for ${whom}`, `speaking for ${whom}`] : 'area' in a ? [`speak ${a.stance} the ground for ${AREA_NAMES[a.area]}`, `speaking ${a.stance} the ground for ${AREA_NAMES[a.area]}`] : 'road' in a ? [`speak ${a.stance} the road`, `speaking ${a.stance} the road`] : ['petition', 'petitioning']; }
-    case 'wait': if (a.flute) return own(s.characters, by)?.flute ? ['play the flute', 'playing the flute'] : ['carve a flute', 'carving a flute']; else if (a.skittles) { const host = own(s.characters, by), mate = host && mates(s, host)[0]; return !host?.skittles ? ['carve skittles', 'carving skittles'] : mate ? [`play skittles with ${mate.name}`, `playing skittles with ${mate.name}`] : ['play skittles', 'setting up skittles']; } else { const b = own(s.buildings, a.shopId ?? null); return !b ? ['rest', 'resting'] : b.kind === 'market' ? ['keep the market stall', 'keeping the market stall'] : ['mind the shop', 'minding the shop']; }
+    case 'wait': if (a.flute) return own(s.characters, by)?.flute ? ['play the flute', 'playing the flute'] : ['carve a flute', 'carving a flute']; else if (a.skittles) { const host = own(s.characters, by), mate = host && mates(s, host)[0]; return !host?.skittles ? ['carve skittles', 'carving skittles'] : host.current?.held ? ['play skittles', 'waiting for a clear lane'] : mate ? [`play skittles with ${mate.name}`, `playing skittles with ${mate.name}`] : ['play skittles', 'playing skittles']; } else { const b = own(s.buildings, a.shopId ?? null); return !b ? ['rest', 'resting'] : b.kind === 'market' ? ['keep the market stall', 'keeping the market stall'] : ['mind the shop', 'minding the shop']; }
   }
 }
 

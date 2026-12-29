@@ -54,6 +54,8 @@ const BY_FIRE = 27;
 
 /** How far before them lies the wood they work. */
 const BY_WOOD = 25;
+/** So much further from the middle of a rock than from a trunk. */
+const BY_ROCK = 18;
 /** As many tiles as the sim keeps clear for it. */
 const LANE = 3;
 const DRAG = 6;
@@ -817,7 +819,7 @@ export class TownScene extends Phaser.Scene {
     const still = k >= 1 && !room, ring = v.atFire && still ? this.things.get(`building-${v.atFire}`)?.ring : undefined, by = v.felling && still ? this.felling.get(v.id) : undefined, trunk = by && this.things.get(`node-${by.tree}`)?.image, left = by?.side === 'left';
     if (ring) m.sprite.setPosition(Math.round(ring.x - BY_FIRE), Math.round(ring.y + 5)).setTexture(this.pics.person(v, 'side', pose)).setFlipX(false);
     // A tree would hide whoever cuts it from behind or from close beside it, so they are drawn next to the trunk.
-    if (trunk && by) { const p = placeByTree(by); m.sprite.setPosition(Math.round(trunk.x + p.x), Math.round(trunk.y + p.y)).setDepth(trunk.depth + 0.01 + (p.y + 20) / 1e4).setTexture(this.pics.person(v, 'side', pose)).setFlipX(!left); }
+    if (trunk && by) { const p = placeByTree(by), wide = v.felling?.rock ? (left ? -BY_ROCK : BY_ROCK) : 0; m.sprite.setPosition(Math.round(trunk.x + p.x + wide), Math.round(trunk.y + p.y)).setDepth(trunk.depth + 0.01 + (p.y + 20) / 1e4).setTexture(this.pics.person(v, 'side', pose)).setFlipX(!left); }
     // Whoever works wood in the open is turned to it.
     const wood = still && !ring && !trunk ? workpiece(v) : null, west = v.facing === 'left';
     if (wood) m.sprite.setTexture(this.pics.person(v, 'side', pose)).setFlipX(west);
@@ -842,7 +844,7 @@ export class TownScene extends Phaser.Scene {
       m.sprite.setTexture(this.pics.person(v, 'down', { kind: 'eat', up: true })).setFlipX(false); m.food.setTexture(this.pics.bite('flute')).setPosition(m.sprite.x + 5, m.sprite.y - 32 + sway).setDepth(m.sprite.depth + (room ? 1e-6 : 0.01)); if (room) m.food.setTint(m.sprite.getData('light') as number); else this.shine(m.food);
     } else if (m.food) { m.food.destroy(); delete m.food; }
     if (v.bowls && k >= 1 && !room) {
-      const t = calm.matches ? { ball: 0, down: 0 } : throwAt(now + m.seed % 6000), end = m.sprite.x + LANE * TW;
+      const t = calm.matches || v.laneHeld ? { ball: 0, down: 0 } : throwAt(now + m.seed % 6000), end = m.sprite.x + LANE * TW;
       m.pins ??= this.add.image(0, 0, this.pics.pins(0)).setOrigin(0.5, 1); m.pins.setTexture(this.pics.pins(t.down)).setPosition(end, m.sprite.y + 4).setDepth(m.sprite.depth - 0.001); this.shine(m.pins);
       m.ball ??= this.add.image(0, 0, this.pics.bowl()).setOrigin(0.5, 1); m.ball.setVisible(t.ball !== null).setPosition(m.sprite.x + 16 + (t.ball ?? 0) * (end - m.sprite.x - 28), m.sprite.y + 2).setAngle(t.ball ? t.ball * 720 : 0).setDepth(m.sprite.depth + 0.001); this.shine(m.ball);
     } else if (m.pins) { m.pins.destroy(); m.ball?.destroy(); delete m.pins; delete m.ball; }

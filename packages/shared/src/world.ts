@@ -68,6 +68,8 @@ export type Character = {
   ate?: string;
 };
 export type ActiveAction = { action: Action; path: Pos[]; phase: 'walking' | 'doing'; ticksLeft: number; repaths: number;
+  /** For so long the game has waited for the lane to be clear. */
+  held?: number;
   /** The agreed job being done, for hired work. Set by the engine when the work begins. */
   agreementId?: Id;
   /** Where they set out from, while the ways people go are counted. */
@@ -172,6 +174,10 @@ export type WorldState = {
   games?: true;
   /** Whoever minds their own shop leaves it once there is no more reason to: they are hurt or ill, all is sold, or it is closing time. */
   attends?: true;
+  /** Stone can be broken out of a vein of ore, and is where no rock has any left. */
+  quarries?: true;
+  /** Nobody comes to rest where the ball rolls, and a game waits while somebody is there. */
+  lanes?: true;
   /** People carve flutes and play them of an evening, and others come to listen. */
   music?: true;
   characters: Record<Id, Character>;

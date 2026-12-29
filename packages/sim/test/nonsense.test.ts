@@ -131,3 +131,6 @@ test('the daily check sees when a sale leaves its owner poorer, however the law 
     // Somebody who looks only at the price they are offered.
     const see = vi.spyOn(foresee, 'gainFrom').mockReturnValue(9); expect(probe(v, only).findings.map(f => f.id), `${coins} and ${amount}`).toEqual(['sale_at_a_loss']); see.mockRestore(); }
 });
+test('a game that is lost because somebody stopped on the lane is found', () => {
+  const s = createWorld(1, 11, 'wild'); run(s, 3000); delete s.lanes; expect(probe(s).findings.map(f => JSON.stringify(f)).join()).toContain('stand_on_the_lane');
+});

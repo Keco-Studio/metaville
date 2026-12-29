@@ -6,7 +6,7 @@ test('whoever cuts a tree from behind is drawn beside it, where they can be seen
   type Message = { characters?: { id: string }[]; nodes?: { id: string; kind: string; amount: number; pos: { x: number; y: number } }[] }; let tree: NonNullable<Message['nodes']>[number] | undefined, who = '';
   const told = (m: string): string => {
     const x = JSON.parse(m) as Message; tree ??= x.nodes?.find(n => n.kind === 'tree' && n.amount > 0);
-    if (tree && x.characters) { who ||= x.characters[0]!.id; for (const c of x.characters) if (c.id === who) Object.assign(c, { pos: { x: tree.pos.x, y: tree.pos.y - 1 }, status: 'awake', indoors: undefined, talks: undefined, making: undefined, doing: 'gathering wood', felling: { tree: tree.id, side: 'right' } }); }
+    if (tree && x.characters) { who ||= x.characters[0]!.id; for (const c of x.characters) if (c.id !== who) Object.assign(c, { felling: undefined }); else Object.assign(c, { pos: { x: tree.pos.x, y: tree.pos.y - 1 }, status: 'awake', indoors: undefined, talks: undefined, making: undefined, doing: 'gathering wood', felling: { tree: tree.id, side: 'right' } }); }
     return JSON.stringify(x);
   };
   await page.routeWebSocket(/\/ws$/, ws => { const up = ws.connectToServer(); up.onMessage(m => ws.send(told(typeof m === 'string' ? m : gunzipSync(m).toString()))); });
@@ -33,7 +33,7 @@ test('two who cut one tree stand on either side of it, and stay there when someb
   const placed = (near: boolean): Who[] => [[0, -1, {}], [-1, 0, { side: 'left' }], [near ? 1 : 5, 0, null]].map(([dx, dy, side], i) => ({ ...all[i]!, pos: { x: tree!.pos.x + (dx as number), y: tree!.pos.y + (dy as number) }, status: 'awake', indoors: undefined, talks: undefined, making: undefined, atFire: undefined, doing: side ? 'gathering wood' : 'resting', felling: side ? { tree: tree!.id, ...(side as object) } : undefined }));
   await page.routeWebSocket(/\/ws$/, ws => { send = m => ws.send(m); const up = ws.connectToServer(); up.onMessage(m => {
     const x = JSON.parse(typeof m === 'string' ? m : gunzipSync(m).toString()) as Message & { t: string; tick?: number }; if (x.nodes) tree ??= x.nodes.find(n => n.kind === 'tree' && n.amount > 0); if (x.tick) tick = x.tick;
-    if (x.characters && !all.length && tree) { all = x.characters.slice(0, 3); x.characters = [...placed(false), ...x.characters.slice(3)]; } else if (x.t === 'frame') return; ws.send(JSON.stringify(x)); }); });
+    if (x.characters && !all.length && tree) { all = x.characters.slice(0, 3); x.characters = [...placed(false), ...x.characters.slice(3).map(c => ({ ...c, felling: undefined }))]; } else if (x.t === 'frame') return; ws.send(JSON.stringify(x)); }); });
   await page.goto('/'); const body = page.locator('body'); await expect.poll(() => all.length).toBe(3); const [a, b] = all.map(c => c.id), want = [`${b}:left:0`, `${a}:right:0`].sort().join(' ');
   await expect(body).toHaveAttribute('data-sides', want); send(JSON.stringify({ t: 'frame', tick: tick + 1, creatures: [], characters: placed(true) })); await page.waitForTimeout(700); await expect(body).toHaveAttribute('data-sides', want); expect(errors).toEqual([]);
 });

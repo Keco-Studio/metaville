@@ -83,7 +83,7 @@ test('what their own building still wants is not sold, and is taken back from th
 });
 // A beast lay by the rocks. For want of one stone for a tool the carpenter walked about for five days beside a half-built workshop, with 236 coins.
 test('without a stone for a tool they buy one, order one, and meanwhile do what can be done by hand', () => {
-  const scene = (offered: boolean, coins = 200) => { const t = board('', 0, 0), k = t.of('carpenter'), b = Object.values(t.s.buildings)[0]!, cost = t.s.rules.buildings.workshop!.cost; for (const id in t.s.nodes) if (t.s.nodes[id]!.ownerId === k.id || t.s.nodes[id]!.kind === 'rock') delete t.s.nodes[id]; t.purse(k, coins); t.give(k, 'wood', 3);
+  const scene = (offered: boolean, coins = 200) => { const t = board('', 0, 0), k = t.of('carpenter'), b = Object.values(t.s.buildings)[0]!, cost = t.s.rules.buildings.workshop!.cost; for (const id in t.s.nodes) if (t.s.nodes[id]!.ownerId === k.id || ['rock', 'ore_vein'].includes(t.s.nodes[id]!.kind)) delete t.s.nodes[id]; t.purse(k, coins); t.give(k, 'wood', 3);
     t.s.buildings.b901 = { ...b, id: 'b901', kind: 'workshop', ownerId: k.id, pos: { x: 60, y: 60 }, site: { step: 4, has: { ...cost, plank: cost.plank! - 7 } } as never };
     if (offered) { t.s.offers.o905 = { id: 'o905', by: t.c.id, side: 'sell', item: 'stone', qty: 4, unitPrice: 3, items: [], coins: 0, postedTick: 0, expiresTick: 9e9 }; createItem(t.s, { kind: 'offer', id: 'o905' }, 'stone', 4); atStall(t.s, t.s.offers.o905!.by); } k.driver = 'routine'; return { ...t, k }; };
   const a = scene(true); expect(a.first(a.k)).toEqual({ type: 'take_offer', offerId: 'o905', qty: 1 });

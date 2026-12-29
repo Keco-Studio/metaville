@@ -38,3 +38,28 @@ test('in a real town games are played, nothing goes missing, and a save goes on 
   const s = createWorld(7, 25, 'wild'); let played = 0; while (s.tick < 72000 * 6) for (const e of applyTick(s, [])) if (e.type === 'skittles' && e.data.what !== 'carved') played++; expect(played).toBeGreaterThan(3); expect(audit(s)).toEqual([]);
   const t = deserialize(serialize(s)); for (let i = 0; i < 3000; i++) { applyTick(s, []); applyTick(t, []); } expect(hashState(t)).toBe(hashState(s));
 }, 60_000);
+/** A game well under way with one who plays along, and a third who can be put on the lane. */
+function lane(): ReturnType<typeof green> & { c: Character; to: (n: number) => void } {
+  const t = green(), c = t.all[2]!; t.a.skittles = 5; begin(t); t.run(5); t.b.pos = { x: 38, y: 40 }; t.b.current = { action: { type: 'wait', ticks: 2000 }, path: [], phase: 'doing', ticksLeft: 2000, repaths: 0 };
+  return { ...t, c, to: n => { for (let i = 0; i < 2000 && (t.a.current?.ticksLeft ?? 0) > n; i++) t.run(1); } };
+}
+const rest = (ticks: number) => ({ action: { type: 'wait' as const, ticks }, path: [], phase: 'doing' as const, ticksLeft: ticks, repaths: 0 });
+test('whoever stops on the lane by habit steps aside, whether they came to rest there or were there last, and the game counts', () => {
+  for (const at of [500, 3]) { const t = lane(); t.to(at); t.c.driver = 'routine'; t.c.pos = { x: 42, y: 40 }; t.c.current = rest(900); t.run(40); expect(t.c.pos.y !== 40 || t.c.pos.x <= 40 || t.c.pos.x > 43, `at ${at}`).toBe(true); t.run(at + 60); expect(t.a.skittles).toBe(4); expect(t.a.relationships[t.b.id]).toBe(1); }
+  const t = lane(); t.to(400); t.c.driver = 'routine'; t.c.pos = { x: 42, y: 37 }; applyTick(t.s, [{ kind: 'plan', characterId: t.c.id, actions: [{ type: 'move', to: { x: 42, y: 40 } }, { type: 'wait', ticks: 900 }] }]); t.run(200); expect(t.c.pos).not.toEqual({ x: 42, y: 40 }); t.run(300); expect(t.a.skittles).toBe(4);
+});
+test('with somebody on it who will not move the game stands still, goes on where it was, and is given up after a while', () => {
+  const t = lane(); t.to(300); t.c.pos = { x: 42, y: 40 }; const left = t.a.current!.ticksLeft; t.run(100); expect(t.a.current!.ticksLeft).toBe(left); expect(t.a.current!.held).toBe(100); t.c.pos = { x: 42, y: 44 }; t.run(1); expect(t.a.current!.held).toBeUndefined(); t.run(left + 5); expect(t.a.skittles).toBe(4);
+  const u = lane(); u.to(300); u.c.pos = { x: 42, y: 40 }; u.run(320); expect(u.a.current).toBeNull(); expect(u.a.skittles).toBe(5); expect(u.a.lastError).toBe('bad_target');
+});
+test('whoever only crosses the lane holds nothing up', () => {
+  const t = lane(); t.to(400); t.c.pos = { x: 42, y: 37 }; applyTick(t.s, [{ kind: 'plan', characterId: t.c.id, actions: [{ type: 'move', to: { x: 42, y: 43 } }] }]); t.run(405); expect(t.c.pos).toEqual({ x: 42, y: 43 }); expect(t.a.skittles).toBe(4);
+});
+test('nobody bowls over a bed that was dug, sown or is in growth, but beside one they may', () => {
+  const at = (dy: number, step = 4, x = 41): string | null => { const t = green(); t.a.skittles = 5; t.s.buildings = { h1: { id: 'h1', kind: 'house', pos: { x: 41, y: 43 + dy }, ownerId: t.b.id, condition: 100, garden: { step, at: { x, y: 40 + dy }, tick: 0 } } as never }; return actionError(t.s, t.a.id, game); };
+  expect(at(0)).toBe('bad_target'); expect(at(0, 1)).toBe('bad_target'); expect(at(0, 4, 38)).toBe('bad_target'); expect(at(1)).toBeNull(); expect(at(-2)).toBeNull();
+});
+test('whoever ends their rest in the same moment as the game played along, whichever of them comes first', () => {
+  for (const turned of [false, true]) { const t = lane(); t.to(1); t.b.current = rest(1); if (turned) t.s.characters = Object.fromEntries(Object.entries(t.s.characters).reverse()); expect(t.a.current!.ticksLeft).toBe(1); t.run(1); expect(t.a.skittles).toBe(4); expect([t.a.relationships[t.b.id], t.b.relationships[t.a.id]], String(turned)).toEqual([1, 1]); }
+});
+test('a town from before goes on as it was until it is brought up to date', () => { const t = lane(); delete t.s.lanes; t.to(300); t.c.pos = { x: 42, y: 40 }; t.run(301); expect(t.a.skittles).toBe(5); bringUpToDate(t.s); expect(t.s.lanes).toBe(true); });

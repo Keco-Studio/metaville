@@ -59,7 +59,7 @@ test('it is said what is marked out and what is repaired', () => {
 test('whoever cuts a tree from behind it or from its side is told apart, since the tree may hide them', () => {
   const s = createWorld(7, 11, 'wild'), c = Object.values(s.characters)[0]!, tree = Object.values(s.nodes).find(n => n.kind === 'tree')!, rock = Object.values(s.nodes).find(n => n.kind === 'rock')!;
   const seen = (n: typeof tree, dx: number, dy: number, phase: 'doing' | 'walking' = 'doing') => { c.pos = { x: n.pos.x + dx, y: n.pos.y + dy }; c.current = { action: { type: 'gather', targetId: n.id }, path: [], phase, ticksLeft: 9, repaths: 0 }; return characterView(s, c).felling; };
-  expect(seen(tree, 0, -1)).toEqual({ tree: tree.id }); expect(seen(tree, 1, 0)).toEqual({ tree: tree.id, side: 'right' }); expect(seen(tree, -1, 0)).toEqual({ tree: tree.id, side: 'left' }); expect(seen(tree, 0, 1)).toBeUndefined(); const o = Object.values(s.characters)[1]!; o.pos = { x: tree.pos.x + 1, y: tree.pos.y }; expect(seen(tree, 0, -1)).toEqual({ tree: tree.id }); expect(seen(rock, 0, -1)).toBeUndefined(); expect(seen(tree, 0, -1, 'walking')).toBeUndefined();
+  expect(seen(tree, 0, -1)).toEqual({ tree: tree.id }); expect(seen(tree, 1, 0)).toEqual({ tree: tree.id, side: 'right' }); expect(seen(tree, -1, 0)).toEqual({ tree: tree.id, side: 'left' }); expect(seen(tree, 0, 1)).toBeUndefined(); const o = Object.values(s.characters)[1]!; o.pos = { x: tree.pos.x + 1, y: tree.pos.y }; expect(seen(tree, 0, -1)).toEqual({ tree: tree.id }); expect(seen(rock, 0, -1)).toEqual({ tree: rock.id, rock: true });expect(seen(tree, 0, -1, 'walking')).toBeUndefined();
   // Somebody else has taken the last of it.
   expect(seen(tree, 0, -1)).toBeDefined(); expect(doing(s, c)).toBe('gathering wood'); tree.amount = 0; expect(seen(tree, 0, -1)).toBeUndefined(); expect(doing(s, c)).toBe('finding no wood left');
 });
@@ -70,4 +70,15 @@ test('whoever makes a loaf elsewhere when a hut becomes theirs is not shown at i
   for (let t = 0; t < 4000 && !characterView(s, c).atFire; t++) { applyTick(s, []); if (c.current?.phase === 'walking') { expect(doing(s, c)).toContain('at home'); expect(lit()).toBe(false); } }
   expect(characterView(s, c)).toMatchObject({ atFire: home, doing: 'baking bread over a fire of twigs at home' }); expect(lit()).toBe(true); expect(distance(c.pos, footprint(s.rules, b))).toBeLessThanOrEqual(1);
   for (let t = 0; t < 4000 && c.current; t++) applyTick(s, []); expect(characterView(s, c).atFire).toBeUndefined(); expect(lit()).toBe(false);
+});
+test('whoever works at a rock or a vein stands beside it, from wherever they came, so that the rock is seen', () => {
+  const s = createWorld(1, 11), c = Object.values(s.characters)[0]!; s.nodes.v1 = { id: 'v1', kind: 'ore_vein', pos: { x: 20, y: 20 }, amount: 5, ownerId: null }; const from = (dx: number, dy: number) => { c.pos = { x: 20 + dx, y: 20 + dy }; c.current = { action: { type: 'gather', targetId: 'v1', stone: true }, path: [], phase: 'doing', ticksLeft: 9, repaths: 0 }; return characterView(s, c); };
+  expect(from(0, 1).felling).toEqual({ tree: 'v1', rock: true }); expect(from(-1, 0).felling).toEqual({ tree: 'v1', rock: true, side: 'left' }); expect(from(1, 0).felling).toEqual({ tree: 'v1', rock: true, side: 'right' }); expect(from(0, 1).doing).toBe('gathering stone');
+  s.nodes.v1!.amount = 0; expect(from(0, 1).felling).toBeUndefined();
+});
+test('only those who really play along are said to, a game alone is a game too, and one that waits for the lane says so and throws nothing', () => {
+  const s = createWorld(7, 11, 'wild'), [a, b] = Object.values(s.characters) as [Character, Character]; for (const c of Object.values(s.characters)) { c.driver = 'routine'; c.plan = []; c.current = null; c.pos = { x: 5, y: 5 }; } s.creatures = {}; s.nodes = {}; s.buildings = {}; s.weather = { kind: 'clear', untilTick: 9e6 };
+  const rest = (skittles?: true) => ({ action: { type: 'wait' as const, ticks: 900, ...(skittles ? { skittles } : {}) }, path: [], phase: 'doing' as const, ticksLeft: 500, repaths: 0 }); a.skittles = 5; a.pos = { x: 40, y: 40 }; a.current = rest(true); b.pos = { x: 60, y: 60 }; b.current = rest();
+  expect(characterView(s, a)).toMatchObject({ doing: 'playing skittles', bowls: true }); b.pos = { x: 38, y: 40 }; expect(characterView(s, a).doing).toBe(`playing skittles with ${b.name}`); expect(characterView(s, b).doing).toBe(`playing skittles with ${a.name}`);
+  b.pos = { x: 42, y: 40 }; a.current.held = 5; expect(characterView(s, b).doing).not.toContain('playing skittles'); expect(characterView(s, a).doing).toBe('waiting for a clear lane'); expect(characterView(s, a)).toMatchObject({ bowls: true, laneHeld: true });
 });

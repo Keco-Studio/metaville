@@ -4,7 +4,7 @@ import { gardenRefusal, gardenWork } from './garden';
 import { usable } from './kinds';
 import { AREA_NAMES, own, type Action, type ActionError, type Building, type Bundle, type Character, type Id, type Offer, type Option, type Pos, type WorldState } from '@metaville/shared';
 import { PIECES, madeOf, nextPiece, plainHome } from './furnish';
-import { actionError, feeFor, feeThere, purseThere } from './actions';
+import { VEIN, actionError, feeFor, feeThere, purseThere } from './actions';
 import { cooksAt, isLit } from './hearth';
 import { gainFrom } from './foresee';
 import { distance, footprint, isWalkable, tile } from './path';
@@ -93,6 +93,7 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
     const i = s.rules.nodes[n.kind]!.item;
     if (n.tilled) add('here', n.tilled === 'grass' ? `Dig over the ground for a field · ${far(n.pos)} tiles` : `Sow ${itemName(i)} · uses 1 · ${far(n.pos)} tiles`, { type: 'gather', targetId: n.id });
     else add('here', 'Gather ' + itemName(i) + ' · ' + n.amount + ' left · ' + far(n.pos) + ' tiles', { type: 'gather', targetId: n.id });
+    if (s.quarries && n.kind === VEIN && n.amount > 0) add('here', 'Break stone out of the vein · ' + far(n.pos) + ' tiles', { type: 'gather', targetId: n.id, stone: true });
   }
   for (const p of nearby(s.piles)) add('here', 'Pick up ' + p.items.map(k => k.qty + ' ' + itemName(k.item)).join(', '), { type: 'gather', targetId: p.id });
   for (const a of nearby(s.creatures)) if (!a.ownerId) { const k = s.rules.species[a.species]!; add('here', (k.fierce ? 'Hunt the ' : 'Befriend ') + k.name, { type: k.fierce ? 'hunt' : 'befriend', targetId: a.id }); }

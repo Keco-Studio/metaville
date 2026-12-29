@@ -89,6 +89,7 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
       ...Object.keys(s.rules.nodes).flatMap(kind => safeFirst(s, near(s.nodes).filter(n => n.kind === kind && n.amount > 0 && !actionError(s, id, { type: 'gather', targetId: n.id }))).slice(0, EACH)
         .map(n => ({ n, need: s.rules.nodes[kind]!.tool })).filter(x => !x.need || have(x.need) > 0)
         .map(({ n }) => `${n.kind} ${n.id}: ${n.amount} ${s.rules.nodes[kind]!.item}, ${far(n.pos)} tiles${beside(s, n.pos)}`)),
+      ...near(s.nodes).filter(n => !near(s.nodes).some(x => x.kind === 'rock' && x.amount > 0) && have('tool') > 0 && !actionError(s, id, { type: 'gather', targetId: n.id, stone: true })).slice(0, 1).map(n => `No rock near you has stone left. It can be broken out of the vein: {"type":"gather","targetId":"${n.id}","stone":true}`),
       ...near(s.piles).slice(0, PILES).map(p => `Left on the ground, ${p.id}: ${p.items.map(k => `${k.qty} ${k.item}`).slice(0, 5).join(', ')}, ${far(p.pos)} tiles`),
       ...near(s.creatures).filter(a => a.ownerId === null && !fierceness(s, a) && !Object.values(s.creatures).some(x => x.ownerId === id) && have(own(s.rules.species, a.species)?.eats ?? '') > 0).slice(0, CREATURES).map(a => `Wild ${a.species} ${a.id}, ${far(a.pos)} tiles`),
       ...near(s.creatures).filter(a => a.ownerId === null && fierceness(s, a) > 0 && (me.job === 'hunter' || far(a.pos) <= CLOSE)).slice(0, EACH).map(a => `Beast: ${a.species} ${a.id}, ${far(a.pos)} tiles${far(a.pos) <= CLOSE ? ', dangerously close' : ''}`),

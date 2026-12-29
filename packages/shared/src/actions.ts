@@ -13,7 +13,7 @@ const text = z.string().min(1).max(200), use = z.enum(AREA_USES), side = z.numbe
 
 export const ActionSchema = z.union([
   z.strictObject({ type: z.literal('move'), to: pos }),
-  z.strictObject({ type: z.literal('gather'), targetId: id }),
+  z.strictObject({ type: z.literal('gather'), targetId: id, /** Out of a vein of ore, the stone it lies in. */ stone: z.literal(true).optional() }),
   z.strictObject({ type: z.literal('craft'), recipe: z.string().max(40), targetId: id.nullable() }),
   z.strictObject({ type: z.literal('build'), kind: z.string().max(40), at: pos, why: z.string().min(1).max(120).optional(), town: z.literal(true).optional() }),
   /** Ground set aside for one use, by whoever may plan the town. */

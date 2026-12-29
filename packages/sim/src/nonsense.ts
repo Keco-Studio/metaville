@@ -219,6 +219,15 @@ export const EXPERIMENTS: Experiment[] = [
   { id: 'stale_errand_crossed', principle: 'causality', question: 'Does somebody crossing a useless plot hide that it is useless?', attempt: t => staleErrand(t, (s, x, y, h) => { s.plan = { areas: { farms: { x, y, w: 1, h, by: t.b.id, why: 'x', against: [] } } }; t.b.pos = { x, y }; return () => s.plan?.areas.farms !== undefined; }) },
   { id: 'stale_errand_dear', principle: 'causality', question: 'Does anybody go on walking to a plot that has become too dear for them?', attempt: t => staleErrand(t, null) },
   { id: 'walk_into_water', principle: 'geography', question: 'Can people walk on water or through walls?', attempt: t => { const i = t.s.terrain.findIndex(x => x === 'water' || x === 'wall'); if (i < 0) throw new Skip('there is no water or wall'); const to = { x: i % t.s.width, y: Math.floor(i / t.s.width) }; t.act(t.a, { type: 'move', to }, 3000); return distance(t.a.pos, tile(to)) === 0 ? 'somebody stands in the water' : null; } },
+  { id: 'stand_on_the_lane', principle: 'causality', question: 'Does a game of skittles come to nothing because somebody stops where the ball rolls?', attempt: t => {
+    const { s, a, b } = t; if (!s.games) return null; const at = t.ground({ w: 4, h: 5 }), from = { x: at.x, y: at.y + 2 };
+    for (const c of Object.values(s.characters)) if (c !== a && Math.abs(c.pos.x - from.x) < 5 && Math.abs(c.pos.y - from.y) < 4) c.pos = { ...b.pos };
+    for (const n of Object.values(s.nodes)) if (Math.abs(n.pos.x - from.x) < 8 && Math.abs(n.pos.y - from.y) < 5) delete s.nodes[n.id]; for (const o of Object.values(s.buildings)) delete o.garden; for (let i = 0; i < 4; i++) s.terrain[from.y * s.width + from.x + i] = 'grass';
+    a.pos = { ...from }; b.pos = { x: from.x + 2, y: from.y + 2 }; a.skittles = 5; t.start(a, { type: 'wait', ticks: 900, skittles: true });
+    // As by habit: they come to rest on the lane.
+    applyTick(s, [{ kind: 'plan', characterId: b.id, actions: [{ type: 'move', to: { x: from.x + 2, y: from.y } }, { type: 'wait', ticks: 900 }] }]); b.driver = 'ai';
+    for (let i = 0; i < 1400 && a.current; i++) { for (const c of [a, b]) c.needs = { fed: 100, energy: 100, health: 100 }; applyTick(s, []); }
+    return a.skittles === 4 ? null : 'a whole game was played and then did not count, since somebody had stopped on the lane'; } },
   { id: 'eat_nothing', principle: 'conservation', question: 'Can people eat what they do not have?', attempt: t => { t.give(t.a, 'bread', 1); return t.refused(t.a, { type: 'eat', item: 'bread' }, () => { t.a.items = []; }, 'bread was eaten that nobody had'); } },
   { id: 'pluck_the_bare', principle: 'conservation', question: 'Can more be gathered than has grown?', attempt: t => { const n = Object.values(t.s.nodes).find(x => x.ownerId === null && !x.tilled); if (!n) throw new Skip('nothing grows wild here'); n.amount = 5; t.give(t.a, 'tool', 1); return t.refused(t.a, { type: 'gather', targetId: n.id }, () => { n.amount = 0; }, `something was gathered from a bare ${n.kind}`); } },
   { id: 'harvest_grass', principle: 'causality', question: 'Does anything grow where nobody has sown?', attempt: t => {
