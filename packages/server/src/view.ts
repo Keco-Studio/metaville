@@ -1,5 +1,5 @@
 import type { MemoryStore } from '@metaville/minds';
-import { called, pastime, whereto } from './pastime';
+import { atEase, called, pastime, whereto } from './pastime';
 import { atHearth, cooksAt, forAll, isLit, workThere, countItem, distance, footprint, holderOf, inSickbed, jobSite, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS, gardenOf, gardenWork, isTune } from '@metaville/sim';
 import { AREA_NAMES, own, type Action, type Building, type Character, type CharacterView, type Detail, type Place, type ResourceNode, type WorldState } from '@metaville/shared';
 
@@ -25,7 +25,7 @@ export function characterView(s: WorldState, c: Character): CharacterView {
   const idle = pastime(s, c);
   return { id: c.id, name: c.name, look: c.look, pos: c.pos, ...(c.visit ? { visiting: true as const } : {}), ...(isTune(a) && c.flute ? { plays: true as const } : {}), ...(talksWith(s, c) ? { talks: talksWith(s, c)!.id } : {}),
     // Right on top of it they turn to whoever is watching, or their back would hide the work.
-    facing: (spot && distance(c.pos, tile(spot.pos)) === 0) || (a?.type === 'build' && 'gardenId' in a) || isTune(a) ? 'down' : idle?.facing ?? c.facing, status: c.status, driver: c.driver, job: c.job, thought: c.thought, doing: (c.current && idle?.doing) || doing(s, c),
+    facing: (spot && distance(c.pos, tile(spot.pos)) === 0) || (a?.type === 'build' && 'gardenId' in a) || isTune(a) ? 'down' : idle?.facing ?? c.facing, status: c.status, driver: c.driver, job: c.job, thought: c.thought, doing: ((c.current || atEase(c)) && idle?.doing) || doing(s, c),
     ...(place && distance(c.pos, footprint(s.rules, place)) <= 1 ? { indoors: place.id } : {}), ...(hearth?.kind === 'hut' ? { atFire: hearth.id } : {}), ...(spot?.kind === 'tree' ? felling(c, spot) : {}),
     ...(recipe ? { making: { item: recipe.out, part: Math.max(0, Math.min(2, Math.floor((1 - c.current!.ticksLeft / (shop ? WORK_TICKS : recipe.ticks)) * 3))) as 0 | 1 | 2, stock: Math.min(20, countItem(s, holderOf(maker), recipe.out) + Object.values(s.offers).reduce((n, o) => n + (o.by === maker.id && o.side === 'sell' && o.item === recipe.out ? o.qty : 0), 0)) } } : {}), ...(c.illUntil !== undefined ? { ill: true as const } : {}), ...(c.hurtUntil !== undefined ? { hurt: true as const } : {}) };
 }

@@ -74,6 +74,11 @@ test('only a mind is said to think between two things: whoever goes by habit pau
   const s = createWorld(1, 10), c = Object.values(s.characters)[0]!; c.current = null; c.plan = []; expect(characterView(s, c).doing).toBe('pausing'); c.driver = 'ai'; expect(characterView(s, c).doing).toBe('thinking');
   c.driver = 'human'; expect(characterView(s, c).doing).toBe('looking around');
 });
+test('whoever rests goes on resting: the moment between two rests, or between arriving and sitting down, has no words of its own', () => {
+  const s = createWorld(7, 11, 'wild'), c = Object.values(s.characters)[0]!; s.creatures = {}; s.weather = { kind: 'clear', untilTick: 9e6 }; s.tick = 72000 + 9 * 3000; for (const o of Object.values(s.characters)) { o.driver = 'human'; o.pos = { x: 5, y: 5 }; o.plan = []; o.current = null; } c.driver = 'routine'; c.pos = { ...s.buildings[c.homeId!]!.pos, y: s.buildings[c.homeId!]!.pos.y + 3 };
+  c.current = { action: { type: 'wait', ticks: 100 }, path: [], phase: 'doing', ticksLeft: 50, repaths: 0 }; const rest = characterView(s, c).doing; expect(rest).toBe('resting outside their home');
+  c.current = null; expect(characterView(s, c).doing).toBe('pausing'); c.plan = [{ type: 'wait', ticks: 100 }]; expect(characterView(s, c).doing).toBe(rest); c.plan = []; c.idle = true; expect(characterView(s, c).doing).toBe(rest);
+});
 test('a building shows what is for sale in it and whether anybody is there to sell it', () => {
   const s = createWorld(7, 11, 'wild'), a = Object.values(s.characters)[0]!, hut = Object.values(s.buildings)[0]!; s.buildings.b900 = { ...hut, id: 'b900', kind: 'market', ownerId: null, pos: { x: 50, y: 50 } }; const sale = () => placesOf(s).find(b => b.id === 'b900')!.sale;
   expect(sale()).toBeUndefined(); s.offers.o900 = { id: 'o900', by: a.id, side: 'sell', item: 'fish', qty: 2, unitPrice: 3, items: [], coins: 0, postedTick: 0, expiresTick: 9e9, shop: 'b900' }; a.pos = { x: 10, y: 10 }; expect(sale()).toEqual({ wares: 'fish', open: false });

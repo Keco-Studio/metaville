@@ -49,7 +49,7 @@ const ON_THE_SPOT = new Set<Action['type']>(['eat', 'sleep', 'wait']);
 
 export function routinePlan(s: WorldState, id: Id): Action[] {
   const ch = s.characters[id]!;
-  for (const habit of [heal, feed, rest, letGo, takeOn, equip, collect, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, keepStall, work, prepare, layRoad, helpTown, askWork, oddJob, errand, sideline, stay, shelter, listen, evening, watch, music, visit, shore, improve, garden, stroll]) {
+  for (const habit of [heal, feed, rest, letGo, takeOn, equip, collect, deliver, sell, undercut, tend, choose, lead, raise, cashIn, supply, restock, repair, order, firewood, furnish, keepStall, work, prepare, layRoad, helpTown, askWork, oddJob, errand, sideline, stay, shelter, listen, evening, watch, music, visit, shore, improve, garden, linger, stroll]) {
     const plan = habit(s, ch);
     if (plan?.every(a => willing(s, ch, a))) return plan;
   }
@@ -821,10 +821,11 @@ function watch(s: WorldState, ch: Character): Action[] | null {
 /** Now and then, over to somebody who is up and about, to stand beside them for a while. */
 function visit(s: WorldState, ch: Character): Action[] | null {
   const word = isNewLand(s) && !isWet(s) ? greet(s, ch) : null; if (word) return [word, pause(s)];
-  if (int(s.rng, 0, 2) > 0) return null;
+  if (int(s.rng, 0, s.lingers ? SELDOM : 2) > 0) return null;
   const people = Object.values(s.characters), near = people.filter(c => c.id !== ch.id && c.status === 'awake' && !c.lodged && !isTune(c.current?.action) && distance(ch.pos, tile(c.pos)) <= NEIGHBOURLY);
   if (near.length === 0) return null;
-  const { x, y } = pick(s.rng, near).pos, beside = [{ x: x - 1, y }, { x: x + 1, y }, { x, y: y + 1 }].filter(p => isWalkable(s, p) && !inField(s, p) && !atInn(s, p) && !isTucked(s, p) && !people.some(c => c.pos.x === p.x && c.pos.y === p.y));
+  // Rather somebody they like, if one is about.
+  const dear = s.lingers ? near.filter(c => likes(ch, c.id)) : [], { x, y } = pick(s.rng, dear.length > 0 ? dear : near).pos, beside = [{ x: x - 1, y }, { x: x + 1, y }, { x, y: y + 1 }].filter(p => isWalkable(s, p) && !inField(s, p) && !atInn(s, p) && !isTucked(s, p) && !people.some(c => c.pos.x === p.x && c.pos.y === p.y));
   return beside.length > 0 ? [{ type: 'move', to: pick(s.rng, beside) }, pause(s)] : null;
 }
 /** Behind a building nobody can be seen or met, and against the side of one they would stand under its eaves. */
@@ -838,10 +839,19 @@ function isTucked(s: WorldState, p: Pos): boolean {
   }
   return false;
 }
+/** How seldom somebody at rest gets up only to be somewhere else. */
+const SELDOM = 12;
+/** Nothing to do, and nowhere they would rather be: they stay where they are a while longer. */
+function linger(s: WorldState, ch: Character): Action[] | null {
+  if (!s.lingers || int(s.rng, 1, 6) === 1 || inField(s, ch.pos) || atInn(s, ch.pos) || isTucked(s, ch.pos)) return null;
+  return [{ type: 'wait', ticks: int(s.rng, 150, 350) }];
+}
+/** Whether they like them. */
+const likes = (ch: Character, id: Id | null): boolean => id !== null && (own(ch.relationships, id) ?? 0) >= 8;
 const SHORE = 20;
 /** Now and then, straight over to the water, where there is some close to the houses. */
 function shore(s: WorldState, ch: Character): Action[] | null {
-  if (int(s.rng, 0, 2) > 0) return null;
+  if (int(s.rng, 0, s.lingers ? SELDOM : 2) > 0) return null;
   const banks: Pos[] = [];
   for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
     let p = ch.pos;
@@ -854,9 +864,10 @@ function shore(s: WorldState, ch: Character): Action[] | null {
   }
   return banks.length > 0 ? [{ type: 'move', to: pick(s.rng, banks) }, pause(s)] : null;
 }
-function stroll(s: WorldState): Action[] {
+function stroll(s: WorldState, ch: Character): Action[] {
   const wait = pause(s);
-  const buildings: Building[] = Object.values(s.buildings);
+  // Home, a place for everybody, or where somebody they like lives. Nobody hangs about at the door of a stranger.
+  const all: Building[] = Object.values(s.buildings), known = s.lingers ? all.filter(b => b.id === ch.homeId || !['house', 'hut'].includes(b.kind) || Object.values(s.characters).some(o => o.homeId === b.id && likes(ch, o.id))) : [], buildings = known.length > 0 ? known : all;
   if (buildings.length === 0) return [wait];
   const r = footprint(s.rules, pick(s.rng, buildings)), free: Pos[] = [];
   for (let y = r.y - 2; y < r.y + r.h + 2; y++) for (let x = r.x - 2; x < r.x + r.w + 2; x++) if (isWalkable(s, { x, y }) && !inField(s, { x, y })) free.push({ x, y });

@@ -17,7 +17,7 @@ test('whoever rests beside something looks at it, and the caption says what', ()
   s.terrain = s.terrain.map(() => 'grass'); s.buildings = Object.fromEntries(Object.entries(s.buildings).filter(([, b]) => b.kind === 'market' || b.id === c.homeId));
   s.nodes = {}; rest(c, { x: 5, y: 5 }); expect(seen(s, c)).toEqual(['resting in the grass', 'down']);
   s.terrain[5 * s.width + 4] = 'water'; expect(seen(s, c)).toEqual(['watching the water', 'left']);
-  rest(other, { x: 6, y: 5 }); expect(seen(s, c)).toEqual([`standing with ${other.name}`, 'right']); expect(seen(s, other)).toEqual([`standing with ${c.name}`, 'left']);
+  rest(other, { x: 6, y: 5 }); expect(seen(s, c)).toEqual([`keeping ${other.name} company`, 'right']); expect(seen(s, other)).toEqual([`keeping ${c.name} company`, 'left']);
   other.current!.phase = 'walking'; expect(seen(s, c)[0]).toBe('watching the water');
   const beside = (kind: string): Pos => { const r = footprint(s.rules, Object.values(s.buildings).find(b => (kind === 'home' ? b.id === c.homeId : b.kind === kind))!); return { x: r.x, y: r.y + r.h }; };
   rest(c, beside('market')); expect(seen(s, c)).toEqual(['looking over the market', 'up']);
@@ -38,10 +38,10 @@ test('whoever is played by a person looks where that person turned them, and in 
   c.driver = 'human'; expect(seen(s, c)).toEqual(['resting', 'down']);
   c.driver = 'ai'; s.weather = { ...s.weather, kind: 'rain' }; expect(seen(s, c)).toEqual(['resting', 'down']);
 });
-test('of two beside them, they are standing with the nearer', () => {
+test('of two beside them, they keep the nearer company', () => {
   const { s, c, other, rest } = idle(), third = Object.values(s.characters)[2]!; s.buildings = {}; s.terrain = s.terrain.map(() => 'grass');
   rest(c, { x: 5, y: 5 }); rest(other, { x: 7, y: 5 }); rest(third, { x: 4, y: 5 });
-  expect(seen(s, c)).toEqual([`standing with ${third.name}`, 'left']);
+  expect(seen(s, c)).toEqual([`keeping ${third.name} company`, 'left']);
 });
 test('beside any other building the caption names it, and a creature close by is watched', () => {
   const { s, c, rest } = idle(); s.terrain = s.terrain.map(() => 'grass');

@@ -34,6 +34,8 @@ export type Character = {
   /** The day each price was last raised after selling out. */
   raised?: Record<string, number>;
   skills: Record<string, number>;
+  /** They were only passing the time with what they did last. */
+  idle?: true;
   /** They have a flute, good for this many tunes. */
   flute?: number;
   /** Steps of building they did with their own hands. */
@@ -156,6 +158,8 @@ export type WorldState = {
   ownGardens?: true;
   /** Whoever waits for an answer when it rains does so under a roof close by. */
   dryWait?: true;
+  /** Whoever has nothing to do stays for a while where they are, and goes to places they have something to do with. */
+  lingers?: true;
   /** People carve flutes and play them of an evening, and others come to listen. */
   music?: true;
   characters: Record<Id, Character>;

@@ -458,6 +458,7 @@ export function advance(s: WorldState, events: WorldEvent[], ch: Character, peop
     // Whoever cannot pay for one step finds nowhere else to go either, and stops trying for a while.
     if (!no && error && leftAfter(s, ch, 1, action) < 0) ch.avoid[WALKING] = s.tick + AVOID_TICKS;
     if (error) return fail(s, events, ch, error, action);
+    if (s.lingers && action.type === 'wait' && !action.shopId && !action.flute) ch.idle = true; else delete ch.idle;
     ch.current = { action: namePieces(s, [action])[0]!, path: [], phase: 'walking', ticksLeft: 0, repaths: 0 };
     return approach(s, events, ch);
   }

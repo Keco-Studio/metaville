@@ -4,13 +4,15 @@ import { own, type Building, type Character, type Pos, type ResourceNode, type W
 const NEAR = 2, /** From here on a field is cut. */ RIPE = 4;
 const turn = (from: Pos, to: Pos): Character['facing'] =>
   Math.abs(to.x - from.x) >= Math.abs(to.y - from.y) ? (to.x < from.x ? 'left' : 'right') : to.y < from.y ? 'up' : 'down';
-const resting = (c: Character): boolean => c.status === 'awake' && !c.lodged && (c.current ? c.current.phase === 'doing' && c.current.action.type === 'wait' && !c.current.action.shopId && !c.current.action.flute : c.plan.length === 0);
+const resting = (c: Character): boolean => c.status === 'awake' && !c.lodged && (c.current ? c.current.phase === 'doing' && c.current.action.type === 'wait' && !c.current.action.shopId && !c.current.action.flute : c.plan.length === 0 || (c.plan[0]!.type === 'wait' && !('shopId' in c.plan[0]!) && !('flute' in c.plan[0]!)));
 
 const beside = (s: WorldState, at: Pos): { place: Building | undefined; off: number } => {
   let place: Building | undefined, off = NEAR + 1;
   for (const id in s.buildings) { const d = distance(at, footprint(s.rules, s.buildings[id]!)); if (d < off) { place = s.buildings[id]!; off = d; } }
   return { place, off };
 };
+/** Between two rests, or just arrived to have one: to those who watch they are at rest already. */
+export const atEase = (c: Character): boolean => !c.current && c.driver === 'routine' && (c.plan.length === 0 ? c.idle === true : resting(c));
 /** What a building is called by those who watch. */
 export function called(s: WorldState, b: Building): string {
   const kind = b.kind === 'healer' ? "healer's house" : b.kind.replaceAll('_', ' ');
@@ -51,7 +53,7 @@ export function pastime(s: WorldState, c: Character): { doing: string; facing: C
     const o = s.characters[id]!, d = distance(c.pos, tile(o.pos));
     if (d > 0 && d < near && resting(o) && !shelterOf(s, o)) { friend = o; near = d; }
   }
-  if (friend) return { doing: `standing with ${friend.name}`, facing: turn(c.pos, friend.pos) };
+  if (friend) return { doing: `keeping ${friend.name} company`, facing: turn(c.pos, friend.pos) };
   for (const id in s.creatures) {
     const a = s.creatures[id]!, d = distance(c.pos, tile(a.pos));
     if (d > 0 && d <= NEAR) return { doing: `watching a ${(own(s.rules.species, a.species)?.name ?? 'creature').toLowerCase()}`, facing: turn(c.pos, a.pos) };
