@@ -195,11 +195,14 @@ export function bridge(along: boolean, rails: readonly [boolean, boolean], seed:
   return s;
 }
 /** A bed of vegetables, three tiles by two. */
-export function garden(v: number): Sprite {
+export function garden(v: number, /** Dug, sown, green, or in full growth. */ step = 4): Sprite {
   const w = 128, h = 54, s = new Sprite(w, h + 12), kinds = [[P.leaf, P.red], [P.leaf2, P.gold], [P.green, P.violet], [P.leaf, P.plaster]] as const;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const e = Math.min(x, w - 1 - x, y, h - 1 - y) + (noise(x / 5, y / 5, v) - 0.5) * 5; if (e > 0) s.px(x, y + 10, e < 2 ? P.soil[1]! : at(P.soil, cl(0.62 - (y % 17 > 12 ? 0.3 : 0) + (hash(fl(x / 2), y, v) - 0.5) * 0.2))); }
   for (let r = 0; r < 3; r++) for (let i = 0; i < 8; i++) {
     const [green, fruit] = kinds[(r + v) % 4]!, x = 12 + i * 15 + hash(i, r, v) * 3, y = 18 + r * 17;
+    if (step < 2) continue;
+    if (step === 2) { s.rect(x, y - 3, 1, 4, green[2]!); s.rect(x - 3, y - 4, 3, 2, green[4]!); s.rect(x + 1, y - 5, 3, 2, green[5] ?? green[4]!); continue; }
+    if (step === 3) { foliage(s, [[x - 2, y, 3], [x + 2, y - 1, 3], [x, y - 3, 2.6]], green, v + i, 3); continue; }
     foliage(s, [[x - 3, y, 3.6], [x + 3, y, 3.6], [x, y - 3, 4]], green, v + i, 3.5);
     if (hash(i, r, v + 1) < 0.75) { s.ball(x - 2, y - 1, 1.9, 1.9, fruit, 0.75); s.ball(x + 3, y - 3, 1.6, 1.6, fruit, 0.8); }
   }

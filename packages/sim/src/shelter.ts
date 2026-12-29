@@ -122,9 +122,9 @@ function sit(s: WorldState, ch: Character, here: Building, wait: Action): Action
 }
 
 /** Habit: with nothing to do in wet weather, go in, and look out again after a while. */
-export function shelter(s: WorldState, ch: Character): Action[] | null {
+export function shelter(s: WorldState, ch: Character, /** Not further off than this. */ within = Infinity): Action[] | null {
   if (!isWet(s)) return null;
-  const wait: Action = { type: 'wait', ticks: int(s.rng, 100, 250) }, all = roofs(s, ch).filter(b => !full(s, ch, b));
+  const wait: Action = { type: 'wait', ticks: int(s.rng, 100, 250) }, all = roofs(s, ch).filter(b => !full(s, ch, b) && (within === Infinity || distance(ch.pos, footprint(s.rules, b)) <= within));
   if (all.length === 0) return null;
   const here = all.find(b => at(s, ch.pos, b));
   if (here) return sit(s, ch, here, wait);

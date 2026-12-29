@@ -142,7 +142,7 @@ export class Pictures {
     switch (kind) {
       case 'cobbles': return this.outdoors(`cobbles-${v}-${sides.map(Number).join('')}`, () => cobbles(v, sides), 0);
       case 'bridge-along': case 'bridge-down': return this.outdoors(`${kind}-${v}-${sides.map(Number).join('')}`, () => bridge(kind === 'bridge-along', [!!sides[0], !!sides[1]], v), 1);
-      case 'garden': return this.outdoors(`garden-${v}`, () => garden(v));
+      case 'garden': return this.outdoors(`garden-${v}`, () => garden(v % 4, 4 - Math.floor(v / 4)));
       case 'edge': return this.outdoors(`edge-${v}`, () => (v % 3 === 0 ? pine(v, 118 + (v % 2) * 14) : tree(v + 50, [P.leaf, P.leaf2, P.leaf, P.pink, P.leaf2, P.gold][Math.floor(hash(v, 1, 8) * 6)])));
       case 'flowers': return this.outdoors(`flowers-${v}-${wind}`, () => sway(flowers(v, v + 1), 0.3));
       case 'sunflowers': return this.outdoors(`sunflowers-${v}-${wind}`, () => sway(sunflowers(v), 0.3));

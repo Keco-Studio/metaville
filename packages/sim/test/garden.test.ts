@@ -1,0 +1,43 @@
+import type { Building, Character, WorldState } from '@metaville/shared';
+import { expect, test } from 'vitest';
+import { actionError, applyTick, bringUpToDate, countItem, createItem, createWorld, footprint, gardenRect, routinePlan } from '../src/index';
+
+/** Somebody with a finished house on open grass, a berry in the bag and nothing to do, on a dry morning. */
+function home(berries = 1): { s: WorldState; c: Character; b: Building; dig: { type: 'build'; gardenId: string }; run: (n: number) => void } {
+  const s = createWorld(7, 11, 'wild'), c = Object.values(s.characters)[0]!; s.creatures = {}; s.nodes = {}; s.offers = {}; s.terrain = s.terrain.map(() => 'grass'); s.tick = 72000 + 9 * 3000; s.weather = { kind: 'clear', untilTick: 9e6 };
+  for (const o of Object.values(s.characters)) { o.driver = 'human'; o.plan = []; o.current = null; o.items = []; o.needs = { fed: 100, energy: 100, health: 100 }; }
+  const b = s.buildings[c.homeId!]!; b.kind = 'house'; b.condition = 100; b.pos = { x: 40, y: 40 }; s.buildings = { [b.id]: b }; c.pos = { x: 41, y: 40 + footprint(s.rules, b).h }; if (berries) createItem(s, { kind: 'character', id: c.id }, 'berries', berries);
+  return { s, c, b, dig: { type: 'build', gardenId: b.id }, run: n => { for (let i = 0; i < n; i++) { c.needs = { fed: 100, energy: 100, health: 100 }; applyTick(s, []); } } };
+}
+const ask = (t: ReturnType<typeof home>): void => { applyTick(t.s, [{ kind: 'plan', characterId: t.c.id, actions: [t.dig] }]); t.run(4000); };
+
+test('a new house has no garden; its owner digs one beside it, sows a berry, and it grows as it is tended, once a day', () => {
+  const t = home(); expect(t.b.garden).toBeUndefined(); ask(t); expect(t.b.garden).toMatchObject({ step: 1 });
+  const g = gardenRect(t.b.garden!), r = footprint(t.s.rules, t.b); expect(g.x >= r.x + r.w || g.x + g.w <= r.x || g.y >= r.y + r.h).toBe(true);
+  // They work in it, not beside the house.
+  expect(t.c.pos.x >= g.x && t.c.pos.x < g.x + g.w && t.c.pos.y >= g.y && t.c.pos.y < g.y + g.h).toBe(true);
+  // Not twice on one day.
+  expect(actionError(t.s, t.c.id, t.dig)).toBe('invalid'); const berries = (): number => countItem(t.s, { kind: 'character', id: t.c.id }, 'berries'); expect(berries()).toBe(1);
+  const next = (): void => { t.s.tick = (Math.floor(t.s.tick / 72000) + 1) * 72000 + 9 * 3000; ask(t); }; next(); expect([t.b.garden!.step, berries()]).toEqual([2, 0]);
+  for (const step of [3, 4, 4]) { next(); expect(t.b.garden!.step).toBe(step); }
+});
+test('nobody digs at the home of another, in a hut, where there is no room, or sows with nothing to sow', () => {
+  const t = home(), o = Object.values(t.s.characters)[1]!; expect(actionError(t.s, t.c.id, t.dig)).toBeNull(); expect(actionError(t.s, o.id, t.dig)).toBe('not_allowed');
+  t.b.kind = 'hut'; expect(actionError(t.s, t.c.id, t.dig)).toBe('invalid'); t.b.kind = 'house'; const grass = t.s.terrain; t.s.terrain = grass.map(() => 'path'); expect(actionError(t.s, t.c.id, t.dig)).toBe('invalid'); t.s.terrain = grass;
+  const bare = home(0); ask(bare); expect(bare.b.garden!.step).toBe(1); bare.s.tick += 72000; expect(actionError(bare.s, bare.c.id, bare.dig)).toBe('no_item');
+});
+test('where a road or a building has taken the bed they begin another', () => {
+  const t = home(); ask(t); const at = { ...t.b.garden!.at }; t.s.terrain[at.y * t.s.width + at.x] = 'path'; ask(t); expect(t.b.garden!.step).toBe(1); expect(t.b.garden!.at).not.toEqual(at);
+});
+test('whoever goes by habit does it in their spare time, on a dry day; never in the rain, nor in towns of before', () => {
+  const wants = (t: ReturnType<typeof home>): boolean => { t.c.driver = 'routine'; for (let i = 0; i < 40; i++) if (routinePlan(t.s, t.c.id).some(a => a.type === 'build' && 'gardenId' in a)) return true; return false; };
+  expect(wants(home())).toBe(true); const wet = home(); wet.s.weather.kind = 'rain'; expect(wants(wet)).toBe(false);
+  const old = home(); delete old.s.ownGardens; expect(wants(old)).toBe(false); expect(actionError(old.s, old.c.id, old.dig)).toBe('invalid');
+  // Their houses were shown with one all along, so they have it.
+  bringUpToDate(old.s); expect(old.s.ownGardens).toBe(true); expect(old.b.garden).toMatchObject({ step: 4 });
+});
+test('whoever waits for an answer does so under a roof when it rains, if one is near', () => {
+  const at = (near: boolean, old = false): string | undefined => { const t = home(), o = Object.values(t.s.characters)[1]!; if (old) delete t.s.dryWait; t.s.weather.kind = 'rain'; t.c.driver = 'routine'; t.b.garden = { step: 4, at: { x: 46, y: 41 }, tick: t.s.tick }; t.c.pos = { x: near ? 47 : 80, y: 46 };
+    t.s.proposals.p900 = { id: 'p900', kind: 'trade', from: t.c.id, to: o.id, give: { item: null, qty: 0, coins: 0 }, want: { item: null, qty: 0, coins: 1 }, expiresTick: t.s.tick + 9000 } as never; return routinePlan(t.s, t.c.id)[0]?.type; };
+  expect(at(true)).toBe('move'); expect(at(false)).toBe('wait'); expect(at(true, true)).toBe('wait');
+});

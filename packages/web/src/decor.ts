@@ -14,8 +14,10 @@ export function decorate(w: Map_): Decor[] {
   const taken = new Set<string>(), key = (x: number, y: number): string => `${x},${y}`;
   for (const n of w.nodes) for (let j = -1; j < 2; j++) for (let i = -2; i < 3; i++) taken.add(key(n.pos.x + i, n.pos.y + j));
   for (const b of w.buildings) { const d = w.sizes[b.kind] ?? { w: 1, h: 1 }; for (let j = -2; j <= d.h; j++) for (let i = -1; i <= d.w; i++) taken.add(key(b.pos.x + i, b.pos.y + j)); }
-  // A vegetable garden beside some of the houses, where there is room for one.
-  for (const b of w.buildings) if (b.kind === 'house' && hash(b.pos.x, b.pos.y, 109) < 0.75) {
+  // Where people begin with a hut they dig their gardens themselves, and nothing wild grows in them.
+  for (const { garden: g } of w.buildings) if (g) for (let j = -1; j < 3; j++) for (let i = -1; i < 4; i++) taken.add(key(g.at.x + i, g.at.y + j));
+  // Elsewhere there is one beside some of the houses, where there is room for it.
+  if (!w.sizes.hut) for (const b of w.buildings) if (b.kind === 'house' && hash(b.pos.x, b.pos.y, 109) < 0.75) {
     const d = w.sizes.house ?? { w: 4, h: 3 }, spots = [[b.pos.x + d.w + 1, b.pos.y + 1], [b.pos.x - 4, b.pos.y + 1], [b.pos.x + 1, b.pos.y + d.h + 2]] as const;
     const free = spots.find(([X, Y]) => [0, 1].every(j => [0, 1, 2].every(i => at(X + i, Y + j) === 'grass' && !taken.has(key(X + i, Y + j)))));
     if (!free) continue;

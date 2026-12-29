@@ -18,6 +18,7 @@ function used(s: WorldState, e: WorldEvent): string[] {
     case 'item_eaten': case 'plot_sown': return [String(e.data.item)];
     case 'site_worked': case 'building_built': case 'repaired': return String(e.data.goods ?? '').split(' ');
     case 'furnished': return ['plank'];
+    case 'garden_worked': return e.data.step === 2 ? ['berries'] : [];
     case 'road_finished': return ['stone'];
     default: return [];
   }

@@ -74,6 +74,7 @@ export type ActiveAction = { action: Action; path: Pos[]; phase: 'walking' | 'do
 export const piecesOf = (b: Pick<Building, 'comfort' | 'pieces'>): number[] => (b.pieces ? Object.keys(b.pieces).map(Number).sort((x, y) => x - y) : Array.from({ length: b.comfort ?? 0 }, (_, i) => i));
 /** ownerId null means public. */
 export type Building = { id: Id; kind: string; pos: Pos; ownerId: Id | null; condition: number; /** How many pieces of furniture beyond the plainest there are, in a home. */ comfort?: number; /** Which ones, and the tick each was put up: -1 if nobody knows. */ pieces?: Record<string, number>; /** A log burns here until this tick. */ fire?: number;
+  /** The bed they have dug beside a house: 1 dug, 2 sown, 3 green, 4 in full growth, and when it was last worked in. */ garden?: { step: number; at: Pos; tick: number };
   /** Still being built: how many steps are done, and what has been brought. Gone once it is finished. */ site?: { step: number; has: Record<string, number>; /** The builder who was asked to raise it. */ builder?: Id; /** Who has brought something for it. */ hands?: Id[] };
   /** The ground it takes up, where the laws have since given its kind another size: what stands stays as it was built. */ size?: { w: number; h: number };
   /** What made somebody begin it. */ why?: string;
@@ -147,6 +148,10 @@ export type WorldState = {
   roomFirst?: true;
   /** Whoever gathers where somebody else has just taken the last of it stops there. Absent when replaying saves from when they went on to the end. */
   leaveBare?: true;
+  /** Gardens are dug by those who live there. Absent when replaying saves from when the page drew one beside most houses. */
+  ownGardens?: true;
+  /** Whoever waits for an answer when it rains does so under a roof close by. */
+  dryWait?: true;
   characters: Record<Id, Character>;
   buildings: Record<Id, Building>;
   nodes: Record<Id, ResourceNode>;

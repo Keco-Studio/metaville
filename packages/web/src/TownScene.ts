@@ -9,7 +9,7 @@ import { TH, TW, inFront, spot } from './art/angle';
 import { CHUNK, Land, groundJobs } from './art/ground';
 import { covers, type Pane } from './cover';
 import { besideTrees, type ByTree, keepPlaces, spread, stackNames } from './crowd';
-import { eaten, sitsDown, CHIN, FOOT, LOW, SEAT, toward, turned, type Pose, type Tool } from './art/people';
+import { busyWith, eaten, sitsDown, CHIN, FOOT, LOW, SEAT, toward, turned, type Pose, type Tool } from './art/people';
 import { stocked, workpiece, type Room } from './art/rooms';
 import { PASS_MS, along, type Passing } from './exchange';
 import { hash, seedOf } from './art/pixels';
@@ -251,6 +251,11 @@ export class TownScene extends Phaser.Scene {
   private areas: AreaView[] = [];
   private shownAreas = '[]';
 
+  /** Takes away the flowers that grew where somebody has dug. */
+  private weed(at: Pos): void {
+    const [l, top] = spot(at.x - 0.6, at.y - 0.4), [r, low] = spot(at.x + 3.6, at.y + 2.5);
+    for (const [id, o] of [...this.things]) if (id.startsWith('decor-') && o.image.x > l && o.image.x < r && o.image.y > top && o.image.y < low) { this.clear(o); this.things.delete(id); }
+  }
   setThings(t: Pick<Things, 'nodes' | 'buildings' | 'piles' | 'road'>): void {
     const w = this.world;
     if (!w) return;
@@ -281,6 +286,7 @@ export class TownScene extends Phaser.Scene {
     for (const b of t.buildings) {
       const d = { ...sizeOf(w.sizes, b), look: own(w.sizes, b.kind)?.look }, id = `building-${b.id}`, broken = b.condition <= 0, block = this.blocks.find(k => k.x === b.pos.x && k.y === b.pos.y)!;
       seen.add(id);
+      const bed = `garden-${b.id}`; if (b.garden) { const { at, step } = b.garden, v = Math.floor(hash(b.pos.x, b.pos.y, 110) * 4) + (4 - step) * 4; seen.add(bed); if (!this.things.has(bed)) this.weed(at); this.stand(bed, at.x + 1.5, at.y + 1, () => this.pics.decor('garden', v, 0), { flat: true }); }
       const trade = b.kind === 'house' ? w.characters.find(c => c.id === b.ownerId)?.job : undefined;
       // Where people begin with a hut, a fire at home burns only as long as there is a log on it.
       const lit = !['house', 'hut'].includes(b.kind) || !own(w.sizes, 'hut') || b.fire !== undefined;
@@ -836,6 +842,7 @@ export class TownScene extends Phaser.Scene {
     if (making ?? v.making) { const tool = own(CRAFTS, (making ?? v.making)!.item) ?? 'hands'; return { kind: 'work', tool, frame: Math.floor(t / (tool === 'hammer' ? 190 : 320)) % 4 }; }
     const [verb, what] = v.doing.split(' ');
     if (verb === 'bringing') return { kind: 'work', tool: 'hands', frame: Math.floor(t / 320) % 4 };
+    const ground = busyWith(v.doing); if (ground) return { kind: 'work', tool: ground, frame: Math.floor(t / (ground === 'pick' ? 210 : 320)) % 4 };
     if (verb === 'hunting') return { kind: 'work', tool: 'spear', frame: Math.floor(t / 230) % 4 };
     if (['gathering', 'making', 'repairing', 'building', 'working', 'laying'].includes(verb)) {
       const tool = verb === 'gathering' || verb === 'making' ? TOOLS[what] ?? 'hands' : 'hammer';
