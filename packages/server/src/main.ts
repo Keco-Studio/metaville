@@ -6,7 +6,7 @@ import { dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import type { Input, WorldState } from '@metaville/shared';
-import { createWorld, residentCount, useOwnParts } from '@metaville/sim';
+import { bringUpToDate, createWorld, residentCount } from '@metaville/sim';
 import { Admissions } from './accounts/admissions';
 import { consoleMailer } from './accounts/mail';
 import { Mine } from './accounts/me';
@@ -68,7 +68,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     if (!saved) o.say?.(`New ${o.land ?? 'settled'} village with seed ${o.seed}`);
     world = saved ?? createWorld(o.seed, o.residents, o.land);
     // Upgrade after replay. WorldLoop snapshots this state before it advances.
-    world.travel = true; useOwnParts(world);
+    bringUpToDate(world);
     const people = residentCount(world);
     if (o.expect && people !== o.expect.residents) throw new WrongWorld(`This world has ${people} people instead of ${o.expect.residents}`);
   } catch (e) { store.close(); lock.release(); throw e; }

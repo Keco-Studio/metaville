@@ -1,0 +1,6 @@
+import type { WorldState } from '@metaville/shared';
+import { useOwnParts } from './furnish';
+import { useHomeFires } from './hearth';
+
+/** Brings a saved town to the customs of now. Only after its past has been replayed: what happened then happened by the customs of then. Doing it twice changes nothing more. */
+export function bringUpToDate(s: WorldState): void { s.travel = true; useOwnParts(s); useHomeFires(s); }

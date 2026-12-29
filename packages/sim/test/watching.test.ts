@@ -31,7 +31,7 @@ test('with a free hour they go and watch somebody at work, not those who have a 
   expect(goes(t => { for (const [i, x] of Object.values(t.s.characters).filter(x => x !== t.c && x !== t.baker).slice(0, 2).entries()) { x.pos = { x: t.baker.pos.x + (i ? 1 : -1), y: t.baker.pos.y }; x.current = { action: { type: 'wait', ticks: 900 }, path: [], phase: 'doing', ticksLeft: 900, repaths: 0 }; } })).toBe(0);
 });
 test('who knows a craft is quicker at it by hand as well', () => {
-  const time = (skill: number, job = 'fisher', land: 'wild' | 'settled' = 'wild'): number => { const t = shop(land); t.c.job = job; if (skill) t.c.skills.baking = skill; createItem(t.s, { kind: 'character', id: t.c.id }, 'grain', 2); t.c.plan = [{ type: 'craft', recipe: 'bread_by_hand', targetId: null }]; t.run(2); return t.c.current!.ticksLeft; };
+  const time = (skill: number, job = 'fisher', land: 'wild' | 'settled' = 'wild'): number => { const t = shop(land); t.c.job = job; t.c.homeId = null; if (skill) t.c.skills.baking = skill; createItem(t.s, { kind: 'character', id: t.c.id }, 'grain', 2); t.c.plan = [{ type: 'craft', recipe: 'bread_by_hand', targetId: null }]; t.run(2); return t.c.current!.ticksLeft; };
   const slow = time(0); expect(time(4.9)).toBe(slow); expect(time(5) / slow).toBeCloseTo(0.6, 1); expect(time(0, 'baker') / slow).toBeCloseTo(0.6, 1); expect(time(0, 'cook')).toBe(slow);
 });
 

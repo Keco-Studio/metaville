@@ -177,3 +177,11 @@ test('a world taken back to before the prices changed goes on with those of now,
   const store = new Store(path), start = s.tick, loop = new WorldLoop(s, store); for (let i = 0; i < 50; i++) loop.step(); useOwnParts(s); store.saveSnapshot(s);
   const back = store.rewind(start, `${path}.copy`); expect(back.tick).toBe(start); expect(offer(back)).toMatchObject({ label: 'Furnish your home with a tall clock · 4 planks and 3 ore', action: { piece: 4 } }); expect(hashState(store.restore()!)).toBe(hashState(back)); store.close();
 });
+test('going back to before bread was made at home lets the planned loaf go, and leaves the one in hand where it is', () => {
+  const path = file(), s = createWorld(7, 11, 'wild'), c = Object.values(s.characters)[0]!; delete s.homeFires; for (const o of Object.values(s.characters)) { o.driver = 'human'; o.plan = []; o.current = null; } s.creatures = {}; c.pos = { x: 48, y: 44 }; createItem(s, { kind: 'character', id: c.id }, 'grain', 6);
+  s.rules.actions.move = { ...s.rules.actions.move, coins: 1 }; const bake = { type: 'craft' as const, recipe: 'bread_by_hand', targetId: null }; const store = new Store(path), loop = new WorldLoop(s, store); store.saveSnapshot(s); loop.submit({ kind: 'plan', characterId: c.id, actions: [bake, bake] }); for (let i = 0; i < 400; i++) loop.step(); const at = s.tick; for (let i = 0; i < 800; i++) loop.step(); store.saveSnapshot(s);
+  let back = store.rewind(at, `${path}.copy`); store.close(); for (let i = 0; i < 2; i++) {
+    const me = back.characters[c.id]!; expect(back.homeFires).toBe(true); expect(me.plan).toEqual([]); expect(me.current).toMatchObject({ action: bake, phase: 'doing', anywhere: true }); expect(me.pos).toEqual({ x: 48, y: 44 }); if (i) break; const again = new Store(path); back = again.restore()!; again.close();
+  }
+  const coins = back.characters[c.id]!.coins; for (let i = 0; i < 1500; i++) applyTick(back, []); expect(back.characters[c.id]!.coins).toBe(coins); expect(back.characters[c.id]!.pos).toEqual({ x: 48, y: 44 }); expect(audit(back)).toEqual([]);
+});

@@ -1,6 +1,6 @@
 import type { MemoryStore } from '@metaville/minds';
 import { pastime, whereto } from './pastime';
-import { countItem, distance, footprint, holderOf, inSickbed, jobSite, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS } from '@metaville/sim';
+import { cooksAt, isLit, countItem, distance, footprint, holderOf, inSickbed, jobSite, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS } from '@metaville/sim';
 import { AREA_NAMES, own, type Action, type Character, type CharacterView, type Detail, type Place, type WorldState } from '@metaville/shared';
 
 /** How near two people are when they talk. */
@@ -15,7 +15,8 @@ export function characterView(s: WorldState, c: Character): CharacterView {
   const site = a?.type === 'work_for' ? jobSite(s, c, a.employerId) : null, shop = site && 'building' in site ? site : undefined;
   const recipe = a?.type === 'craft' ? own(s.rules.recipes, a.recipe) : shop ? own(s.rules.recipes, shop.recipe) : undefined, maker = shop && a?.type === 'work_for' ? own(s.characters, a.employerId) ?? c : c,
     spot = site && 'node' in site ? site.node : a?.type === 'gather' ? own(s.nodes, a.targetId) : undefined,
-    place = home ?? shelterOf(s, c) ?? shop?.building ?? (recipe?.building && a?.type === 'craft' ? own(s.buildings, a.targetId) : a?.type === 'eat' ? Object.values(s.buildings).find(b => b.kind === 'inn' && distance(c.pos, footprint(s.rules, b)) <= 1) : undefined);
+    // A house has its hearth inside, a hut its fire in front.
+    hearth = a?.type === 'craft' ? cooksAt(s, c, a) : undefined, place = home ?? shelterOf(s, c) ?? (hearth?.kind === 'house' && hearth.condition > 0 ? hearth : undefined) ?? shop?.building ?? (recipe?.building && a?.type === 'craft' ? own(s.buildings, a.targetId) : a?.type === 'eat' ? Object.values(s.buildings).find(b => b.kind === 'inn' && distance(c.pos, footprint(s.rules, b)) <= 1) : undefined);
   const idle = pastime(s, c);
   return { id: c.id, name: c.name, look: c.look, pos: c.pos, ...(c.visit ? { visiting: true as const } : {}), ...(talksWith(s, c) ? { talks: talksWith(s, c)!.id } : {}),
     // Right on top of it they turn to whoever is watching, or their back would hide the work.
@@ -85,7 +86,7 @@ function describe(s: WorldState, a: Action, by?: string, /** How often they go t
       const stage = n?.tilled ? (n.tilled === 'grass' ? 0 : 1) + before : 2;
       return stage === 0 ? ['dig over their plot', 'digging over their plot'] : stage === 1 ? [`sow ${x}`, `sowing ${x}`] : [`gather ${x}`, `gathering ${x}`];
     }
-    case 'craft': { const r = own(s.rules.recipes, a.recipe), x = some(r?.out, r?.qty ?? 1); return [`make ${x}`, `making ${x}`]; }
+    case 'craft': { const r = own(s.rules.recipes, a.recipe), x = some(r?.out, r?.qty ?? 1); const c = own(s.characters, by), home = c && cooksAt(s, c, a); if (home) { const over = `${x} over ${isLit(home) ? 'the fire' : 'a fire of twigs'} at home`; return [`bake ${over}`, `baking ${over}`]; } return [`make ${x}`, `making ${x}`]; }
     case 'build': return 'pave' in a ? ['lay a road', 'laying a road'] : 'roadTo' in a ? ['mark out a road', 'marking out a road'] : 'repairId' in a ? ['repair a building', 'repairing a building'] : 'furnishId' in a ? ['furnish their home', 'furnishing their home'] : 'area' in a ? [`mark out ground for ${AREA_NAMES[a.area]}`, `marking out ground for ${AREA_NAMES[a.area]}`] : ['build', 'building'];
     case 'eat': { const x = some(a.item, 1), cure = !own(s.rules.items, a.item)?.feeds; return cure ? [`take ${x}`, `taking ${x}`] : [`eat ${x}`, `eating ${x}`]; }
     case 'sleep': return ['sleep', 'sleeping'];
@@ -109,4 +110,9 @@ function describe(s: WorldState, a: Action, by?: string, /** How often they go t
 }
 
 /** The buildings, with what is for sale in them. */
-export const placesOf = (s: WorldState): Place[] => { const fronts = shopFronts(s); return Object.values(s.buildings).map(b => { const sale = own(fronts, b.id); return sale ? { ...b, sale } : b; }); };
+/** The home over whose fire somebody is making something. */
+const cooking = (s: WorldState, c: Character): string | undefined => { const a = c.current?.phase === 'doing' ? c.current.action : undefined; return a?.type === 'craft' ? cooksAt(s, c, a)?.id : undefined; };
+export const placesOf = (s: WorldState): Place[] => {
+  const fronts = shopFronts(s), lit = new Set(Object.values(s.characters).map(c => cooking(s, c)));
+  return Object.values(s.buildings).map(b => { const sale = own(fronts, b.id), fire = b.fire ?? (lit.has(b.id) ? 0 : undefined); return sale || fire !== b.fire ? { ...b, ...(sale ? { sale } : {}), ...(fire !== undefined ? { fire } : {}) } : b; });
+};

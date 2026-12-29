@@ -1,4 +1,4 @@
-import { TICKS_PER_DAY, TICKS_PER_HOUR, hourOf, own, type Building, type Character, type WorldState } from '@metaville/shared';
+import { TICKS_PER_DAY, TICKS_PER_HOUR, hourOf, own, type Action, type Building, type Character, type WorldState } from '@metaville/shared';
 import { countItem, destroyItem } from './inventory';
 import { holderOf } from './kinds';
 import { isNewLand } from './needs';
@@ -11,6 +11,22 @@ const OUT = 5;
 export const COLD_HEARTH = 2;
 
 const homeOf = (s: WorldState, ch: Character): Building | undefined => { const b = own(s.buildings, ch.homeId); return b && !b.site && isNewLand(s) ? b : undefined; };
+/** Food that takes no workshop, but a fire. */
+export const needsFire = (s: WorldState, recipe: string): boolean => { const r = own(s.rules.recipes, recipe); return !!s.homeFires && !!r && !r.building && !!own(s.rules.items, r.out)?.feeds; };
+/** The home whose fire they make this over. Whoever has no home, or may not walk there, lays a fire where they are. A few twigs do for a loaf: the logs are for the nights. */
+export const cooksAt = (s: WorldState, ch: Character, a: { recipe: string }): Building | undefined => (needsFire(s, a.recipe) && s.rules.actions.move.enabled && !(ch.current?.anywhere && ch.current.action === a) ? homeOf(s, ch) : undefined);
+/** What takes no workshop is made in none, whichever building was named with it. */
+export const byHand = <T extends Action>(s: WorldState, a: T): T => (s.homeFires && a.type === 'craft' && a.targetId !== null && own(s.rules.recipes, a.recipe)?.building === null ? { ...a, targetId: null } : a);
+/** From here on food is made at home. For a town saved before that, once its past has been replayed as it was. What is being made is finished where it is; what was only planned is let go, for nobody agreed to the walk home. */
+export function useHomeFires(s: WorldState): void {
+  if (s.homeFires || !isNewLand(s)) return;
+  s.homeFires = true;
+  const food = (a: Action): boolean => a.type === 'craft' && needsFire(s, a.recipe);
+  for (const c of Object.values(s.characters)) {
+    if (c.current && food(c.current.action)) { if (c.current.phase === 'doing') c.current.anywhere = true; else c.current = null; }
+    c.plan = c.plan.filter(a => !food(a)).map(a => byHand(s, a));
+  }
+}
 export const isLit = (b: Building): boolean => b.fire !== undefined;
 /** Somebody who has a home and no wood for the fire tonight. */
 export const lacksFuel = (s: WorldState, ch: Character): boolean => { const b = homeOf(s, ch); return !!b && !isLit(b) && countItem(s, holderOf(ch), FUEL) === 0; };

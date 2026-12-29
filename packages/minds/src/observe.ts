@@ -1,5 +1,5 @@
 import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, piecesOf, type Action, type Building, type Character, type Id, type Law, type Offer, type Proposal, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { isOpen, shopOf, unkept, gainFrom, idleRooms, worthOf, A_PILE, CURES, yieldOf, lacksFuel, stepTicks, builderOf, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, lacking as partsFor, madeOf, goodsText as goods, HANDY, hired, PIECES, wantsPiece, USEFUL_PIECES, nextPiece, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
+import { overFire, isOpen, shopOf, unkept, gainFrom, idleRooms, worthOf, A_PILE, CURES, yieldOf, lacksFuel, stepTicks, builderOf, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, lacking as partsFor, madeOf, goodsText as goods, HANDY, hired, PIECES, wantsPiece, USEFUL_PIECES, nextPiece, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
 import { tried } from './sense';
 
@@ -94,7 +94,8 @@ export function observe(s: WorldState, id: Id, recall: Recall): string {
       ...near(s.creatures).filter(a => a.ownerId === null && fierceness(s, a) > 0 && (me.job === 'hunter' || far(a.pos) <= CLOSE)).slice(0, EACH).map(a => `Beast: ${a.species} ${a.id}, ${far(a.pos)} tiles${far(a.pos) <= CLOSE ? ', dangerously close' : ''}`),
     ]),
     section('You can make now', Object.entries(s.rules.recipes).filter(([, r]) => Object.entries(r.in).every(([i, n]) => have(i) >= n) && !plenty(s, me, r.out)).flatMap(([name, r]) => {
-      if (!r.building) return actionError(s, id, { type: 'craft', recipe: name, targetId: null }) ? [] : [`${name}: {"type":"craft","recipe":"${name}","targetId":null}`];
+      const over = r.building ? '' : overFire(s, me, name);
+      if (!r.building) return actionError(s, id, { type: 'craft', recipe: name, targetId: null }) ? [] : [`${name}${over && ` (${over})`}: {"type":"craft","recipe":"${name}","targetId":null}`];
       const b = near(s.buildings).find(x => x.kind === r.building && usable(s, x) && !actionError(s, id, { type: 'craft', recipe: name, targetId: x.id }));
       return b ? [`${name}${slower(s, me, name)}: {"type":"craft","recipe":"${name}","targetId":"${b.id}"}`] : [];
     })),

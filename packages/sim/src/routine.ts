@@ -263,7 +263,8 @@ function tend(s: WorldState, ch: Character): Action[] | null {
   }
   if (ripe && seed < RIPE && willing(s, ch, { type: 'gather', targetId: ripe.id })) return gatherAt(ripe, RIPE);
   // Bread over one's own fire, while nobody bakes.
-  return seed >= 3 && Object.entries(own(s.rules.recipes, 'bread_by_hand')?.in ?? {}).every(([i, n]) => holds(s, ch, i) >= n) && holds(s, ch, 'bread') < LOAVES && !cheapest(s, ch, 'bread', 1, true) ? [{ type: 'craft', recipe: 'bread_by_hand', targetId: null }] : null;
+  const bake: Action = { type: 'craft', recipe: 'bread_by_hand', targetId: null };
+  return seed >= 3 && Object.entries(own(s.rules.recipes, 'bread_by_hand')?.in ?? {}).every(([i, n]) => holds(s, ch, i) >= n) && holds(s, ch, 'bread') < LOAVES && !cheapest(s, ch, 'bread', 1, true) && (!s.homeFires || affords(s, ch, bake)) ? [bake] : null;
 }
 
 /** Room around whatever is built, and how far from home people look for a place. */

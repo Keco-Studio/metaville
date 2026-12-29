@@ -66,3 +66,8 @@ test('whoever has plenty hears that their home could be nicer', () => {
   expect(see()).toContain(`{"type":"build","furnishId":"${me.homeId}","piece":0}`); s.buildings[me.homeId!]!.comfort = 3; expect(see()).not.toContain('You could furnish');
   delete s.buildings[me.homeId!]!.comfort; const read = readReply(s, me.id, JSON.stringify({ thought: 'x', actions: [{ type: 'build', furnishId: me.homeId }] })); expect(JSON.stringify(read)).toContain('furnishId');
 });
+test('the characters are told that bread is made over the fire at home, how far that is and what the way costs', () => {
+  const s = createWorld(7, 11, 'wild'), c = Object.values(s.characters)[0]!; c.pos = { x: 48, y: 44 }; createItem(s, { kind: 'character', id: c.id }, 'grain', 4); const text = () => observe(s, c.id, none);
+  expect(text()).toMatch(/bread_by_hand \(over a fire of twigs at home, 33 tiles\): \{"type":"craft"/); s.rules.actions.move = { ...s.rules.actions.move, coins: 1 }; expect(text()).toMatch(/33 tiles, 32 coins for the way\)/);
+  s.treasury += c.coins - 31; c.coins = 31; expect(text()).not.toMatch(/bread_by_hand \(/);
+});

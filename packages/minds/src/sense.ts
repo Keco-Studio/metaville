@@ -1,5 +1,5 @@
 import { own, type Action, type ActionError, type Building, type Character, type Id, type WorldState } from '@metaville/shared';
-import { countItem, distance, explain, gainFrom, holderOf, mayUse, tile, usable } from '@metaville/sim';
+import { byHand, countItem, distance, explain, gainFrom, holderOf, mayUse, tile, usable } from '@metaville/sim';
 import { aKind, barred, enough, nowhereToHave, placeName, plenty } from './observe';
 import { Rehearsal } from './rehearse';
 
@@ -32,7 +32,7 @@ export function tried(s: WorldState, id: Id, plan: readonly Action[]): { real: A
 function placed(s: WorldState, me: Character, a: Action): Action {
   // They say yes to what they were told it leaves them with, and to no less.
   if (a.type === 'trade' && 'accept' in a) { const p = own(s.proposals, a.accept), gain = p?.place ? gainFrom(s, p) : null; return gain === null ? a : { ...a, atLeast: gain }; }
-  if (a.type !== 'craft' || !own(s.rules.recipes, a.recipe)?.building) return a;
+  if (a.type !== 'craft' || !own(s.rules.recipes, a.recipe)?.building) return byHand(s, a);
   const to = own(s.buildings, a.targetId), kind = s.rules.recipes[a.recipe]!.building;
   if (to && (barred(s, me, to) || (to.kind === kind && usable(s, to)))) return a;
   const other = workshop(s, me.id, a.recipe); return other ? { ...a, targetId: other } : a;

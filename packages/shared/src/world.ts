@@ -66,6 +66,8 @@ export type ActiveAction = { action: Action; path: Pos[]; phase: 'walking' | 'do
   agreementId?: Id;
   /** Where they set out from, while the ways people go are counted. */
   from?: Pos;
+  /** Begun before food was made at home: it is finished where it was begun. */
+  anywhere?: true;
 };
 
 /** Which pieces stand in a home. Towns saved before pieces had a date know only how many, and they came in order. */
@@ -135,6 +137,8 @@ export type WorldState = {
   travel?: true;
   /** Fine furniture is made of its own things. Absent in settled towns, and when replaying saves from when every piece cost the same planks. */
   ownParts?: true;
+  /** Food that takes no workshop is made over the fire at home. Absent in settled towns, and when replaying saves from when it was made anywhere. */
+  homeFires?: true;
   characters: Record<Id, Character>;
   buildings: Record<Id, Building>;
   nodes: Record<Id, ResourceNode>;

@@ -11,6 +11,7 @@ import { arrive, edit, leave, lodge } from './newcomers';
 import { isWalkable } from './path';
 import { routinePlan } from './routine';
 import { namePieces } from './furnish';
+import { byHand } from './hearth';
 import { travel, visitPlan } from './travel';
 import { townShops } from './town';
 import { ageABit, collapse, onTheHour, runUpkeep } from './upkeep';
@@ -98,7 +99,7 @@ function applyToCharacter(s: WorldState, events: WorldEvent[], input: Exclude<Ex
     if (!ch.current) fail(s, events, ch, 'invalid');
     return;
   }
-  ch.plan = namePieces(s, actions.data, ch.current?.action);
+  ch.plan = namePieces(s, actions.data.map(a => byHand(s, a)), ch.current?.action);
   if (input.face && ch.plan.length === 0 && !ch.current) ch.facing = input.face;
   if (input.thought) {
     ch.thought = input.thought;

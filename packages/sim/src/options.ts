@@ -1,7 +1,8 @@
 import { usable } from './kinds';
-import { AREA_NAMES, own, type Action, type ActionError, type Building, type Bundle, type Id, type Offer, type Option, type Pos, type WorldState } from '@metaville/shared';
+import { AREA_NAMES, own, type Action, type ActionError, type Building, type Bundle, type Character, type Id, type Offer, type Option, type Pos, type WorldState } from '@metaville/shared';
 import { PIECES, madeOf, nextPiece, plainHome } from './furnish';
-import { actionError, feeFor } from './actions';
+import { actionError, feeFor, purseThere } from './actions';
+import { cooksAt, isLit } from './hearth';
 import { gainFrom } from './foresee';
 import { distance, footprint, isWalkable, tile } from './path';
 import { causeFor, isNewLand } from './needs';
@@ -27,6 +28,7 @@ export function explain(error: ActionError, a?: Action): string {
   if (error === 'bad_target' && a?.type === 'build' && 'furnishId' in a) return 'That is not what your home needs next. Look at Nearby again.';
   if (error === 'bad_target' && a?.type === 'build') return 'You cannot build there.';
   if (error === 'no_coins' && a?.type === 'work_for' && a.employerId === 'treasury') return 'The town does not have enough coins to pay for that now.';
+  if (error === 'no_coins' && a?.type === 'craft') return 'You do not have enough coins to make that.';
   if (error === 'no_coins' && a?.type === 'build' && 'siteId' in a) return 'Whoever pays for it does not have enough coins for the next step.';
   if (error === 'bad_target' && a?.type === 'work_for') return a.employerId === 'treasury' ? 'Nothing in town needs repair.' : 'They have no work to give right now.';
   return reasons[error];
@@ -35,13 +37,20 @@ export function explain(error: ActionError, a?: Action): string {
 const roomName = (s: WorldState, b: Building): string => (b.kind === 'healer' ? "healer's house" : own(s.rules.buildings, b.kind)?.name.toLowerCase() ?? 'place');
 const coins = (n: number): string => n + (n === 1 ? ' coin' : ' coins');
 
+/** Where the fire is that they would make this food over, and what it takes to get there. Empty for anything else. */
+export function overFire(s: WorldState, c: Character, recipe: string): string {
+  const b = cooksAt(s, c, { recipe }); if (!b) return '';
+  const n = distance(c.pos, footprint(s.rules, b)), left = purseThere(s, c, { type: 'craft', recipe, targetId: null }), cost = left >= 0 || typeof s.rules.actions.move.coins === 'number' ? c.coins - left : 0;
+  return `over ${isLit(b) ? 'the fire' : 'a fire of twigs'} at home${n > 1 ? `, ${n} tiles` : ''}${cost > 0 ? `, ${coins(cost)} for the way` : ''}`;
+}
+
 /** Generate ordinary actions. The same checks run again when a step starts and finishes. */
 export function optionsFor(s: WorldState, id: Id): Option[] {
   const c = own(s.characters, id), out: Option[] = [];
   if (!c || c.lodged || c.status === 'collapsed') return out;
   const add = (group: Option['group'], label: string, action: Action, needs?: Option['needs']) => {
     const no = actionError(s, id, action);
-    out.push({ group, label, action, needs, ...(no ? { why: explain(no, action) } : {}) });
+    out.push({ group, label, action, needs, ...(no ? { why: no === 'no_coins' && action.type === 'craft' && cooksAt(s, c, action) && purseThere(s, c, action) < 0 ? 'You do not have enough coins for the way home.' : explain(no, action) } : {}) });
   };
   const far = (p: Pos) => distance(c.pos, tile(p));
   const nearby = <T extends { pos: Pos }>(xs: Record<Id, T>) => Object.values(xs).filter(x => far(x.pos) <= 6).sort((a, b) => far(a.pos) - far(b.pos));
@@ -59,7 +68,7 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
   for (const a of nearby(s.creatures)) if (!a.ownerId) { const k = s.rules.species[a.species]!; add('here', (k.fierce ? 'Hunt the ' : 'Befriend ') + k.name, { type: k.fierce ? 'hunt' : 'befriend', targetId: a.id }); }
   for (const [recipe, r] of Object.entries(s.rules.recipes)) {
     for (const b of r.building ? buildings.filter(b => b.kind === r.building) : [null])
-      add('here', 'Make ' + r.qty + ' ' + itemName(r.out) + takes(r.in), { type: 'craft', recipe, targetId: b?.id ?? null });
+      add('here', 'Make ' + r.qty + ' ' + itemName(r.out) + takes(r.in) + (b ? '' : overFire(s, c, recipe).replace(/^./, ' · $&')), { type: 'craft', recipe, targetId: b?.id ?? null });
   }
   for (const b of buildings) if (b.site && (b.ownerId === id || forAll(b) || b.site.builder === id)) {
     const name = s.rules.buildings[b.kind]!.name.toLowerCase(), lacks = missing(s, b), mine = b.ownerId === id || forAll(b);

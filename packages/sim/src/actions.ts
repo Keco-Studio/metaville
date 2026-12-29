@@ -4,6 +4,7 @@ import { INVITE_TICKS, MARK_TICKS, makingTicks, allowed, isSmall, mayChat, numbe
 import { befriend, helpFactor } from './creatures';
 import { inSickbed, poorly, sickbedFor } from './sickbed';
 import { answer, oneRoof, shelterOf, spokenLately, stillSo } from './shelter';
+import { byHand, cooksAt, needsFire } from './hearth';
 import { PIECES, lacking, namePieces, materials, nextPiece, plainHome, setPiece, sleepShare, usefulIn } from './furnish';
 import { CURES, HANDIER, HANDY, teach, learnFarm, trained, UNTRAINED, learn, mendsWith } from './trades';
 import { clampNeed, emit, limitNote, note, onlyTaught, relate, runEffects } from './effects';
@@ -99,8 +100,8 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     },
   },
   craft: {
-    // By hand anywhere, but not in the middle of somebody's crop.
-    reach: (s, ch, a) => { const p = a.targetId === null && inField(s, ch.pos) ? besideField(s, ch.pos) : null; return p ? { rect: tile(p), range: 0 } : buildingReach(s, a.targetId); },
+    // Food by hand over the fire at home, and other things anywhere, but not in the middle of somebody's crop.
+    reach: (s, ch, a) => { const fire = cooksAt(s, ch, a); if (fire) return frontReach(s, fire.id); const here = a.targetId === null || needsFire(s, a.recipe), p = here && inField(s, ch.pos) ? besideField(s, ch.pos) : null; return p ? { rect: tile(p), range: 0 } : here ? null : buildingReach(s, a.targetId); },
     check: (s, ch, a) => {
       const r = own(s.rules.recipes, a.recipe);
       if (!r) return 'invalid';
@@ -307,6 +308,8 @@ export function pursesThere(s: WorldState, ch: Character, a: Action): number[] {
   const steps = (direct: boolean): number => pathTo(s, ch.pos, reach.rect, reach.range, direct)?.length ?? 0, direct = steps(true), quick = mayDetour(s) ? steps(false) : direct;
   return (quick === direct ? [direct] : [quick, direct]).map(n => leftAfter(s, ch, n, a));
 }
+/** What is left in the purse by the way they will take; less than nothing if they can pay for none. */
+export function purseThere(s: WorldState, ch: Character, a: Action): number { const all = pursesThere(s, ch, a); return all.find(left => canPayFor(s, ch, a, left)) ?? Math.max(...all); }
 /** The most of something they can pay for once they are there; 0 if not even one. */
 export function mostOf(s: WorldState, ch: Character, want: number, some: (qty: number) => Action, purses = pursesThere(s, ch, some(1))): number {
   let qty = want; while (qty > 0 && !purses.some(left => canPayFor(s, ch, some(qty), left))) qty--; return qty;
@@ -339,7 +342,7 @@ export function purseAfter(s: WorldState, ch: Character, list: Action[]): number
 }
 export function actionError(s: WorldState, id: string, a: Action): ActionError | null {
   const ch = own(s.characters, id);
-  return ch && !ch.lodged && ch.status !== 'collapsed' ? refusal(context(s, [], ch, a), ch, a) : 'bad_target';
+  a = byHand(s, a); return ch && !ch.lodged && ch.status !== 'collapsed' ? refusal(context(s, [], ch, a), ch, a) : 'bad_target';
 }
 
 function refusal(c: RuleContext, ch: Character, a: Action, later = false): ActionError | null {
@@ -348,6 +351,8 @@ function refusal(c: RuleContext, ch: Character, a: Action, later = false): Actio
   if (!allowed(c, rule.requires)) return 'not_allowed';
   const error = kindOf(a).check(c.state, ch, a, later);
   if (error) return error;
+  // Going home to the fire for a loaf is only worth the way if they get there.
+  if (a.type === 'craft' && cooksAt(c.state, ch, a) && !pursesThere(c.state, ch, a).some(left => canPayFor(c.state, ch, a, left))) return 'no_coins';
   // A price may depend on the purse, so on the way there it can fall by more than the walk costs.
   return ch.coins >= due(c, ch, a) || (c.state.rules.actions.move.coins !== 0 && pursesThere(c.state, ch, a).some(left => canPayFor(c.state, ch, a, left))) ? null : 'no_coins';
 }
