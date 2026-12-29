@@ -27,10 +27,10 @@ export const densityFor = (buildings: Box[], width: number, height: number, dots
   (dots <= 1 || (fitTown(buildings, width, height)?.zoom ?? 0) >= STEPS.at(-1)! || !fitTown(buildings, width * dots, height * dots, [], true) ? 1 : dots);
 
 /** How large the picture may be, from `least`, at which the whole town fits, up. Whole numbers and a half keep the pixels even. */
-export const zoomLevels = (least: number): number[] => [least, ...[0.5, 1, 2, 3, 4].filter(z => z > least * 1.15)];
+export const zoomLevels = (least: number, most = 4): number[] => [least, ...[0.5, 1, 2, 3, 4, ...(most > 4 ? [most] : [])].filter(z => z > least * 1.15)];
 /** The next size up or down from here. */
-export function nextZoom(now: number, up: boolean, least: number): number {
-  const all = zoomLevels(least), more = all.filter(z => z > now * 1.02), less = all.filter(z => z < now * 0.98); return up ? more[0] ?? Math.max(now, all.at(-1)!) : less.at(-1) ?? Math.min(now, least);
+export function nextZoom(now: number, up: boolean, least: number, /** The size it opens with, where that is more. */ most = 4): number {
+  const all = zoomLevels(least, most), more = all.filter(z => z > now * 1.02), less = all.filter(z => z < now * 0.98); return up ? more[0] ?? Math.max(now, all.at(-1)!) : less.at(-1) ?? Math.min(now, least);
 }
 /** Where to look so that what is under this point stays there. `off` is how far the point is from the middle of the picture. */
 export const keepUnder = (eye: { x: number; y: number }, off: { x: number; y: number }, was: number, is: number): { x: number; y: number } => ({ x: eye.x + off.x / was - off.x / is, y: eye.y + off.y / was - off.y / is });

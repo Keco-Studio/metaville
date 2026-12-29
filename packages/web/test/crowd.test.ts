@@ -50,6 +50,7 @@ test('nobody cuts a tree from further off than an axe reaches, and nobody shares
   for (const p of spots) expect(Math.hypot(p.x, p.y)).toBeLessThanOrEqual(50); expect(new Set(spots.map(p => `${p.x} ${p.y}`)).size).toBe(5);
   // Nobody moves when those between leave, and whoever comes next takes the nearest place.
   const fewer = besideTrees(all, five.slice(2)); for (const c of five.slice(2)) expect(fewer.get(c.id)).toEqual(all.get(c.id)); expect(besideTrees(fewer, [...five.slice(2), { id: 'x', tree: 't', side: 'right' }]).get('x')).toEqual({ tree: 't', side: 'right', n: 0 });
-  // There is only so much room: the seventh waits a turn, and gets it.
-  const seven = [...five, { id: 'f', tree: 't' }, { id: 'g', tree: 't' }], full = besideTrees(new Map(), seven); expect(full.size).toBe(6); expect(full.has('g')).toBe(false); expect(besideTrees(full, seven.slice(1)).has('g')).toBe(true);
+  // However many there are, each is seen at it, within reach.
+  const seven = [...five, { id: 'f', tree: 't' }, { id: 'g', tree: 't' }], full = besideTrees(new Map(), seven), near = [...full.values()].map(placeByTree); expect(new Set(near.map(p => `${p.x} ${p.y}`)).size).toBe(7); for (const p of near) expect(Math.hypot(p.x, p.y)).toBeLessThanOrEqual(50);
+  const ten = besideTrees(full, [...seven, { id: 'h', tree: 't' }, { id: 'i', tree: 't' }, { id: 'j', tree: 't' }]); expect(ten.size).toBe(10); for (const p of ten.values()) expect(() => placeByTree(p)).not.toThrow(); for (const c of seven) expect(ten.get(c.id)).toEqual(full.get(c.id));
 });

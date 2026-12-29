@@ -1,6 +1,6 @@
 import { TUNE, finishTune, fluteRefusal } from './music';
 import { type Building, TICKS_PER_DAY, isNight, own, type Action, type ActionError, type ActionName, type Character, type Id, type Offer, type Pos, type Proposal, type WorldEvent, type WorldState } from '@metaville/shared';
-import { GARDEN_TICKS, gardenAt, gardenRefusal, workGarden } from './garden';
+import { GARDEN_TICKS, clearBeds, gardenAt, gardenRefusal, workGarden } from './garden';
 import { leaveBare } from './bare';
 import { hunt } from './beasts';
 import { INVITE_TICKS, MARK_TICKS, makingTicks, allowed, isSmall, mayChat, number, price, isGift } from './costs';
@@ -196,8 +196,8 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         return 'reported';
       }
       if ('gardenId' in a) { note(c, 'garden_worked', { step: workGarden(s, ch, s.buildings[a.gardenId]!) }); return 'reported'; }
-      if ('roadTo' in a) { const r = beginRoad(s, ch, a.roadTo); note(c, 'road_begun', { to: s.buildings[a.roadTo]!.kind, tiles: r.tiles.length, why: r.why }); return 'reported'; }
-      if ('pave' in a) { const g = s.roads!.going; if (pave(s, ch) && g) note(c, 'road_finished', { to: own(s.buildings, g.to)?.kind ?? 'house', tiles: g.of }); return 'reported'; }
+      if ('roadTo' in a) { const r = beginRoad(s, ch, a.roadTo); clearBeds(s); note(c, 'road_begun', { to: s.buildings[a.roadTo]!.kind, tiles: r.tiles.length, why: r.why }); return 'reported'; }
+      if ('pave' in a) { const g = s.roads!.going, done = pave(s, ch); clearBeds(s); if (done && g) note(c, 'road_finished', { to: own(s.buildings, g.to)?.kind ?? 'house', tiles: g.of }); return 'reported'; }
       if ('area' in a) {
         destroyItem(s, holderOf(ch), 'wood', STAKES);
         const why = setAside(s, ch, { ...a.at, w: a.w, h: a.h, use: a.area });
@@ -206,7 +206,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       }
       // What really happened is written down, rather than what they say about it.
       const id = newId(s, 'b'), why = (isNewLand(s) && causeFor(s, ch, a.kind)) || a.why;
-      s.buildings[id] = { id, kind: a.kind, pos: { ...a.at }, ownerId: a.town ? null : ch.id, condition: 100, site: { step: 0, has: {} }, ...(why ? { why } : {}), ...(a.town ? { forTown: true as const } : {}) };
+      s.buildings[id] = { id, kind: a.kind, pos: { ...a.at }, ownerId: a.town ? null : ch.id, condition: 100, site: { step: 0, has: {} }, ...(why ? { why } : {}), ...(a.town ? { forTown: true as const } : {}) }; clearBeds(s);
       note({ ...c, targetId: id }, 'site_marked', { kind: a.kind, ...(a.town ? { office: s.rules.offices![officeWith(s, ch.id, 'build')!]!.name } : {}), ...(why ? { why } : {}) });
       return 'reported';
     },

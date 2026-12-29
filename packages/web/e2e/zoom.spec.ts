@@ -26,6 +26,11 @@ test('a small notch is enough, one way and straight back, and the size is shown 
   for (let i = 0; i < 6 && await nearer.isEnabled(); i++) await nearer.click(); await expect(nearer).toBeDisabled(); await expect(shown).toHaveText('400%');
   for (let i = 0; i < 8 && await farther.isEnabled(); i++) await farther.click(); await expect(farther).toBeDisabled(); await expect(page.locator('body')).toHaveAttribute('data-whole', ''); await expect(nearer).toBeEnabled(); expect(errors).toEqual([]);
 });
+test('on a very wide screen one step out and one back is where one began', async ({ page }, info) => {
+  test.skip(info.project.name === 'phone', 'A phone is not that wide.');
+  await page.setViewportSize({ width: 3440, height: 1440 }); const { errors } = await open(page), first = await zoomOf(page); expect(first).toBeGreaterThan(4);
+  await page.getByRole('button', { name: 'Zoom out' }).click(); await expect.poll(() => zoomOf(page)).toBe(4); await page.getByRole('button', { name: 'Zoom in' }).click(); await expect.poll(() => zoomOf(page)).toBe(first); await expect(page.getByRole('button', { name: 'Zoom in' })).toBeDisabled(); expect(errors).toEqual([]);
+});
 test('there is a sign over two who talk beside each other, and none once they part', async ({ page }) => {
   const { say, errors } = await open(page), body = page.locator('body'), a = (await body.getAttribute('data-following'))!, b = a === 'c1' ? 'c2' : 'c1', tick = Number(await body.getAttribute('data-tick'));
   const put = (id: string, x: number, y: number) => ({ id, name: id === a ? 'Ana' : 'Ben', look: { skin: '#c98f68', hair: '#503428', outfit: '#397889' }, pos: { x, y }, facing: 'down', status: 'awake', driver: 'routine', job: 'baker', thought: '', doing: 'resting' });

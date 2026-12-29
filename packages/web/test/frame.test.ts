@@ -68,3 +68,6 @@ test('the first notch counts, however small it is, and so does the first one bac
   // A mouse that is turned on and on, in small notches, goes on.
   const w = new Wheel(); let steps = 0; for (let i = 0; i < 10; i++) steps += w.turn(e(-40), i * 100); expect(steps).toBeGreaterThanOrEqual(4);
 });
+test('on a very wide screen one can go back to the size it opened with', () => {
+  expect(nextZoom(5, false, 0.4, 5)).toBe(4); expect(nextZoom(4, true, 0.4, 5)).toBe(5); expect(nextZoom(5, true, 0.4, 5)).toBe(5); expect(nextZoom(4, true, 0.4, 3)).toBe(4); expect(nextZoom(4, true, 0.4)).toBe(4);
+});

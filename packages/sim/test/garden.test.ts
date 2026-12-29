@@ -1,6 +1,6 @@
 import type { Building, Character, WorldState } from '@metaville/shared';
 import { expect, test } from 'vitest';
-import { actionError, applyTick, bringUpToDate, countItem, createItem, createWorld, footprint, gardenRect, routinePlan } from '../src/index';
+import { actionError, applyTick, audit, bringUpToDate, countItem, createItem, createWorld, footprint, gardenRect, routinePlan, shelterOf } from '../src/index';
 
 /** Somebody with a finished house on open grass, a berry in the bag and nothing to do, on a dry morning. */
 function home(berries = 1): { s: WorldState; c: Character; b: Building; dig: { type: 'build'; gardenId: string }; run: (n: number) => void } {
@@ -39,7 +39,28 @@ test('whoever goes by habit does it in their spare time, on a dry day; never in 
   bringUpToDate(old.s); expect(old.s.ownGardens).toBe(true); expect(old.b.garden).toMatchObject({ step: 4 });
 });
 test('whoever waits for an answer does so under a roof when it rains, if one is near', () => {
-  const at = (near: boolean, old = false): string | undefined => { const t = home(), o = Object.values(t.s.characters)[1]!; if (old) delete t.s.dryWait; t.s.weather.kind = 'rain'; t.c.driver = 'routine'; t.b.garden = { step: 4, at: { x: 46, y: 41 }, tick: t.s.tick }; t.c.pos = { x: near ? 47 : 80, y: 46 };
+  const at = (near: boolean, old = false): string | undefined => { const t = home(), o = Object.values(t.s.characters)[1]!; if (old) delete t.s.dryWait; t.s.weather.kind = 'rain'; t.c.driver = 'routine'; t.b.garden = { step: 4, at: { x: 46, y: 41 }, tick: t.s.tick }; t.c.pos = { x: near ? 47 : 80, y: 46 }; o.pos = { x: t.c.pos.x + 1, y: 46 };
     t.s.proposals.p900 = { id: 'p900', kind: 'trade', from: t.c.id, to: o.id, give: { item: null, qty: 0, coins: 0 }, want: { item: null, qty: 0, coins: 1 }, expiresTick: t.s.tick + 9000 } as never; return routinePlan(t.s, t.c.id)[0]?.type; };
   expect(at(true)).toBe('move'); expect(at(false)).toBe('wait'); expect(at(true, true)).toBe('wait');
+});
+test('a garden and a stone road are never on the same ground, whichever came first', () => {
+  const lay = (s: WorldState, ...ps: { x: number; y: number }[]): void => { s.roads = { ...(s.roads ?? { laid: [], steps: {} }), laid: [...(s.roads?.laid ?? []), ...ps.map(p => p.y * s.width + p.x)] } as never; };
+  const before = home(); ask(before); const at = { ...before.b.garden!.at };
+  // Laid first, about to be laid, or worn and to be mended: they dig elsewhere.
+  for (const make of [(s: WorldState) => lay(s, { x: at.x + 1, y: at.y }), (s: WorldState) => { s.roads = { laid: [], worn: [at.y * s.width + at.x + 1] } as never; }, (s: WorldState) => { s.roads = { laid: [], going: { to: 'x', tiles: [{ x: at.x + 1, y: at.y }], of: 1, against: [], why: '' } } as never; }]) {
+    const t = home(); make(t.s); ask(t); expect(t.b.garden).toBeDefined(); expect(t.b.garden!.at).not.toEqual(at);
+  }
+  // An older save with both: the road stays, and the bed does not come back when the stones have worn.
+  lay(before.s, { x: at.x + 1, y: at.y }); expect(audit(before.s).some(p => p.includes('garden'))).toBe(true); bringUpToDate(before.s); expect(before.b.garden).toBeUndefined(); expect(audit(before.s).some(p => p.includes('garden'))).toBe(false);
+});
+test('stones laid across a bed clear it, and it does not come back', () => {
+  const t = home(2); ask(t); const g = t.b.garden!.at, i = g.y * t.s.width + g.x + 1; t.s.treasury += 500; t.s.ledger.coins += 500; createItem(t.s, { kind: 'character', id: t.c.id }, 'stone', 1); Object.assign(t.s, { roads: { laid: [], worn: [i] } });
+  applyTick(t.s, [{ kind: 'plan', characterId: t.c.id, actions: [{ type: 'build', pave: true }] }]); t.run(1500); expect((t.s as WorldState).roads!.laid).toContain(i); expect(t.b.garden).toBeUndefined();
+});
+test('a ruin is no shelter, and whoever waits for an answer stays within call of the other', () => {
+  const wait = (condition: number, other: { x: number; y: number }): string | undefined => { const t = home(), o = Object.values(t.s.characters)[1]!; t.b.condition = condition; t.s.weather.kind = 'rain'; t.c.driver = 'routine'; t.c.pos = { x: 41, y: 48 }; o.pos = other;
+    t.s.proposals.p900 = { id: 'p900', kind: 'trade', from: t.c.id, to: o.id, give: { item: null, qty: 0, coins: 0 }, want: { item: null, qty: 0, coins: 1 }, expiresTick: t.s.tick + 9000 } as never; return routinePlan(t.s, t.c.id)[0]?.type; };
+  expect(wait(100, { x: 42, y: 48 })).toBe('move'); expect(wait(0, { x: 42, y: 48 })).toBe('wait'); expect(wait(100, { x: 41, y: 56 })).toBe('wait');
+  // One that falls to pieces while they are in it.
+  const t = home(); t.s.weather.kind = 'rain'; t.c.driver = 'routine'; t.c.current = { action: { type: 'wait', ticks: 250 }, path: [], phase: 'doing', ticksLeft: 200, repaths: 0 }; expect(shelterOf(t.s, t.c)?.id).toBe(t.b.id); t.b.condition = 0; expect(shelterOf(t.s, t.c)).toBeUndefined();
 });

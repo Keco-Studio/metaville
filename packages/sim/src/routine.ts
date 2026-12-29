@@ -180,7 +180,7 @@ export function stopForTonight(s: WorldState, ch: Character): void {
 export function comeIn(s: WorldState, ch: Character): void {
   const a = ch.current?.phase === 'doing' ? ch.current.action : undefined;
   if (!s.dryWait || ch.driver !== 'routine' || ch.status !== 'awake' || a?.type !== 'wait' || a.shopId || s.tick % 25 || !isWet(s) || shelterOf(s, ch)) return;
-  const waits = Object.values(s.proposals).some(p => p.from === ch.id || p.to === ch.id), dry = shelter(s, ch, waits ? IN_CALL : Infinity);
+  const waits = Object.values(s.proposals).some(p => p.from === ch.id || p.to === ch.id), dry = waits ? dryInCall(s, ch) : shelter(s, ch);
   if (dry && dry[0]!.type === 'move' && willing(s, ch, dry[0]!)) { ch.current = null; ch.plan = dry; }
 }
 
@@ -798,7 +798,13 @@ function helpTown(s: WorldState, ch: Character): Action[] | null {
 const pause = (s: WorldState): Action => ({ type: 'wait', ticks: int(s.rng, 30, 120) });
 /** Whoever has asked for something, or been asked, stays where the other can find them. */
 const stay = (s: WorldState, ch: Character): Action[] | null =>
-  Object.values(s.proposals).some(p => p.from === ch.id || p.to === ch.id) ? (s.dryWait ? shelter(s, ch, IN_CALL) : null) ?? [pause(s)] : null;
+  Object.values(s.proposals).some(p => p.from === ch.id || p.to === ch.id) ? (s.dryWait ? dryInCall(s, ch) : null) ?? [pause(s)] : null;
+/** A roof for whoever waits for an answer: not further off, nor further from the other, than they can call. */
+function dryInCall(s: WorldState, ch: Character): Action[] | null {
+  const dry = shelter(s, ch, IN_CALL), first = dry?.[0], at = first?.type === 'move' ? first.to : ch.pos;
+  const others = Object.values(s.proposals).flatMap(p => (p.from === ch.id ? [p.to] : p.to === ch.id ? [p.from] : [])).flatMap(id => own(s.characters, id) ?? []);
+  return dry && others.every(o => distance(at, tile(o.pos)) <= IN_CALL) ? dry : null;
+}
 const music = (s: WorldState, ch: Character): Action[] | null => tune(s, ch, item => spareOf(s, ch, item));
 /** With time to spare on a dry day they see to the garden, if there is something to do in it. */
 function garden(s: WorldState, ch: Character): Action[] | null {

@@ -37,17 +37,17 @@ export function stackNames(names: Name[], faces: Name[] = [], most = Infinity): 
 
 export type ByTree = { tree: Id; side: 'left' | 'right'; /** Which place on that side, the nearest first. */ n: number };
 /** The places on one side of a trunk, in pixels from it: all within reach of an axe. */
-const PLACES = [[24, 3], [44, 20], [44, -16]] as const;
-export const placeByTree = (p: ByTree): { x: number; y: number } => { const [x, y] = PLACES[p.n]!; return { x: p.side === 'left' ? -x : x, y }; };
-/** Where each of those who cut a tree is drawn beside it. Whoever has a place keeps it as long as they cut, whoever else comes, goes or passes by. Those who stand at a side come before those from right behind it, who go where there is most room. Whoever finds none waits for a place, and is not in the answer. */
+const PLACES = [[24, 3], [44, 20], [44, -16], [22, 30]] as const;
+export const placeByTree = (p: ByTree): { x: number; y: number } => { const [x, y] = PLACES[p.n % PLACES.length]!; return { x: p.side === 'left' ? -x : x, y }; };
+/** Where each of those who cut a tree is drawn beside it. Whoever has a place keeps it as long as they cut, whoever else comes, goes or passes by. Those who stand at a side come before those from right behind it, who go where there is most room. When all are taken, places are shared. */
 export function besideTrees(had: ReadonlyMap<Id, ByTree>, here: { id: Id; tree: Id; side?: 'left' | 'right' }[]): Map<Id, ByTree> {
   const out = new Map<Id, ByTree>(), at = (tree: Id, side: string): number[] => [...out.values()].flatMap(p => (p.tree === tree && p.side === side ? [p.n] : []));
   for (const c of here) { const p = had.get(c.id); if (p?.tree === c.tree) out.set(c.id, p); }
   for (const c of [...here].sort((a, b) => Number(!a.side) - Number(!b.side))) {
     if (out.has(c.id)) continue;
-    const left = at(c.tree, 'left'), right = at(c.tree, 'right'), full = (c.side === 'left' ? left : right).length >= PLACES.length;
-    const side = c.side && !full ? c.side : left.length < right.length ? 'left' : 'right', taken = side === 'left' ? left : right, n = PLACES.findIndex((_, i) => !taken.includes(i));
-    if (n >= 0) out.set(c.id, { tree: c.tree, side, n });
+    const left = at(c.tree, 'left'), right = at(c.tree, 'right'), full = (c.side === 'left' ? left : right).length >= PLACES.length && (c.side === 'left' ? right : left).length < PLACES.length;
+    const side = c.side && !full ? c.side : left.length < right.length ? 'left' : 'right', taken = side === 'left' ? left : right, n = [...taken, 0].findIndex((_, i) => !taken.includes(i));
+    out.set(c.id, { tree: c.tree, side, n });
   }
   return out;
 }
