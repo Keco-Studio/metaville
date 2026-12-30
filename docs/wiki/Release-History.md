@@ -1,6 +1,6 @@
 # Release history
 
-## On main since 0.2.0
+## 0.2.1, 30 December 2026
 
 People live as who they are. Those who like their bed sleep in at home, and those who like the evening sit at the inn until late. Nobody takes up a trade that the town’s laws forbid, that they may not walk to, or that they cannot pay for. What is said of somebody decides when they get up and go to bed, how often they sit down between two pieces of work, and whether they look for company, go to the water or cannot keep still. Now and then they leave their trade for a morning. After a week or two some would rather do something else: in a small town two people change places, in a larger one somebody moves over to a trade that has too few. The page says what each person is like, and a home shows the new trade of its owner at once.
 
@@ -45,6 +45,10 @@ In a wild village the [three decorative pieces](Village-Life.md#furnish-a-home) 
 Residents of wild villages now [bake by the fire at home](Village-Life.md#bread-by-the-fire). **Nearby** shows the cost of walking to the door and prevents a trip the baker cannot afford. [Check which bread orders carry over](Running-a-Town.md#update-an-existing-town) when updating a saved town. A message about a changed furnishing order now leaves the movement arrows clear.
 
 The [action menu now separates walking costs from fees](Player-Guide.md#check-what-an-action-costs). Residents check whether they can afford the whole trip before setting out. Holding a direction still lets you walk one step at a time. [Check what happens to a journey in progress](Running-a-Town.md#update-an-existing-town) when you open an older save.
+
+**Known gaps.** On a very full night guests may walk over a bedroll or share a bed. An inn or a healer's house that a law has made very small may lack a bed or a shelf. Whoever turns back on the way to a door by the river may be drawn crossing the water. Under some laws about walking a seller may pay for part of a trip that they then may not finish.
+
+[Compare with 0.2.0](https://github.com/Keco-Studio/metaville/compare/v0.2.0...v0.2.1)
 
 ## 0.2.0, 28 December 2026
 

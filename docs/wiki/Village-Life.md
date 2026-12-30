@@ -70,7 +70,7 @@ A buyer can also post an order. The seller gets paid on delivery. If the buyer i
 
 In a wild village, the town checks staffed counters on the hour from 09:00 through 19:00. It looks first for medicine for sick or injured residents who cannot afford it, counting the cost of travel and action fees. It can also buy food for the poor and materials for public repairs. A closed counter, a high asking price or an exhausted budget can delay help.
 
-On `main` after 0.2.0, the town reserves aid for residents. Visitors leave through the pass without a food order waiting for them. If a resident is away, the town checks that they can reach the seller. A meal or medicine set aside for someone counts toward what they already have. Their character panel shows where to [collect it](Market-Orders.md#when-the-town-pays).
+Since 0.2.1, the town reserves aid for residents. Visitors leave through the pass without a food order waiting for them. If a resident is away, the town checks that they can reach the seller. A meal or medicine set aside for someone counts toward what they already have. Their character panel shows where to [collect it](Market-Orders.md#when-the-town-pays).
 
 In this example, **News** records the town’s nine-coin purchase from Rosa. Robin’s panel shows one dose waiting at the healer. Robin still carries only bread and a tool.
 

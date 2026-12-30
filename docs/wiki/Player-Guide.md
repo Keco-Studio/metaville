@@ -99,7 +99,7 @@ In a village that started **settled**, filled orders go straight into the buyer'
 
 ## Collect food or medicine from the town
 
-On `main` after 0.2.0, open **Actions → Market** and choose **Fetch**. Your character walks to the named counter and collects the item. The town covers the trip. When you are beside the counter, choose **Take**. [See the phone menu](Market-Orders.md#when-the-town-pays).
+Since 0.2.1, open **Actions → Market** and choose **Fetch**. Your character walks to the named counter and collects the item. The town covers the trip. When you are beside the counter, choose **Take**. [See the phone menu](Market-Orders.md#when-the-town-pays).
 
 ## If something seems wrong
 
