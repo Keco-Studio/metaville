@@ -23,12 +23,12 @@ const GRASS = ['grass', 'tall_grass'];
 const PLANTS = ['berry_bush', 'tree', 'herb_patch'], FURTHER = 6;
 
 /** Gives a wild town of before the larger buildings: whatever is begun from now on, and of what stands, each that has free ground around it. Sizes that a law has changed are left alone. */
-export function useRoomier(s: WorldState): void {
+export function useRoomier(s: WorldState, /** Kinds whose size a law has changed. Left out if that is not known. */ sized?: ReadonlySet<string>): void {
   if (s.roomier) return; s.roomier = true; if (!isNewLand(s)) return;
+  // What a law chose may be what was usual once, so a size alone does not tell. Where rules have changed and nobody knows which, all stay as they are.
+  if (s.ruleVersion > 1 && !sized) return;
   const rules = structuredClone(s.rules), kinds = new Set<string>();
-  // All were of one age when the town began. One that measures what was usual in the other age was made so by a law. If it cannot be told, all stay as they are.
-  const of = (age: 'first' | 'was'): string[] => Object.entries(ROOMS).filter(([kind, r]) => same(own(rules.buildings, kind), r[age])).map(([kind]) => kind), first = of('first'), was = of('was'), house = own(rules.buildings, 'house'), older = first.length - was.length + (same(house, [4, 3]) ? 0.5 : same(house, HOUSE) ? -0.5 : 0);
-  for (const kind of older > 0 ? first : older < 0 ? was : []) { const r = rules.buildings[kind]!; [r.w, r.h] = ROOMS[kind]!.now; kinds.add(kind); }
+  for (const [kind, { first, was, now }] of Object.entries(ROOMS)) { const r = own(rules.buildings, kind); if (r && !sized?.has(kind) && (same(r, was) || same(r, first))) { [r.w, r.h] = now; kinds.add(kind); } }
   if (kinds.size === 0) return;
   takeRules(s, rules);
   const small = Object.values(s.buildings).filter(b => kinds.has(b.kind) && b.size && (same(b.size, ROOMS[b.kind]!.was) || same(b.size, ROOMS[b.kind]!.first))).map(b => b.id);

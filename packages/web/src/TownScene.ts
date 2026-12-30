@@ -313,7 +313,7 @@ export class TownScene extends Phaser.Scene {
         { flat: n.kind === 'fishing_spot', moves: ['tree', 'herb_patch', 'fishing_spot'].includes(n.kind) && !(n.kind === 'tree' && part === 0), tall: n.kind === 'tree', note: String(part), foot: n.kind === 'rock' || n.kind === 'ore_vein' ? 7 : 3 });
     }
     for (const b of t.buildings) {
-      const d = { ...sizeOf(w.sizes, b), look: own(w.sizes, b.kind)?.look }, id = `building-${b.id}`, broken = b.condition <= 0, block = this.blocks.find(k => k.x === b.pos.x && k.y === b.pos.y)!;
+      const asked = own(w.sizes, b.kind)?.look, /* A stall has no upstairs. A house with a floor above, or with one begun, stays a house in those colours. */ look = asked?.shape === 'stall' && b.kind === 'house' && (b.grade || b.works) ? { ...asked, shape: 'cottage' as const } : asked, d = { ...sizeOf(w.sizes, b), look }, id = `building-${b.id}`, broken = b.condition <= 0, block = this.blocks.find(k => k.x === b.pos.x && k.y === b.pos.y)!;
       seen.add(id);
       const bed = `garden-${b.id}`; if (b.garden) { const { at, step } = b.garden, v = Math.floor(hash(b.pos.x, b.pos.y, 110) * 4) + (4 - step) * 4; seen.add(bed); if (!this.things.has(bed)) this.weed(at); this.stand(bed, at.x + 1.5, at.y + 1, () => this.pics.decor('garden', v, 0), { flat: true }); }
       if (b.snowman) { const { at, step } = b.snowman, name = `snowman-${b.id}`, v = Math.floor(hash(at.x, at.y, 57) * 12) * 4 + step; seen.add(name); this.stand(name, at.x + 0.5, at.y + 0.5, () => this.pics.decor('snowman', v, 0), { note: String(step) }); }

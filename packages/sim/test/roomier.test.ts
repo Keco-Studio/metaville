@@ -33,6 +33,6 @@ test('what stands in an older town grows where there is room for it, and never o
 });
 test('a town that is only replayed keeps its sizes, and so does what a law has given another size', () => {
   const s = again(0), boxes = (): string => JSON.stringify(Object.values(s.buildings).map(b => footprint(s.rules, b))), was = boxes(); for (let i = 0; i < 10; i++) applyTick(s, []); expect(boxes()).toBe(was);
-  Object.assign(s.rules.buildings.house!, { w: 4, h: 4 }); s.ruleVersion++; bringUpToDate(s); expect(s.rules.buildings.house).toMatchObject({ w: 4, h: 4 }); expect(s.rules.buildings.inn).toMatchObject({ w: 8, h: 6 });
+  Object.assign(s.rules.buildings.house!, { w: 4, h: 4 }); s.ruleVersion++; bringUpToDate(s, new Set(['house'])); expect(s.rules.buildings.house).toMatchObject({ w: 4, h: 4 }); expect(s.rules.buildings.inn).toMatchObject({ w: 8, h: 6 });
   const settled = createWorld(1, 11, 'settled'); const sizes = JSON.stringify(settled.rules.buildings); delete settled.roomier; bringUpToDate(settled); expect(JSON.stringify(settled.rules.buildings)).toBe(sizes);
 });

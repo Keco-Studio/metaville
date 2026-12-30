@@ -57,18 +57,15 @@ test('nobody is sent to the stall who may not walk there, or who cannot pay for 
 test('what is still being built when the town is opened grows once it is finished', () => {
   const { s } = town(), b = s.buildings.b1!; b.site = { step: 2, has: {} }; bringUpToDate(s); expect(size(s)).toEqual([5, 5]); hour(s); expect(size(s)).toEqual([5, 5]); delete b.site; hour(s); hour(s); expect(size(s)).toEqual([6, 6]);
 });
-test('a size that a law chose stays, even if it is what was usual in another age', () => {
-  const { s } = town('bakery'); Object.assign(s.rules.buildings.bakery!, { w: 4, h: 3 }); Object.assign(s.rules.buildings.market!, { w: 4, h: 2 }); s.ruleVersion++; bringUpToDate(s);
-  expect(s.rules.buildings.bakery).toMatchObject({ w: 4, h: 3 }); expect(s.rules.buildings.market).toMatchObject({ w: 4, h: 2 }); expect(s.rules.buildings.mill).toMatchObject({ w: 6, h: 6 }); expect(size(s)).toEqual([4, 3]); expect(s.toGrow).toBeUndefined();
+test('a size that a law chose stays, even if it is what was usual once, and the others become larger', () => {
+  const { s } = town('bakery'), b = s.rules.buildings; Object.assign(b.bakery!, { w: 4, h: 3 }); s.ruleVersion++; const t = deserialize(serialize(s)); bringUpToDate(s, new Set(['bakery', 'market']));
+  expect(b).toMatchObject({ bakery: { w: 4, h: 3 }, market: { w: 6, h: 3 } }); expect(s.rules.buildings).toMatchObject({ bakery: { w: 4, h: 3 }, market: { w: 6, h: 3 }, mill: { w: 6, h: 6 }, workshop: { w: 8, h: 5 } }); expect(size(s)).toEqual([4, 3]); expect(s.toGrow).toBeUndefined();
+  const was = JSON.stringify(t.rules.buildings); bringUpToDate(t); expect(JSON.stringify(t.rules.buildings)).toBe(was); expect(t.toGrow).toBeUndefined();
 });
 test('whoever keeps a shop finishes their hours before it grows, also when the hour strikes', () => {
   const { s, c } = town('market'); only(s); c.pos = { x: 42, y: 39 }; c.current = { action: { type: 'wait', ticks: 1200, shopId: 'b1' }, path: [], phase: 'doing', ticksLeft: 8, repaths: 0 } as never;
   const at = JSON.stringify([c.pos, c.current]); bringUpToDate(s); expect(size(s)).toEqual([6, 3]); expect(JSON.stringify([c.pos, c.current])).toBe(at); expect(s.toGrow).toEqual(['b1']);
   (c.current as unknown as { ticksLeft: number }).ticksLeft = 5000; hour(s); expect(size(s)).toEqual([6, 3]); expect((c as Character).current?.phase).toBe('doing'); expect(c.pos).toEqual({ x: 42, y: 39 });
-});
-test('where it cannot be told which sizes a law chose, none is changed', () => {
-  const { s } = town(); const b = s.rules.buildings; for (const [i, [k, r]] of Object.entries(ROOMS).entries()) { const [w, h] = i % 2 ? r.first : r.was; Object.assign(b[k]!, { w, h }); } Object.assign(b.house!, { w: 6, h: 6 });
-  const was = JSON.stringify(b); bringUpToDate(s); expect(JSON.stringify(s.rules.buildings)).toBe(was); expect(s.toGrow).toBeUndefined();
 });
 test('a floor that is paid for in part can be finished whatever look a law gives to houses', () => {
   const { s } = town(), b = s.buildings.b1!; bringUpToDate(s); b.kind = 'house'; b.size = { w: 5, h: 4 }; expect(nextStage(s, b)).toBe(1);

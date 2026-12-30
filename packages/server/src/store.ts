@@ -214,11 +214,22 @@ export class Store {
       this.forgetAfter(tick);
       s = this.restore()!;
       // Its past is as it was. From here on it lives by the prices and customs of now, like any old town that is opened.
-      bringUpToDate(s);
+      bringUpToDate(s, this.sizedByLaw(s));
       this.hideAgain(s);
       this.saveSnapshot(s);
     });
     return s;
+  }
+
+  /** The kinds of buildings whose size a law has ever changed, or undefined if the laws on record do not account for every change of the rules. */
+  sizedByLaw(s: WorldState): Set<string> | undefined {
+    type Entry = { in: string; key: string; to: { w?: number; h?: number } | null };
+    const rows = this.db.prepare('SELECT body FROM laws WHERE id IN (SELECT MAX(id) FROM laws GROUP BY law)').all() as { body: string }[], kinds = new Set<string>(); let changes = 0;
+    for (const { body } of rows) {
+      const { law, outcome, undo } = JSON.parse(body) as { law: { changes?: Entry[] }; outcome: string; undo: Entry[] }; if (outcome !== 'enacted' && outcome !== 'repealed') continue; changes += outcome === 'repealed' ? 2 : 1;
+      for (const c of law.changes ?? []) if (c.in === 'buildings') { const was = undo.find(u => u.in === c.in && u.key === c.key)?.to; if (!was || !c.to || was.w !== c.to.w || was.h !== c.to.h) kinds.add(c.key); }
+    }
+    return changes === s.ruleVersion - 1 ? kinds : undefined;
   }
 
   /** What the owner asked for and no tick has taken in yet, oldest first. */
