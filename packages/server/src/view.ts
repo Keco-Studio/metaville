@@ -1,6 +1,6 @@
 import type { MemoryStore } from '@metaville/minds';
 import { atEase, called, pastime, whereto } from './pastime';
-import { HANDY, worstPublicBuilding, atHearth, cooksAt, forAll, isLit, workThere, countItem, distance, footprint, holderOf, inSickbed, jobSite, marketStock, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS, flowerWork, snowmanAt, fieldRect, gardenOf, gardenRect, gardenWork, nextTile, isGame, isTune, mates, yields } from '@metaville/sim';
+import { HANDY, worstPublicBuilding, atHearth, cooksAt, forAll, isLit, workThere, countItem, distance, footprint, holderOf, inSickbed, jobSite, marketStock, workStock, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS, flowerWork, snowmanAt, fieldRect, gardenOf, gardenRect, gardenWork, nextTile, isGame, isTune, mates, yields } from '@metaville/sim';
 import { AREA_NAMES, own, type Action, type Building, type Character, type CharacterView, type Detail, type Place, type Pos, type ResourceNode, type WorldState } from '@metaville/shared';
 
 /** How near two people are when they talk. */
@@ -51,7 +51,7 @@ export function characterView(s: WorldState, c: Character): CharacterView {
     // Right on top of it they turn to whoever is watching, or their back would hide the work.
     facing: heap && c.current?.phase === 'doing' ? (heap.x < c.pos.x ? 'left' : heap.x > c.pos.x ? 'right' : heap.y < c.pos.y ? 'up' : 'down') : (spot && distance(c.pos, tile(spot.pos)) === 0) || (a?.type === 'build' && 'gardenId' in a) || isTune(a) || serves ? 'down' : a?.type === 'build' && 'flowersId' in a && c.current?.phase === 'doing' && front ? (c.pos.x < front.pos.x + footprint(s.rules, front).w / 2 ? 'right' : 'left') : isGame(a) ? 'right' : idle?.facing ?? c.facing, status: c.status, driver: c.driver, job: c.job, thought: c.thought, doing: seen(s, c, idle),
     ...(place && (c.status !== 'asleep' || place.condition > 0) && distance(c.pos, footprint(s.rules, place)) <= 1 ? { indoors: place.id } : {}), ...(hearth?.kind === 'hut' ? { atFire: hearth.id } : {}), ...(spot && ['tree', 'rock', 'ore_vein'].includes(spot.kind) ? felling(c, spot) : {}), ...worksAt(s, c, a, spot), ...(a?.type === 'gather' && spot && !spot.tilled && bareHanded(s, c, spot) ? { bare: true as const } : {}),
-    ...(recipe ? { making: { item: recipe.out, part: Math.max(0, Math.min(2, Math.floor((1 - c.current!.ticksLeft / (shop ? WORK_TICKS : recipe.ticks)) * 3))) as 0 | 1 | 2, stock: Math.min(20, countItem(s, holderOf(maker), recipe.out) + Object.values(s.offers).reduce((n, o) => n + (o.by === maker.id && o.side === 'sell' && o.item === recipe.out ? o.qty : 0), 0)) } } : {}), ...(c.illUntil !== undefined ? { ill: true as const } : {}), ...(c.hurtUntil !== undefined ? { hurt: true as const } : {}) };
+    ...(recipe ? { making: { item: recipe.out, part: Math.max(0, Math.min(2, Math.floor((1 - c.current!.ticksLeft / (shop ? WORK_TICKS : recipe.ticks)) * 3))) as 0 | 1 | 2 } } : {}), ...(c.illUntil !== undefined ? { ill: true as const } : {}), ...(c.hurtUntil !== undefined ? { hurt: true as const } : {}) };
 }
 
 const FEELINGS = 6, DAYS = 3, PAST = 10, LOOK_BACK = 200;
@@ -167,5 +167,5 @@ function describe(s: WorldState, a: Action, by?: string, /** How often they go t
 const cooking = (s: WorldState, c: Character): string | undefined => { const a = c.current?.phase === 'doing' ? c.current.action : undefined; return a?.type === 'craft' ? atHearth(s, c, a)?.id : undefined; };
 export const placesOf = (s: WorldState): Place[] => {
   const fronts = shopFronts(s), stalls = marketStock(s), lit = new Set(Object.values(s.characters).map(c => cooking(s, c)));
-  return Object.values(s.buildings).map(b => { const sale = own(fronts, b.id), fire = b.fire ?? (lit.has(b.id) ? 0 : undefined); const lost = !!b.garden && !gardenOf(s, b); if (lost) { const { garden: _, ...rest } = b; b = rest; } const stock = own(stalls, b.id); return sale || stock || fire !== b.fire ? { ...b, ...(sale ? { sale } : {}), ...(stock ? { stock } : {}), ...(fire !== undefined ? { fire } : {}) } : b; });
+  return Object.values(s.buildings).map(b => { const sale = own(fronts, b.id), fire = b.fire ?? (lit.has(b.id) ? 0 : undefined); const lost = !!b.garden && !gardenOf(s, b); if (lost) { const { garden: _, ...rest } = b; b = rest; } const stock = own(stalls, b.id) ?? workStock(s, b); return sale || stock || fire !== b.fire ? { ...b, ...(sale ? { sale } : {}), ...(stock ? { stock } : {}), ...(fire !== undefined ? { fire } : {}) } : b; });
 };

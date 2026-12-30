@@ -215,8 +215,8 @@ function shingles(r: Ramp, seed: number, w: number, h: number, dim: number, snow
 const covering = (o: Style, seed: number, w: number, h: number, dim: number): Sprite => (o.cover === 'thatch' ? thatch : o.cover === 'shingles' ? shingles : tiles)(o.roof, seed, w, h, dim, o.snow);
 
 export function barrel(s: Sprite, x: number, base: number, plants: boolean, seed: number): void {
-  for (let y = 0; y < 17; y++) { const hw = 7 + Math.sin((y / 16) * 3.14) * 1.4; for (let i = -hw; i < hw; i++) s.px(x + i, base - 17 + y, y === 3 || y === 13 ? P.iron[i < -2 ? 4 : 2] : fl(i + 20) % 4 === 0 ? P.wood[1] : at(P.wood, cl(0.66 - (i / hw) * 0.34))); }
-  if (!plants) { s.ball(x, base - 17, 7, 2.4, P.wood, 0.8); return; }
+  for (let y = 0; y < 17; y++) { const hw = 7 + Math.sin((y / 16) * 3.14) * 1.4; for (let i = -hw; i < hw; i++) s.px(x + i, base - 17 + y, y === 3 || y === 13 ? P.iron[i < -2 ? 4 : 2] : fl(i + 20) % 4 === 0 ? P.wood[1] : at(plants ? P.wood : P.bark, cl((plants ? 0.66 : 0.8) - (i / hw) * 0.34))); }
+  if (!plants) { s.ball(x, base - 17, 7, 2.6, P.wood, 0.8); s.ball(x, base - 17, 5.4, 1.8, P.bark, 0.75); return; }
   foliage(s, [[x - 5, base - 19, 4], [x + 5, base - 19, 4], [x, base - 21, 5]], P.leaf, seed, 4);
   if (!bare) for (let i = 0; i < 4; i++) { const X = x - 6 + i * 4, tall = 7 + fl(hash(i, 1, seed) * 6), r = seed & 1 ? P.violet : P.pink; for (let j = 0; j < tall; j++) for (let k = -1; k < (j > tall - 3 ? 0 : 2); k++) s.px(X + k, base - 21 - j, at(r, cl(0.68 - k * 0.15 + (hash(k, j, i) - 0.5) * 0.35))); }
 }
@@ -310,7 +310,7 @@ function wall(o: Style, w: number, eaves: number, peak: number, seed: number, fr
 
 /** Where the fire of such a building burns, along the front and forward from the back wall: its chimney stands over it. */
 export function flueOf(kind: string, W: number, D: number): [number, number] {
-  return kind === 'bakery' ? [W - 40, 10] : kind === 'workshop' ? [W - 37, 6] : kind === 'inn' ? [W - 65, /* In a shallow one that would be in the gable. */ D < 120 ? 10 : BROAD + 7] : kind === 'house' ? [W * 0.42 + 13, 8] : kind === 'healer' ? [W - 28, 8] : [W * 0.14 + 7, D * 0.5 + 5];
+  return kind === 'bakery' ? [W - 40, 10] : kind === 'workshop' ? [W - 37, 6] : kind === 'inn' ? [W - 29, 7] : kind === 'house' ? [W * 0.42 + 13, 8] : kind === 'healer' ? [W - 28, 8] : [W * 0.14 + 7, D * 0.5 + 5];
 }
 /** How far the upper floor of an inn comes forward, with a way along the foot of the beds. */
 export const BROAD = 56;

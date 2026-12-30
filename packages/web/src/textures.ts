@@ -104,6 +104,8 @@ export class Pictures {
   }
   wares(item: string, part: Part): string { return this.make(`wares-${item}-${part}`, () => wares(item, part)); }
   good(item: string): string { return this.make(`good-${item}`, () => good(item)); }
+  /** Goods as they lie on a shelf. */
+  kept(item: string): string { return ['meal', 'bread', 'pie', 'flour', 'plank', 'tool', 'medicine'].includes(item) ? this.good(item) : this.parcel(item); }
   parcel(item: string): string { return this.make(`parcel-${item}`, () => parcel(item)); }
   dug(): string { return this.make('dug', () => { const s = new Sprite(26, 12); s.ball(10, 7, 9, 3.6, P.soil, 0.12); s.ball(20, 5, 5, 4, P.soil, 0.72); s.ball(16, 8, 4, 2.6, P.soil, 0.6); return s.outline(0.4); }); }
   pins(down: number): string { return this.make(`pins-${down}`, () => pins(down)); }

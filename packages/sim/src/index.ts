@@ -40,7 +40,7 @@ export * from './sickbed';
 export { greet, isWet, shelterOf, stillSo } from './shelter';
 export { idleRooms, isIdle, worthOf } from './rooms';
 export { gainFrom } from './foresee';
-export { holdStill, isOpen, keeperOf, keeps, marketStock, shareOf, shopFor, shopFronts, shopOf, unkept } from './shops';
+export { holdStill, isOpen, keeperOf, keeps, marketStock, shareOf, shopFor, shopFronts, shopOf, unkept, workStock } from './shops';
 export { HANDY } from './trades';
 export { CLUMPS, flowerWork } from './flowers';
 export { sightAt } from './sights';

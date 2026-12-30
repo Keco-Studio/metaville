@@ -23,6 +23,8 @@ const solid = (t: Terrain): boolean => t === 'water' || t === 'wall';
 type Grid = Pick<WorldState, 'nextId' | 'ruleVersion' | 'buildings' | 'nodes'> & { blocked: Uint8Array };
 const grids = new WeakMap<WorldState, Grid>();
 
+/** To be called when a building has moved without anything being added. */
+export const surveyAgain = (s: WorldState): void => void grids.delete(s);
 function obstacles(s: WorldState): Uint8Array {
   const hit = grids.get(s);
   if (hit && hit.nextId === s.nextId && hit.ruleVersion === s.ruleVersion && hit.buildings === s.buildings && hit.nodes === s.nodes && hit.blocked.length === s.width * s.height) return hit.blocked;

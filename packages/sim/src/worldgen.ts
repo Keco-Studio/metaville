@@ -1,3 +1,4 @@
+import { HOUSE, ROOMS } from './roomier';
 import { JOBS, TICKS_PER_HOUR, type Character, type Id, type Pos, type Terrain, type WorldState } from '@metaville/shared';
 import { release } from './beasts';
 import { defaultRules } from './defaultRules';
@@ -50,9 +51,6 @@ const WORKPLACES: [kind: string, at: Spot, ownerJob: string | null][] = [
   ['bakery', [43, 51], 'baker'], ['workshop', [56, 51], 'carpenter'], ['well', [47, 47], null],
 ];
 
-/** What the buildings of a wild town measure. The settled one was laid out for smaller ones. */
-const ROOMIER: [kind: string, w: number, h: number][] = [['house', 5, 4], ['mill', 5, 5], ['bakery', 5, 4], ['healer', 6, 4], ['workshop', 6, 4], ['inn', 7, 5], ['market', 6, 3]];
-
 /** `settled` begins with a whole town; `wild` with open land, where each has a hut and a plot and must build the rest. */
 export function createWorld(seed: number, residents: 10 | 11 | 25, start: 'settled' | 'wild' = 'settled'): WorldState {
   const s: WorldState = {
@@ -62,7 +60,7 @@ export function createWorld(seed: number, residents: 10 | 11 | 25, start: 'settl
     treasury: START_TREASURY, ledger: { coins: START_TREASURY + residents * START_COINS, items: {} },
     rules: defaultRules(), ruleVersion: 1, weather: { kind: 'clear', untilTick: 0 }, season: 'summer', disasters: {}, lastDisaster: null,
   };
-  if (start === 'wild') { s.wits = true; s.selves = true; s.sharper = true; s.surer = true; s.ownParts = true; s.homeFires = true; s.sureTrips = true; s.byDaylight = true; s.roomFirst = true; s.leaveBare = true; s.ownGardens = true; s.dryWait = true; s.dryHomes = true; s.bedsClear = true; s.music = true; s.lingers = true; s.minds = true; s.games = true; s.attends = true; s.quarries = true; s.lanes = true; s.smallLots = true; s.forLater = true; s.trueCounts = true; s.logByLog = true; s.offBeds = true; s.soundPlans = true; s.clearDoors = true; s.elbowRoom = true; s.trueTerms = true; s.posies = true; s.trueLots = true; s.outings = true; s.clearOut = true; s.snowmen = true; s.fullCost = true; s.findFriends = true; s.fairGames = true; openLand(s, seed, residents); } else shapeLand(s, seed);
+  if (start === 'wild') { s.wits = true; s.selves = true; s.sharper = true; s.surer = true; s.roomier = true; s.ownParts = true; s.homeFires = true; s.sureTrips = true; s.byDaylight = true; s.roomFirst = true; s.leaveBare = true; s.ownGardens = true; s.dryWait = true; s.dryHomes = true; s.bedsClear = true; s.music = true; s.lingers = true; s.minds = true; s.games = true; s.attends = true; s.quarries = true; s.lanes = true; s.smallLots = true; s.forLater = true; s.trueCounts = true; s.logByLog = true; s.offBeds = true; s.soundPlans = true; s.clearDoors = true; s.elbowRoom = true; s.trueTerms = true; s.posies = true; s.trueLots = true; s.outings = true; s.clearOut = true; s.snowmen = true; s.fullCost = true; s.findFriends = true; s.fairGames = true; openLand(s, seed, residents); } else shapeLand(s, seed);
   const all = [...JOBS.filter(j => j !== 'hunter'), ...MORE_JOBS], who = residents === 11 ? [...all.slice(0, 10).keys(), HUNTER] : [...all.slice(0, residents).keys()], jobs = who.map(i => all[i]!);
   if (start === 'wild') { homestead(s, jobs, who, seed); founders(s, seed); return s; }
   // Families pick from different plots near the place where they work.
@@ -103,7 +101,7 @@ function homestead(s: WorldState, jobs: string[], who: number[], seed: number): 
   // Only these towns know huts: in the others nobody has a use for the straw.
   s.rules.buildings.hut = { name: 'Hut', w: 4, h: 3, cost: { wood: 5, grain: 2 }, decayPerDay: 6 };
   // Whoever builds here has the room for it: a house one can move about in, and workplaces that are larger than any house.
-  for (const [kind, w, h] of ROOMIER) Object.assign(s.rules.buildings[kind]!, { w, h });
+  for (const [kind, { now: [w, h] }] of Object.entries(ROOMS)) Object.assign(s.rules.buildings[kind]!, { w, h }); Object.assign(s.rules.buildings.house!, { w: HOUSE[0], h: HOUSE[1] });
   // What can be done with one's own hands and a fire, slowly, before there is a workshop, a mill or an oven.
   Object.assign(s.rules.recipes, {
     plank_by_hand: { in: { wood: 2 }, out: 'plank', qty: 1, building: null, ticks: 400, skill: 'handwork' },

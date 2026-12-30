@@ -54,10 +54,10 @@ function buildingAt(s: WorldState, p: Pos): Rect | undefined {
   for (const id in s.buildings) { const r = footprint(s.rules, s.buildings[id]!); if (distance(p, r) === 0) return r; }
   return undefined;
 }
-function siteFree(s: WorldState, r: Rect, later = false): boolean {
+function siteFree(s: WorldState, r: Rect, builder: Id, later = false): boolean {
   for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++)
     if (!isWalkable(s, { x, y }) || isRoad(s, y * s.width + x)) return false;
-  const taken = [...(later ? [] : Object.values(s.characters)), ...Object.values(s.nodes), ...Object.values(s.piles)];
+  const taken = [...(later ? [] : Object.values(s.characters).filter(c => c.id !== builder)), ...Object.values(s.nodes), ...Object.values(s.piles)];
   return !taken.some(t => distance(t.pos, r) === 0);
 }
 
@@ -164,8 +164,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       if (a.town) { if (a.kind === 'house' || a.kind === 'hut') return 'invalid'; if (!officeWith(s, ch.id, 'build')) return 'not_allowed'; if (townSite(s)) return 'invalid'; }
       const site = footprint(s.rules, { kind: a.kind, pos: a.at });
       // The builder may be standing on the site; they step off it before starting.
-      const others = { ...s, characters: Object.fromEntries(Object.entries(s.characters).filter(([id]) => id !== ch.id)) };
-      return !siteFree(others, site, later) ? 'bad_target' : meantFor(s, a.kind, site) || roadComing(s, site) ? 'planned' : cutsOff(others, site) ? 'blocks_way' : isNewLand(s) && causeFor(s, ch, a.kind) === null ? 'no_reason' : null;
+      return !siteFree(s, site, ch.id, later) ? 'bad_target' : meantFor(s, a.kind, site) || roadComing(s, site) ? 'planned' : cutsOff(s, site) ? 'blocks_way' : isNewLand(s) && causeFor(s, ch, a.kind) === null ? 'no_reason' : null;
     },
     baseTicks: (s, ch, a) => ('snowmanId' in a ? SNOW_TICKS : 'flowersId' in a ? FLOWER_TICKS[flowerWork(s, ch, own(s.buildings, a.flowersId) ?? {})] : 'repairId' in a ? 300 : 'furnishId' in a ? 600 : 'gardenId' in a ? GARDEN_TICKS : 'pave' in a ? PAVE_TICKS : 'siteId' in a ? (a.inviteId ? INVITE_TICKS : STEP_TICKS) : MARK_TICKS),
     finish: (c, ch, a) => {

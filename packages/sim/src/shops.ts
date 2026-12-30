@@ -54,6 +54,14 @@ export function marketStock(s: WorldState): Record<string, { item: string; qty: 
   }
   return Object.fromEntries(Object.entries(all).map(([id, at]) => [id, Object.entries(at).map(([item, qty]) => ({ item, qty })).sort((a, b) => b.qty - a.qty || (a.item < b.item ? -1 : 1))]));
 }
+/** What there is in a workplace of the things that are worked up and made there: all that its owner has, and has put up for sale. Undefined where nothing is made. */
+export function workStock(s: WorldState, b: Building): { item: string; qty: number }[] | undefined {
+  const by = b.site || b.kind === 'market' ? undefined : own(s.characters, b.ownerId); if (!by) return undefined;
+  const all: Record<string, number> = {}; for (const r of Object.values(s.rules.recipes)) if (r.building === b.kind) for (const i of [r.out, ...Object.keys(r.in)]) all[i] = 0;
+  for (const k of by.items) if (own(all, k.item) !== undefined) all[k.item]! += k.qty;
+  for (const o of Object.values(s.offers)) if (o.by === by.id && o.side === 'sell' && own(all, o.item) !== undefined) all[o.item]! += o.qty;
+  const has = Object.entries(all).filter(([, n]) => n > 0).map(([item, qty]) => ({ item, qty })); return Object.keys(all).length ? has.sort((a, c) => (a.item < c.item ? -1 : a.item > c.item ? 1 : 0)) : undefined;
+}
 /** What is on show in each shop, first of all what can be bought there now: for those who watch. */
 export function shopFronts(s: WorldState): Record<string, { wares: string; open: boolean }> {
   const all: Record<string, { wares: string; open: boolean }> = {}; if (!isNewLand(s)) return all;

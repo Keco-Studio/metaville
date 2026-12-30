@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { building } from '../src/art/buildings';
 import { toward } from '../src/art/people';
-import { bite, flames, onStump, workpiece, good, stocked, millstone, room, wares, type Part } from '../src/art/rooms';
+import { bite, flames, onStump, workpiece, good, laidOut, millstone, room, wares, type Part } from '../src/art/rooms';
 import type { Sprite } from '../src/art/pixels';
 import { FALL, RISE } from '../src/art/angle';
 
@@ -38,12 +38,23 @@ test('food in the hand looks like what it is', () => {
   const all = ['meal', 'bread', 'fish', 'medicine', 'berries', 'meat', 'moon cake'].map(bite); for (const b of all) expect(painted(b)).toBeGreaterThan(20);
   expect(new Set(all.map(b => b.d.join())).size).toBe(7);
 });
-test('shelves fill up with what has been made', () => {
-  expect([0, 1, 3, 4, 13, 20].map(stocked)).toEqual([0, 1, 1, 2, 5, 5]);
-  for (const k of ['mill', 'bakery', 'workshop', 'inn', 'healer']) { const r = room(k, 4, 3, 1); expect(r.stock, k).toHaveLength(5); for (const [x, y] of r.stock) expect(r.sprite.on(x, y), k).toBe(true); }
-  expect(new Set(['meal', 'bread', 'flour', 'plank', 'tool', 'medicine', 'moon cake'].map(i => good(i).d.join())).size).toBe(7);
+const SIZES: [string, number, number][] = [['mill', 4, 3], ['mill', 5, 5], ['mill', 6, 6], ['bakery', 4, 3], ['bakery', 5, 4], ['bakery', 7, 5], ['workshop', 4, 3], ['workshop', 6, 4], ['workshop', 8, 5], ['healer', 4, 3], ['healer', 6, 4], ['healer', 7, 6], ['inn', 5, 3], ['inn', 7, 5], ['inn', 8, 6]];
+const KEPT: Record<string, string[]> = { mill: ['grain', 'flour'], bakery: ['flour', 'bread'], workshop: ['wood', 'plank', 'tool'], healer: ['herbs', 'medicine'], inn: ['meal'] };
+test('every workplace has room for what is made there and what it is made of', () => {
+  for (const [k, w, h] of SIZES) { const r = room(k, w, h, 1); for (const i of KEPT[k]!) expect(r.stores.some(o => o.items.includes(i) && o.at.length > 0), `${k} ${w}×${h} ${i}`).toBe(true); for (const [x, y] of r.stores.flatMap(o => o.at)) expect(x >= 0 && y >= 0 && x < r.sprite.w && y < r.sprite.h, k).toBe(true); }
 });
-test('the inn has room for guests at its table', () => { const r = room('inn', 5, 3, 1); expect(r.seats).toHaveLength(3); for (const [x, y] of r.seats!) expect(r.sprite.on(x, y)).toBe(true); for (const a of r.seats!) for (const b of [...r.seats!, r.spots[0]!]) if (a !== b) expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeGreaterThan(30); expect(room('mill', 4, 3, 1).seats).toBeUndefined(); });
+test('one thing lies on the shelf for each there is, and none for what there is not', () => {
+  const at = (n: number): [number, number][] => Array.from({ length: n }, (_, i) => [i, 0]), stores = [{ items: ['bread', 'pie'], at: at(4) }, { items: ['bread'], at: at(3) }], n = (stock: { item: string; qty: number }[]) => laidOut(stock, stores).reduce<Record<string, number>>((a, g) => ({ ...a, [g.item]: (a[g.item] ?? 0) + 1 }), {});
+  expect(n([])).toEqual({}); expect(n([{ item: 'bread', qty: 1 }])).toEqual({ bread: 1 }); expect(n([{ item: 'bread', qty: 5 }])).toEqual({ bread: 5 }); expect(n([{ item: 'bread', qty: 90 }])).toEqual({ bread: 7 });
+  expect(n([{ item: 'bread', qty: 9 }, { item: 'pie', qty: 1 }])).toEqual({ bread: 6, pie: 1 }); expect(n([{ item: 'tool', qty: 3 }])).toEqual({}); expect(new Set(['meal', 'bread', 'flour', 'plank', 'tool', 'medicine', 'moon cake'].map(i => good(i).d.join())).size).toBe(7);
+});
+test('guests at the inn sit on stools of their own, apart from each other and from the cook', () => {
+  for (const [w, h, n] of [[5, 3, 2], [7, 5, 7], [8, 6, 9]] as const) { const r = room('inn', w, h, 1), all = [r.sit!.at, ...r.seats!]; expect(r.seats, `${w}×${h}`).toHaveLength(n); expect(r.looks).toHaveLength(n); for (const [x, y] of all) expect(r.sprite.on(x, y)).toBe(true); for (const a of all) for (const b of [...all, r.spots[0]!]) if (a !== b) expect(Math.hypot(a[0] - b[0], a[1] - b[1]), `${w}×${h}`).toBeGreaterThan(20); }
+  expect(room('mill', 4, 3, 1).seats).toBeUndefined();
+});
+test("the inn's hearth stands against the wall under the upper floor, and every bed can be walked up to", () => {
+  for (const [w, h] of [[5, 3], [7, 5], [8, 6]] as const) { const r = room('inn', w, h, 1); expect(r.aisles).toHaveLength(r.beds!.length); expect(r.beds!.length).toBeGreaterThan(2); for (const [i, a] of r.aisles!.entries()) expect(Math.hypot(a[0] - r.beds![i]![0], a[1] - r.beds![i]![1])).toBeLessThan(45); expect(r.fire![1]).toBeLessThan(r.work[1]); }
+});
 test('a home fills up as it is furnished', () => {
   const at = (n: number) => room('house', 4, 3, 1, 'fisher', false, false, n).sprite.d.join(); expect(new Set([0, 1, 2, 3].map(at)).size).toBe(4); expect(at(0)).toBe(room('house', 4, 3, 1, 'fisher').sprite.d.join());
 });

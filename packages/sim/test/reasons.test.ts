@@ -2,8 +2,9 @@ import type { WorldState } from '@metaville/shared';
 import { beforeAll, expect, test } from 'vitest';
 import { actionError, applyTick, audit, causeFor, createItem, createWorld, isBuilder, lacks, reasonToBuild, routinePlan } from '../src/index';
 import { C, plan, run } from './helpers';
+import { smaller } from './sizes-of-old';
 
-const town = () => { const s = createWorld(1, 11, 'wild'); return { s, by: (job: string) => Object.values(s.characters).find(c => c.job === job)! }; };
+const town = () => { const s = smaller(createWorld(1, 11, 'wild')); return { s, by: (job: string) => Object.values(s.characters).find(c => c.job === job)! }; };
 const sites = (s: WorldState) => Object.values(s.buildings).filter(b => b.kind !== 'hut');
 test('on the first morning nobody has a reason to build anything, and nobody does', () => {
   const { s } = town(); for (const c of Object.values(s.characters)) { expect(reasonToBuild(s, c)).toBeNull(); expect(routinePlan(s, c.id)).not.toContainEqual(expect.objectContaining({ type: 'build' })); }

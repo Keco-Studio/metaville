@@ -19,11 +19,14 @@ test('the page is told who works indoors, on what, and how far along it is', () 
   s.rules.recipes.meal!.building = null; const open = at(1); expect(open).not.toHaveProperty('indoors'); expect(open.making).toMatchObject({ item: 'meal', part: 2 });
 });
 
-test('the page is told how much of it the maker has in stock, on the market or not', () => {
+test('the page is told what a workplace really holds: what its owner has of the things made there and of what they are made of, for sale or not', () => {
   const s = createWorld(1, 10), c = Object.values(s.characters).find(x => x.job === 'cook')!, inn = Object.values(s.buildings).find(b => b.kind === 'inn')!, r = footprint(s.rules, inn);
   c.pos = { x: r.x, y: r.y + r.h }; c.current = { action: { type: 'craft', recipe: 'meal', targetId: inn.id }, path: [], phase: 'doing', ticksLeft: 5, repaths: 0 };
-  const before = characterView(s, c).making!.stock; createItem(s, { kind: 'character', id: c.id }, 'meal', 4); expect(characterView(s, c).making!.stock).toBe(before + 4);
-  s.offers.o1 = { id: 'o1', by: c.id, side: 'sell', item: 'meal', qty: 50, unitPrice: 9 } as never; expect(characterView(s, c).making!.stock).toBe(20);
+  inn.ownerId = c.id; c.items = []; s.offers = {}; const held = () => placesOf(s).find(b => b.id === inn.id)!.stock; expect(held()).toEqual([]);
+  createItem(s, { kind: 'character', id: c.id }, 'meal', 4); createItem(s, { kind: 'character', id: c.id }, 'fish', 2); createItem(s, { kind: 'character', id: c.id }, 'tool', 1); expect(held()).toEqual([{ item: 'fish', qty: 2 }, { item: 'meal', qty: 4 }]);
+  s.offers.o1 = { id: 'o1', by: c.id, side: 'sell', item: 'meal', qty: 50, unitPrice: 9 } as never; expect(held()).toContainEqual({ item: 'meal', qty: 54 });
+  // Nobody has to be at work for it, and a home shows nothing of the kind.
+  c.current = null; expect(held()).toHaveLength(2); expect(placesOf(s).filter(b => b.kind === 'house').every(b => b.stock === undefined)).toBe(true);
 });
 
 test('whoever waits at home or at the inn while it rains is shown inside', () => {

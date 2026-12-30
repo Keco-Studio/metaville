@@ -17,6 +17,8 @@ const DESKTOP = { viewport: { width: 1280, height: 800 } }, PHONE = { viewport: 
 export default defineConfig({
   testDir: 'packages/web/e2e',
   timeout: 45_000,
+  // While every page loads at once, five seconds are sometimes too few.
+  expect: { timeout: 10_000 },
   fullyParallel: true,
   // Every page draws a whole town without a graphics card. More at once than this only slow each other down.
   workers: 8,

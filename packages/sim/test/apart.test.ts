@@ -21,7 +21,7 @@ test('people leave room before a door, so that no house hides another', () => {
   const { s, id, hut } = open(); strip(s, hut, 12); const at = placeFor(s, s.characters[id]!, 'house')!; expect(nearest(s, 'house', at)).toBe(4);
 });
 test('where there is no such place they build closer, rather than not at all', () => {
-  const { s, id, hut } = open(); strip(s, hut, 6);
+  const { s, id, hut } = open(); strip(s, hut, 2 + s.rules.buildings.house!.h);
   const at = placeFor(s, s.characters[id]!, 'house'); expect(at).toBeDefined(); expect(isWalkable(s, at!)).toBe(true); expect(nearest(s, 'house', at!)).toBe(2);
 });
 test('on ground meant for homes nobody builds right against a field, while there is room elsewhere on it', () => {

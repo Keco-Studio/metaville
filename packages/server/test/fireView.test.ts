@@ -13,7 +13,7 @@ test('the fire at home is seen to burn while somebody bakes over it, and only th
 });
 test('in a house they bake indoors, at a hut before it', () => {
   for (const kind of ['house', 'hut']) {
-    const s = createWorld(7, 11, 'wild'), c = Object.values(s.characters)[0]!, home = s.buildings[c.homeId!]!; for (const o of Object.values(s.characters)) { o.driver = 'human'; o.plan = []; o.current = null; } s.creatures = {}; home.kind = kind; createItem(s, { kind: 'character', id: c.id }, 'grain', 4);
+    const s = createWorld(7, 11, 'wild'), c = Object.values(s.characters)[0]!, home = s.buildings[c.homeId!]!; for (const o of Object.values(s.characters)) { o.driver = 'human'; o.plan = []; o.current = null; } s.creatures = {}; home.kind = kind; if (kind === 'house') home.size = { w: 4, h: 3 }; createItem(s, { kind: 'character', id: c.id }, 'grain', 4);
     applyTick(s, [{ kind: 'plan', characterId: c.id, actions: [{ type: 'craft', recipe: 'bread_by_hand', targetId: null }] }]); for (let t = 0; t < 1000 && c.current?.phase !== 'doing'; t++) applyTick(s, []);
     expect(c.current?.phase).toBe('doing'); expect(characterView(s, c).indoors).toBe(kind === 'house' ? home.id : undefined); expect(characterView(s, c).atFire).toBe(kind === 'hut' ? home.id : undefined); expect(characterView(s, c).making).toMatchObject({ item: 'bread' });
   }

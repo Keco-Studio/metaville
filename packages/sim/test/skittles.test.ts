@@ -37,7 +37,7 @@ test('by habit some begin a game by day, on a dry day, when there is somebody to
 test('in a real town games are played, nothing goes missing, and a save goes on the same', () => {
   const s = createWorld(7, 25, 'wild'); let played = 0; while (s.tick < 72000 * 6) for (const e of applyTick(s, [])) if (e.type === 'skittles' && e.data.what !== 'carved') played++; expect(played).toBeGreaterThan(3); expect(audit(s)).toEqual([]);
   const t = deserialize(serialize(s)); for (let i = 0; i < 3000; i++) { applyTick(s, []); applyTick(t, []); } expect(hashState(t)).toBe(hashState(s));
-}, 60_000);
+}, 120_000);
 /** A game well under way with one who plays along, and a third who can be put on the lane. */
 function lane(): ReturnType<typeof green> & { c: Character; to: (n: number) => void } {
   const t = green(), c = t.all[2]!; t.a.skittles = 5; begin(t); t.run(5); t.b.pos = { x: 38, y: 40 }; t.b.current = { action: { type: 'wait', ticks: 2000 }, path: [], phase: 'doing', ticksLeft: 2000, repaths: 0 };

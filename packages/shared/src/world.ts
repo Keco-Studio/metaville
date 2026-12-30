@@ -234,6 +234,8 @@ export type WorldState = {
   sharper?: true;
   /** Nobody takes up a trade that they could not begin on: with the tool it takes, at what it costs, and by a way they may go. Whoever stands right on what they pick is turned to the right of it, as they are drawn. */
   surer?: true;
+  /** Buildings have the room for all that belongs in them. Absent in settled towns, and when replaying saves from when they were smaller. */
+  roomier?: true;
   characters: Record<Id, Character>;
   buildings: Record<Id, Building>;
   nodes: Record<Id, ResourceNode>;

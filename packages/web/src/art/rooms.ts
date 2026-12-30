@@ -1,11 +1,13 @@
 import { tipOf, type Tool } from './people';
 import { own } from '@metaville/shared';
 import { BROAD, EDGE, barrel, beam, hasUpstairs, insideOf, masonry, noting, place, slab, takes, type Taken, type To } from './buildings';
-import { basket, FLIGHT, TWO_HIGH, UPSTAIRS, bed, bin, counter, dresser, gallery, laid, pot, rack, rail, stairs, tradeThings } from './fittings';
+import { FLIGHT, TWO_HIGH, UPSTAIRS, barrow, bed, bookcase, chest, counter, dresser, feast, gallery, grinder, picture, pot, rack, rail, scales, stairs, stick, tradeThings, tub } from './fittings';
 import { FALL, RISE } from './angle';
 import { hut } from './sites';
 import { P, Sprite, at, cl, fl, foliage, hash, noise, type Ramp } from './pixels';
 
+/** Places for goods of these kinds, one for each piece. */
+export type Store = { items: readonly string[]; at: [number, number][] };
 /**
  * A building with its roof and its two near walls taken away. `base` is the same point of the ground as in the picture of
  * the building, so that one can take the place of the other. All points are places in the picture.
@@ -14,8 +16,8 @@ export type Room = {
   sprite: Sprite; base: [number, number];
   /** Where people stand. The first is at the work table, and looks at it. */
   spots: [number, number][];
-  /** Where further guests stand. */
-  seats?: [number, number][];
+  /** Where guests sit, each on a stool of their own, and whether they look to the left from it. */
+  seats?: [number, number][]; looks?: boolean[];
   /** The seat for whoever only rests here, and whether they look to the left from it. */
   sit?: { at: [number, number]; flip: boolean };
   /** Every bed: where a sleeper lays their head. */
@@ -32,8 +34,8 @@ export type Room = {
   oven?: { at: [number, number]; work: [number, number] };
   /** How large the floor is, and what of it is taken up by what stands there. */
   floor?: { W: number; D: number; taken: Taken[]; /** The way in is at the left end, not in the front. */ end?: true };
-  /** Where finished goods are kept. */
-  stock: [number, number][];
+  /** Places for goods, on shelves, on the floor or in crates. They are empty: what the house really has is laid there as it comes and goes. */
+  stores: Store[];
   /** What is being made lies here. */
   work: [number, number];
   /** Where fire burns, where steam or dust rises, where the millstone turns, and where a sleeper's feet and head go. */
@@ -107,10 +109,11 @@ function mouth(s: Sprite, to: To, x: number, y: number, z: number, w: number, h:
   return to(x + w / 2, y, z).map(fl) as [number, number];
 }
 
+const MEALS = ['meal'], LARDER = ['fish', 'meat', 'berries', 'herbs'], BREAD = ['bread', 'pie'], FLOUR = ['flour', 'grain', 'berries'], GRAIN = ['grain'], PLANKS = ['plank'], TOOLS = ['tool'], ORE = ['ore'], LOGS = ['wood'], MEDICINE = ['medicine'], HERBS = ['herbs'];
 /** The inside of a building. Kinds invented later get a room with a plain work table. */
 export function room(kind: string, w: number, h: number, seed: number, trade?: string, invented = false, night = false, /** How many pieces of furniture stand there besides the plainest, or which ones. */ comfort: number | readonly number[] = 0, lit = true): Room {
   const got = (i: number): boolean => (typeof comfort === 'number' ? i < comfort : comfort.includes(i));
-  if (kind === 'hut') { const { sprite, base, bed, floor, smoke, plan } = hut(w, h, seed, false, true, lit); return { sprite, base, bed, floor: plan, beds: bed ? [bed] : [], fire: [Math.round(smoke![0]), Math.round(smoke![1]) + 11], spots: floor, work: floor[0]!, stock: [], maker: () => floor[0]! }; }
+  if (kind === 'hut') { const { sprite, base, bed, floor, smoke, plan } = hut(w, h, seed, false, true, lit); return { sprite, base, bed, floor: plan, beds: bed ? [bed] : [], fire: [Math.round(smoke![0]), Math.round(smoke![1]) + 11], spots: floor, work: floor[0]!, stores: [], maker: () => floor[0]! }; }
   const { W, D } = insideOf(kind, w, h, seed, trade, invented), home = kind === 'house', look = own(WALLS, kind) ?? (home ? HOME[(seed + [...(trade ?? '')].reduce((n, c) => n + c.charCodeAt(0), 0)) % HOME.length]! : { paint: P.plaster, low: P.wood, floor: P.wood });
   const roomy = W >= 100 && D >= 60, two = roomy && hasUpstairs(kind, seed, trade, invented), tall_ = two ? TWO_HIGH : HIGH;
   const cx = D + EDGE, cy = Math.ceil(W * RISE + D * FALL + tall_ + 12), s = new Sprite(W + D + EDGE * 2, cy + 16), to = place(cx, cy, D);
@@ -121,16 +124,21 @@ export function room(kind: string, w: number, h: number, seed: number, trade?: s
   }
   const [bx, by] = to(0, 0, 0), [ex, ey] = to(W, 0, 0), left = Math.max(6, W * 0.12);
   s.slant(inner(kind, W, look, kind === 'mill' ? [left] : [fl(kind === 'inn' ? W * 0.38 : left)], seed, night, two), fl(bx), fl(by) - tall_, -RISE);
-  s.slant(inner(kind, D, look, D > 60 ? [fl(D * 0.5)] : [], seed + 3, night, two), fl(ex), fl(ey) - tall_, FALL, 0.16);
+  s.slant(inner(kind, D, look, D > 60 ? [fl(D * (/* Not behind the tall shelf. */ D > 95 && ['bakery', 'workshop', 'healer'].includes(kind) ? 0.26 : 0.5))] : [], seed + 3, night, two), fl(ex), fl(ey) - tall_, FALL, 0.16);
 
-  const out: Room = { sprite: s, base: to(W / 2, D / 2, 0), spots: [spotAt(W - 92, D * 0.52), home && roomy ? spotAt(W * 0.6, D * 0.86) : spotAt(W - 122, D * 0.86), spotAt(W - 46, D * 0.94)], work: [0, 0], stock: [], maker: () => stand };
+  const out: Room = { sprite: s, base: to(W / 2, D / 2, 0), spots: [spotAt(W - 92, D * 0.52), home && roomy ? spotAt(W * 0.6, D * 0.86) : spotAt(W - 122, D * 0.86), spotAt(W - 46, D * 0.94)], work: [0, 0], stores: [], maker: () => stand };
   /** One place for all that is done at a table, clear of it, however long the tool is: nobody jumps when they change it. */ let stand: [number, number] = [0, 0];
   const table_ = (right: number, front: number, high: number): void => { out.work = to(right - 12, front - 6, high); stand = to(right + 4, front - 6 + BY_TABLE, 0).map(Math.round) as [number, number]; };
-  // On a shelf, or in a row on the floor.
-  const keep = (x: number, y: number, z: number, dx: number, dy = 0): void => { out.stock = Array.from({ length: 5 }, (_, n) => to(x + n * dx, y + n * dy, z).map(Math.round) as [number, number]); };
+  /** Room for goods in a row, on a shelf or on the floor. */
+  const keep = (items: readonly string[], n: number, x: number, y: number, z: number, dx: number, dy = 0): void => { const at = Array.from({ length: Math.max(0, fl(n)) }, (_, i) => to(x + i * dx, y + i * dy, z).map(Math.round) as [number, number]), had = out.stores.find(o => o.items === items); if (had) had.at.push(...at); else out.stores.push({ items, at }); };
+  /** A shelf along the back wall, and one that stands by the end wall. */
+  const board = (items: readonly string[], x: number, z: number, long: number, each = 11): void => { shelf(s, to, x, z, long, () => {}); keep(items, (long - 4) / each, x + 6, 4, z + 2, each); };
+  const stand_ = (items: readonly string[], y: number, long: number): void => { rack(s, to, W, y, long, () => {}); for (const z of [21, 3, 39]) keep(items, (long - 4) / 12, W - 6, y + 7, z, 0, 12); };
+  /** Low boards on the floor, so that sacks and logs do not lie in the wet. */
+  const pallet = (x: number, y: number, w_: number, d_: number): void => { for (const j of [0, d_ - 4]) slab(s, to, x, y + j, 0, w_, 4, 2, P.wood); for (let i = 0; i < w_; i += 7) slab(s, to, x + i, y, 2, 5, d_, 1, P.wood); };
   const taken: Taken[] = []; noting(taken); out.floor = { W, D, taken };
   // In a shallow room the table stands further forward, clear of the fire at the back wall.
-  const tx = kind === 'workshop' && D > 95 ? W - 88 : W - 66, ty = D < 95 ? D - 30 : D * 0.5, wide = 40, deep = 17, tall = 21;
+  const vast = D > 130 && W > 160, tx = kind === 'workshop' && D > 95 ? W - 88 : W - 66, ty = D < 95 ? D - 30 : Math.min(D * 0.5, 60), wide = 40, deep = 17, tall = 21;
   if (two) { stairs(s, to); out.climb = ([[7, 24, 0], [6, 10, 8], [FLIGHT, 10, UPSTAIRS], kind === 'inn' ? [FLIGHT + 11, 47, UPSTAIRS] : [FLIGHT + 14, 30, UPSTAIRS]] as const).map(([x, y, z]) => to(x, y, z).map(Math.round) as [number, number]); }
   if (home && roomy) {
     rug(s, to, W * 0.42, D * 0.42, W * 0.4, D * 0.4, [P.red, P.teal, P.violet, P.blue][seed % 4]!);
@@ -177,77 +185,106 @@ export function room(kind: string, w: number, h: number, seed: number, trade?: s
       const [X, Y] = to(9, D * 0.8, 0); s.rect(X - 1, Y - 20, 2, 12, P.wood[2]!); s.ball(X, Y - 5, 7, 6, P.red, 0.6); s.rect(X - 7, Y - 10, 14, 3, P.red[3]!); s.ball(X, Y - 26, 10, 9, P.green, 0.8); s.ball(X - 4, Y - 33, 6, 6, P.green, 0.9); for (const [a, b] of [[-6, -24], [3, -29], [6, -23], [-2, -35]] as const) s.rect(X + a, Y + b, 2, 2, P.gold[4]!);
     }
     tradeThings(s, to, W, D, trade, seed);
+    if (vast) { bookcase(s, to, W - 13, D - 52, 30, seed); chest(s, to, W * 0.42 + 32, two ? 40 : 3, 24, seed); tub(s, to, 13, 62, 0); }
     // A larger house has a second chair by the fire and something green.
     if (D > 95) { pot(s, to, W - 12, D - 12, 0, seed); slab(s, to, W * 0.42 + 2, 34, 0, 20, 8, 8, P.wood); }
     if (two) { gallery(s, to, W); out.bed = bed(s, to, W - 32, 3, UPSTAIRS, 27, 36, cover); if (W - FLIGHT > 60) { slab(s, to, FLIGHT + 8, 3, UPSTAIRS, 18, 11, 12, P.wood); pot(s, to, FLIGHT + 17, 9, UPSTAIRS + 12, seed + 5); } rail(s, to, W); }
     table_(W * 0.12 + 26, D * 0.34 + 17, 18);
   } else if (roomy) {
     if (kind === 'inn') {
-      // The meals stand on a sideboard under the upper floor.
-      slab(s, to, 58, 3, 0, 50, 13, 20, P.wood); slab(s, to, 57, 2, 20, 52, 15, 2, P.hay); keep(62, 10, 22, 10);
-      { const [X, Y] = to(W - 9, 14, 0); barrel(s, X, Y, false, seed); }
-      // Upstairs a way runs along the foot of the beds, from the landing at the head of the stairs.
-      gallery(s, to, W, BROAD); const from = FLIGHT + 18, n = Math.max(1, fl((W - from) / 31)); out.beds = []; out.aisles = [];
-      for (let i = 0; i < n; i++) { const x = from + (i * (W - from)) / n; out.beds.push(bed(s, to, x, 3, UPSTAIRS, 24, 34, [P.blue, P.red, P.green, P.violet, P.teal][i % 5]!)); out.aisles.push(to(x + 12, 47, UPSTAIRS).map(Math.round) as [number, number]); }
+      // Under the upper floor: what is ready on a sideboard, what is to be cooked in crates, and in the corner the hearth, whose flue goes up in the wall.
+      const small = D < 120, hx = W - 48, side_ = small ? 34 : 60; slab(s, to, 56, 3, 0, side_, 13, 18, P.wood); slab(s, to, 55, 2, 18, side_ + 2, 15, 2, P.hay); keep(MEALS, side_ / 12, 61, 10, 20, 12);
+      if (!small) { slab(s, to, 122, 3, 0, 15, 14, 8, P.wood); slab(s, to, 140, 3, 0, 15, 14, 8, P.wood); keep(LARDER, 2, 129, 7, 9, 18); keep(LARDER, 2, 127, 13, 9, 18); if (W > 230) { const [X, Y] = to(166, 11, 0); barrel(s, X, Y, false, seed); } }
+      slab(s, to, hx, 0, 0, 38, 14, 40, P.stone); slab(s, to, hx, 14, 0, 38, 12, 2, P.stone); slab(s, to, hx - 1, 0, 40, 40, 16, 3, P.wood);
+      out.fire = mouth(s, to, hx + 7, 14, 3, 24, 24, lit); { const [X, Y] = to(hx + 19, 17, 16); s.ball(X, Y - 3, 8, 6, P.slate, 0.62); s.ball(X, Y - 8, 7, 2.2, P.gold, 0.5); s.rect(X, Y - 14, 1, 6, P.iron[3]!); out.steam = [X, Y - 10]; }
+      // The cook's table stands right beside it.
+      table(s, to, hx - 44, 27, 38, 16, 21); table_(hx - 6, 43, 21);
+      // Upstairs a way runs along the foot of the beds, from the landing at the head of the stairs. Each guest has a stand for a candle.
+      gallery(s, to, W, BROAD); const from = FLIGHT + 18, each_ = small ? 31 : 37, n = Math.max(1, fl((W - from) / each_)); out.beds = []; out.aisles = [];
+      for (let i = 0; i < n; i++) {
+        const x = from + (i * (W - from)) / n; out.beds.push(bed(s, to, x, 3, UPSTAIRS, 24, 36, [P.blue, P.red, P.green, P.violet, P.teal][i % 5]!)); out.aisles.push(to(x + 12, 47, UPSTAIRS).map(Math.round) as [number, number]);
+        if (!small) { slab(s, to, x + 26, 2, UPSTAIRS, 9, 9, 11, P.wood); const [X, Y] = to(x + 30, 7, UPSTAIRS + 11); s.rect(X - 1, Y - 6, 3, 6, P.plaster[4]!); s.rect(X, Y - 9, 1, 3, P.gold[4]!); s.light(X - 1, Y - 9, 3, 5, '#ffd27a'); }
+      }
       rail(s, to, W, BROAD);
-      // The range stands clear of the upper floor: a stove with its pipe, and a worktop beside it where the cook stands.
-      const kx = W - 70, ky = BROAD + 3, kd = 20;
-      slab(s, to, kx + 28, ky, 0, 18, kd, 19, P.wood); slab(s, to, kx + 28, ky, 19, 18, kd, 2, P.hay); slab(s, to, kx, ky, 0, 28, kd, 21, P.iron);
-      out.fire = mouth(s, to, kx + 7, ky + kd, 3, 14, 13, lit); out.steam = to(kx + 17, ky + 12, 38);
-      for (let z = 21; z < TWO_HIGH - 6; z++) { const [X, Y] = to(kx + 5, ky + 4, z); for (let i = 0; i < 6; i++) s.px(X + i - 3, Y, z % 24 < 2 ? P.iron[4]! : at(P.iron, cl(0.62 - i * 0.09))); }
-      { const [X, Y] = to(kx + 17, ky + 12, 22); s.ball(X, Y - 5, 9, 7, P.slate, 0.62); s.ball(X, Y - 10, 8, 2.6, P.gold, 0.5); s.rect(X - 11, Y - 8, 3, 2, P.iron[3]!); s.rect(X + 9, Y - 8, 3, 2, P.iron[3]!); }
-      // The door opens onto a rug, and the tables leave the way from there to the stairs free.
-      rug(s, to, W / 2 - 22, D - 25, 44, 22, P.red);
-      const big = D > 120, [ax, ay] = big ? [16, 70] : [2, 43]; laid(s, to, ax, ay, seed + 1);
-      if (big) { laid(s, to, 84, 82, seed); laid(s, to, W - 66, 103, seed + 2); pot(s, to, W - 9, 92, 0, seed); }
-      out.sit = { at: spotAt(ax + 17, ay + 28), flip: false };
-      out.seats = big ? [spotAt(66, 122), spotAt(140, 130), spotAt(W - 14, 130)] : [spotAt(66, D - 4), spotAt(76, 40), spotAt(18, 22)];
-      out.spots = [spotAt(W * 0.58, 44), spotAt(W * 0.4, 44), spotAt(W - 84, 72)];
-      table_(kx + 46, ky + kd, 21); out.spots[0] = stand;
+      // The guests' tables, with a stool at either end. The way from the door to the stairs stays free.
+      if (!small) rug(s, to, W / 2 - 24, D - 27, 48, 24, P.red); out.seats = []; out.looks = [];
+      const tables: [number, number][] = small ? [[20, 48], [W - 44, 59]] : [[26, 74], [W - 62, 72], [26, D - 30], [W - 62, D - 30]]; if (vast && W > 230) tables.splice(1, 0, [W / 2 - 13, 88]);
+      for (const [i, [a, b]] of tables.entries()) { feast(s, to, a, b, seed + i, !small || i === 0); if (!small || i === 0) { out.seats.push(spotAt(a + 37, b + 11)); out.looks.push(true); } out.seats.push(spotAt(a - 11, b + 11)); out.looks.push(false); }
+      out.sit = { at: out.seats.shift()!, flip: out.looks.shift()! };
+      if (!small) { picture(s, to, W, D * 0.5 + 28, 28, seed); pot(s, to, W - 9, 100, 0, seed); pot(s, to, 9, 54, 0, seed + 1); }
+      out.spots = [stand, spotAt(W * 0.5, D - 40), spotAt(W * 0.62, small ? D - 10 : 62)];
     } else if (kind === 'bakery') {
-      shelf(s, to, W * 0.28, 48, 44, () => {}); keep(W * 0.28 + 5, 4, 49, 8.5); slab(s, to, W - 62, 0, 0, 44, 24, 30, P.red);
+      board(BREAD, W * 0.24, 48, Math.min(76, W * 0.76 - 66)); slab(s, to, W - 62, 0, 0, 44, 24, 30, P.red);
       for (let i = 0; i < 44; i++) for (let z = 0; z < 30; z++) if (z % 6 === 0 || (i + (fl(z / 6) & 1) * 5) % 10 === 0) { const [X, Y] = to(W - 62 + i, 24, z); s.px(X, Y, P.plaster[1]!); }
       { const [X, Y] = to(W - 40, 13, 30); s.ball(X, Y, 23, 13, P.red, 0.66); } out.fire = mouth(s, to, W - 52, 24, 7, 24, 18); out.steam = to(W - 40, 12, 44); out.oven = { at: to(W - 9, 31, 0).map(Math.round) as [number, number], work: to(W - 40, 25, 7).map(Math.round) as [number, number] };
       for (let i = 0; i < 26; i++) for (let z = 36; z < HIGH - 2; z++) { const [X, Y] = to(W - 53 + i, 3, z); s.px(X, Y, z % 6 === 0 || (i + (fl(z / 6) & 1) * 5) % 10 === 0 ? P.plaster[1]! : at(P.red, 0.5)); } { const [X, Y] = to(W - 40, 13, 30); s.ball(X, Y, 23, 13, P.red, 0.66); }
-      sackOf(s, to, 14, 16, P.plaster); sackOf(s, to, 30, 14, P.plaster); sackOf(s, to, 19, 30, P.hay);
+      pallet(6, 6, vast ? 62 : 36, 26); keep(FLOUR, vast ? 5 : 3, 13, 14, 3, 11); keep(FLOUR, vast ? 5 : 3, 13, 26, 3, 11);
       // What is sold stands by the door.
-      counter(s, to, 6, D - 24, Math.min(46, W * 0.36), 12, P.red, (x, y, n) => (n % 3 === 2 ? pie(s, x, y, 5) : loaf(s, x, y)), 11);
+      const long = Math.min(vast ? 72 : 46, W * 0.36); counter(s, to, 6, D - 24, long, 12, P.red, () => {}); keep(BREAD, long / 12, 12, D - 17, 20, 12);
+      if (D > 95) stand_(BREAD, D - 48, 40);
+      if (vast) {
+        // A trough for the dough, water beside it, and a bench for those who wait.
+        slab(s, to, 74, 58, 0, 40, 17, 13, P.wood); for (let j = 0; j < 12; j += 0.5) for (let i = 0; i < 35; i += 0.5) { const [X, Y] = to(76.5 + i, 60.5 + j, 13); s.px(X, Y, at(P.plaster, cl(0.72 + Math.sin(i / 5) * 0.1 + (j / 12) * 0.12))); }
+        tub(s, to, 54, 66, 1); slab(s, to, 5, 52, 0, 10, 38, 9, P.wood); rug(s, to, W / 2 - 22, D - 27, 44, 24, P.gold); pot(s, to, W * 0.62, D - 10, 0, seed);
+      }
       out.spots[1] = spotAt(24, D - 6);
     } else if (kind === 'mill') {
-      sackOf(s, to, 12, 12, P.hay); sackOf(s, to, 28, 10, P.hay); keep(10, 30, 0, 1.5, 11);
+      pallet(5, 6, 38, D > 95 ? 52 : 30); for (let k = 0; k < (D > 95 ? 4 : 2); k++) keep(GRAIN, 3, 12, 14 + k * 13, 3, 12);
       slab(s, to, W - 64, 4, 0, 42, 30, 15, P.wood);
       { const [X, Y] = to(W - 43, 19, 15); s.ball(X, Y, 22, 11, P.stone, 0.5); for (let z = 0; z < 7; z++) s.ball(X, Y - z, 20, 10, P.stone, 0.45); out.stone = [fl(X), fl(Y) - 8]; for (let z = 0; z < 42; z++) s.rect(X - 2, Y - 14 - z, 5, 1, z % 9 === 0 ? P.iron[3]! : P.wood[3]!); s.rect(X - 12, Y - 34, 25, 3, P.wood[2]!); }
       out.steam = to(W - 58, 30, 18);
-      if (D > 95) { bin(s, to, 6, D * 0.5, 34, 24, P.hay); tradeThings(s, to, W, D, 'miller', seed); sackOf(s, to, W - 14, D - 14, P.plaster); sackOf(s, to, W - 30, D - 12, P.plaster); }
-      out.spots[1] = spotAt(W * 0.42, D - 22); out.spots[2] = spotAt(W - 54, D - 10);
+      if (D > 95) { pallet(6, D - 42, 50, 34); for (let k = 0; k < 3; k++) keep(FLOUR, 4, 13, D - 34 + k * 11, 3, 12); } else keep(FLOUR, 2, 12, D - 12, 0, 12);
+      if (vast) {
+        // A ladder up to the stones, scales to weigh what is brought, and a barrow.
+        for (const k of [0, 9]) stick(s, to, [W - 84 + k, 6, 0], [W - 84 + k, 1, 60], P.wood, 2); for (let z = 6; z < 58; z += 8) stick(s, to, [W - 84, 5.5 - z / 13, z], [W - 75, 5.5 - z / 13, z], P.wood, 2);
+        scales(s, to, W - 16, D - 84); barrow(s, to, W - 44, D - 32);
+      }
+      out.spots[1] = spotAt(Math.max(W * 0.42, D > 95 ? 72 : 0), D - 22); out.spots[2] = spotAt(W - 54, D - 10);
     } else if (kind === 'workshop') {
       // Tools on the wall, and a forge.
       for (const [i, n] of ([[0, 0], [11, 1], [22, 2], [33, 1]] as const).filter(([i]) => W * 0.32 + i < W - 62)) { const [X, Y] = to(W * 0.32 + i, 1, 62); s.rect(X, Y, 2, 15, P.wood[5]!); if (n === 0) s.rect(X - 4, Y, 10, 4, P.iron[4]!); else if (n === 1) for (let j = 0; j < 7; j++) s.rect(X + 2, Y + j, 6 - j, 1, P.iron[4]!); else s.ball(X + 1, Y + 1, 4, 3, P.iron, 0.8); }
       slab(s, to, W - 54, 0, 0, 34, 20, 22, P.stone); slab(s, to, W - 50, 2, 22, 26, 6, 34, P.stone); out.fire = to(W - 37, 13, 22).map(fl) as [number, number]; { const [X, Y] = to(W - 37, 13, 22); s.ball(X, Y, 11, 5, P.red, 0.5); }
-      for (let k = 0; k < 4; k++) slab(s, to, 8 + k, 6, k * 5, 44 - k * 4, 14, 4, P.wood);
-      { const x = W * 0.32 - 6, long = Math.min(52, W - 58 - x); shelf(s, to, x, 27, long, () => {}); keep(x + 5, 4, 28, (long - 8) / 5); }
+      pallet(6, 6, 42, 26); for (let k = 0; k < 4; k++) keep(PLANKS, 2, 15, 26 - (k & 1) * 11, 3 + (k >> 1) * 9, 20);
+      { const x = W * 0.32 - 6; board(TOOLS, x, 27, Math.min(vast ? 84 : 52, W - 58 - x)); }
       { const [X, Y] = to(W * 0.36, D * 0.62, 0); s.ball(X, Y - 2, 9, 3, P.hay, 0.7); s.ball(X + 6, Y + 1, 6, 2, P.hay, 0.8); }
-      if (D > 95) { tradeThings(s, to, W, D, 'carpenter', seed); rack(s, to, W, D * 0.58, 40, (x, y, n) => (n % 2 ? s.rect(x - 4, y - 4, 9, 4, P.iron[4]!) : s.rect(x - 3, y - 7, 7, 7, P.bark[3]!))); for (const [a, b] of [[13, 38], [13, 54]] as const) barrel(s, ...(to(a, b, 0).map(Math.round) as [number, number]), false, seed); }
+      if (D > 95) {
+        tradeThings(s, to, W, D, 'carpenter', seed); stand_(TOOLS, D * 0.58, 40);
+        // Water to cool the iron in, the bellows of the forge, and the ore and the logs that wait their turn.
+        tub(s, to, W - 66, 12, 1); slab(s, to, W - 17, 4, 0, 12, 18, 9, P.wood); slab(s, to, W - 16, 5, 9, 10, 16, 5, P.red);
+        slab(s, to, W - 15, 32, 0, 11, 24, 8, P.wood); keep(ORE, 2, W - 9, 38, 9, 0, 11);
+        pallet(5, 40, 24, 34); for (let k = 0; k < 3; k++) keep(LOGS, 2, 11, 46 + k * 11, 3, 11);
+      } else { keep(LOGS, 2, 11, D - 26, 0, 0, 11); }
+      if (vast) {
+        // A second bench with a vice for fine work, and a grindstone.
+        slab(s, to, 78, 48, 0, 46, 15, 17, P.wood); slab(s, to, 76, 46, 17, 50, 19, 3, P.wood); slab(s, to, 112, 60, 20, 7, 6, 6, P.iron); { const [X, Y] = to(92, 56, 20); s.rect(X - 7, Y - 3, 14, 3, P.wood[5]!); s.rect(X + 9, Y - 4, 5, 4, P.iron[4]!); }
+        grinder(s, to, 62, 62);
+      }
     } else if (kind === 'healer') {
       // Beds for the sick, their heads to the wall.
-      const wide_ = D > 95, n = wide_ ? 2 : 1; out.beds = []; for (let i = 0; i < n; i++) out.beds.push(bed(s, to, 6 + i * 34, 5, 0, 25, 40, i ? P.violet : P.teal)); out.bed = out.beds[0]!;
-      if (wide_) { slab(s, to, 33, 4, 0, 5, 9, 18, P.wood); pot(s, to, 35, 9, 18, seed); }
+      const wide_ = D > 95, n = vast ? 3 : wide_ ? 2 : 1; out.beds = []; for (let i = 0; i < n; i++) out.beds.push(bed(s, to, 6 + i * 34, 5, 0, 25, 40, [P.teal, P.violet, P.blue][i]!)); out.bed = out.beds[0]!;
+      for (let i = 1; i < n; i++) { slab(s, to, i * 34 - 1, 4, 0, 5, 9, 16, P.wood); const [X, Y] = to(i * 34 + 1, 9, 16); s.rect(X - 1, Y - 5, 3, 5, P.plaster[4]!); s.rect(X, Y - 8, 1, 3, P.gold[4]!); }
       // The hearth: stone on the floor and up the wall, and the cauldron hangs over the fire.
       const hx = W - 47; slab(s, to, hx, 0, 0, 39, 9, HIGH - 1, P.stone); slab(s, to, hx, 9, 0, 39, 19, 3, P.stone);
       for (let z = 8; z < HIGH - 7; z += 7) for (let i = 1; i < 38; i++) { const [X, Y] = to(hx + i, 9, z); s.px(X, Y, P.stone[2]!); if ((i + (z % 2) * 6) % 13 === 0) for (let k = 1; k < 7; k++) s.px(X, Y - k, P.stone[2]!); }
-      slab(s, to, hx - 1, 8, 42, 41, 6, 3, P.wood); bottle(s, ...to(hx + 8, 12, 45), 2); jar(s, ...to(hx + 18, 12, 45), seed); bottle(s, ...to(hx + 29, 12, 45), 4);
+      slab(s, to, hx - 1, 8, 42, 41, 6, 3, P.wood); jar(s, ...to(hx + 9, 12, 45), seed); jar(s, ...to(hx + 30, 12, 45), seed + 1);
       { const [X, Y] = to(hx + 20, 19, 3); for (let k = 0; k < 30; k++) { s.px(X - 14, Y - k, P.iron[2]!); s.px(X - 13, Y - k, P.iron[4]!); s.px(X + 13, Y - k, P.iron[1]!); s.px(X + 14, Y - k, P.iron[3]!); } s.rect(X - 15, Y - 31, 31, 2, P.iron[3]!); s.rect(X, Y - 29, 1, 5, P.iron[4]!);
         for (const [a, b] of [[-7, 0], [0, 1], [6, 0]] as const) s.ball(X + a, Y - 1 + b, 5, 2, P.bark, 0.5); s.ball(X, Y - 17, 10, 7.5, P.slate, 0.6); s.rect(X - 10, Y - 24, 21, 2, P.slate[4]!); s.ball(X, Y - 24, 9, 2.4, P.green, 0.75); out.fire = [fl(X), fl(Y)]; out.steam = [X, Y - 26]; }
       // The work table stands right beside it, with the herbs and what is ready above.
       const right = hx - 11, left_ = wide_ ? right - 40 : 34; table(s, to, left_, 24, right - left_, 17, 21); table_(right, 41, 21);
-      shelf(s, to, left_ - 2, 33, right - left_ + 4, () => {}); keep(left_ + 2, 4, 34, (right - left_ - 4) / 5);
-      for (let i = 0; i < 4; i++) { const [X, Y] = to(left_ + 3 + i * 8, 3, 64); s.rect(X, Y - 3, 1, 5, P.hay[1]!); foliage(s, [[X, Y + 5, 3], [X, Y + 9, 2.4]], i & 1 ? P.violet : P.leaf, seed + i, 3); }
+      board(MEDICINE, left_ - 2, 33, right - left_ + 4, 9);
+      // Herbs hang in bunches from a rod to dry, as many as there are.
+      stick(s, to, [left_, 3, 71], [right + 2, 3, 71], P.wood, 2); keep(HERBS, (right - left_) / 9, left_ + 5, 3, 53, 9);
       pot(s, to, 9, D - 9, 0, seed); out.spots[1] = spotAt(38, D - 14);
       rug(s, to, W / 2 - 22, D - 27, 44, 24, P.teal);
       if (wide_) {
         // Those who wait have a bench along the near wall, and the stores stand by the end wall.
-        slab(s, to, 5, D * 0.52, 0, 11, 36, 9, P.wood); slab(s, to, 6, D * 0.52 + 1, 9, 9, 34, 2, P.violet); rack(s, to, W, D * 0.58, 40, (x, y, n) => (n % 3 ? bottle(s, x, y, n) : jar(s, x, y, n)));
-        basket(s, to, W * 0.44, 22, P.leaf, seed); basket(s, to, W - 20, 40, P.violet, seed + 1);
+        const by = Math.max(D * 0.52, 74); slab(s, to, 5, by, 0, 11, 36, 9, P.wood); slab(s, to, 6, by + 1, 9, 9, 34, 2, P.violet); stand_(MEDICINE, D * 0.58, 40);
+        for (const [i, [a, b]] of ([[Math.max(W * 0.46, n * 34 + 16), 24], [W - 18, 40]] as const).entries()) { slab(s, to, a - 7, b - 5, 0, 15, 11, 6, P.hay); keep(HERBS, 2, a - 3 + i, b + 1, 7, 7); }
+      }
+      if (vast) {
+        // A desk with the book of those who came, a basin to wash in, and a case of books.
+        slab(s, to, W * 0.42, 84, 0, 36, 16, 17, P.wood); slab(s, to, W * 0.42 - 1, 83, 17, 38, 18, 2, P.wood); { const [X, Y] = to(W * 0.42 + 16, 92, 19); s.rect(X - 8, Y - 3, 8, 5, P.plaster[4]!); s.rect(X + 1, Y - 5, 8, 5, P.plaster[4]!); for (const k of [0, 2]) { s.rect(X - 7, Y - 2 + k, 5, 1, P.slate[3]!); s.rect(X + 3, Y - 4 + k, 5, 1, P.slate[3]!); } }
+        slab(s, to, W * 0.42 + 12, 106, 0, 13, 11, 10, P.wood); tub(s, to, W - 16, 66, 1); bookcase(s, to, W - 13, D - 26, 22, seed);
       }
     } else { shelf(s, to, W * 0.5, 42, 40, jar); { const [X, Y] = to(16, 14, 0); barrel(s, X, Y, false, seed); } rug(s, to, W / 2 - 22, D - 25, 44, 22, P.blue); if (D > 95) { slab(s, to, 40, 2, 0, 44, 8, 10, P.wood); pot(s, to, W - 10, 14, 0, seed); } }
     if (kind !== 'inn' && kind !== 'healer') { /* An anvil needs a bench that is solid down to the ground. */ if (kind === 'workshop') { slab(s, to, tx + 2, ty + 1, 0, wide - 4, deep - 2, tall - 4, P.wood); slab(s, to, tx, ty, tall - 4, wide, deep, 4, P.wood); } else table(s, to, tx, ty, wide, deep, tall, P.wood); table_(tx + wide, ty + deep, tall); }
@@ -333,8 +370,18 @@ export function bite(food: string): Sprite {
   else for (const [a, b] of [[5, 9], [10, 9], [7, 6]] as const) s.ball(a, b, 2.6, 2.6, food === 'berries' ? P.red : P.gold, 0.74);
   return s.outline(0.4);
 }
-/** How many places on the shelf that many goods take up. */
-export const stocked = (n: number): number => Math.min(5, Math.ceil(n / 3));
+
+/** Which goods lie where: one in each place for each piece there is, as long as there is room. Where several kinds share a shelf each has its part, and what one leaves free the others fill. */
+export function laidOut(stock: readonly { item: string; qty: number }[], stores: readonly Store[]): { item: string; at: [number, number] }[] {
+  const left = new Map(stock.map(g => [g.item, g.qty])), out: { item: string; at: [number, number] }[] = [];
+  for (const store of stores) {
+    const here = store.items.filter(i => (left.get(i) ?? 0) > 0), part = Math.ceil(store.at.length / Math.max(1, here.length)), n = here.map(i => Math.min(part, left.get(i)!)); let used = n.reduce((a, b) => a + b, 0);
+    for (let k = here.length - 1; used > store.at.length; k = (k + here.length - 1) % here.length) if (n[k]! > 0) { n[k]!--; used--; }
+    for (const [k, i] of here.entries()) { const more = Math.min(store.at.length - used, left.get(i)! - n[k]!); n[k]! += more; used += more; }
+    let at = 0; for (const [k, i] of here.entries()) { left.set(i, left.get(i)! - n[k]!); for (let c = 0; c < n[k]!; c++) out.push({ item: i, at: store.at[at++]! }); }
+  }
+  return out;
+}
 /** One of the finished goods as it stands on a shelf, on its lower edge. */
 export function good(item: string): Sprite {
   const s = new Sprite(18, 18), B = 16;
