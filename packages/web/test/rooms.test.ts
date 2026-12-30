@@ -176,3 +176,6 @@ test('no bedroll seems to lie on a table or a stool that stands in front of it',
     const r = room(kind, w, h, 1); for (const [a, b, c, d] of r.floor!.taken) for (const [x, y, p, q] of r.mats!) for (const k of c >= 20 ? [9, 18] : [9]) expect(x < a + c + k && x + p > a + k && y < b + d - k && y + q > b - k, `${kind} ${w}×${h}: ${[x, y]} behind ${[a, b, c, d]}`).toBe(false);
   }
 });
+test('with every bedroll taken there is still a place to stand that is on none of them', () => {
+  for (const kind of ['inn', 'healer']) for (let w = 2; w <= 8; w++) for (let h = 2; h <= 6; h++) { const r = room(kind, w, h, 1); if (r.covers) expect(new Set(r.covers.flat()).size, `${kind} ${w}x${h}`).toBeLessThan(r.spots.length); }
+});

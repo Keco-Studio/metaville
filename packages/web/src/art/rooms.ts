@@ -327,13 +327,17 @@ export function room(kind: string, w: number, h: number, seed: number, trade?: s
     // What stands on the floor hides some of what is behind it: a table more than a stool. A bedroll there would seem to lie on top.
     const hidden = (x: number, y: number, w_: number, d: number): boolean => taken.some(([a, b, tw, td]) => { const far = tw >= 20 ? 21 : 12; for (let k = 3; k <= far; k += 3) if (x < a + tw + k && x + w_ > a + k && y < b + td - k && y + d > b - k) return true; return false; });
     const open = (x: number, y: number, w_: number, d: number): boolean => x > 6 && y > (two ? 46 : 12) && x + w_ < W - 4 && y + d < D - 8 && !(two && x < FLIGHT && y < 40) && !(x < W / 2 + 13 && x + w_ > W / 2 - 13 && y + d > D - 20) && ![...taken, ...mats].some(([a, b, tw, td]) => x < a + tw + 2 && x + w_ > a - 2 && y < b + td + 2 && y + d > b - 1) && !hidden(x, y, w_, d) && !(x < sx + 9 && x + w_ > sx - 9 && y < sy + 7 && y + d > sy - 7);
+    const on = ([x, y, w_, d]: Taken): number[] => out.spots.flatMap((p, i) => { const [a, b] = map.on(p); return a > x - 6 && a < x + w_ + 6 && b > y - 3 && b < y + d + 4 ? [i] : []; });
     for (const [w_, d] of [[22, 38], [38, 22]] as const) for (let y = 12; y + d < D - 8 && mats.length < 10; y += 3) for (let x = 5; x + w_ < W - 4 && mats.length < 10; x += 3) {
-      if (!open(x, y, w_, d)) continue; const mat: Taken = [x, y, w_, d]; map.lie([...mats, mat]);
+      if (!open(x, y, w_, d)) continue; const mat: Taken = [x, y, w_, d];
+      // Somebody may have to stand there all the same: one place for that stays free.
+      if (new Set([...mats, mat].flatMap(on)).size >= out.spots.length) continue;
+      map.lie([...mats, mat]);
       const by = (d > w_ ? [[x + 11, y + d + 4], [x - 5, y + 28], [x + w_ + 5, y + 28]] : [[x - 5, y + 11], [x + 10, y + d + 4], [x + 10, y - 4]]) as [number, number][], side = by.find(([a, b]) => map.isFree(a, b)); if (!side) continue;
       if ([...way, ...[...sides, side].map(([a, b]) => foot(a, b))].every(p => map.reaches(map.outside, p)) && sides.every(([a, b]) => map.isFree(a, b))) { mats.push(mat); sides.push(side); }
     }
     out.mats = mats; out.besides = sides.map(([a, b]) => foot(a, b)); out.rolls = mats.map(([x, y, w_, d]) => (d > w_ ? to(x + w_ / 2, y + 10, 5) : to(x + w_ - 10, y + d / 2, 5)).map(Math.round) as [number, number]);
-    out.covers = mats.map(([x, y, w_, d]) => out.spots.flatMap((p, i) => { const [a, b] = map.on(p); return a > x - 6 && a < x + w_ + 6 && b > y - 3 && b < y + d + 4 ? [i] : []; }));
+    out.covers = mats.map(on);
   }
   // What is left of the near walls, with a gap for the door.
   const cut = home ? P.plaster : kind === 'mill' ? P.stone : P.wood, gap = fl(W / 2) - 15;
