@@ -14,6 +14,8 @@ test('whoever is in a room keeps their place as others come and go', () => {
   const a = keepPlaces(new Map(), ['x', 'y', 'z']); expect([...a.values()]).toEqual([0, 1, 2]);
   const b = keepPlaces(a, ['y', 'z']); expect(b).toEqual(new Map([['y', 1], ['z', 2]]));
   expect(keepPlaces(b, ['a', 'y', 'z'])).toEqual(new Map([['y', 1], ['z', 2], ['a', 0]]));
+  // Four guests and three beds: when one gets up, whoever had to share takes the bed that is free.
+  const full = keepPlaces(new Map(), ['a', 'b', 'c', 'd'], 3); expect([...full.values()]).toEqual([0, 1, 2, 3]); expect(keepPlaces(full, ['a', 'c', 'd'], 3)).toEqual(new Map([['a', 0], ['c', 2], ['d', 1]]));
 });
 
 test('no name lies over another: whoever is in front keeps theirs in place, the others go up', () => {

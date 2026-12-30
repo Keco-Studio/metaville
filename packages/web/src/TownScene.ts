@@ -15,7 +15,7 @@ import { PASS_MS, along, type Passing } from './exchange';
 import { throwAt } from './art/games';
 import { breathAt } from './art/breath';
 import { pebbleAt } from './art/pebbles';
-import { lengthOf, onTheWay, type Point as Step } from './climb';
+import { Indoors, type Goal, type Stand } from './indoors';
 import { clumpsAt, dropAt, posyOf } from './art/flowerbeds';
 import { STROKE, chipsAt } from './art/chips';
 import { hash, seedOf } from './art/pixels';
@@ -35,13 +35,13 @@ type Mover = { /** A blow given or taken: since when, how far off the other is, 
   /** How far to the side they stand, for others on the same spot. */
   aside?: number; /** How far up their name goes to clear the others. */ lift?: number;
   /** The building they are in, until when that holds, and what they make there. */
-  inside?: { id: Id; until: number; making?: CharacterView['making'] };
+  inside?: { id: Id; since: number; until: number; making?: CharacterView['making'] }; /** How they go about in there while the roof is off, and whether they are on their way out. */ walker?: Indoors; out?: boolean;
   /** Whom they look at while they talk. */
   gaze?: { id: Id; until: number };
   /** What they are at with somebody, the sign over their head for it, and which one is up now. */
   sign?: { kind: 'talk'; with: Id; until: number } | { kind: 'trade'; until: number }; bubble?: Image; /** What burns under what they cook in the open. */ twigs?: Image; heat?: { pool: Image; source: Lamp & { of: string } }; shown?: Sign; pins?: Image; ball?: Image; /** What flies off a tree or a rock. */ chips?: Image[]; /** What is seen of their breath in winter. */ breath?: Image[]; /** A pebble they throw, and its rings on the water. */ pebble?: Image; rings?: Image[]; /** Wild flowers, in the ground before them or in their arms. */ posy?: Image; /** The water they pour, or the seed they sow. */ drops?: Image[]; /** The earth they turn over. */ hole?: Image; /** A fishing line and its float. */ line?: Image; float?: Image;
   /** Where they were drawn last, and where they step from when they go in or out. */
-  drawn?: [number, number]; from2?: { x: number; y: number; at: number }; in?: string | undefined; /** They sit on the ground. */ sat?: boolean; /** What they were a moment ago, and when they went to bed. */ was?: string; dozed?: number; /** On the stairs, up or down. */ climbs?: { way: Step[]; at: number } };
+  drawn?: [number, number]; from2?: { x: number; y: number; at: number }; /** Where they have walked while they were still seen indoors: they go after that, and across nothing else. */ trail?: { way: [number, number][]; at: number }; in?: string | undefined; /** They sit on the ground. */ sat?: boolean; };
 /** A building with its roof off. `of` is the picture it stands in for. */
 type Open = { of: Standing; image: Image; x: number; y: number; room: Omit<Room, 'sprite'>; until: number; ware?: Image; fire?: Image; glow?: Image; stone?: Image; steam: Image[]; stock: Image[]; /** Who keeps which place. */ places: Map<Id, number>; /** Who lies in which bed. */ beds: Map<Id, number> };
 /** The ground a building covers, and how near the viewer it counts as being. */
@@ -93,7 +93,7 @@ const SHADOW = 0.42;
 const WIND = [0, 1, 0, -1];
 const TOOLS: Record<string, Tool> = { wood: 'axe', stone: 'pick', ore: 'pick', fish: 'rod', grain: 'sickle', planks: 'hammer', plank: 'hammer', tools: 'hammer', tool: 'hammer' };
 /** How long people stay inside after they stop, so that nobody pops in and out between two loaves. */
-const LINGER = 1600, GAZE = 6000, STEP_IN = 380, CLIMB = 1900, GLIDE = 150, SHAKEN = 4500;
+const LINGER = 1600, GAZE = 6000, STEP_IN = 380, /** Dots in a second, well above the pace of anybody who walks. */ CATCH_UP = 300, GLIDE = 150, SHAKEN = 4500;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 export class TownScene extends Phaser.Scene {
@@ -488,6 +488,7 @@ export class TownScene extends Phaser.Scene {
       this.movers.set(id, m);
     } else if (m.to.x !== to.x || m.to.y !== to.y) {
       // Takes as long as the last step did, so walking looks even at any speed the rules set.
+      if (m.out || m.trail) (m.trail ??= { way: [], at: now }).way.push(spot(m.at.x, m.at.y));
       m.from = m.at; m.to = to; m.start = now;
       m.ms = Math.abs(to.x - m.from.x) + Math.abs(to.y - m.from.y) > 3 ? 1 : Phaser.Math.Clamp(now - m.moved, 180, 1000);
       m.moved = now;
@@ -752,8 +753,13 @@ export class TownScene extends Phaser.Scene {
     for (const m of this.movers.values()) {
       const v = m.view;
       if (!v) continue;
-      if (v.indoors && now >= m.start + m.ms) m.inside = { id: v.indoors, until: now + LINGER, ...(v.making ? { making: v.making } : {}) };
-      else if (m.inside && (now < m.start + m.ms || now > m.inside.until)) delete m.inside;
+      if (v.indoors && now >= m.start + m.ms) {
+        if (m.inside?.id !== v.indoors) delete m.walker;
+        m.inside = { id: v.indoors, since: m.inside?.id === v.indoors ? m.inside.since : now, until: now + LINGER, ...(v.making ? { making: v.making } : {}) }; delete m.out;
+      } else if (m.inside && (now < m.start + m.ms || now > m.inside.until)) {
+        // Whoever is seen in there goes out by the door, however long that takes. The others are simply gone.
+        if (!m.walker || !this.opened.has(`building-${m.inside.id}`)) this.leaves(m); else m.out = true;
+      }
       if (m.inside) { const id = `building-${m.inside.id}`; inside.set(id, [...(inside.get(id) ?? []), m]); }
     }
     for (const [id, who] of inside) {
@@ -767,22 +773,29 @@ export class TownScene extends Phaser.Scene {
     for (const [id, o] of this.opened) if (now > o.until || this.things.get(id) !== o.of) this.shutRoom(id, o);
     const evening = this.light.lamps, sky = this.light.sky, warm = 0xffe2b4, part = (n: number, t: number): number => Math.round(((sky >> n) & 255) * (1 - t) + ((warm >> n) & 255) * t) << n;
     for (const [id, o] of this.opened) {
-      const who = (inside.get(id) ?? []).sort((a, b) => (a.view!.id < b.view!.id ? -1 : 1)), made = who.find(m => m.inside!.making)?.inside?.making;
+      const who = (inside.get(id) ?? []).filter(m => !m.out).sort((a, b) => (a.view!.id < b.view!.id ? -1 : 1)), works = (m: Mover): boolean => !!m.inside!.making && m.view!.status === 'awake', made = who.find(works)?.inside?.making;
       const lit = made ? evening * 0.8 : evening * 0.22, tint = part(16, lit) | part(8, lit) | part(0, lit), busy = !!made && !still;
       const look = o.of.within!(evening > 0.5).name; o.image.setTint(tint); if (o.image.texture.key !== look) { o.image.setTexture(look); this.noteRooms(); }
       // Makers stand at their work, guests keep to the table.
       // Whoever has no work here takes the seat, or a place to stand, and keeps it.
-      const idle = who.filter(m => !m.inside!.making && m.view!.status === 'awake'), sit = o.room.sit;
+      const beds = o.room.beds ?? [], rests = (m: Mover): boolean => m.view!.status === 'asleep' && beds.length > 0, idle = who.filter(m => !works(m) && !rests(m)), sit = o.room.sit;
       o.places = keepPlaces(o.places, idle.map(m => m.view!.id));
       // Whoever is ill comes first: the first bed is theirs.
-      const beds = o.room.beds ?? [], abed = who.filter(m => m.view!.status === 'asleep').sort((a, b) => Number(!!b.view!.ill) - Number(!!a.view!.ill)); o.beds = keepPlaces(o.beds, abed.map(m => m.view!.id));
+      const abed = who.filter(rests).sort((a, b) => Number(!!b.view!.ill) - Number(!!a.view!.ill)); o.beds = keepPlaces(o.beds, abed.map(m => m.view!.id), beds.length);
       let makers = 0;
+      for (const m of [...inside.get(id) ?? []]) if (m.out) m.sprite.setData('light', tint);
       who.forEach(m => {
-        const place = o.places.get(m.view!.id);
+        const vid = m.view!.id, place = o.places.get(vid), put = (at: readonly [number, number], left: boolean, more: { bench?: boolean; aside?: number; aisle?: [number, number] | undefined; up?: boolean; sit?: boolean } = {}): void => {
+          m.sprite.setData('sit', more.sit ? left : null).setData('left', left).setData('bench', !!more.bench).setData('light', tint);
+          m.sprite.setData('goal', { at: [at[0] + (more.aside ?? 0), at[1]], ...(more.up ? { up: true } : {}), aisle: more.aisle } satisfies Goal);
+        };
+        if (rests(m)) { const n = o.beds.get(vid)!, k = n % beds.length; return put(beds[k]!, false, { aside: Math.floor(n / beds.length) * 9, up: !!o.room.climb, aisle: o.room.aisles?.[k] }); }
         // Whoever has no work to look at faces into the room.
-        m.sprite.setData('sit', sit && place === 0 ? sit.flip : null);
-        if (sit && place === 0) { const at = sit.at; m.sprite.setData('spot', [o.x + at[0], o.y + at[1], o.image.depth + 0.02 + at[1] / 1e5]).setData('light', tint); return; }
-        const places = place !== undefined && o.room.seats ? o.room.seats : o.room.spots, n = place !== undefined ? place - (sit ? 1 : 0) : makers++, busyAt = m.inside!.making, hold = busyAt && n === 0 && m.view!.status === 'awake' ? toolFor(busyAt.item, busyAt.part) : undefined, at = hold ? o.room.maker() : m.view!.status === 'asleep' && beds.length ? beds[o.beds.get(m.view!.id)! % beds.length]! : places[n % places.length]!; if (m.view!.status === 'asleep' && beds.length) m.sprite.setData('aisle', o.room.aisles?.[o.beds.get(m.view!.id)! % beds.length]); m.sprite.setData('left', !!hold || at[0] > o.room.base[0]).setData('bench', !!hold).setData('spot', [o.x + at[0] + Math.floor(n / places.length) * 9, o.y + at[1], o.image.depth + 0.02 + at[1] / 1e5]).setData('light', tint); });
+        if (sit && place === 0) return put(sit.at, sit.flip, { sit: true });
+        // Those who have work come first, each with their tool; whoever sleeps or rests here takes no place from them.
+        const places = place !== undefined && o.room.seats ? o.room.seats : o.room.spots, n = place !== undefined ? place - (sit ? 1 : 0) : makers++, at = place === undefined && n === 0 ? o.room.maker() : places[n % places.length]!;
+        put(at, place === undefined && n === 0 || at[0] > o.room.base[0], { bench: place === undefined, aside: Math.floor(n / places.length) * 9 });
+      });
       o.ware?.setVisible(!!made).setTint(tint); if (made) o.ware?.setTexture(this.pics.wares(made.item, made.part)).setOrigin(0.5, 23 / 26);
       if (made) o.stock.forEach((g, n) => g.setVisible(n < stocked(made.stock)).setTexture(this.pics.good(made.item)).setTint(tint));
       o.stone?.setTint(tint).setTexture(this.pics.millstone(busy ? Math.floor(now / 90) % 8 : 0));
@@ -808,6 +821,13 @@ export class TownScene extends Phaser.Scene {
     this.setLight();
   }
 
+  private leaves(m: Mover): void { delete m.inside; delete m.walker; delete m.out; }
+  /** Where they are who still go after themselves, or null once they have caught up. */
+  private catchUp(m: Mover, now: number): { x: number; y: number; left: boolean } | null {
+    const t = m.trail!; let left = (CATCH_UP * Math.min(100, now - t.at)) / 1000, [x, y] = m.drawn!, west = m.sprite.flipX; t.at = now;
+    while (left > 0) { const to = t.way[0] ?? [m.sprite.x, m.sprite.y], d = Math.hypot(to[0] - x, to[1] - y); if (Math.abs(to[0] - x) > 1) west = to[0] < x; if (d > left) { x += ((to[0] - x) * left) / d; y += ((to[1] - y) * left) / d; break; } [x, y] = to as [number, number]; left -= d; if (t.way.length === 0) return null; t.way.shift(); }
+    return { x, y, left: west };
+  }
   /** A creature looks where it goes, and when it stands still, at whoever is beside it. */
   private looksLeft(m: Mover, moving: boolean): boolean {
     if (m.mood === 'feeding' && m.food0 && m.food0.x !== m.at.x) return m.left = m.food0.x < m.at.x;
@@ -845,7 +865,7 @@ export class TownScene extends Phaser.Scene {
   private atWork(m: Mover, v: CharacterView, tool: Tool): { x: number; y: number; left: boolean; depth: number; float?: { x: number; y: number }; aim?: { x: number; y: number }; high?: true } | undefined {
     const w = v.works; if (!w) return undefined;
     // A wall that stands is struck at the height of the chest, and what is only begun, down at the ground.
-    const begun = 'building' in w ? this.world?.buildings.find(b => b.id === w.building)?.site?.step : undefined, high = 'building' in w && !w.flowers && tool === 'hammer' && (begun === undefined || begun >= 3), { out, up } = tipOf(tool, high);
+    const begun = 'building' in w ? (this.last ?? this.world)?.buildings.find(b => b.id === w.building)?.site?.step : undefined, high = 'building' in w && !w.flowers && tool === 'hammer' && (begun === undefined || begun >= 3), { out, up } = tipOf(tool, high);
     if ('building' in w && w.flowers) {
       // At the clump that is nearest to them, with the water coming down on it.
       let best: Image | undefined; for (let i = 0; ; i++) { const f = this.things.get(`flowers-${w.building}-${i}`)?.image; if (!f) break; if (!best || Math.abs(f.x - m.sprite.x) < Math.abs(best.x - m.sprite.x)) best = f; }
@@ -889,23 +909,37 @@ export class TownScene extends Phaser.Scene {
     }
     // A short wait between two steps does not count as stopping.
     const room = m.inside ? this.opened.get(`building-${m.inside.id}`) : undefined, loosed = m.loosed && now - m.loosed.at < 480 && !m.inside ? m.loosed : undefined, pose: Pose = loosed ? { kind: 'work', tool: 'bow', frame: 2 } : this.stance(m, this.pose(v, k < 1, now + m.seed % 4000, m.inside?.making), !!room), doing = pose.kind === 'work' ? 'work' : now < m.start + m.ms + 400 ? 'walk' : 'rest';
+    // In a room they go from place to place on their feet, and do nothing else until they are there.
+    const goal = m.sprite.getData('goal') as Goal | undefined; let on: Stand | undefined;
+    if (room && goal) {
+      const fresh = !m.walker && now - m.inside!.since < 500 && !!m.drawn && m.in !== 'room' && Math.hypot(m.drawn[0] - room.x - room.room.base[0], m.drawn[1] - room.y - room.room.base[1]) < 400;
+      m.walker ??= Indoors.at(room.room, goal, fresh ? [m.drawn![0] - room.x, m.drawn![1] - room.y] : undefined);
+      on = m.walker.step(now, m.out ? m.walker.exit : goal, calm.matches);
+      if (m.out && !on.walks) {
+        // Round the house first, and then the way they took.
+        const way = m.trail?.way ?? [], to = way[0] ?? spot(m.at.x, m.at.y), round = m.walker.way([on.x, on.y], [to[0] - room.x, to[1] - room.y]).slice(1).map(([a, b]): [number, number] => [room.x + a, room.y + b]);
+        m.drawn = [room.x + on.x, room.y + on.y]; if (calm.matches) delete m.trail; else m.trail = { way: [...round, ...way.slice(1)], at: now }; this.leaves(m); return this.drawMover(m, now, zoom);
+      }
+    }
+    // They have come up to the door and are about to step in.
+    const enters = !m.inside && !!v.indoors && v.status === 'asleep';
     // A new angle at every stop, and now and then while standing about. Sleepers and workers keep theirs.
     const turn = doing === 'rest' && v.status === 'awake' ? Math.floor((now + m.seed % TURN_MS) / TURN_MS) : 0, to = m.gaze && now < m.gaze.until ? this.movers.get(m.gaze.id) : undefined;
-    const seat = room && v.status === 'awake' && (pose.kind === 'still' || pose.kind === 'blink') ? m.sprite.getData('sit') as boolean | null : null;
+    const seat = room && !on?.walks && v.status === 'awake' && (pose.kind === 'still' || pose.kind === 'blink') ? m.sprite.getData('sit') as boolean | null : null;
     const low = !m.inside && doing === 'rest' && sitsDown(v, now - m.start - m.ms, this.weather, m.sat, this.pics.season); m.sat = low;
-    const { view, flip } = low ? { view: 'front' as const, flip: hash(m.to.x, m.to.y, m.seed % 9973) < 0.5 } : typeof seat === 'boolean' ? { view: 'front' as const, flip: seat } : room ? { view: 'side' as const, flip: m.sprite.getData('left') as boolean } : v.bowls && doing === 'rest' ? { view: 'side' as const, flip: false } : (v.skips || v.gazes) && doing === 'rest' ? toward(v.facing === 'left' ? -1 : v.facing === 'right' ? 1 : 0, v.facing === 'up' ? -1 : v.facing === 'down' ? 1 : 0) : to && doing === 'rest' && v.status === 'awake' && (to.at.x !== m.at.x || to.at.y !== m.at.y) ? toward((to.at.x - m.at.x) * TW, (to.at.y - m.at.y) * TH) : turned(v.facing, v.serves && doing === 'rest' ? 'serve' : doing, hash(m.to.x * 2 + m.seed % 9973, m.to.y * 2, turn)), abed = !!room?.room.beds?.length && v.status === 'asleep';
-    if (m.was === 'awake' && v.status === 'asleep') m.dozed = now; m.was = v.status;
+    const { view, flip } = low ? { view: 'front' as const, flip: hash(m.to.x, m.to.y, m.seed % 9973) < 0.5 } : typeof seat === 'boolean' ? { view: 'front' as const, flip: seat } : room ? { view: 'side' as const, flip: m.sprite.getData('left') as boolean } : v.bowls && doing === 'rest' ? { view: 'side' as const, flip: false } : (v.skips || v.gazes) && doing === 'rest' ? toward(v.facing === 'left' ? -1 : v.facing === 'right' ? 1 : 0, v.facing === 'up' ? -1 : v.facing === 'down' ? 1 : 0) : to && doing === 'rest' && v.status === 'awake' && (to.at.x !== m.at.x || to.at.y !== m.at.y) ? toward((to.at.x - m.at.x) * TW, (to.at.y - m.at.y) * TH) : turned(v.facing, v.serves && doing === 'rest' ? 'serve' : doing, hash(m.to.x * 2 + m.seed % 9973, m.to.y * 2, turn)), abed = !!room?.room.beds?.length && v.status === 'asleep' && !on?.walks;
     m.sprite.setTexture(this.pics.person(v, abed ? 'down' : view, abed ? { kind: 'bed' } : low ? { kind: pose.kind as 'still' | 'blink', sit: 'ground' } : typeof seat === 'boolean' ? { kind: pose.kind as 'still' | 'blink', sit: true } : pose)).setFlipX(flip && !abed)
       .setAlpha(v.status === 'awake' ? 1 : 0.9);
     // At home they are out of sight. Out of doors they lie on the ground.
-    const inside = !!m.inside && !room, lying = v.status !== 'awake' && !m.inside, own = blow?.red ? 0xff7a6a : v.status === 'collapsed' ? 0x8888aa : v.ill ? 0xd2ecc4 : 0xffffff;
+    const inside = !!m.inside && !room, lying = v.status !== 'awake' && !m.inside && !enters, own = blow?.red ? 0xff7a6a : v.status === 'collapsed' ? 0x8888aa : v.ill ? 0xd2ecc4 : 0xffffff;
     m.sprite.setVisible(!inside).setAngle(lying ? -90 : 0); m.shade.setVisible(!inside && !abed);
     if (lying) m.sprite.setPosition(x + 28 * BODY, y - 8 * BODY);
     // Where they stood a moment ago: at their work that is not in the middle of their tile.
     this.dim(m.sprite, m.drawn?.[0] ?? m.sprite.x, m.drawn?.[1] ?? m.sprite.y); this.shine(m.sprite, own);
     if (room) {
-      const [sx, sy, depth] = m.sprite.getData('spot') as [number, number, number], light = m.sprite.getData('light') as number, both = (n: number): number => Math.round((((own >> n) & 255) * ((light >> n) & 255)) / 255) << n;
+      const sx = Math.round(room.x + (on?.x ?? 0)), sy = Math.round(room.y + (on?.y ?? 0)), depth = room.image.depth + (on?.hidden ? -0.02 : 0.02 + (on?.y ?? 0) / 1e5), light = m.sprite.getData('light') as number, both = (n: number): number => Math.round((((own >> n) & 255) * ((light >> n) & 255)) / 255) << n;
       m.sprite.setPosition(sx, abed ? sy + (FOOT.y - CHIN) * BODY : sy).setDepth(depth).setTint(both(16) | both(8) | both(0));
+      if (on?.walks) m.sprite.setTexture(this.pics.person(v, 'side', { kind: 'walk', frame: Math.floor(now / 110) % 6 })).setFlipX(on.left);
     }
     // Whoever cooks before a hut does it at the fire, wherever along the front they stand.
     const still = k >= 1 && !room, ring = v.atFire && still ? this.things.get(`building-${v.atFire}`)?.ring : undefined, by = v.felling && still ? this.felling.get(v.id) : undefined, trunk = by && this.things.get(`node-${by.tree}`)?.image, left = by?.side === 'left';
@@ -919,42 +953,33 @@ export class TownScene extends Phaser.Scene {
     if (job) m.sprite.setPosition(Math.round(job.x), Math.round(job.y)).setDepth(job.depth).setTexture(this.pics.person(v, 'side', job.aim && pose.kind === 'work' ? { ...pose, aim: bent } : job.high && pose.kind === 'work' ? { ...pose, bench: true } : pose)).setFlipX(job.left);
     else if (act && still && !m.inside && !ring && !trunk && !wood && busyWith(v.doing)) m.sprite.setTexture(this.pics.person(v, 'side', pose)).setFlipX(west);
     if (wood) m.sprite.setTexture(this.pics.person(v, 'side', pose)).setFlipX(west);
-    const upstairs = room && abed && room.room.climb, at = upstairs ? 'upstairs' : room ? 'room' : ring ? 'fire' : trunk ? 'tree' : job ? 'work' : undefined;
-    // A step in or out takes a moment, so that neither they nor the view jump.
-    // To a bed upstairs and down from it they take the stairs, on their feet.
-    if (m.in !== at) {
-      delete m.climbs; const steps = room?.room.climb?.map(([a, b]) => [room.x + a, room.y + b] as const), aisle = m.sprite.getData('aisle') as [number, number] | undefined, along = room && aisle ? [[room.x + aisle[0], room.y + aisle[1]] as const] : [];
-      if (steps && m.drawn && !calm.matches && Math.hypot(m.sprite.x - m.drawn[0], m.sprite.y - m.drawn[1]) < 400) {
-        if (upstairs && now - (m.dozed ?? -Infinity) < 3000) m.climbs = { way: [m.drawn, ...steps, ...along, [(m.sprite.getData('spot') as number[])[0]!, (m.sprite.getData('spot') as number[])[1]!]], at: now };
-        else if (m.in === 'upstairs' && at === 'room') m.climbs = { way: [...along, ...steps.reverse(), [m.sprite.x, m.sprite.y]], at: now };
-      }
-    }
-    if (m.climbs) {
-      const t = (now - m.climbs.at) / (CLIMB * Math.max(1, lengthOf(m.climbs.way) / 170)); if (t >= 1) delete m.climbs;
-      else { const { x: px, y: py, left: to } = onTheWay(m.climbs.way, t); m.sprite.setPosition(Math.round(px), Math.round(py)).setTexture(this.pics.person(v, 'side', { kind: 'walk', frame: Math.floor((now - m.climbs.at) / 110) % 6 })).setFlipX(to); }
-    }
-    if (m.drawn && m.in !== at && !m.climbs && at !== 'upstairs' && m.in !== 'upstairs') m.from2 = { x: m.drawn[0], y: m.drawn[1], at: now };
+    if (enters) m.sprite.setTexture(this.pics.person(v, turned(v.facing, 'walk', 0).view, { kind: 'walk', frame: Math.floor(now / 110) % 6 }));
+    const at = room ? 'room' : ring ? 'fire' : trunk ? 'tree' : job ? 'work' : undefined;
+    // A step to a tree or a fire takes a moment, so that neither they nor the view jump. In a room they walk, and whoever comes out goes after where they are by now.
+    if (room) delete m.from2; else if (m.drawn && m.in !== at && !m.trail) m.from2 = { x: m.drawn[0], y: m.drawn[1], at: now };
     m.in = at;
     if (m.from2) { const t = (now - m.from2.at) / STEP_IN; if (t >= 1 || Math.hypot(m.sprite.x - m.from2.x, m.sprite.y - m.from2.y) > 400) delete m.from2; else m.sprite.setPosition(m.from2.x + (m.sprite.x - m.from2.x) * t, m.from2.y + (m.sprite.y - m.from2.y) * t); }
-    m.drawn = [m.sprite.x, m.sprite.y]; if (room || ring || trunk || job || m.from2) m.shade.setPosition(m.sprite.x + 3 * BODY, m.sprite.y).setDepth(room ? room.image.depth + 0.004 : DEPTH.shadow + 0.5); else m.shade.setDepth(DEPTH.shadow + 0.5);
+    const after = m.trail && m.drawn && !room && !m.inside ? this.catchUp(m, now) : undefined; if (after === null || (m.inside && !m.out)) delete m.trail;
+    if (after) m.sprite.setPosition(Math.round(after.x), Math.round(after.y)).setDepth(this.depthAt(after.x / TW, after.y / TH)).setAngle(0).setTexture(this.pics.person(v, 'side', { kind: 'walk', frame: Math.floor(now / 80) % 6 })).setFlipX(after.left);
+    m.drawn = [m.sprite.x, m.sprite.y]; if (room || ring || trunk || job || m.from2 || after) m.shade.setPosition(m.sprite.x + 3 * BODY, m.sprite.y).setDepth(room ? room.image.depth + 0.004 : DEPTH.shadow + 0.5); else m.shade.setDepth(DEPTH.shadow + 0.5);
     if (wood) { m.piece ??= this.add.image(0, 0, this.pics.piece(wood, 0)).setOrigin(0.5, 1); const food = wood !== 'plank' && wood !== 'tool', far = food ? BY_STUMP : BY_WOOD; m.piece.setTexture(this.pics.piece(wood, v.making!.part)).setPosition(m.sprite.x + (west ? -far : far), m.sprite.y + 4).setFlipX(food === west).setDepth(m.sprite.depth + (food ? 0.01 : -0.001)); this.shine(m.piece); } else if (m.piece) { m.piece.destroy(); delete m.piece; }
     // A few twigs burn beside what they cook in the open.
     if (wood && wood !== 'plank' && wood !== 'tool') { m.twigs ??= this.add.image(0, 0, this.pics.flames(0)).setOrigin(0.5, 1); m.twigs.setTexture(this.pics.flames(calm.matches ? 0 : Math.floor(now / 130) % 4)).setPosition(m.sprite.x + (west ? -1 : 1) * (BY_STUMP + 26), m.sprite.y + 2).setDepth(m.sprite.depth + 0.009);
       const { x: fx, y: fy } = m.twigs; m.heat ??= { pool: this.pool(fx, fy, 1.5), source: { of: 'fire', x: fx, y: fy, strength: 0.9, burns: true } }; m.heat.pool.setPosition(fx, fy).setAlpha(this.light.lamps * 0.6); Object.assign(m.heat.source, { x: fx, y: fy }); this.sources.add(m.heat.source); } else this.snuff(m);
     const lx = lying ? x : m.sprite.x, ly = lying ? y : abed ? m.sprite.y - 12 * BODY : m.sprite.y;
     // Whoever eats holds the food, and lifts it to their mouth now and then.
-    const eats = v.status === 'awake' && k >= 1 ? eaten(v.doing) : null;
+    const eats = v.status === 'awake' && k >= 1 && !on?.walks && !m.from2 && !after ? eaten(v.doing) : null;
     if (eats) {
       m.food ??= this.add.image(0, 0, this.pics.bite('bread')).setScale(BODY);
       const up = !calm.matches && (now + m.seed % 1300) % 1300 < 520;
       m.sprite.setTexture(this.pics.person(v, 'down', { kind: 'eat', up, ...(typeof seat === 'boolean' ? { sit: true as const } : {}) })).setFlipX(false);
       m.food.setTexture(this.pics.bite(eats)).setPosition(m.sprite.x, m.sprite.y - ((up ? 30 : 21) - (typeof seat === 'boolean' ? SEAT * 1.5 : 0)) * BODY).setDepth(m.sprite.depth + (room ? 1e-6 : 0.01)); if (room) m.food.setTint(m.sprite.getData('light') as number); else this.shine(m.food);
-    } else if (v.plays && k >= 1) {
+    } else if (v.plays && k >= 1 && !on?.walks && !after) {
       // Held to the lips, and swayed a little.
       m.food ??= this.add.image(0, 0, this.pics.bite('flute')).setScale(BODY); const sway = calm.matches ? 0 : Math.round(Math.sin(now / 420) * 1.5);
       m.sprite.setTexture(this.pics.person(v, 'down', { kind: 'eat', up: true })).setFlipX(false); m.food.setTexture(this.pics.bite('flute')).setPosition(m.sprite.x + 5 * BODY, m.sprite.y - 32 * BODY + sway).setDepth(m.sprite.depth + (room ? 1e-6 : 0.01)); if (room) m.food.setTint(m.sprite.getData('light') as number); else this.shine(m.food);
     } else if (m.food) { m.food.destroy(); delete m.food; }
-    const digging = act === 'spade' || act === 'hoe' || act === 'trowel', flying = !m.from2 && pose.kind === 'work' && !m.inside && k >= 1 && (digging || (trunk && (pose.tool === 'axe' || pose.tool === 'pick'))) && !calm.matches ? chipsAt(now + m.seed % 4000) : [];
+    const digging = act === 'spade' || act === 'hoe' || act === 'trowel', flying = !m.from2 && !after && pose.kind === 'work' && !m.inside && k >= 1 && (digging || (trunk && (pose.tool === 'axe' || pose.tool === 'pick'))) && !calm.matches ? chipsAt(now + m.seed % 4000) : [];
     if (flying.length > 0) {
       m.chips ??= flying.map((_, i) => this.add.image(0, 0, this.pics.dot()).setScale((i % 2 ? 3 : 4) * BODY)); const colour = digging ? 0x7a4a34 : v.felling?.rock ? 0xe4e0e8 : 0xffdf9e, tip = digging ? tipOf(act!) : undefined, way = m.sprite.flipX ? -1 : 1;
       flying.forEach((c, i) => { const chip = m.chips![i]!; chip.setVisible(true).setPosition(Math.round(m.sprite.x + (tip ? way * tip.out + c.x * BODY * 0.7 : ((left ? 20 : -20) + c.x) * BODY)), Math.round(m.sprite.y + (tip ? c.y * BODY * 0.6 - tip.up : (c.y - 18) * BODY))).setDepth(m.sprite.depth + 0.02); this.shine(chip, colour); });
@@ -973,7 +998,7 @@ export class TownScene extends Phaser.Scene {
       m.arrow ??= this.add.image(0, 0, this.pics.arrow()); m.arrow.setVisible(true).setPosition(ax + (job.aim.x - ax) * q, ay + (job.aim.y - ay) * q - rise).setRotation(Math.atan2(job.aim.y - ay, job.aim.x - ax)).setDepth(m.sprite.depth + 0.02); this.shine(m.arrow);
     } else m.arrow?.setVisible(false);
     // The line from the end of the rod to the float.
-    if (job?.float && !m.from2) {
+    if (job?.float && !m.from2 && !after) {
       const { out, up } = tipOf('rod'), hx = m.sprite.x + (job.left ? -out : out), hy = m.sprite.y - up, bob = calm.matches ? 0 : Math.round(Math.sin(now / 500) * 1.5), fx = job.float.x, fy = job.float.y + bob;
       m.line ??= this.add.image(0, 0, this.pics.dot()).setOrigin(0, 0.5); m.line.setPosition(hx, hy).setRotation(Math.atan2(fy - hy, fx - hx)).setDisplaySize(Math.hypot(fx - hx, fy - hy), 1).setAlpha(0.7).setDepth(m.sprite.depth + 0.011); this.shine(m.line, 0xf4efe4);
       m.float ??= this.add.image(0, 0, this.pics.dot()).setDisplaySize(5, 5); m.float.setPosition(fx, fy).setDepth(m.sprite.depth + 0.012); this.shine(m.float, 0xe2553f);
@@ -1004,7 +1029,7 @@ export class TownScene extends Phaser.Scene {
       m.feather.setPosition(lx, ly - TALL - (m.lift ?? 0) - 31 / zoom).setScale(1.5 / zoom).setVisible(true);
     } else if (m.feather) { m.feather.destroy(); delete m.feather; }
     if (!m.label) return;
-    const text = v.status === 'asleep' && !m.climbs ? `${v.name} z z` : v.name;
+    const text = v.status === 'asleep' && !on?.walks && !enters ? `${v.name} z z` : v.name;
     if (m.label.text !== text) m.label.setText(text);
     // Names stay the same size on screen at any zoom.
     m.label.setPosition(lx, ly - TALL + (low ? LOW * 1.5 * BODY : 0) - (m.lift ?? 0)).setScale(1 / zoom).setVisible(!(inside && v.status === 'awake') && ((this.close && zoom >= 1) || v.id === this.followed));

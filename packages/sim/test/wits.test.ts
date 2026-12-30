@@ -40,6 +40,10 @@ test('it turns on a hunter who has found it, and runs when the shot goes wide', 
   for (let i = 0; i < 60 && cat.mood !== 'fleeing'; i++) { s.creatures[cat.id] = cat; hunt.finish({ state: s, events: [], actorId: c.id, args: {}, work: { left: 1e6 }, depth: 0 }, c, { type: 'hunt', targetId: cat.id }); }
   expect(cat.mood).toBe('fleeing'); s.creatures[cat.id] = cat; c.current = null; live(s, 60); expect(Math.abs(cat.pos.x - c.pos.x) + Math.abs(cat.pos.y - c.pos.y)).toBeGreaterThan(Math.abs(from.x - c.pos.x) + 1); live(s, 60); expect(cat.mood).not.toBe('fleeing');
 });
+test('right on top of what they pick they are turned to the right, as they are drawn', () => {
+  const { s, cat } = town(), c = Object.values(s.characters)[0] as Character; c.status = 'awake'; c.pos = { x: cat.pos.x - 5, y: cat.pos.y }; c.facing = 'up'; s.nodes = { h1: { id: 'h1', kind: 'herb_patch', pos: { ...c.pos }, amount: 4, ownerId: null } }; c.current = { action: { type: 'gather', targetId: 'h1' }, path: [], phase: 'doing', ticksLeft: 9999, repaths: 0 };
+  expect(gazeOf(s, c)).toBe('right'); delete s.surer; expect(gazeOf(s, c)).toBe('up');
+});
 test('beasts never come among the houses, and there is meat to be had as before', () => {
   const s = createWorld(2, 11, 'wild'); let caught = 0; for (let i = 0; i < 6 * TICKS_PER_DAY; i++) for (const e of applyTick(s, [])) { if (e.type === 'hunted') caught++; if (e.type === 'wounded') expect(String(e.data.beast)).toMatch(/^a\d+$/); }
   const near = Object.values(s.creatures).filter((a: Creature) => fierceness(s, a) > 0 && Object.values(s.buildings).some(b => distance(a.pos, { ...b.pos, w: 4, h: 3 }) <= 1)); expect(near).toEqual([]); expect(caught).toBeGreaterThan(5);

@@ -1,6 +1,6 @@
 import type { MemoryStore } from '@metaville/minds';
 import { atEase, called, pastime, whereto } from './pastime';
-import { HANDY, lodging, worstPublicBuilding, atHearth, cooksAt, forAll, isLit, workThere, countItem, distance, footprint, holderOf, inSickbed, jobSite, marketStock, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS, flowerWork, snowmanAt, fieldRect, gardenOf, gardenRect, gardenWork, nextTile, isGame, isTune, mates, yields } from '@metaville/sim';
+import { HANDY, worstPublicBuilding, atHearth, cooksAt, forAll, isLit, workThere, countItem, distance, footprint, holderOf, inSickbed, jobSite, marketStock, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS, flowerWork, snowmanAt, fieldRect, gardenOf, gardenRect, gardenWork, nextTile, isGame, isTune, mates, yields } from '@metaville/sim';
 import { AREA_NAMES, own, type Action, type Building, type Character, type CharacterView, type Detail, type Place, type Pos, type ResourceNode, type WorldState } from '@metaville/shared';
 
 /** How near two people are when they talk. */
@@ -35,8 +35,10 @@ function worksAt(s: WorldState, c: Character, a: Action | undefined, spot: Resou
 }
 /** Without the tool that others have for this it takes longer, and there is none to be seen in their hands. */
 const bareHanded = (s: WorldState, c: Character, n: ResourceNode): boolean => countItem(s, holderOf(c), own(s.rules.nodes, n.kind)?.tool ?? HANDY) === 0;
+/** Where a guest was put to bed: the house by whose door they are. Another inn may have opened since, on the other side of town. */
+const lodgedAt = (s: WorldState, c: Character): Building | undefined => { const near = Object.values(s.buildings).filter(b => (b.kind === 'inn' || b.kind === 'healer') && !b.site && distance(c.pos, footprint(s.rules, b)) <= 1); return near.find(b => b.kind === 'inn') ?? near[0]; };
 export function characterView(s: WorldState, c: Character): CharacterView {
-  const home = inSickbed(s, c) ? sickbed(s) : c.status === 'asleep' ? (c.lodged ? lodging(s) : own(s.buildings, c.homeId)) : undefined, a = c.status === 'awake' && c.current?.phase === 'doing' ? c.current.action : undefined;
+  const home = inSickbed(s, c) ? sickbed(s) : c.status === 'asleep' ? (c.lodged ? lodgedAt(s, c) : own(s.buildings, c.homeId)) : undefined, a = c.status === 'awake' && c.current?.phase === 'doing' ? c.current.action : undefined;
   const site = a?.type === 'work_for' ? jobSite(s, c, a.employerId) : null, shop = site && 'building' in site ? site : undefined;
   const recipe = a?.type === 'craft' ? own(s.rules.recipes, a.recipe) : shop ? own(s.rules.recipes, shop.recipe) : undefined, maker = shop && a?.type === 'work_for' ? own(s.characters, a.employerId) ?? c : c,
     spot = site && 'node' in site ? site.node : a?.type === 'gather' ? own(s.nodes, a.targetId) : undefined,
@@ -48,7 +50,7 @@ export function characterView(s: WorldState, c: Character): CharacterView {
   return { id: c.id, name: c.name, look: c.look, pos: c.pos, ...(c.visit ? { visiting: true as const } : {}), ...(isTune(a) && c.flute ? { plays: true as const } : {}), ...(c.posy ? { posy: true as const } : {}), ...(idle?.skips && (c.current || atEase(c)) ? { skips: true as const } : {}), ...(serves ? { serves: true as const } : {}), ...(idle?.gazes ? { gazes: true as const } : {}), ...(isGame(a) && c.skittles && c.current?.phase === 'doing' ? { bowls: true as const, ...(c.current.held ? { laneHeld: true as const } : {}) } : {}), ...(talksWith(s, c) ? { talks: talksWith(s, c)!.id } : {}),
     // Right on top of it they turn to whoever is watching, or their back would hide the work.
     facing: heap && c.current?.phase === 'doing' ? (heap.x < c.pos.x ? 'left' : heap.x > c.pos.x ? 'right' : heap.y < c.pos.y ? 'up' : 'down') : (spot && distance(c.pos, tile(spot.pos)) === 0) || (a?.type === 'build' && 'gardenId' in a) || isTune(a) || serves ? 'down' : a?.type === 'build' && 'flowersId' in a && c.current?.phase === 'doing' && front ? (c.pos.x < front.pos.x + footprint(s.rules, front).w / 2 ? 'right' : 'left') : isGame(a) ? 'right' : idle?.facing ?? c.facing, status: c.status, driver: c.driver, job: c.job, thought: c.thought, doing: seen(s, c, idle),
-    ...(place && distance(c.pos, footprint(s.rules, place)) <= 1 ? { indoors: place.id } : {}), ...(hearth?.kind === 'hut' ? { atFire: hearth.id } : {}), ...(spot && ['tree', 'rock', 'ore_vein'].includes(spot.kind) ? felling(c, spot) : {}), ...worksAt(s, c, a, spot), ...(a?.type === 'gather' && spot && !spot.tilled && bareHanded(s, c, spot) ? { bare: true as const } : {}),
+    ...(place && (c.status !== 'asleep' || place.condition > 0) && distance(c.pos, footprint(s.rules, place)) <= 1 ? { indoors: place.id } : {}), ...(hearth?.kind === 'hut' ? { atFire: hearth.id } : {}), ...(spot && ['tree', 'rock', 'ore_vein'].includes(spot.kind) ? felling(c, spot) : {}), ...worksAt(s, c, a, spot), ...(a?.type === 'gather' && spot && !spot.tilled && bareHanded(s, c, spot) ? { bare: true as const } : {}),
     ...(recipe ? { making: { item: recipe.out, part: Math.max(0, Math.min(2, Math.floor((1 - c.current!.ticksLeft / (shop ? WORK_TICKS : recipe.ticks)) * 3))) as 0 | 1 | 2, stock: Math.min(20, countItem(s, holderOf(maker), recipe.out) + Object.values(s.offers).reduce((n, o) => n + (o.by === maker.id && o.side === 'sell' && o.item === recipe.out ? o.qty : 0), 0)) } } : {}), ...(c.illUntil !== undefined ? { ill: true as const } : {}), ...(c.hurtUntil !== undefined ? { hurt: true as const } : {}) };
 }
 

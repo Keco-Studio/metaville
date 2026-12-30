@@ -3,11 +3,12 @@ import { aimAt, bowAt, busyWith, outfit, person, tipOf, toolFor, type Tool } fro
 import { onStump, room } from '../src/art/rooms';
 import { building } from '../src/art/buildings';
 import { site } from '../src/art/sites';
+import { P } from '../src/art/pixels';
 
 test('each job is done with the tool for it', () => {
   const of = (doing: string): Tool | null => busyWith(doing);
   expect(['digging over their plot', 'digging a garden', 'digging up wild flowers', 'planting flowers by their home', 'watering the flowers by their home', 'tending their garden', 'sowing grain'].map(of)).toEqual(['spade', 'spade', 'spade', 'trowel', 'can', 'hoe', 'hands']);
-  expect([toolFor('plank', 1), toolFor('tool', 0), toolFor('meal', 1), toolFor('bread', 0), toolFor('bread', 2), toolFor('flour', 1)]).toEqual(['saw', 'hammer', 'spoon', 'hands', 'peel', 'hands']);
+  expect([toolFor('plank', 1), toolFor('plank', 2), toolFor('tool', 0), toolFor('meal', 1), toolFor('bread', 0), toolFor('bread', 2), toolFor('flour', 1)]).toEqual(['saw', 'hands', 'hammer', 'spoon', 'hands', 'peel', 'hands']);
 });
 test('what works the ground comes down to the ground, and what works at a bench stays above it', () => {
   for (const tool of ['spade', 'hoe', 'trowel'] as const) { const t = tipOf(tool); expect(Math.abs(t.up), tool).toBeLessThan(6); expect(t.out, tool).toBeGreaterThan(8); }
@@ -39,4 +40,15 @@ test('a bow that points up or down is held out clear of the hat', () => {
 test('out of doors too the saw and the hammer meet what they work on, not the air above it', () => {
   // The piece stands 4 below their feet, 44 high, with its middle 20 before them; they are turned to the left, as at a bench.
   for (const [item, tool] of [['plank', 'saw'], ['tool', 'hammer']] as const) for (const part of [0, 1] as const) { const s = onStump(item, part), { out, up } = tipOf(tool, true), x = 18 + 20 - out, y = 44 - 4 - up; let gap = 99; for (let j = 0; j < 44; j++) for (let i = -2; i <= 2; i++) if (s.on(Math.round(x) + i, j)) gap = Math.min(gap, Math.abs(j - y)); expect(gap, `${item} ${part}: ${tool} at ${x.toFixed(1)},${y.toFixed(1)}`).toBeLessThan(4); }
+});
+test('in every picture of the stroke the saw is in the wood, and never in what holds it up', () => {
+  const o = outfit({ id: 'c1', name: 'Fenn', job: 'carpenter', look: { hair: '#a34e2b', shirt: '#c45d8a' } } as Parameters<typeof outfit>[0]), iron = P.iron.map(c => [...c].slice(0, 3).join());
+  const at = (s: { d: ArrayLike<number>; w: number }, i: number, j: number): string => Array.from({ length: 3 }, (_, k) => s.d[(j * s.w + i) * 4 + k]).join();
+  // Out of doors the piece is 36 by 44 with its middle 20 before them and its foot 4 below theirs. On the bench it is 26 high, and lies as far off as the room says.
+  const shop = room('workshop', 5, 3, 1), [mx, my] = shop.maker();
+  for (const part of [0, 1] as const) for (const [name, far, foot] of [['outside', 20, 44 - 4], ['at the bench', mx - shop.work[0], 23 + my - shop.work[1]]] as const) for (const frame of [0, 1, 2, 3]) {
+    const s = person(o, 'side', { kind: 'work', frame, tool: 'saw', bench: true }); let wood = 0, below = 0;
+    for (let j = 0; j < s.h; j++) for (let i = 62; i < s.w; i++) if (s.on(i, j) && iron.includes(at(s, i, j))) { const x = Math.round(18 + far - (i - 44) / 1.5), y = Math.round(foot - (81 - j) / 1.5); if (x >= 3 && x < 34 && y >= 15 && y < 23) wood++; if (y >= 23) below++; }
+    expect(wood, `${name} ${part} ${frame}`).toBeGreaterThan(8); expect(below, `${name} ${part} ${frame}`).toBe(0);
+  }
 });

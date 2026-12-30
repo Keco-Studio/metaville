@@ -36,7 +36,7 @@ export type Tool = 'hands' | 'axe' | 'pick' | 'rod' | 'sickle' | 'hammer' | 'spo
 export const busyWith = (doing: string): Tool | null => own(GROUND, doing.split(' ')[0]!) ?? null;
 const GROUND: Record<string, Tool> = { digging: 'spade', planting: 'trowel', watering: 'can', tending: 'hoe', sowing: 'hands' };
 /** What somebody holds who makes this, at this stage of it. Dough is kneaded by hand and slid off with a peel. */
-export const toolFor = (item: string, part: 0 | 1 | 2): Tool => (item === 'bread' || item === 'pie' ? (part === 2 ? 'peel' : 'hands') : own(CRAFTS, item) ?? 'hands');
+export const toolFor = (item: string, part: 0 | 1 | 2): Tool => (item === 'bread' || item === 'pie' ? (part === 2 ? 'peel' : 'hands') : /* The boards are cut, and only have to be stacked. */ item === 'plank' && part === 2 ? 'hands' : own(CRAFTS, item) ?? 'hands');
 const CRAFTS: Record<string, Tool> = { meal: 'spoon', medicine: 'spoon', plank: 'saw', tool: 'hammer' };
 /** How each tool is swung, from the top of the stroke to its bottom: how far before the body the hands are, how far down, and the lean of the tool. */
 type Stroke = { x: [number, number]; y: [number, number]; a: [number, number] };
@@ -48,7 +48,7 @@ const STROKES: Partial<Record<Tool, Stroke>> = {
 };
 /** At a table the hands stay above the top of it. */
 const AT_BENCH: Partial<Record<Tool, Stroke>> = {
-  /* The iron lies on an anvil, higher than what is on a board. */ hammer: { x: [5, 10.5], y: [6, 13], a: [-1.2, 0] }, saw: { x: [3, 9], y: [27, 27], a: [0.05, 0.05] }, spoon: { x: [6, 9], y: [23, 24], a: [0.5, 0.35] }, peel: { x: [2, 9], y: [27, 27], a: [0, 0] }, hands: { x: [6, 9], y: [24, 28], a: [0, 0] },
+  /* The iron lies on an anvil, higher than what is on a board. */ hammer: { x: [5, 10.5], y: [6, 13], a: [-1.2, 0] }, /* Through the middle of a log that lies on the bench. */ saw: { x: [3, 9], y: [21, 21], a: [0.05, 0.05] }, spoon: { x: [6, 9], y: [23, 24], a: [0.5, 0.35] }, peel: { x: [2, 9], y: [27, 27], a: [0, 0] }, hands: { x: [6, 9], y: [24, 28], a: [0, 0] },
 };
 const strokeOf = (tool: Tool, bench = false): Stroke => (bench ? AT_BENCH[tool] : undefined) ?? STROKES[tool] ?? FREELY;
 const LENGTH: Partial<Record<Tool, number>> = { rod: 24, sickle: 7, hammer: 10, spoon: 12, saw: 3, bow: 0, spade: 13, hoe: 17, trowel: 3, can: 0, hands: 0 };

@@ -95,3 +95,9 @@ test('at the inn, too, the moment between two rests has no words of its own, on 
   c.current = null; expect(characterView(s, c).doing).toBe('pausing'); c.idle = true; expect(characterView(s, c).doing).toBe('spending the evening at the inn'); expect(seen(s, c)).toBe('spending the evening at the inn'); s.weather.kind = 'rain'; expect(characterView(s, c).doing).toBe('waiting for the rain to stop');
   c.driver = 'ai'; expect(characterView(s, c).doing).toBe('thinking'); c.driver = 'human'; expect(characterView(s, c).doing).toBe('looking around'); c.driver = 'routine'; s.weather.kind = 'clear'; c.pos = { x: r.x + 12, y: r.y + 12 }; expect(seen(s, c)).toMatch(/^(resting|keeping|watching)/); expect(seen(s, c)).not.toContain('inn');
 });
+
+test('a guest sleeps where they were put to bed, though another inn opens, and nobody sleeps in a ruin', () => {
+  const s = createWorld(1, 10), c = Object.values(s.characters)[0]!, inn = Object.values(s.buildings).find(b => b.kind === 'inn')!, healer = { ...inn, id: 'b900', kind: 'healer', pos: { x: 2, y: 2 } }, r = footprint(s.rules, healer); s.buildings = { b900: healer };
+  Object.assign(c, { joined: true, lodged: true, status: 'asleep', pos: { x: r.x, y: r.y + r.h } }); expect(characterView(s, c)).toMatchObject({ indoors: 'b900' }); s.buildings = { [inn.id]: inn, b900: healer }; expect(characterView(s, c)).toMatchObject({ indoors: 'b900' });
+  healer.condition = 0; expect(characterView(s, c)).not.toHaveProperty('indoors');
+});

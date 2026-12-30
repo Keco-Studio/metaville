@@ -1,15 +1,16 @@
-import { hourOf, own, TICKS_PER_DAY, TICKS_PER_HOUR, type Action, type Character, type WorldEvent, type WorldState } from '@metaville/shared';
+import { hourOf, own, TICKS_PER_DAY, TICKS_PER_HOUR, type Action, type Character, type Pos, type WorldEvent, type WorldState } from '@metaville/shared';
 import { actionError } from './actions';
 import { note } from './effects';
 import { mayUse, RULE_WORK } from './expr';
 import { maySell, placeFor } from './may';
 import { has, isNewLand } from './needs';
+import { distance, pathTo, tile } from './path';
 import { newWishes } from './residents';
 import { FIRST_PRICE, JOBS, SLOW } from './routine';
 import { BROKE } from './stock';
 import { drawnTo, OUTDOORS, waysOf } from './ways';
 import { isBuilder, LESSONS } from './sites';
-import { keepWhatTheyKnow } from './trades';
+import { HANDY, keepWhatTheyKnow } from './trades';
 
 // Five farmers in a town that eats the bread of two: their grain lay unsold at a coin apiece, while the only healer asked
 // what she liked. Whoever finds that out for long enough gives up the one and takes up the other.
@@ -61,6 +62,22 @@ function mayLiveBy(s: WorldState, c: Character, job: string): boolean {
   const items = j.hunt ? Object.values(s.rules.species).filter(x => x.fierce).map(x => x.drops) : (j.gather ?? []).flatMap(k => own(s.rules.nodes, k)?.item ?? []); if (!items.some(i => maySell(s, c, i, job))) return false;
   return j.hunt ? Object.values(s.creatures).some(x => x.ownerId === null && may({ type: 'hunt', targetId: x.id })) : Object.values(s.nodes).some(n => (j.gather ?? []).includes(n.kind) && n.amount > 0 && may({ type: 'gather', targetId: n.id }));
 }
+/** The same, and that they could begin on it: with the tool it takes, bought if they have none, with what is then left in the purse, and by a way that is there and that they may go. */
+function couldBegin(s: WorldState, c: Character, job: string): boolean {
+  if (!mayLiveBy(s, c, job)) return false;
+  const j = own(JOBS, job)!, seen = new Map<string, WorldState | null>(), fitted = (tool: string | null): WorldState | null => {
+    const key = tool ?? ''; if (!seen.has(key)) {
+      if (!tool || c.items.some(i => i.item === tool && i.qty > 0)) seen.set(key, s);
+      else { const left = c.coins - Math.min(cheapest(s, tool), own(FIRST_PRICE, tool) ?? 5); seen.set(key, left < 0 ? null : { ...s, characters: { ...s.characters, [c.id]: { ...c, coins: left, items: [...c.items, { item: tool, qty: 1, bornDay: 0, wear: 0 }] } } }); }
+    }
+    return seen.get(key)!;
+  };
+  const all: { a: Action; pos: Pos; tool: string | null }[] = j.hunt ? Object.values(s.creatures).filter(x => x.ownerId === null).map(x => ({ a: { type: 'hunt', targetId: x.id }, pos: x.pos, tool: HANDY }))
+    : Object.values(s.nodes).filter(n => (j.gather ?? []).includes(n.kind) && n.amount > 0).map(n => ({ a: { type: 'gather', targetId: n.id }, pos: n.pos, tool: null }));
+  // The nearest few will do. To ask for the way to everything there is would take too long.
+  return all.sort((p, q) => distance(c.pos, tile(p.pos)) - distance(c.pos, tile(q.pos))).filter(({ a, tool }) => { const v = fitted(tool); return !!v && actionError(v, c.id, a) === null; }).slice(0, 5)
+    .some(({ pos, tool }) => { const to = tile(pos), way = pathTo(s, c.pos, to, 2); return way !== null && (way.length === 0 || actionError(fitted(tool)!, c.id, { type: 'move', to: way.at(-1)! }) === null); });
+}
 /** So much more they have to like the other trade. */
 const RATHER = 20;
 /** Because they would rather do something else. Only from one trade out of doors to another, for which nobody needs a building; a farmer or a maker may go only where another of them stays.
@@ -68,7 +85,7 @@ const RATHER = 20;
 function runWish(s: WorldState, events: WorldEvent[]): void {
   const all = Object.values(s.characters).filter(c => !c.visit && !c.lodged), day = Math.floor(s.tick / TICKS_PER_DAY), outdoors = (job: string): boolean => (OUTDOORS as readonly string[]).includes(job);
   const free = all.filter(c => c.status === 'awake' && c.driver === 'routine' && !c.joined && (c.illUntil ?? c.hurtUntil) === undefined && c.coins >= BROKE && day - Math.floor((c.late?.at ?? 0) / TICKS_PER_DAY) >= waysOf(c, s).stays);
-  const gain = (c: Character, to: string): number => (to === 'hunter' && !waysOf(c, s).bold ? -1 : s.sharper && !mayLiveBy(s, c, to) ? -1 : drawnTo(s, c, to) - drawnTo(s, c, c.job));
+  const gain = (c: Character, to: string): number => (to === 'hunter' && !waysOf(c, s).bold ? -1 : s.sharper && !(s.surer ? couldBegin : mayLiveBy)(s, c, to) ? -1 : drawnTo(s, c, to) - drawnTo(s, c, c.job));
   let best: { n: number; a: Character; to: string; b?: Character } | undefined; const more = (x: NonNullable<typeof best>): void => { if (!best || x.n > best.n) best = x; };
   for (const a of free) {
     if (all.filter(c => c.job === a.job).length > ENOUGH && (outdoors(a.job) || a.job === 'farmer')) for (const to of OUTDOORS) if (to !== a.job && gain(a, to) >= RATHER && all.filter(c => c.job === to).length < ENOUGH) more({ n: gain(a, to), a, to });

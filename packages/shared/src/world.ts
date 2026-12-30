@@ -232,6 +232,8 @@ export type WorldState = {
   selves?: true;
   /** Beasts hold quite still under somebody's eyes and eat what is there; people lie in at home, sit late at the inn, and take up only a trade that the laws leave them. */
   sharper?: true;
+  /** Nobody takes up a trade that they could not begin on: with the tool it takes, at what it costs, and by a way they may go. Whoever stands right on what they pick is turned to the right of it, as they are drawn. */
+  surer?: true;
   characters: Record<Id, Character>;
   buildings: Record<Id, Building>;
   nodes: Record<Id, ResourceNode>;

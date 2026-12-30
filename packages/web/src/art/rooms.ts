@@ -106,7 +106,7 @@ function mouth(s: Sprite, to: To, x: number, y: number, z: number, w: number, h:
 /** The inside of a building. Kinds invented later get a room with a plain work table. */
 export function room(kind: string, w: number, h: number, seed: number, trade?: string, invented = false, night = false, /** How many pieces of furniture stand there besides the plainest, or which ones. */ comfort: number | readonly number[] = 0, lit = true): Room {
   const got = (i: number): boolean => (typeof comfort === 'number' ? i < comfort : comfort.includes(i));
-  if (kind === 'hut') { const { sprite, base, bed, floor, smoke } = hut(w, h, seed, false, true, lit); return { sprite, base, bed, fire: [Math.round(smoke![0]), Math.round(smoke![1]) + 11], spots: floor, work: floor[0]!, stock: [], maker: () => floor[0]! }; }
+  if (kind === 'hut') { const { sprite, base, bed, floor, smoke } = hut(w, h, seed, false, true, lit); return { sprite, base, bed, beds: bed ? [bed] : [], fire: [Math.round(smoke![0]), Math.round(smoke![1]) + 11], spots: floor, work: floor[0]!, stock: [], maker: () => floor[0]! }; }
   const { W, D } = insideOf(kind, w, h, seed, trade, invented), home = kind === 'house', look = own(WALLS, kind) ?? (home ? HOME[(seed + [...(trade ?? '')].reduce((n, c) => n + c.charCodeAt(0), 0)) % HOME.length]! : { paint: P.plaster, low: P.wood, floor: P.wood });
   const roomy = W >= 100 && D >= 60, two = roomy && hasUpstairs(kind, seed, trade, invented), tall_ = two ? TWO_HIGH : HIGH;
   const cx = D + EDGE, cy = Math.ceil(W * RISE + D * FALL + tall_ + 12), s = new Sprite(W + D + EDGE * 2, cy + 16), to = place(cx, cy, D);
@@ -278,7 +278,8 @@ export function wares(item: string, part: Part): Sprite {
       break;
     case 'plank':
       if (part === 0) { s.rect(3, B - 8, 27, 8, P.wood[2]!); s.rect(3, B - 8, 27, 2, P.wood[3]!); s.ball(30, B - 4, 4, 4.2, P.wood, 0.96); s.ball(30, B - 4, 2, 2, P.wood, 0.6); }
-      else if (part === 1) { s.rect(3, B - 7, 14, 7, P.wood[2]!); s.rect(19, B - 7, 12, 3, P.wood[5]!); s.rect(19, B - 3, 12, 3, P.wood[5]!); for (let i = 0; i < 7; i++) s.px(12 + i * 2, B + (i & 1), P.hay[4]!); }
+      // The same log, with a cut that runs in from the end where whoever saws it stands, and dust below.
+      else if (part === 1) { s.rect(3, B - 8, 27, 8, P.wood[2]!); s.rect(3, B - 8, 27, 2, P.wood[3]!); s.rect(15, B - 8, 15, 3, P.wood[4]!); s.ball(30, B - 4, 4, 4.2, P.wood, 0.96); s.rect(15, B - 5, 19, 1, P.wood[0]!); for (let i = 0; i < 7; i++) s.px(14 + i * 2, B - 1 + (i & 1), P.hay[4]!); }
       else for (let k = 0; k < 4; k++) { s.rect(3 + k, B - 2 - k * 3, 27, 3, P.wood[5]!); s.rect(3 + k, B - k * 3, 27, 1, P.wood[2]!); }
       break;
     case 'tool':

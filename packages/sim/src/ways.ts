@@ -11,10 +11,11 @@ export type Ways = {
   /** How many days they give a trade before they would like another. */ stays: number;
   /** Whether they would go after beasts. */ bold: boolean;
 };
-const said = new Map<string, Ways>();
+const said = new Map<string, Ways>(), once = new Map<string, Ways>();
 /** `s` tells by which reading: once "impatient" was taken for "patient" too, and what happened then has to stay as it was. */
 export function waysOf(ch: Pick<Character, 'personality'>, s: { sharper?: true } = { sharper: true }): Ways {
-  const key = `${s.sharper ? '' : 'once '}${ch.personality}`, patient = s.sharper ? /\bpatient\b/i : /patient/i, old = said.get(key); if (old) return old;
+  // Each reading has a memory of its own: whatever somebody writes about themselves, it never finds what the other made of it.
+  const known = s.sharper ? said : once, patient = s.sharper ? /\bpatient\b/i : /patient/i, old = known.get(ch.personality); if (old) return old;
   const is = (words: RegExp): boolean => words.test(ch.personality), early = is(/hard-working|prepared|impatient|ambitious|thrifty|tired|years ahead/i), late = is(/\blazy|dreamy|playful|secretive|allergic to rules|grand\b/i);
   const w: Ways = {
     rises: late ? 8 : early ? 5 : 6, upUntil: is(/gossip|loud|playful|funny|reckless|secretive|smooth/i) ? 23.5 : early ? 21 : 22,
@@ -23,7 +24,7 @@ export function waysOf(ch: Pick<Character, 'personality'>, s: { sharper?: true }
     stays: is(/restless|curious|bored by routine|reckless|allergic to rules/i) ? 5 : is(/stubborn|perfectionist|years ahead|loyal/i) || is(patient) ? 14 : 9, bold: is(/fearless|brave|reckless|strong|quick to anger/i),
   };
   // Those who send somebody in write what they like, and there is no end to that.
-  if (said.size > 500) said.clear(); said.set(key, w); return w;
+  if (known.size > 500) known.clear(); known.set(ch.personality, w); return w;
 }
 
 /** The trades that take neither a building nor years of learning. */

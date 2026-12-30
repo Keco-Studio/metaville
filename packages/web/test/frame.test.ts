@@ -77,6 +77,8 @@ test('notches in quick succession all count, and slow small moves add up', () =>
   expect(run(new Wheel(), 4, 3, 84)).toBe(-3); const lines = new Wheel(); expect([0, 10, 20].map(ms => lines.turn({ deltaY: 1, deltaMode: 1, ctrlKey: false }, ms))).toEqual([-1, -1, -1]);
   // Two fingers that move or pinch slowly do not race through all sizes.
   expect(run(new Wheel(), 45, 4, 35)).toBe(-1); expect(run(new Wheel(), 45, 4, 14)).toBe(-1); const pinch = new Wheel(); expect([0, 35, 70, 105].reduce((n, ms) => n + pinch.turn({ deltaY: 7, deltaMode: 0, ctrlKey: true }, ms), 0)).toBe(-1);
+  // What the fingers are at is told by how they began, not by one move that came late.
+  const uneven = new Wheel(); expect([0, 20, 40, 105, 125, 190].reduce((n, ms) => n + uneven.turn(e(12), ms), 0)).toBe(-2); expect(run(new Wheel(), 40, 3, 17)).toBe(-3); expect(run(new Wheel(), -40, 3, 16)).toBe(3);
   // A hard swipe tells of large moves close together.
   expect(run(new Wheel(), 90, 30, 16)).toBeGreaterThanOrEqual(-4);
 });

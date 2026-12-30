@@ -48,6 +48,18 @@ test('nobody takes up a trade that the laws forbid', () => {
   const hunters = (change: (s: WorldState) => void): number => [5, 6, 7, 8].reduce((n, seed) => n + weeks(25, change, seed).turns.filter(t => t.to === 'hunter').length, 0);
   expect(hunters(() => {})).toBeGreaterThan(0); expect(hunters(s => { s.rules.actions.hunt.enabled = false; })).toBe(0);
 });
+test('nobody takes up a trade that they could not begin on: for want of leave to go there, or of the money for it', () => {
+  const law = (change: (s: WorldState) => void): Set<string> => new Set([5, 6, 7, 8].flatMap(seed => weeks(25, s => { for (const c of Object.values(s.characters)) c.coins = 135; change(s); }, seed).turns.map(t => t.to)));
+  expect(law(() => {}).has('hunter')).toBe(true); expect(law(s => { s.rules.actions.hunt.coins = 150; }).has('hunter')).toBe(false);
+  // Enough for the hunt, but not for the hunt and the tool it takes.
+  expect(law(s => { s.rules.actions.hunt.coins = 133; for (const c of Object.values(s.characters)) c.items = c.items.filter(i => i.item !== 'tool'); }).has('hunter')).toBe(false);
+  expect(law(s => { s.rules.actions.move.requires = { cmp: '>', a: { count: 'ore', of: 'actor' }, b: 4 }; }).size).toBe(0); expect(law(s => { delete s.surer; s.rules.actions.hunt.coins = 150; for (const c of Object.values(s.characters)) c.items = c.items.filter(i => i.item !== 'tool'); }).has('hunter')).toBe(true);
+}, 60_000);
+test('what somebody writes about themselves never brings back how another was read before', () => {
+  // In a town of old this one was taken for patient, and that is remembered. Nobody else is to find it, whatever they are called.
+  const text = 'Ambitious, impatient, and tidy'; expect(waysOf({ personality: text }, {}).stays).toBe(14); expect(waysOf({ personality: `once ${text}` }).stays).toBe(9); expect(waysOf({ personality: text }).stays).toBe(9);
+  const other = 'Grim, impatient, and neat'; expect(waysOf({ personality: `once ${other}` }).stays).toBe(9); expect(waysOf({ personality: other }, {}).stays).toBe(14); expect(waysOf({ personality: other }).stays).toBe(9);
+});
 test('impatient is not patient', () => { expect(like('Ambitious, impatient, and admires skill')).toMatchObject({ sits: 0, stays: 9 }); expect(like('Patient').stays).toBe(14); });
 test('the wish that came with a trade goes with it, and their own stays', () => {
   for (const job of ['woodcutter', 'miner', 'forager', 'hunter', 'fisher']) { const c = { goals: ['Never go short again', 'Make one true friend'] }; c.goals[0] = 'x'; const first = { goals: ['Sell the finest flour', 'Make one true friend'] }; newWishes(first, 'miller', job, true, true); const had = first.goals[0]!; newWishes(first, job, 'farmer', true, true); expect(first.goals[0], job).not.toBe(had); expect(first.goals[1]).toBe('Make one true friend'); }

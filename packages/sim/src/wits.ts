@@ -25,8 +25,8 @@ const round = (p: Pos): Pos[] => [{ x: p.x, y: p.y - 1 }, { x: p.x + 1, y: p.y }
 export function gazeOf(s: WorldState, c: Character): string {
   const a = c.status === 'awake' && c.current?.phase === 'doing' ? c.current.action : undefined, n = a?.type === 'gather' ? own(s.nodes, a.targetId) : undefined; if (!n) return c.facing;
   const { x, y } = n.pos, r = n.kind === 'field' ? fieldRect(n.pos) : { x, y, w: 1, h: 1 }, to = Math.max(r.x, Math.min(r.x + r.w - 1, c.pos.x));
-  // On top of what they pick they face whoever watches.
-  if (n.kind !== 'field' && c.pos.x === x && c.pos.y === y) return c.facing;
+  // On top of what they pick they are drawn to the left of it.
+  if (n.kind !== 'field' && c.pos.x === x && c.pos.y === y) return s.surer ? 'right' : c.facing;
   return ['tree', 'rock', 'ore_vein'].includes(n.kind) ? (c.pos.x < x ? 'right' : 'left') : c.pos.x > to ? 'left' : 'right';
 }
 /** Whether somebody is turned towards it. */

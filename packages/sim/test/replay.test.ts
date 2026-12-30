@@ -17,3 +17,7 @@ test.each([['beasts-18000', '31fb804db0c37'], ['selves-18000', 'ed87c2a5e0463']]
   const s = deserialize(gunzipSync(readFileSync(new URL(`./fixtures/${name}.json.gz`, import.meta.url))).toString()); expect(s.wits).toBe(true); expect(s.sharper).toBeUndefined();
   while (s.tick < 42000) applyTick(s, []); expect(hashState(s)).toBe(hash); bringUpToDate(s); expect(s.sharper).toBe(true);
 }, 30_000);
+test('a save made before anybody asked whether they could begin on a trade is replayed as it was, with the change of trade in it', () => {
+  const s = deserialize(gunzipSync(readFileSync(new URL('./fixtures/sharper-668900.json.gz', import.meta.url))).toString()); expect(s.sharper).toBe(true); expect(s.surer).toBeUndefined(); let turns = 0;
+  while (s.tick < 680900) for (const e of applyTick(s, [])) if (e.type === 'new_trade') turns++; expect(turns).toBeGreaterThan(0); expect(hashState(s)).toBe('1e5021dbcd0da5'); bringUpToDate(s); expect(s.surer).toBe(true);
+}, 30_000);
