@@ -17,6 +17,7 @@ import { feel, has, isNewLand, siteOf } from './needs';
 import { runOffices } from './offices';
 import { runPlan } from './plan';
 import { runRoads } from './roads';
+import { growOn } from './roomier';
 import { yieldOf } from './trades';
 
 const NEEDS_EVERY = 50;
@@ -42,6 +43,7 @@ export function onTheHour(s: WorldState, events: WorldEvent[]): void {
   runOffices(s, events);
   runPlan(s, events);
   runRoads(s, events);
+  growOn(s);
   if (hourOf(s.tick) === DAWN) dawn(s, events);
 }
 

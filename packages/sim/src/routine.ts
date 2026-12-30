@@ -1,5 +1,5 @@
 import { MAX_PLAN, hourOf, isNight, own, type Action, type Building, type Character, type Id, type Offer, type Pos, type Proposal, type ResourceNode, type WorldState } from '@metaville/shared';
-import { VEIN, WALKING, actionError, beyond, earns, feeFor, mostLeaving, mostOf, purseAfter, paidFor, pursesThere, withPurse, yields, plain } from './actions';
+import { VEIN, WALKING, actionError, beyond, earns, feeFor, mayGo, mostLeaving, mostOf, purseAfter, paidFor, pursesThere, withPurse, yields, plain } from './actions';
 import { beastBy, fierceness, nearHouses } from './beasts';
 import { mayUse, num } from './expr';
 import { countItem } from './inventory';
@@ -632,7 +632,7 @@ function keepStall(s: WorldState, ch: Character): Action[] | null {
 /** For whoever is free and does not live by habit: the stall, if they have something for sale there, nobody else is at it, and they are fit for a shift and can pay for the walk. */
 export function stallTurn(s: WorldState, ch: Character): Action | null {
   if (ch.status !== 'awake' || ch.needs.fed < 35 || ch.needs.energy < 30 || ch.needs.health < FIT || !Object.values(s.offers).some(o => o.by === ch.id && o.side === 'sell')) return null;
-  const a = keepStall(s, ch)?.[0]; return a && !beyond(s, ch, a) && willing(s, ch, a) ? a : null;
+  const a = keepStall(s, ch)?.[0]; return a && !beyond(s, ch, a) && willing(s, ch, a) && actionError(s, ch.id, a) === null && mayGo(s, ch, a) ? a : null;
 }
 
 /** Whether somebody can sit down here: in nobody's way, in no garden and no doorway, and not on the places of those who listen. */

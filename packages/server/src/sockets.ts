@@ -156,6 +156,8 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
   const off = loop.onTick((_, events) => {
     const characters = changed(Object.values(s.characters).map(c => characterView(s, c)));
     const creatures = changed(Object.values(s.creatures));
+    // Whoever has just added a floor may go in at once, and has to find it there.
+    if (events.some(e => e.type === 'built_on')) tellThings();
     if (characters.length > 0 || creatures.length > 0 || s.tick % TICKS_PER_SECOND === 0) all({ t: 'frame', tick: s.tick, characters, creatures });
     const news = events.filter(newsworthy);
     if (news.length > 0) all({ t: 'events', events: news });

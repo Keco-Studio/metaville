@@ -96,6 +96,7 @@ export type Building = { id: Id; kind: string; pos: Pos; ownerId: Id | null; con
   /** Still being built: how many steps are done, and what has been brought. Gone once it is finished. */ site?: { step: number; has: Record<string, number>; /** The builder who was asked to raise it. */ builder?: Id; /** Who has brought something for it. */ hands?: Id[] };
   /** The ground it takes up, where the laws have since given its kind another size: what stands stays as it was built. */ size?: { w: number; h: number };
   /** How far a house has been built on: 1 with an upper floor, 2 larger as well. The page is told 0 for one as it was built. And how many steps of the next stage are done. */ grade?: 0 | 1 | 2; works?: number;
+  /** Where its corner lay before it grew: what it looks like goes by that. */ first?: Pos;
   /** What made somebody begin it. */ why?: string;
   /** When something was last made in it. */ used?: number;
   /** Built for everyone, at the word of whoever decides for the town. */ forTown?: true };
@@ -237,6 +238,8 @@ export type WorldState = {
   surer?: true;
   /** Buildings have the room for all that belongs in them. Absent in settled towns, and when replaying saves from when they were smaller. */
   roomier?: true;
+  /** What still stands as small as it was built, and grows as soon as nobody is at work and nothing in the way on the ground it needs. */
+  toGrow?: Id[];
   /** Those who do well build on to their house. Absent in settled towns, and when replaying saves from when a house stayed as it was built. */
   homesGrow?: true;
   characters: Record<Id, Character>;

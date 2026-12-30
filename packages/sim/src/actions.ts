@@ -343,6 +343,10 @@ function pursesBy(s: WorldState, ch: Character, a: Action, reach: Reach | null):
 }
 /** Whoever cannot pay for the way to a bed or a table, and for what it costs there, stays where they are. */
 const ifPaid = (s: WorldState, ch: Character, a: Action, to: Reach | null): Reach | null => (!s.sureTrips || s.rules.actions.move.coins === 0 || !to || pursesBy(s, ch, a, to).some(left => canPayFor(s, ch, a, left)) ? to : null);
+/** Whether the laws let them walk there now, or they are there. */
+export function mayGo(s: WorldState, ch: Character, a: Action): boolean {
+  const reach = kindOf(a).reach?.(s, ch, a), move = s.rules.actions.move; return !reach || inPlace(ch, a, reach) || (move.enabled && allowed(context(s, [], ch, { type: 'move', to: ch.pos }), move.requires));
+}
 /** Nobody sets out on a trip they cannot pay for to its end. */
 const tooDear = (s: WorldState, ch: Character, a: Action): ActionError | null => (s.sureTrips && s.rules.actions.move.coins !== 0 && !pursesThere(s, ch, a).some(left => canPayFor(s, ch, a, left)) ? 'no_coins' : null);
 /** Whether it lies too far off for their coins, by its distance alone: quick to tell, and never wrong when it says so. */
