@@ -1,5 +1,5 @@
 import { TICKS_PER_DAY, dayOf, hourOf, own, type Action, type Character, type Id, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
-import { distance, hired, keepOn, tile } from '@metaville/sim';
+import { distance, hired, keepOn, stallTurn, tile } from '@metaville/sim';
 import type { MindStore } from './budget';
 import { eligible } from './inbox';
 import type { Line } from './line';
@@ -58,7 +58,7 @@ type Head = {
   /** And when. */
   setOut: number;
   /** Going on with that since it is done. */
-  keeping: boolean;
+  keeping: boolean; /** Until when others have their turn at the stall. */ stallFrom: number;
 };
 
 /** Decides who thinks and when, and passes on what they decide. The world never waits for it. */
@@ -94,7 +94,7 @@ export class Minds {
     for (const id of this.minds.keys()) if (!own(s.characters, id)) this.minds.delete(id);
     this.notice(s, events);
 
-    const ready: Character[] = [], idle: Character[] = [];
+    const ready: Character[] = [], idle: Character[] = []; let staffed = false;
     for (const c of Object.values(s.characters)) {
       const m = this.mind(c);
       if (!eligible(s, c.id)) { m.since = null; if (c.status !== 'asleep') m.moment = null; continue; }
@@ -104,7 +104,12 @@ export class Minds {
         // A promise comes first. The job is lost from the plan if a person took over for a while.
         if (free) this.submit(c.id, [{ kind: 'plan', characterId: c.id, actions: [{ type: 'work_for', employerId: job.to, wage: job.coins }] }]);
         if (!m.moment?.urgent) continue;
-      } else if (free && c.driver === 'ai') idle.push(c);
+      } else if (free && c.driver === 'ai') {
+        // Goods on the stall and nobody to sell them: the next who is free and has some there takes a turn, and then others do.
+        const turn = !staffed && !m.moment?.urgent && s.tick >= m.stallFrom ? stallTurn(s, c) : null;
+        if (turn?.type === 'wait') { staffed = true; m.keeping = false; m.since = null; m.stallFrom = s.tick + 4 * turn.ticks; this.submit(c.id, [{ kind: 'plan', characterId: c.id, actions: [turn] }]); continue; }
+        idle.push(c);
+      }
       if (!minds.get(c.id)) { m.since = null; m.moment = null; continue; }
       if (!free && c.driver === 'ai' && !m.moment && !m.keeping) { m.since = null; continue; }
       m.since ??= now;
@@ -133,7 +138,7 @@ export class Minds {
     let m = this.minds.get(c.id);
     if (!m) {
       const day = this.o.store.days(c.id, 1).at(-1);
-      m = { thoughts: 1, lastThought: -Infinity, thinking: false, moment: null, since: null, low: { fed: false, energy: false }, written: day ? dayOf(day.tick) : 0, writing: false, forgotten: 0, restUntil: 0, did: [], setOut: -Infinity, keeping: false };
+      m = { thoughts: 1, lastThought: -Infinity, thinking: false, moment: null, since: null, low: { fed: false, energy: false }, written: day ? dayOf(day.tick) : 0, writing: false, forgotten: 0, restUntil: 0, did: [], setOut: -Infinity, keeping: false, stallFrom: 0 };
       this.minds.set(c.id, m);
     }
     return m;

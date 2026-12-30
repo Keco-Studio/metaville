@@ -15,7 +15,7 @@ function stick(s: Sprite, to: To, a: readonly [number, number, number], b: reado
   for (let i = 0; i <= n; i++) { const t = i / n, [X, Y] = to(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t); for (let k = 0; k < thick; k++) s.px(X + k, Y, at(r, 0.75 - k * 0.25)); }
 }
 function sack(s: Sprite, to: To, x: number, y: number, fill: Ramp, z = 0): void { if (!z) takes(x - 5, y - 4, 10, 8); const [X, Y] = to(x, y, z); s.ball(X, Y - 6, 7, 7, P.plaster, 0.62); s.rect(X - 4, Y - 14, 8, 4, P.plaster[2]!); s.ball(X, Y - 14, 4.4, 2.2, fill, 0.8); }
-function basket(s: Sprite, to: To, x: number, y: number, fill: Ramp, seed: number, z = 0): void {
+export function basket(s: Sprite, to: To, x: number, y: number, fill: Ramp, seed: number, z = 0): void {
   if (!z) takes(x - 5, y - 4, 10, 8); const [X, Y] = to(x, y, z);
   for (let j = 0; j < 8; j++) for (let i = -7 + (j > 5 ? 1 : 0); i < 7 - (j > 5 ? 1 : 0); i++) s.px(X + i, Y - 8 + j, at(P.hay, (i + j) & 1 ? 0.2 : 0.38));
   for (let i = 0; i < 9; i++) s.ball(X - 5 + (i % 5) * 2.5, Y - 9 - (i > 4 ? 2.4 : 0) - hash(i, 1, seed), 1.9, 1.8, fill, 0.72);
@@ -50,7 +50,9 @@ export function rail(s: Sprite, to: To, W: number, deep = GALLERY): void {
 export function bed(s: Sprite, to: To, x: number, y: number, z: number, w: number, long: number, cover: Ramp): [number, number] {
   slab(s, to, x, y - 2, z, w, 2, 22, P.wood); slab(s, to, x, y, z, w, long, 7, P.wood); slab(s, to, x + 1, y + 1, z + 7, w - 2, long - 2, 4, P.plaster);
   slab(s, to, x, y + 15, z + 9, w, long - 15, 3, cover); slab(s, to, x + 3, y + 3, z + 11, w - 6, 9, 3, P.plaster);
-  return pt(to, x + w / 2, y + 20, z + 12);
+  // A thick blanket: whoever lies there has a body under it.
+  for (let j = 0; j < long - 19; j += 0.5) for (let i = 0; i < w - 5; i += 0.5) { const u = (i / (w - 5)) * 2 - 1, v = (j / (long - 19)) * 2 - 1, up = 6 * Math.sqrt(Math.max(0, 1 - u * u)) * Math.min(1, (1 - Math.abs(v) ** 5) * 1.2), [X, Y] = to(x + 2.5 + i, y + 17 + j, z + 12 + up); s.px(X, Y, at(cover, cl(0.78 - u * 0.2 + (fl(j / 6) + fl(i / 6) & 1 ? 0.06 : -0.06)))); }
+  return pt(to, x + w / 2, y + 15, z + 14);
 }
 /** A dresser: a cupboard below, plates and jars above. */
 export function dresser(s: Sprite, to: To, x: number, y: number, seed: number): void {

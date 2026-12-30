@@ -81,7 +81,7 @@ export type To = (x: number, y: number, z: number) => [number, number];
  * A building seen from above, turned so that its long front wall faces down and one end wall faces left. `base` is where
  * the middle of its ground lies in the picture, `solid` is the shape that throws its shade, and `door` is the foot of the door.
  */
-export type Painted = { sprite: Sprite; base: [number, number]; solid?: Solid; smoke?: [number, number]; sails?: [number, number]; door?: [number, number]; /** The foot of the front wall, from its left end to its right. */ wall?: { from: [number, number]; to: [number, number] }; /** Where goods lie on the counters of a stall, on their lower edge: for each crate from the front to the back. */ slots?: [number, number][][]; /** What stands before the goods. */ before?: Sprite; /** The ground along the front, from its left end to its right, how wide that is and where the door comes. */ front?: { from: [number, number]; to: [number, number]; w: number; door: number } };
+export type Painted = { /** Where whoever keeps a stall stands, behind the counter. */ keeper?: [number, number]; sprite: Sprite; base: [number, number]; solid?: Solid; smoke?: [number, number]; sails?: [number, number]; door?: [number, number]; /** The foot of the front wall, from its left end to its right. */ wall?: { from: [number, number]; to: [number, number] }; /** Where goods lie on the counters of a stall, on their lower edge: for each crate from the front to the back. */ slots?: [number, number][][]; /** What stands before the goods. */ before?: Sprite; /** The ground along the front, from its left end to its right, how wide that is and where the door comes. */ front?: { from: [number, number]; to: [number, number]; w: number; door: number } };
 
 /** How a building invented later is built, from its shape and its two colours. */
 function styled({ shape: s, colour, accent }: Look): Style {
@@ -310,7 +310,7 @@ function wall(o: Style, w: number, eaves: number, peak: number, seed: number, fr
 
 /** Where the fire of such a building burns, along the front and forward from the back wall: its chimney stands over it. */
 export function flueOf(kind: string, W: number, D: number): [number, number] {
-  return kind === 'bakery' ? [W - 40, 10] : kind === 'workshop' ? [W - 37, 6] : kind === 'inn' ? [W - 65, /* In a shallow one that would be in the gable. */ D < 120 ? 10 : BROAD + 7] : kind === 'house' ? [W * 0.42 + 13, 8] : [W * 0.14 + 7, D * 0.5 + 5];
+  return kind === 'bakery' ? [W - 40, 10] : kind === 'workshop' ? [W - 37, 6] : kind === 'inn' ? [W - 65, /* In a shallow one that would be in the gable. */ D < 120 ? 10 : BROAD + 7] : kind === 'house' ? [W * 0.42 + 13, 8] : kind === 'healer' ? [W - 28, 8] : [W * 0.14 + 7, D * 0.5 + 5];
 }
 /** How far the upper floor of an inn comes forward, with a way along the foot of the beds. */
 export const BROAD = 56;
@@ -380,7 +380,7 @@ function cottage(o: Style, kind: string, h: number, across: number, D: number, s
 function crownOf(o: Style, W: number, D: number, eaves: number, ridge: number): Crown | undefined {
   const top = eaves + ridge, mid = (w: number, d: number, at: number, up: number, peak: number): Crown => ({ x: Math.round(W * at - w / 2), y: Math.round((D - d) / 2), w, d, top: top + up, peak });
   if (o.crown === 'tower') return mid(58, 54, 0.56, 48, 46);
-  if (o.crown === 'bell') return mid(28, 28, 0.56, 28, 40);
+  if (o.crown === 'bell') return mid(28, 28, 0.3, 28, 40); // Clear of the chimney at the other end.
   if (o.crown === 'lookout') return mid(38, 36, 0.6, 24, 18);
   if (o.crown === 'vent') return mid(Math.round(W * 0.36), 30, 0.52, 13, 13);
   return undefined;
@@ -555,26 +555,27 @@ export function sails(frame: number): Sprite {
 function market(W: number, D: number, cloth: Ramp[] = [P.red, P.teal, P.blue], snow = false): Painted {
   if (snow) cloth = cloth.map(snowed);
   const cx = D + EDGE, cy = Math.ceil(W * RISE + D * FALL + 114), s = new Sprite(W + D + EDGE * 2, cy + 14), to = place(cx, cy, D);
-  const n = Math.max(1, Math.round(W / 64)), each = W / n, slots: [number, number][][] = [], before = new Sprite(s.w, s.h), d0 = Math.min(4, D / 5), deep = D - d0 - 4;
+  const n = Math.max(1, Math.round(W / 64)), each = W / n, slots: [number, number][][] = [], before = new Sprite(s.w, s.h), keeper: [number, number][] = [];
+  // From the back: the awning on its posts, below it the lane where whoever sells stands, and then the counter, open to the street.
+  const d0 = Math.round(D * 0.5), deep = D - d0 - 4, brim = D * 0.42, over = [s, before];
   const post = (x: number, y: number, tall: number, on = s): void => { for (let z = 0; z < tall; z++) { const [X, Y] = to(x, y, z); for (let i = 0; i < 4; i++) on.px(X + i, Y, P.wood[4 - i]); } };
   for (let i = n - 1; i >= 0; i--) { // the far stall first
     const x0 = i * each + 4, w = each - 9;
-    post(x0, d0 - 2, 96); post(x0 + w - 2, d0 - 2, 96);
+    post(x0, 0, 98); post(x0 + w - 2, 0, 98); keeper.push(to(x0 + w / 2, D * 0.2, 0).map(Math.round) as [number, number]);
+    for (const on of over) { post(x0, brim, 88, on); post(x0 + w - 2, brim, 88, on); }
     // A counter of planks with crates of goods on it.
     const planks = (len: number): Sprite => { const f = new Sprite(fl(len), 24); for (let y = 0; y < 24; y++) for (let x = 0; x < f.w; x++) f.px(x, y, x % 9 === 0 ? P.wood[1] : at(P.wood, cl(0.66 + (noise(x, y / 8, 1) - 0.5) * 0.3 - y * 0.008))); return f; };
-    const [fx, fy] = to(x0, D - 4, 24), [gx, gy] = to(x0, d0, 24); s.slant(planks(deep), gx, gy, FALL, 0.2); s.slant(planks(w), fx, fy, -RISE);
-    slab(s, to, x0 - 1, d0 - 1, 22, w + 2, deep + 2, 2, P.wood);
+    const [fx, fy] = to(x0, D - 4, 24), [gx, gy] = to(x0, d0, 24); for (const on of over) { on.slant(planks(deep), gx, gy, FALL, 0.2); on.slant(planks(w), fx, fy, -RISE);
+    slab(on, to, x0 - 1, d0 - 1, 22, w + 2, deep + 2, 2, P.wood);
     // Crates that slope toward whoever buys. They are empty: what is for sale is laid in them as it comes and goes.
-    for (let k = 0; k < 3; k++) { const cw = w / 3 - 3, bx = x0 + 2 + (k * w) / 3; slab(s, to, bx, d0 + 4, 24, cw, deep - 8, 4, P.wood); for (let y = 2; y < deep - 10; y += 0.5) for (let x = 2; x < cw - 1.5; x += 0.5) { const [X, Y] = to(bx + x, d0 + 4 + y, 28); s.px(X, Y, P.bark[y < 4 ? 0 : 1]!); } }
-    for (let k = 0; k < 3; k++) slots.push([0.8, 0.52, 0.24].map(y => to(x0 + 2 + (k * w) / 3 + (w / 3 - 3) / 2, d0 + 4 + (deep - 8) * y + 3, 28).map(Math.round) as [number, number]));
-    for (const on of [s, before]) { post(x0, D - 5, 72, on); post(x0 + w - 2, D - 5, 72, on); }
-    // The awning slopes down toward the street.
-    const run = D - d0 + 14, sheet = new Sprite(fl(each + 2), fl(run * 1.3)), v = run / sheet.h;
+    for (let k = 0; k < 3; k++) { const cw = w / 3 - 3, bx = x0 + 2 + (k * w) / 3; slab(on, to, bx, d0 + 2, 24, cw, deep - 3, 4, P.wood); for (let y = 2; y < deep - 5; y += 0.5) for (let x = 2; x < cw - 1.5; x += 0.5) { const [X, Y] = to(bx + x, d0 + 2 + y, 28); on.px(X, Y, P.bark[y < 4 ? 0 : 1]!); } } }
+    for (let k = 0; k < 3; k++) slots.push([0.8, 0.52, 0.24].map(y => to(x0 + 2 + (k * w) / 3 + (w / 3 - 3) / 2, d0 + 2 + (deep - 3) * y + 3, 28).map(Math.round) as [number, number]));
+    const run = brim + 10, sheet = new Sprite(fl(each + 2), fl(run * 1.3)), v = run / sheet.h;
     for (let y = 0; y < sheet.h; y++) for (let x = 0; x < sheet.w; x++) { const m = x % 9; if (y > sheet.h - 5 && Math.abs(m - 4) > (y > sheet.h - 3 ? 2 : 3)) continue; sheet.px(x, y, at(fl(x / 9) & 1 ? (snow ? snowed(P.plaster) : P.plaster) : cloth[i % cloth.length], cl(0.95 - (y / sheet.h) * 0.3 - (m === 0 ? 0.1 : 0)))); }
-    const [ax, ay] = to(x0 - 4, d0 - 6, 100); for (const on of [s, before]) on.lay(sheet, ax, ay, [1, -RISE], [v, v * FALL + (20 * v) / run]);
-    const [lx, ly] = to(x0 + w / 2, D + 5, 74); s.rect(lx, ly, 5, 7, '#ffd978'); s.rect(lx, ly - 1, 5, 1, P.iron[1]); s.light(fl(lx), fl(ly), 5, 7, '#ffe9a8');
+    const [ax, ay] = to(x0 - 4, -5, 102); for (const on of over) on.lay(sheet, ax, ay, [1, -RISE], [v, v * FALL + (12 * v) / run]);
+    const [lx, ly] = to(x0 + w - 6, brim + 4, 84); s.rect(lx, ly, 5, 7, '#ffd978'); s.rect(lx, ly - 1, 5, 1, P.iron[1]); s.light(fl(lx), fl(ly), 5, 7, '#ffe9a8');
   }
-  return { sprite: s.outline(0.4), base: to(W / 2, D / 2, 0), solid: { W, D, tall: 74, ridge: 24, over: 5, floor: 70 }, slots: slots.reverse(), before: before.outline(0.4), wall: { from: to(0, D, 0), to: to(W, D, 0) } };
+  return { sprite: s.outline(0.4), base: to(W / 2, D / 2, 0), solid: { W, D, tall: 74, ridge: 24, over: 5, floor: 70 }, slots: slots.reverse(), keeper: keeper[n >> 1]!, before: before.outline(0.4), wall: { from: to(0, D, 0), to: to(W, D, 0) } };
 }
 
 function well(snow = false): Sprite {

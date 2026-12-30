@@ -287,3 +287,10 @@ test('when no more thoughts can be had, nobody works on at one old plan for ever
   const c = t.s.characters.c1!; for (let i = 0; i < 12; i++) { c.items = []; c.needs.fed = 90; await t.run(100); } expect(c.driver).toBe('ai');
   for (let i = 0; i < 24; i++) { c.items = []; c.needs.fed = 90; await t.run(100); } expect(c.driver).toBe('routine');
 });
+test('goods on the stall do not lie there with nobody to sell them: those who are free and have some there take turns, whatever they think of', async () => {
+  const s = ai(3); s.rules.buildings.hut = { ...s.rules.buildings.house! }; s.tick = 9 * TICKS_PER_HOUR; s.weather = { kind: 'clear', untilTick: 1e9 };
+  const t = town(s, () => say({ type: 'wait', ticks: 200 })), market = Object.values(s.buildings).find(b => b.kind === 'market')!.id;
+  for (const id of ['c1', 'c2']) { s.characters[id]!.driver = 'ai'; s.offers[`o${id}`] = { id: `o${id}`, by: id, side: 'sell', item: 'bread', qty: 3, unitPrice: 4, items: [], coins: 0, postedTick: s.tick, expiresTick: s.tick + 1e6 }; }
+  const who = new Set<Id>(); let kept = 0, two = 0; for (let i = 0; i < 90; i++) { await t.run(100); const at = Object.values(s.characters).filter(c => c.current?.action.type === 'wait' && c.current.action.shopId === market); if (at.length) kept++; if (at.length > 1) two++; at.forEach(c => who.add(c.id)); }
+  expect(kept).toBeGreaterThan(40); expect(two).toBe(0); expect([...who].sort()).toEqual(expect.arrayContaining(['c1', 'c2'])); expect(t.thoughts().length).toBeGreaterThan(3);
+});

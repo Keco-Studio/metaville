@@ -10,6 +10,10 @@ Beasts behave like animals. A cragcat sleeps in its den through the middle of th
 
 People work with the right tool, at the thing they are working on. They dig with a spade and tend with a hoe. A smith's hammer comes down on the anvil, a cook's spoon reaches the food, and a fisher casts a line and float onto the water. Whoever waters flowers stands over them, and whoever mends a hut or a market hits its wall. Bread made in the open is kneaded on a stump beside a small fire, which lights the ground after dark.
 
+The market has somebody to sell at it. While goods lie there by day, those who are free and have some for sale take turns behind the counter, in towns whose people think with an AI as well. The stall is open to the street, with the seller and the goods in plain sight under the awning.
+
+The healer works at a table beside a stone hearth, between the herbs and the sickbeds, and the baker reaches into the oven. Whoever lies in a bed has a body under the blanket. People go to every bed by the door, a hut's as well, and whoever leaves a house keeps off the water and out of the neighbours' rooms.
+
 A house under construction has the width and height of the finished one from the first day.
 
 New **wild** villages build larger. A house covers 5 × 4 tiles instead of 4 × 3, and the inn covers 7 × 5. Saved and settled towns keep the sizes they have.

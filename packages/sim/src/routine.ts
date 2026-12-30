@@ -626,6 +626,12 @@ function keepStall(s: WorldState, ch: Character): Action[] | null {
   return [{ type: 'wait', ticks: SHIFT, shopId: b.id }];
 }
 
+/** For whoever is free and does not live by habit: the stall, if nobody else is at it and they are fit for a shift there. */
+export function stallTurn(s: WorldState, ch: Character): Action | null {
+  if (ch.status !== 'awake' || ch.needs.fed < 35 || ch.needs.energy < 30 || ch.needs.health < FIT) return null;
+  const a = keepStall(s, ch)?.[0]; return a && willing(s, ch, a) ? a : null;
+}
+
 /** Whether somebody can sit down here: in nobody's way, in no garden and no doorway, and not on the places of those who listen. */
 const mayRest = (s: WorldState, ch: Character): boolean => stepAside(s, ch) === undefined && !atEmptyDoor(s, ch) && !isPlanted(s, ch.pos) && !atInn(s, ch.pos) && !isTucked(s, ch.pos) && !crowded(s, ch) && !Object.values(s.characters).some(c => c !== ch && c.status === 'awake' && distance(ch.pos, tile(c.pos)) <= 1);
 /** Those who like the evening have it at the inn if there is room, or else by their own door. */

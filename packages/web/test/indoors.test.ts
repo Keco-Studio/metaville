@@ -44,3 +44,15 @@ test('a way goes on while nobody looks, and what changed meanwhile has happened'
   // Whoever wants no movement sees none.
   expect(Indoors.at(r, bedOf(r, 1), f.outside).step(0, bedOf(r, 1), true)).toMatchObject({ walks: false, up: true });
 });
+test('to a bed on the ground floor, a sickbed or the straw of a hut they go by the door too, and never through a wall', () => {
+  const rooms = [...all.filter(x => !x.r.climb && x.r.beds?.length), ...[[6, 4], [4, 4], [5, 3]].map(([w, h]) => ({ name: `healer ${w}x${h}`, r: room('healer', w!, h!, 1) })), ...[1, 2, 5, 9].flatMap(seed => [[4, 3], [3, 3]].map(([w, h]) => ({ name: `hut ${w}x${h} ${seed}`, r: room('hut', w!, h!, seed) })))]; expect(rooms.length).toBeGreaterThan(15);
+  for (const { name, r } of rooms) for (const i of r.beds!.keys()) {
+    const { W, D, end } = r.floor!, f = new Floor({ base: r.base, floor: r.floor! }), bed = bedOf(r, i), who = Indoors.at(r, bed, f.outside), up = walk(who, bed), down = walk(who, who.exit, up.at(-1)!.at + 30);
+    expect(up.at(-1)!.s).toMatchObject({ x: bed.at[0], y: bed.at[1] }); expect(up.some(p => p.s.hidden) || down.some(p => p.s.hidden), `${name}: behind the house`).toBe(false);
+    for (const { s } of [...up, ...down]) {
+      // The pillow lies above the floor, so the last bit of the way to it does not count.
+      if (Math.hypot(s.x - bed.at[0], s.y - bed.at[1]) < 48) continue; const [x, y] = f.on([s.x, s.y]);
+      const door = end ? Math.abs(y - D / 2) < 16 && x < 9 : Math.abs(x - W / 2) < 16 && y > D - 10; expect(door || (x > 0 && x < W && y > 0 && y < D), `${name}: bed ${i} by way of ${x.toFixed()},${y.toFixed()} of ${W}x${D}`).toBe(true);
+    }
+  }
+});

@@ -27,3 +27,8 @@ export function inFront(b: { x: number; y: number; w: number; h: number }, x: nu
   // The corners stick out a little past the building's own ground.
   return out > -side / 2 && along < front / 2 && dy > 0;
 }
+/** Whether that place on the ground, in dots of the picture, is under a turned building, or as close to one as `gap`. */
+export function under(b: { x: number; y: number; w: number; h: number }, x: number, y: number, gap = 0): boolean {
+  const { front, side } = plan(b.w, b.h), dx = x - (b.x + b.w / 2) * TW, dy = y - (b.y + b.h / 2) * TH, out = (dy + dx * RISE) / (RISE + FALL);
+  return Math.abs(out) < side / 2 + gap && Math.abs(dx - out) < front / 2 + gap;
+}

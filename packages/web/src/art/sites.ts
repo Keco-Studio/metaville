@@ -94,7 +94,7 @@ const THATCH = [
 ];
 
 /** Sticks leaned together under a thick coat of straw: just room to lie down. */
-export function hut(w: number, h: number, seed: number, snow: boolean, open = false, lit = true): Painted & { bed: [number, number]; floor: [number, number][] } {
+export function hut(w: number, h: number, seed: number, snow: boolean, open = false, lit = true): Painted & { bed: [number, number]; floor: [number, number][]; plan: { W: number; D: number; taken: [number, number, number, number][]; end: true } } {
   const roof = THATCH[fl(hash(seed, 7, 1) * THATCH.length)]!, cloth = [P.red, P.blue, P.teal, P.violet][fl(hash(seed, 4, 33) * 4)]!;
   const { front, side } = plan(w, h), W = fl(front * (0.6 + hash(seed, 1) * 0.18)), D = fl(side * 0.8);
   const eaves = 10 + fl(hash(seed, 2) * 17), high = 56 + fl(hash(seed, 3) * 14) + eaves, over = 6;
@@ -145,7 +145,7 @@ export function hut(w: number, h: number, seed: number, snow: boolean, open = fa
   const [X, Y] = to(W * 0.36, D + 24, 0); for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; s.ball(X + Math.cos(a) * 11, Y + Math.sin(a) * 6, 3.4, 2.8, P.stone, 0.8); }
   s.ball(X, Y, 6, 3, P.wood, 0.12); if (lit) for (let i = -1; i < 2; i++) for (let j = 0; j < 9 - Math.abs(i) * 3; j++) s.rect(fl(X) + i * 3 - (j > 5 ? 0 : 1), fl(Y) - j, j > 5 ? 1 : 3, 1, j < 3 ? P.gold[4]! : P.red[3]!);
   if (lit) s.light(fl(X) - 6, fl(Y) - 8, 12, 10, '#ffb050');
-  return { sprite: s.outline(0.4), base: to(W / 2, D / 2, 0), solid: { W, D, tall: eaves, ridge: high - eaves, over }, wall: { from: to(0, D, 0), to: to(W, D, 0) }, door: to(0, D / 2, 0), smoke: [X, Y - 10],
+  return { sprite: s.outline(0.4), base: to(W / 2, D / 2, 0), solid: { W, D, tall: eaves, ridge: high - eaves, over }, wall: { from: to(0, D, 0), to: to(W, D, 0) }, door: to(0, D / 2, 0), smoke: [X, Y - 10], plan: { W, D, taken: [[bx, by, bw, bd]], end: true },
     bed: to(bx + bw / 2, by + bd * 0.4, 9).map(Math.round) as [number, number], floor: [to(W * 0.24, D * 0.6, 0), to(W * 0.2, D * 0.86, 0)].map(p => p.map(Math.round) as [number, number]) };
 }
 

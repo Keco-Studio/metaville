@@ -108,3 +108,11 @@ test('every guest of the inn walks to their own bed along the foot of the others
 test('the chimney stands over the fire', () => {
   for (const [kind, w, h, trade] of [['bakery', 5, 4], ['workshop', 6, 4], ['inn', 7, 5], ['house', 5, 4, 'farmer'], ['house', 5, 4, 'baker']] as const) { const { chimney: c } = building(kind, w, h, 1, undefined, 'summer', trade).solid!, r = room(kind, w, h, 1, trade), { W, D } = r.floor!, dx = r.fire![0] - r.base[0], dy = r.fire![1] - r.base[1], v = (dy + dx * RISE) / (RISE + FALL), x = dx - v + W / 2; void D; expect(Math.abs(x - (c!.x + c!.w / 2)), `${kind} ${trade}`).toBeLessThan(26); }
 });
+test('the healer works beside the fire, and the baker can reach into the oven', () => {
+  for (const [w, h] of [[4, 3], [6, 4]] as const) {
+    const h_ = room('healer', w, h, 1), [x, y] = h_.maker(); expect(Math.hypot(x - h_.fire![0], y - h_.fire![1]), `healer ${w}x${h}`).toBeLessThan(45);
+    expect(h_.beds).toHaveLength(w > 4 ? 2 : 1);
+    const b = room('bakery', w, h, 1), o = b.oven!; expect(b.sprite.on(o.at[0], o.at[1] - 1)).toBe(true);
+    expect(Math.hypot(o.work[0] - b.fire![0], o.work[1] - b.fire![1]), `oven ${w}x${h}`).toBeLessThan(25); expect(Math.abs(o.at[0] - o.work[0]), `peel ${w}x${h}`).toBeLessThan(50);
+  }
+});
