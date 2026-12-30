@@ -16,13 +16,13 @@ The healer works at a table beside a stone hearth, between the herbs and the sic
 
 A house under construction has the width and height of the finished one from the first day.
 
-New **wild** villages build larger. A house covers 5 × 4 tiles instead of 4 × 3, the inn 8 × 6 and the workshop 8 × 5. In a saved wild village a workplace that stands grows to its new size when the town is opened, if there is free ground around it. Bushes and trees in the way are planted again beside it. Settled towns keep the sizes they have.
+New **wild** villages build larger. A house covers 5 × 4 tiles instead of 4 × 3, the inn 8 × 6 and the workshop 8 × 5. In a saved wild village each workplace that stands grows to its new size once there is free ground around it and nobody is at work on that ground. Some grow when the town is opened and others some hours later. Bushes and trees in the way are planted again beside it, and marked roads and the square stay free. Settled towns keep the sizes they have.
 
 People in **wild** villages no longer stay in the house they first built. Whoever has some comfort at home and does well builds on: first an upper floor with the bed upstairs, then a larger house where there is ground for it. Each takes three steps of a few planks and stones, scaffolding stands before the front meanwhile, and whoever lives there sleeps better and catches fewer colds. For a character you play, look for **Build on to your home** under **Actions → Nearby**.
 
 What lies on the shelves is really there. Every loaf, bottle, plank, tool and sack in a bakery, healer's house, workshop, mill or inn is one that its owner has, in the bag or up for sale, and the shelf is empty when it is sold.
 
-The inn has its hearth in the corner under the guest rooms, with the cook's table beside it. Guests sit at small tables, each on a stool of their own, and there is room to walk to every bed. The larger workplaces have more to work with: a dough trough and a bread shelf, a grindstone, a second bench and bellows, a desk and a basin, scales and a barrow.
+The inn has its hearth in the corner under the guest rooms, with the cook's table beside it. Guests sit at small tables, each on a stool of their own, and there is room to walk to every bed. On a full night, whoever comes too late for a bed gets a bedroll on the floor. The larger workplaces have more to work with: a dough trough and a bread shelf, a grindstone, a second bench and bellows, a desk and a basin, scales and a barrow.
 
 Every public building can be told by its outline. The mill has a tower that carries its sails, the healer a turret with a bell, the inn a broad gable and a balcony over its door, the bakery a great oven chimney and a striped awning, and the workshop two forge chimneys and a raised roof that lets the smoke out. Some houses have a gable, a lookout or a large chimney of their own. Towers throw shade like everything else.
 

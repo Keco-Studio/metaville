@@ -56,3 +56,19 @@ test('to a bed on the ground floor, a sickbed or the straw of a hut they go by t
     }
   }
 });
+test('nobody walks over a pillow: they stop beside the bed, lie down, and get up beside it again', () => {
+  for (const { name, r } of all.filter(x => x.r.beds?.length)) for (const i of r.beds!.keys()) {
+    const bed: Goal = { ...bedOf(r, i), bed: true }, f = new Floor({ base: r.base, floor: r.floor! }), who = Indoors.at(r, bed, f.outside), up = walk(who, bed), down = walk(who, who.exit, up.at(-1)!.at + 30);
+    expect(up.at(-1)!.s, name).toMatchObject({ x: bed.at[0], y: bed.at[1], walks: false }); for (const { s } of [...up.slice(0, -1), ...down]) expect(Math.hypot(s.x - bed.at[0], s.y - bed.at[1]), `${name} bed ${i}`).toBeGreaterThan(12);
+  }
+});
+test('who is in a house while a floor is added goes on from there and up the new stairs', () => {
+  const one = room('house', 5, 4, 3, 'farmer', false, false, 2, true, 1), two = room('house', 5, 4, 3, 'farmer', false, false, 2, true, 2), f = new Floor({ base: one.base, floor: one.floor! }), g = new Floor({ base: two.base, floor: two.floor! }), a: Goal = { at: one.beds![0]!, bed: true }, b: Goal = { at: two.beds![0]!, bed: true, up: true };
+  const who = Indoors.at(one, a, f.outside); let s = who.step(0, a); for (let t = 0; t < 600; t += 30) s = who.step(t, a); expect(who.isIn(two)).toBe(false); expect(who.isIn({ ...one })).toBe(true);
+  const [x, y] = f.on([s.x, s.y]), here = g.seen(x, y), then = Indoors.again(two, b, here), way = walk(then, b, 600); expect(Math.hypot(way[0]!.s.x - here[0], way[0]!.s.y - here[1])).toBeLessThan(5); for (const c of two.climb!) expect(way.some(p => Math.hypot(p.s.x - c[0], p.s.y - c[1]) < 6)).toBe(true);
+});
+test('whoever comes from the far side of a pond goes round it to the door', () => {
+  const r = room('house', 5, 4, 3, 'farmer'), f = new Floor({ base: r.base, floor: r.floor! }), corner: [number, number] = [f.outside[0] - 80, f.outside[1] + 60], start: [number, number] = [f.outside[0], f.outside[1] + 90], goal: Goal = { at: r.maker() };
+  const way = walk(Indoors.at(r, goal, start, (_, door) => [corner, door]), goal); expect(way.some(p => Math.hypot(p.s.x - corner[0], p.s.y - corner[1]) < 6)).toBe(true); expect(way.at(-1)!.s).toMatchObject({ x: goal.at[0], y: goal.at[1] });
+});
+test('a place that is nowhere does not stop the town', () => { const r = room('inn', 5, 3, 1); expect(Indoors.at(r, { at: [NaN, 5] }).step(0, { at: [NaN, 5] })).toMatchObject({ walks: false }); });

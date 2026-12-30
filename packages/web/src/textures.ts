@@ -9,7 +9,7 @@ import { apples, boulder, bridge, bush, cat, chicken, cobbles, creature, type Mo
 import { inventedCreature, inventedPlant } from './art/invented';
 import { controlFeather, outfit, person, sleeper, type Outfit, type Pose, type View } from './art/people';
 import { pins, woodBall } from './art/games';
-import { bite, flames, good, onStump, millstone, parcel, room, wares, type Part, type Room } from './art/rooms';
+import { bedroll, bite, flames, good, onStump, millstone, parcel, room, wares, type Part, type Room } from './art/rooms';
 import { saleSign, signOf, type Sign } from './art/signs';
 import { P, Sprite, hash, seedOf, type Halo } from './art/pixels';
 import { seasoned } from './art/season';
@@ -102,6 +102,8 @@ export class Pictures {
     this.make(name, () => { const { sprite, ...rest } = room(kind, w, h, home ? seed % 20 : seed, trade, !!look, night, comfort, lit, floors); this.rooms.set(name, rest); return sprite; });
     return { name, room: this.rooms.get(name)! };
   }
+  bedroll(n: number): { name: string; head: [number, number] } { const name = `bedroll-${n % 6}`; this.make(name, () => { const { sprite, head } = bedroll(n); this.heads.set(name, head); return sprite; }); return { name, head: this.heads.get(name)! }; }
+  private readonly heads = new Map<string, [number, number]>();
   wares(item: string, part: Part): string { return this.make(`wares-${item}-${part}`, () => wares(item, part)); }
   good(item: string): string { return this.make(`good-${item}`, () => good(item)); }
   /** Goods as they lie on a shelf. */

@@ -7,7 +7,7 @@ import { lengthOf, onTheWay, type Point } from './climb';
 
 type Plan = Pick<Room, 'base' | 'floor' | 'climb'>;
 /** Where somebody is going: a place on the floor, a bed upstairs with the place where one leaves the way along the upper floor for it, or out by the door. */
-export type Goal = { at: Point; up?: true; aisle?: Point | undefined; out?: true };
+export type Goal = { at: Point; /** To lie down there: they stop beside it and get in, and get out beside it again. */ bed?: true; up?: true; aisle?: Point | undefined; out?: true };
 export type Stand = { x: number; y: number; /** On their way, and so on their feet. */ walks: boolean; left: boolean; /** Behind the walls that stand. */ hidden: boolean; up: boolean };
 
 /** Dots in a second. Whoever leaves makes haste, for the town does not wait for them. */
@@ -69,10 +69,18 @@ const same = (a: Point, b: Point): boolean => Math.hypot(a[0] - b[0], a[1] - b[1
 
 /** Somebody in a room. All places are counted from the corner of its picture. */
 export class Indoors {
-  private leg: { way: Point[]; at: number; ms: number; up: boolean; stairs: boolean; fromIn: boolean; toIn: boolean } | null = null; private last = -Infinity;
+  private leg: { /** The bed they get into at the end of it. */ into?: Point | undefined; way: Point[]; at: number; ms: number; up: boolean; stairs: boolean; fromIn: boolean; toIn: boolean } | null = null; private last = -Infinity;
   private constructor(private readonly plan: Plan, private readonly floor: Floor | null, private pos: Point, private up: boolean, private within: boolean) {}
-  /** Somebody who has been here for some time, or who just came from that place outside. */
-  static at(plan: Plan, goal: Goal, from?: Point): Indoors { return new Indoors(plan, plan.floor ? new Floor(plan as Plan & { floor: NonNullable<Plan['floor']> }) : null, from ?? goal.at, !from && !!goal.up, !from); }
+  /** Somebody who has been here for some time, or who just came from that place outside: straight to the door, or by the way that `round` gives from there to it. */
+  static at(plan: Plan, goal: Goal, from?: Point, round?: (from: Point, door: Point) => Point[] | null): Indoors {
+    const floor = plan.floor ? new Floor(plan as Plan & { floor: NonNullable<Plan['floor']> }) : null, who = new Indoors(plan, floor, from ?? goal.at, !from && !!goal.up, !from); who.lies = !from && !!goal.bed; if (who.lies) who.side = goal.up ? undefined : goal.aisle;
+    if (from && floor) { const way = round?.(from, floor.outside); if (way && way.length > 1) who.before = [from, ...way]; } return who;
+  }
+  /** The same person after the room has become another: where they were on the floor, or where they were going if that was no place to stand. */
+  static again(plan: Plan, goal: Goal, here: Point | null): Indoors { const who = Indoors.at(plan, goal, here ?? undefined); if (here) who.within = !!who.floor?.within(here); return who; }
+  /** Whether that is the room they are in, by what matters to whoever walks there. */
+  isIn(plan: Plan): boolean { const key = (p: Plan): string => JSON.stringify([p.base, p.floor?.W, p.floor?.D, p.climb]); return this.plan === plan || key(this.plan) === key(plan); }
+  private lies = false; /** Where they got into the bed on the ground floor that they lie in. */ private side: Point | undefined; private before: Point[] | null = null;
   /** Where they go when they leave. */
   get exit(): Goal { return { at: this.floor?.outside ?? this.plan.base, out: true }; }
   /** Whether that place on the way is at one end of it, where they get into a bed or out of it, and not on the floor. */
@@ -81,11 +89,18 @@ export class Indoors {
     return (l.fromIn && near(l.way[0]!, l.way[1]!)) || (l.toIn && near(l.way.at(-2)!, l.way.at(-1)!));
   }
   /** The next leg on the way there, or null if they are there. */
-  private next(goal: Goal): { way: Point[]; up: boolean; stairs: boolean } | null {
+  private next(goal: Goal): { way: Point[]; up: boolean; stairs: boolean; into?: Point | undefined } | null {
+    if (this.before) { const way = this.before; this.before = null; return { way, up: false, stairs: false }; }
+    const n = this.walk(goal); if (!n) return null;
+    // Nobody treads on a pillow. They get up beside the bed, and lie down from there.
+    const way = this.lies && !this.side && n.way.length > 2 ? n.way.slice(1) : n.way, ends = goal.bed && same(way.at(-1)!, goal.at) && way.length > 2, foot = goal.bed && !goal.up && goal.aisle && same(way.at(-1)!, goal.aisle); return { ...n, way: ends ? way.slice(0, -1) : way, into: ends || foot ? goal.at : undefined };
+  }
+  private walk(goal: Goal): { way: Point[]; up: boolean; stairs: boolean } | null {
     const foot = this.plan.climb?.[0], climb = this.plan.climb ?? [], along = goal.aisle ? [goal.aisle] : [];
     if (this.up) return goal.up && same(this.pos, goal.at) ? null : { way: [this.pos, ...this.from, ...[...climb].reverse()], up: false, stairs: true };
-    if (goal.up && foot) return same(this.pos, foot) ? { way: [...climb, ...along, goal.at], up: true, stairs: true } : { way: this.floor?.way(this.pos, foot, this.within, true) ?? [this.pos, foot], up: false, stairs: false };
-    return same(this.pos, goal.at) ? null : { way: this.floor?.way(this.pos, goal.at, this.within, !goal.out) ?? [this.pos, goal.at], up: false, stairs: false };
+    if (goal.up && foot) return same(this.pos, foot) ? { way: [...climb, ...along, goal.at], up: true, stairs: true } : { way: this.floor?.way((this.lies && this.side) || this.pos, foot, this.within, true) ?? [this.pos, foot], up: false, stairs: false };
+    if (same(this.pos, goal.at)) return null; const from = (this.lies && this.side) || this.pos, to = (goal.bed && !goal.up && goal.aisle) || goal.at;
+    return { way: this.floor?.way(from, to, this.within, !goal.out) ?? [from, to], up: false, stairs: false };
   }
   /** Where they left the way along the upper floor for the bed they are in. */
   private from: Point[] = [];
@@ -93,14 +108,15 @@ export class Indoors {
   step(now: number, goal: Goal, still = false): Stand {
     const moved = !this.goal || !same(this.goal.at, goal.at) || !!this.goal.up !== !!goal.up, unseen = now - this.last > 500; this.last = now;
     // What changed while nobody looked has happened.
-    if (still || (moved && unseen && this.goal)) { this.leg = null; this.pos = goal.at; this.up = !!goal.up; this.within = !goal.out; if (goal.up) this.from = goal.aisle ? [goal.aisle] : []; }
-    else if (moved && this.leg && !this.leg.stairs) { const p = onTheWay(this.leg.way, (now - this.leg.at) / this.leg.ms); this.within = this.aloft([p.x, p.y]) || !!this.floor?.within([p.x, p.y]); this.pos = [p.x, p.y]; this.leg = null; }
+    if (still || (moved && unseen && this.goal)) { this.leg = null; this.pos = goal.at; this.up = !!goal.up; this.within = !goal.out; this.lies = !!goal.bed; this.side = goal.up ? undefined : goal.aisle; this.before = null; if (goal.up) this.from = goal.aisle ? [goal.aisle] : []; }
+    else if (moved && this.leg && !this.leg.stairs) { const p = onTheWay(this.leg.way, (now - this.leg.at) / this.leg.ms); this.within = this.aloft([p.x, p.y]) || !!this.floor?.within([p.x, p.y]); this.pos = [p.x, p.y]; this.leg = null; this.lies = false; }
     this.goal = goal;
     if (this.up && !this.leg && this.from.length === 0 && goal.up && goal.aisle) this.from = [goal.aisle];
-    for (let at = now; ;) {
+    // A few legs at most lie between two pictures. More would mean that there is no such place, and nobody goes on looking for ever.
+    for (let at = now, legs = 0; legs < 12; legs++) {
       if (!this.leg) { const n = this.next(goal); if (!n) break; this.leg = { ...n, fromIn: this.within, toIn: n.stairs || !goal.out || !n.way.at(-1) || !same(n.way.at(-1)!, goal.at), at, ms: Math.max(1, (lengthOf(n.way) / (goal.out ? HASTE : PACE)) * 1000) }; if (n.up) this.from = goal.aisle ? [goal.aisle] : []; }
       const { way, ms, up } = this.leg; if (now < this.leg.at + ms) { const p = onTheWay(way, (now - this.leg.at) / ms); return { ...p, walks: true, hidden: !this.leg.stairs && !this.aloft([p.x, p.y]) && !!this.floor?.behind([p.x, p.y]), up: this.leg.stairs }; }
-      at = this.leg.at + ms; this.pos = way.at(-1)!; this.up = up; this.within = this.leg.toIn; this.leg = null;
+      at = this.leg.at + ms; this.lies = !!this.leg.into || (!!goal.bed && same(way.at(-1)!, goal.at)); if (this.lies) this.side = goal.up ? undefined : goal.aisle; this.pos = this.leg.into ?? way.at(-1)!; this.up = up; this.within = this.leg.toIn; this.leg = null;
     }
     return { x: this.pos[0], y: this.pos[1], walks: false, left: false, hidden: false, up: this.up };
   }

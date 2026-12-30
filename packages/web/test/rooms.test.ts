@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { building } from '../src/art/buildings';
-import { toward } from '../src/art/people';
+import { tipOf, toward } from '../src/art/people';
 import { bite, flames, onStump, workpiece, good, laidOut, millstone, room, wares, type Part } from '../src/art/rooms';
 import type { Sprite } from '../src/art/pixels';
 import { FALL, RISE } from '../src/art/angle';
@@ -46,10 +46,11 @@ test('every workplace has room for what is made there and what it is made of', (
 test('one thing lies on the shelf for each there is, and none for what there is not', () => {
   const at = (n: number): [number, number][] => Array.from({ length: n }, (_, i) => [i, 0]), stores = [{ items: ['bread', 'pie'], at: at(4) }, { items: ['bread'], at: at(3) }], n = (stock: { item: string; qty: number }[]) => laidOut(stock, stores).reduce<Record<string, number>>((a, g) => ({ ...a, [g.item]: (a[g.item] ?? 0) + 1 }), {});
   expect(n([])).toEqual({}); expect(n([{ item: 'bread', qty: 1 }])).toEqual({ bread: 1 }); expect(n([{ item: 'bread', qty: 5 }])).toEqual({ bread: 5 }); expect(n([{ item: 'bread', qty: 90 }])).toEqual({ bread: 7 });
-  expect(n([{ item: 'bread', qty: 9 }, { item: 'pie', qty: 1 }])).toEqual({ bread: 6, pie: 1 }); expect(n([{ item: 'tool', qty: 3 }])).toEqual({}); expect(new Set(['meal', 'bread', 'flour', 'plank', 'tool', 'medicine', 'moon cake'].map(i => good(i).d.join())).size).toBe(7);
+  expect(n([{ item: 'bread', qty: 9 }, { item: 'pie', qty: 1 }])).toEqual({ bread: 6, pie: 1 }); /* What nobody thought of lies where there is room, and is never out of sight. */ expect(n([{ item: 'tool', qty: 3 }])).toEqual({ tool: 3 }); expect(n([{ item: 'bread', qty: 90 }, { item: 'ore', qty: 5 }])).toEqual({ bread: 6, ore: 1 });
+  const crate = [{ items: ['fish', 'meat', 'berries'], at: at(4) }]; for (const [f, m, b] of [[3, 2, 1], [1, 2, 3], [9, 9, 1]]) expect(new Set(laidOut([{ item: 'fish', qty: f! }, { item: 'meat', qty: m! }, { item: 'berries', qty: b! }], crate).map(g => g.item)).size).toBe(3); expect(new Set(['meal', 'bread', 'flour', 'plank', 'tool', 'medicine', 'moon cake'].map(i => good(i).d.join())).size).toBe(7);
 });
 test('guests at the inn sit on stools of their own, apart from each other and from the cook', () => {
-  for (const [w, h, n] of [[5, 3, 2], [7, 5, 7], [8, 6, 9]] as const) { const r = room('inn', w, h, 1), all = [r.sit!.at, ...r.seats!]; expect(r.seats, `${w}×${h}`).toHaveLength(n); expect(r.looks).toHaveLength(n); for (const [x, y] of all) expect(r.sprite.on(x, y)).toBe(true); for (const a of all) for (const b of [...all, r.spots[0]!]) if (a !== b) expect(Math.hypot(a[0] - b[0], a[1] - b[1]), `${w}×${h}`).toBeGreaterThan(20); }
+  for (const [w, h, n] of [[5, 3, 2], [7, 5, 7], [8, 6, 9]] as const) { const r = room('inn', w, h, 1), all = [r.sit!.at, ...r.seats!]; expect(r.seats, `${w}×${h}`).toHaveLength(n); expect(r.looks).toHaveLength(n); for (const [x, y] of all) expect(r.sprite.on(x, y)).toBe(true); for (const a of all) for (const b of [...all, r.maker()]) if (a !== b) expect(Math.hypot(a[0] - b[0], a[1] - b[1]), `${w}×${h}`).toBeGreaterThan(20); }
   expect(room('mill', 4, 3, 1).seats).toBeUndefined();
 });
 test("the inn's hearth stands against the wall under the upper floor, and every bed can be walked up to", () => {
@@ -62,7 +63,7 @@ test('the healing house has a bed to lie in', () => { expect(room('healer', 4, 3
 test('homes and the inn have somewhere to sit, and homes a place for the cat, clear of whoever works there', () => {
   for (const [kind, w, h] of [['house', 4, 3], ['inn', 5, 3]] as const) for (const comfort of [0, 3]) {
     const r = room(kind, w, h, 1, undefined, false, false, comfort), [x, y] = r.sit!.at; expect(r.sprite.on(x, y)).toBe(true);
-    for (const b of kind === 'inn' ? [...r.seats!, r.spots[0]!] : [r.mat!]) expect(Math.hypot(x - b[0], y - b[1])).toBeGreaterThan(24);
+    for (const b of kind === 'inn' ? [...r.seats!, r.maker()] : [r.mat!]) expect(Math.hypot(x - b[0], y - b[1])).toBeGreaterThan(24);
   }
   expect(room('mill', 4, 3, 1).sit).toBeUndefined();
   // Side by side, whoever stands does not hide the one on the bench.
@@ -133,3 +134,23 @@ test('a house shows how far it has been built on, inside and out', () => {
     const small = building('house', 5, 4, 3, undefined, 'summer', trade, true, 1), high = building('house', 5, 4, 3, undefined, 'summer', trade, true, 2); expect(high.sprite.h, trade).toBeGreaterThan(small.sprite.h);
   }
 });
+test('a full inn has a place for everybody: guests stand clear of the cook and of each other, and late sleepers get a bedroll of their own', () => {
+  for (const [w, h, rolls] of [[5, 3, 0], [4, 5, 1], [7, 5, 3], [8, 6, 5]] as const) {
+    const r = room('inn', w, h, 1), all = [r.sit!.at, ...r.seats!, ...r.spots]; for (const [i, a] of all.entries()) for (const b of [r.maker(), ...all.slice(i + 1)]) expect(Math.hypot(a[0] - b[0], a[1] - b[1]), `${w}×${h} ${a} ${b}`).toBeGreaterThan(w === 5 ? 18 : 20);
+    expect(r.rolls!.length, `${w}×${h}`).toBeGreaterThanOrEqual(rolls); const heads = [...r.beds!, ...r.rolls!]; for (const [i, a] of heads.entries()) for (const b of heads.slice(i + 1)) expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeGreaterThan(20);
+  }
+});
+test('no two pieces of furniture stand in each other', () => {
+  const wrong: string[] = [];
+  for (const [kind, sizes] of [['inn', [[5, 3], [4, 5], [7, 5], [8, 6]]], ['healer', [[4, 3], [4, 4], [5, 4], [6, 4], [7, 6]]]] as const) for (const [w, h] of sizes) {
+    const { taken, W } = room(kind, w, h, 1).floor!; for (const [i, [a, b, c, d]] of taken.entries()) { if (a + c > W + 1) wrong.push(`${kind} ${w}x${h} out of the wall ${a},${b},${c},${d}`); for (const [e, f, g, k] of taken.slice(i + 1)) { const x = Math.min(a + c, e + g) - Math.max(a, e), y = Math.min(b + d, f + k) - Math.max(b, f), whole = x >= Math.min(c, g) - 3 && y >= Math.min(d, k) - 3; if (x > 3 && y > 3 && !whole) wrong.push(`${kind} ${w}x${h}: ${[a, b, c, d].map(Math.round)} in ${[e, f, g, k].map(Math.round)}`); } }
+  }
+  expect(wrong.join('\n')).toBe('');
+});
+test('however small a law makes them, a house and the healer have a bed and a fire', () => { for (const kind of ['house', 'healer']) { const r = room(kind, 3, 4, 1); expect(r.beds, kind).toHaveLength(1); expect(r.fire).toBeDefined(); } });
+test("the baker's peel reaches the loaves in the oven", () => {
+  for (const [w, h] of [[4, 3], [5, 4], [7, 5]] as const) { const { at, work } = room('bakery', w, h, 1).oven!, tip = tipOf('peel', true); expect(Math.hypot(at[0] - tip.out - work[0], at[1] - tip.up - work[1]), `${w}×${h}`).toBeLessThan(3); }
+});
+test('there is always somewhere to stand, in a room of any kind and size', () => {
+  for (const kind of ['house', 'mill', 'bakery', 'workshop', 'inn', 'healer', 'school']) for (let w = 1; w <= 9; w++) for (let h = 1; h <= 7; h++) { const r = room(kind, w, h, 1); expect(r.spots.length, `${kind} ${w}×${h}`).toBeGreaterThan(0); for (const p of [...r.spots, r.maker(), r.work]) expect(p.every(Number.isFinite), `${kind} ${w}×${h}`).toBe(true); }
+}, 20_000);

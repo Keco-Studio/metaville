@@ -36,15 +36,15 @@ type Mover = { /** A blow given or taken: since when, how far off the other is, 
   /** How far to the side they stand, for others on the same spot. */
   aside?: number; /** How far up their name goes to clear the others. */ lift?: number;
   /** The building they are in, until when that holds, and what they make there. */
-  inside?: { id: Id; since: number; until: number; making?: CharacterView['making'] }; /** How they go about in there while the roof is off, and whether they are on their way out. */ walker?: Indoors; out?: boolean;
+  inside?: { id: Id; since: number; until: number; making?: CharacterView['making'] }; /** How they go about in there while the roof is off, and whether they are on their way out. */ walker?: Indoors; out?: boolean; /** They were on their way across the floor when last seen. */ paces?: boolean;
   /** Whom they look at while they talk. */
   gaze?: { id: Id; until: number };
   /** What they are at with somebody, the sign over their head for it, and which one is up now. */
   sign?: { kind: 'talk'; with: Id; until: number } | { kind: 'trade'; until: number }; bubble?: Image; /** What burns under what they cook in the open. */ twigs?: Image; heat?: { pool: Image; source: Lamp & { of: string } }; shown?: Sign; pins?: Image; ball?: Image; /** What flies off a tree or a rock. */ chips?: Image[]; /** What is seen of their breath in winter. */ breath?: Image[]; /** A pebble they throw, and its rings on the water. */ pebble?: Image; rings?: Image[]; /** Wild flowers, in the ground before them or in their arms. */ posy?: Image; /** The water they pour, or the seed they sow. */ drops?: Image[]; /** The earth they turn over. */ hole?: Image; /** A fishing line and its float. */ line?: Image; float?: Image;
   /** Where they were drawn last, and where they step from when they go in or out. */
-  drawn?: [number, number]; from2?: { x: number; y: number; at: number; /** Round a counter, and whether to get behind it. */ via?: Pos[]; enters?: boolean }; /** The counter they stand behind. */ counter?: { depth: number; ends: Pos[][] }; /** Where they have walked while they were still seen indoors: they go after that, and across nothing else. */ trail?: { way: [number, number][]; at: number }; in?: string | undefined; /** They sit on the ground. */ sat?: boolean; };
+  drawn?: [number, number]; from2?: { x: number; y: number; at: number; /** Round the end of a counter, to get behind it. */ via?: Pos[] }; /** The counter they stand behind. */ counter?: { depth: number; at: Pos; ends: Pos[][] }; /** Where they have walked while they were still seen indoors: they go after that, and across nothing else. */ trail?: { way: [number, number][]; at: number; /** So many places of it are left once they are out from behind the counter, and once they are round its end. */ round?: { depth: number; behind: number; before: number }; more?: number }; in?: string | undefined; /** They sit on the ground. */ sat?: boolean; };
 /** A building with its roof off. `of` is the picture it stands in for. */
-type Open = { of: Standing; image: Image; x: number; y: number; room: Omit<Room, 'sprite'>; until: number; ware?: Image; fire?: Image; glow?: Image; stone?: Image; steam: Image[]; /** The goods on its shelves, and what they were laid out for. */ stock: Image[]; held: string; /** Who keeps which place. */ places: Map<Id, number>; /** Who lies in which bed. */ beds: Map<Id, number> };
+type Open = { of: Standing; image: Image; x: number; y: number; room: Omit<Room, 'sprite'>; until: number; ware?: Image; fire?: Image; glow?: Image; stone?: Image; steam: Image[]; /** The goods on its shelves, and what they were laid out for. */ stock: Image[]; held: string; /** Who keeps which place. */ places: Map<Id, number>; /** Who lies in which bed. */ beds: Map<Id, number>; /** What those lie on who came too late for a bed. */ rolls: Map<number, Image> };
 /** The ground a building covers, and how near the viewer it counts as being. */
 type Block = { x: number; y: number; w: number; h: number; depth: number };
 /** Something that stands still. `draw` gives its picture for the wind of the moment. */
@@ -320,10 +320,12 @@ export class TownScene extends Phaser.Scene {
       const trade = b.kind === 'house' ? w.characters.find(c => c.id === b.ownerId)?.job : undefined;
       // Where people begin with a hut, a fire at home burns only as long as there is a log on it.
       const lit = !['house', 'hut'].includes(b.kind) || !own(w.sizes, 'hut') || b.fire !== undefined;
-      const floors = b.grade === undefined ? undefined : b.grade > 0 ? 2 as const : 1 as const, step = b.site?.step, pile = stockOf(b.site?.has ?? {}), draw = (): string => step !== undefined ? this.pics.site(b.kind, d.w, d.h, step, pile, b.pos.x * 7 + b.pos.y * 3, d.look, trade, floors) : this.pics.building(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, lit, floors, b.works), { base, smoke, sails, door, slots, keeper } = (draw(), extraOf(draw())), goods = step === undefined && (!broken || b.kind === 'market') ? (b.stock ?? []).slice(0, slots?.length ?? 0) : [];
+      // What has grown keeps the looks it had.
+      const style = (b.first ?? b.pos).x * 7 + (b.first ?? b.pos).y * 3;
+      const floors = b.grade === undefined ? undefined : b.grade > 0 ? 2 as const : 1 as const, step = b.site?.step, pile = stockOf(b.site?.has ?? {}), draw = (): string => step !== undefined ? this.pics.site(b.kind, d.w, d.h, step, pile, style, d.look, trade, floors) : this.pics.building(b.kind, d.w, d.h, style, d.look, trade, lit, floors, b.works), { base, smoke, sails, door, slots, keeper } = (draw(), extraOf(draw())), goods = step === undefined && (!broken || b.kind === 'market') ? (b.stock ?? []).slice(0, slots?.length ?? 0) : [];
       const o = this.stand(id, b.pos.x + d.w / 2, b.pos.y + d.h / 2, draw, { tall: true, note: `${broken} ${step} ${b.grade} ${b.works} ${pile.stone} ${pile.wood} ${lit} ${b.sale?.wares} ${b.sale?.open} ${goods.map(g => `${g.item}${heap(g.qty)}`)}`, base, depth: block.depth });
       // The inside changes while the outside stays as it is: a new chair, or a clock that fell to pieces.
-      const here = this.things.get(id); if (here && step === undefined && !broken && b.kind !== 'market' && b.kind !== 'well' && d.look?.shape !== 'stall') here.within = night => this.pics.room(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, night, piecesOf(b), lit, floors);
+      const here = this.things.get(id); if (here && step === undefined && !broken && b.kind !== 'market' && b.kind !== 'well' && d.look?.shape !== 'stall') here.within = night => this.pics.room(b.kind, d.w, d.h, style, d.look, trade, night, piecesOf(b), lit, floors);
       // What they planted before the house, along its front.
       const front = b.flowers && here && step === undefined && !broken ? extraOf(draw()).front : undefined;
       if (front) clumpsAt(front.w / TW, front.door / TW, b.flowers!.n).forEach((at, i) => {
@@ -491,7 +493,7 @@ export class TownScene extends Phaser.Scene {
       this.movers.set(id, m);
     } else if (m.to.x !== to.x || m.to.y !== to.y) {
       // Takes as long as the last step did, so walking looks even at any speed the rules set.
-      if (m.out || m.trail) (m.trail ??= { way: [], at: now }).way.push(spot(m.at.x, m.at.y));
+      if (m.out || m.trail) { const t = (m.trail ??= { way: [], at: now }); t.way.push(spot(m.at.x, m.at.y)); t.more = (t.more ?? 0) + 1; }
       m.from = m.at; m.to = to; m.start = now;
       m.ms = Math.abs(to.x - m.from.x) + Math.abs(to.y - m.from.y) > 3 ? 1 : Phaser.Math.Clamp(now - m.moved, 180, 1000);
       m.moved = now;
@@ -772,7 +774,7 @@ export class TownScene extends Phaser.Scene {
       if (!o?.within || !who.some(m => m.view!.id === this.followed || (this.close && m.inside!.making))) continue;
       const old = this.opened.get(id);
       if (old?.of === o) { old.until = now + LINGER / 2; continue; }
-      if (old) this.shutRoom(id, old);
+      if (old) this.shutRoom(id, old, true);
       this.openRoom(id, o, now);
     }
     for (const [id, o] of this.opened) if (now > o.until || this.things.get(id) !== o.of) this.shutRoom(id, o);
@@ -790,19 +792,22 @@ export class TownScene extends Phaser.Scene {
       let makers = 0; const bakes = !!made && !!o.room.oven && toolFor(made.item, made.part) === 'peel';
       for (const m of [...inside.get(id) ?? []]) if (m.out) m.sprite.setData('light', tint);
       who.forEach(m => {
-        const vid = m.view!.id, place = o.places.get(vid), put = (at: readonly [number, number], left: boolean, more: { bench?: boolean; aside?: number; aisle?: [number, number] | undefined; up?: boolean; sit?: boolean } = {}): void => {
+        const vid = m.view!.id, place = o.places.get(vid), put = (at: readonly [number, number], left: boolean, more: { bench?: boolean; aside?: number; aisle?: [number, number] | undefined; up?: boolean; sit?: boolean; bed?: boolean } = {}): void => {
           m.sprite.setData('sit', more.sit ? left : null).setData('left', left).setData('bench', !!more.bench).setData('light', tint);
-          m.sprite.setData('goal', { at: [at[0] + (more.aside ?? 0), at[1]], ...(more.up ? { up: true } : {}), aisle: more.aisle } satisfies Goal);
+          m.sprite.setData('goal', { at: [at[0] + (more.aside ?? 0), at[1]], ...(more.bed ? { bed: true } : {}), ...(more.up ? { up: true } : {}), aisle: more.aisle } satisfies Goal);
         };
-        if (rests(m)) { const n = o.beds.get(vid)!, k = n % beds.length; return put(beds[k]!, false, { aside: Math.floor(n / beds.length) * 9, up: !!o.room.climb, aisle: o.room.aisles?.[k] }); }
+        if (rests(m)) { const n = o.beds.get(vid)!, k = n % beds.length, rolls = o.room.rolls ?? [], r = n - beds.length; if (r >= 0 && r < rolls.length) return put(rolls[r]!, false, { bed: true, aisle: o.room.besides?.[r] }); return put(beds[k]!, false, { bed: true, aside: Math.floor(Math.max(0, n - rolls.length) / beds.length) * 9, up: !!o.room.climb, aisle: o.room.aisles?.[k] }); }
         // Whoever has no work to look at faces into the room.
         if (sit && place === 0) return put(sit.at, sit.flip, { sit: true });
         if (place !== undefined && o.room.looks && place <= o.room.looks.length) return put(o.room.seats![place - 1]!, o.room.looks[place - 1]!, { sit: true });
         // Those who have work come first, each with their tool; whoever sleeps or rests here takes no place from them.
         const places = o.room.spots, n = place !== undefined ? place - (sit ? 1 : 0) - (o.room.looks?.length ?? 0) : makers++, at = place === undefined && n === 0 ? (bakes ? o.room.oven!.at : o.room.maker()) : places[n % places.length]!;
-        put(at, place === undefined && n === 0 || at[0] > o.room.base[0], { bench: place === undefined, aside: Math.floor(n / places.length) * 9 });
+        put(at, place === undefined && n === 0 || at[0] > o.room.base[0], { bench: place === undefined, aside: Math.floor(n / Math.max(1, places.length)) * 9 });
       });
       o.ware?.setVisible(!!made).setTint(tint); if (made) o.ware?.setTexture(this.pics.wares(made.item, made.part)).setOrigin(0.5, 23 / 26).setPosition(o.x + (bakes ? o.room.oven!.work : o.room.work)[0], o.y + (bakes ? o.room.oven!.work : o.room.work)[1]);
+      const down = new Set([...o.beds.values()].map(n => n - beds.length).filter(r => r >= 0 && r < (o.room.rolls?.length ?? 0)));
+      for (const [r, pic] of o.rolls) if (!down.has(r)) { pic.destroy(); o.rolls.delete(r); }
+      for (const r of down) { const [x, y] = o.room.rolls![r]!; let pic = o.rolls.get(r); if (!pic) { const { name, head } = this.pics.bedroll(r); pic = this.add.image(o.x + x - head[0], o.y + y - head[1], name).setOrigin(0).setDepth(o.image.depth + 0.004 + y / 1e6); o.rolls.set(r, pic); } pic.setTint(tint); }
       this.stockUp(id, o); for (const g of o.stock) g.setTint(tint);
       o.stone?.setTint(tint).setTexture(this.pics.millstone(busy ? Math.floor(now / 90) % 8 : 0));
       o.fire?.setTexture(this.pics.flames(still ? 0 : Math.floor(now / 130) % 4));
@@ -819,18 +824,18 @@ export class TownScene extends Phaser.Scene {
   private openRoom(id: string, of: Standing, now: number): void {
     const { name, room } = of.within!(this.light.lamps > 0.5), i = of.image, { base } = extraOf(of.draw(0)), x = i.x - i.width / 2 + base[0] - room.base[0], y = i.y - i.height + base[1] - room.base[1], d = i.depth;
     const put = (p: readonly [number, number], pic: string, up: number): Image => this.add.image(x + p[0], y + p[1], pic).setDepth(d + up);
-    const o: Open = { of, x, y, room, until: now + LINGER, places: new Map(), beds: new Map(), image: this.add.image(x, y, name).setOrigin(0).setDepth(d), steam: [], stock: [], held: '', ware: put(room.work, this.pics.wares('', 0), 0.01) };
+    const o: Open = { of, x, y, room, until: now + LINGER, places: new Map(), beds: new Map(), image: this.add.image(x, y, name).setOrigin(0).setDepth(d), steam: [], stock: [], rolls: new Map(), held: '', ware: put(room.work, this.pics.wares('', 0), 0.01) };
     if (room.stone) o.stone = put(room.stone, this.pics.millstone(0), 0.005).setOrigin(0.5, 13 / 28);
     if (room.fire && !of.cold) { o.fire = put(room.fire, this.pics.flames(0), 0.006).setOrigin(0.5, 1); o.glow = put(room.fire, this.pics.glow(), 0).setDepth(DEPTH.glow).setBlendMode(Phaser.BlendModes.ADD).setScale(0.95); }
     if (room.steam) for (let n = 0; n < 4; n++) o.steam.push(put(room.steam, this.pics.puff(), 0.008));
     this.opened.set(id, o); this.noteRooms();
     i.setVisible(false); for (const p of of.parts) if (!p.getData('stays')) (p as Image).setVisible(false);
   }
-  private shutRoom(id: string, o: Open): void {
-    for (const p of [o.image, o.ware, o.fire, o.glow, o.stone, ...o.steam, ...o.stock]) p?.destroy();
+  private shutRoom(id: string, o: Open, /** It is opened anew at once, as it is now. */ again = false): void {
+    for (const p of [o.image, o.ware, o.fire, o.glow, o.stone, ...o.steam, ...o.stock, ...o.rolls.values()]) p?.destroy();
     this.opened.delete(id); this.noteRooms();
     // Whoever was on the way out has gone through the door meanwhile.
-    for (const m of this.movers.values()) if (m.out && m.walker && m.inside && `building-${m.inside.id}` === id) { const [x, y] = m.walker.exit.at; this.comesOut(m, [o.x + x, o.y + y], this.time.now); }
+    if (!again) for (const m of this.movers.values()) if (m.out && m.walker && m.inside && `building-${m.inside.id}` === id) { const [x, y] = m.walker.exit.at; this.comesOut(m, [o.x + x, o.y + y], this.time.now); }
     if (this.things.get(id) === o.of) { o.of.image.setVisible(true); for (const p of o.of.parts) (p as Image).setVisible(true); }
     this.setLight();
   }
@@ -845,12 +850,13 @@ export class TownScene extends Phaser.Scene {
     const w = this.world!, boxes = (this.last ?? w).buildings.map(b => ({ x: b.pos.x, y: b.pos.y, ...sizeOf(w.sizes, b), hut: b.kind === 'hut' })).filter(b => Math.hypot((b.x - from[0] / TW) , (b.y - from[1] / TH)) < 24);
     return roundAbout(from, to, (x, y) => { const t = w.terrain[Math.floor(y / TH) * w.width + Math.floor(x / TW)]; return t !== undefined && t !== 'water' && t !== 'wall' && !boxes.some(b => under(b, x, y, 2)); });
   }
-  private leaves(m: Mover): void { delete m.inside; delete m.walker; delete m.out; }
+  private leaves(m: Mover): void { /* Nobody comes through the wall from where they were seen last. */ if (m.in === 'room' || m.inside) { delete m.drawn; delete m.from2; delete m.in; delete m.trail; } delete m.inside; delete m.walker; delete m.out; }
   /** Where they are who still go after themselves, or null once they have caught up. */
-  private catchUp(m: Mover, now: number): { x: number; y: number; left: boolean } | null {
+  private catchUp(m: Mover, now: number): { x: number; y: number; left: boolean; depth?: number } | null {
     const t = m.trail!; let left = (CATCH_UP * Math.min(100, now - t.at)) / 1000, [x, y] = m.drawn!, west = m.sprite.flipX; t.at = now;
     while (left > 0) { const to = t.way[0] ?? [m.sprite.x, m.sprite.y], d = Math.hypot(to[0] - x, to[1] - y); if (Math.abs(to[0] - x) > 1) west = to[0] < x; if (d > left) { x += ((to[0] - x) * left) / d; y += ((to[1] - y) * left) / d; break; } [x, y] = to as [number, number]; left -= d; if (t.way.length === 0) return null; t.way.shift(); }
-    return { x, y, left: west };
+    // Steps taken meanwhile are added at the end of the way, and are counted there.
+    const c = t.round, n = c ? t.way.length - (t.more ?? 0) : 0; return { x, y, left: west, ...(c && n > c.behind ? { depth: c.depth } : c && n > c.before ? { depth: c.depth + 0.02 } : {}) };
   }
   /** A creature looks where it goes, and when it stands still, at whoever is beside it. */
   private looksLeft(m: Mover, moving: boolean): boolean {
@@ -922,7 +928,16 @@ export class TownScene extends Phaser.Scene {
   /** Round the end of a counter rather than through it: where they are by now, and whether they are behind it. */
   private roundCounter(m: Mover, now: number): { x: number; y: number; left: boolean; behind: boolean } | null {
     const f = m.from2!, all = [{ x: f.x, y: f.y }, ...f.via!, { x: m.sprite.x, y: m.sprite.y }]; let far = ((now - f.at) / 1000) * COUNTER_PACE;
-    for (let i = 1; i < all.length; i++) { const a = all[i - 1]!, b = all[i]!, long = Math.hypot(b.x - a.x, b.y - a.y); if (far < long) return { x: a.x + ((b.x - a.x) * far) / long, y: a.y + ((b.y - a.y) * far) / long, left: b.x < a.x, behind: f.enters ? i > 2 : i < 2 }; far -= long; } return null;
+    for (let i = 1; i < all.length; i++) { const a = all[i - 1]!, b = all[i]!, long = Math.hypot(b.x - a.x, b.y - a.y); if (far < long) return { x: a.x + ((b.x - a.x) * far) / long, y: a.y + ((b.y - a.y) * far) / long, left: b.x < a.x, behind: i === all.length - 1 }; far -= long; } return null;
+  }
+  /** From behind the counter to where they are by now: round its end, or back the way they had come so far, and then over open ground. */
+  private leavesStall(m: Mover, now: number): void {
+    const c = m.counter!, to = spot(m.at.x, m.at.y), here = m.drawn!, f = m.from2?.via ? m.from2 : undefined, way: [number, number][] = []; let behind = 1;
+    if (f) {
+      const all = [{ x: f.x, y: f.y }, ...f.via!, c.at]; let far = ((now - f.at) / 1000) * COUNTER_PACE, i = 1; for (; i < all.length - 1; i++) { const long = Math.hypot(all[i]!.x - all[i - 1]!.x, all[i]!.y - all[i - 1]!.y); if (far < long) break; far -= long; }
+      behind = i === all.length - 1 ? 1 : 0; for (const p of all.slice(behind ? all.length - 3 : i, i).reverse()) way.push([p.x, p.y]);
+    } else { const end = [...c.ends].sort((a, b) => Math.hypot(a[0]!.x - to[0], a[0]!.y - to[1]) - Math.hypot(b[0]!.x - to[0], b[0]!.y - to[1]))[0]; if (end) way.push([end[1]!.x, end[1]!.y], [end[0]!.x, end[0]!.y]); }
+    const last = way.at(-1) ?? here, on = this.overland(last, to) ?? [to]; m.trail = { way: [...way, ...on], at: now, round: { depth: c.depth, behind: way.length + on.length - behind, before: on.length } }; delete m.from2;
   }
   /** Who stands where beside the tree they cut. */
   private felling = new Map<string, ByTree>();
@@ -947,8 +962,11 @@ export class TownScene extends Phaser.Scene {
     const goal = m.sprite.getData('goal') as Goal | undefined; let on: Stand | undefined;
     if (room && goal) {
       const fresh = !m.walker && now - m.inside!.since < 500 && !!m.drawn && m.in !== 'room' && Math.hypot(m.drawn[0] - room.x - room.room.base[0], m.drawn[1] - room.y - room.room.base[1]) < 400;
-      m.walker ??= Indoors.at(room.room, goal, fresh ? [m.drawn![0] - room.x, m.drawn![1] - room.y] : undefined);
+      // The room may have become another around them: a new floor above, or more ground. They go on from where they are in it.
+      if (m.walker && !m.walker.isIn(room.room)) m.walker = Indoors.again(room.room, m.out ? m.walker.exit : goal, m.paces && m.drawn ? [m.drawn[0] - room.x, m.drawn[1] - room.y] : null);
+      m.walker ??= Indoors.at(room.room, goal, fresh ? [m.drawn![0] - room.x, m.drawn![1] - room.y] : undefined, (from, door) => this.overland([from[0] + room.x, from[1] + room.y], [door[0] + room.x, door[1] + room.y])?.map(([x, y]) => [x - room.x, y - room.y] as const) ?? null);
       on = m.walker.step(now, m.out ? m.walker.exit : goal, calm.matches);
+      m.paces = on.walks && !on.up;
       if (m.out && !on.walks) {
         this.comesOut(m, [room.x + on.x, room.y + on.y], now); return this.drawMover(m, now, zoom);
       }
@@ -990,17 +1008,17 @@ export class TownScene extends Phaser.Scene {
     if (enters) m.sprite.setTexture(this.pics.person(v, turned(v.facing, 'walk', 0).view, { kind: 'walk', frame: Math.floor(now / 110) % 6 }));
     const at = room ? 'room' : ring ? 'fire' : stall ? 'stall' : trunk ? 'tree' : job ? 'work' : undefined;
     // A step to a tree or a fire takes a moment, so that neither they nor the view jump. In a room they walk, and whoever comes out goes after where they are by now.
-    if (room) delete m.from2; else if (m.drawn && m.in !== at && !m.trail) m.from2 = { x: m.drawn[0], y: m.drawn[1], at: now };
-    if (m.in !== at && m.from2 && (at === 'stall' || m.in === 'stall')) {
-      const enters = at === 'stall', had = enters ? stall : m.counter, off = (e: Pos[]): number => Math.hypot(e[0]!.x - m.sprite.x, e[0]!.y - m.sprite.y) * (enters ? 0 : 1) + Math.hypot(e[0]!.x - m.from2!.x, e[0]!.y - m.from2!.y), end = [...had?.ends ?? []].sort((a, b) => off(a) - off(b))[0];
-      if (calm.matches) delete m.from2; else if (end) { m.from2.via = enters ? end : [...end].reverse(); m.from2.enters = enters; }
+    if (room) delete m.from2; else if (m.in === 'stall' && at !== 'stall' && m.counter && m.drawn && !m.trail && !m.inside && !calm.matches) this.leavesStall(m, now); else if (m.drawn && m.in !== at && !m.trail) m.from2 = { x: m.drawn[0], y: m.drawn[1], at: now };
+    if (m.in !== at && m.from2 && at === 'stall') {
+      const from = m.from2, off = (e: Pos[]): number => Math.hypot(e[0]!.x - from.x, e[0]!.y - from.y), end = [...stall!.ends].sort((a, b) => off(a) - off(b))[0];
+      if (calm.matches) delete m.from2; else if (end) from.via = [...(this.overland([from.x, from.y], [end[0]!.x, end[0]!.y]) ?? [[end[0]!.x, end[0]!.y]]).map(([x, y]) => ({ x, y })), end[1]!];
     }
-    m.in = at; if (stall) m.counter = stall;
+    m.in = at; if (stall) m.counter = { depth: stall.depth, at: { x: stall.x, y: stall.y }, ends: stall.ends };
     if (m.from2?.via) {
       const p = this.roundCounter(m, now); if (!p) delete m.from2; else m.sprite.setPosition(Math.round(p.x), Math.round(p.y)).setDepth(m.counter ? m.counter.depth + (p.behind ? 0 : 0.02) : this.depthAt(p.x / TW, p.y / TH)).setTexture(this.pics.person(v, 'side', { kind: 'walk', frame: Math.floor(now / 110) % 6 })).setFlipX(p.left);
     } else if (m.from2) { const t = (now - m.from2.at) / STEP_IN; if (t >= 1 || Math.hypot(m.sprite.x - m.from2.x, m.sprite.y - m.from2.y) > 400) delete m.from2; else m.sprite.setPosition(m.from2.x + (m.sprite.x - m.from2.x) * t, m.from2.y + (m.sprite.y - m.from2.y) * t); }
     const after = m.trail && m.drawn && !room && !m.inside ? this.catchUp(m, now) : undefined; if (after === null || (m.inside && !m.out)) delete m.trail;
-    if (after) m.sprite.setPosition(Math.round(after.x), Math.round(after.y)).setDepth(this.depthAt(after.x / TW, after.y / TH)).setAngle(0).setTexture(this.pics.person(v, 'side', { kind: 'walk', frame: Math.floor(now / 80) % 6 })).setFlipX(after.left);
+    if (after) m.sprite.setPosition(Math.round(after.x), Math.round(after.y)).setDepth(after.depth ?? this.depthAt(after.x / TW, after.y / TH)).setAngle(0).setTexture(this.pics.person(v, 'side', { kind: 'walk', frame: Math.floor(now / 80) % 6 })).setFlipX(after.left);
     m.drawn = [m.sprite.x, m.sprite.y]; if (room || ring || trunk || job || stall || m.from2 || after) m.shade.setPosition(m.sprite.x + 3 * BODY, m.sprite.y).setDepth(room ? room.image.depth + 0.004 : DEPTH.shadow + 0.5); else m.shade.setDepth(DEPTH.shadow + 0.5);
     if (wood) { m.piece ??= this.add.image(0, 0, this.pics.piece(wood, 0)).setOrigin(0.5, 1); const food = wood !== 'plank' && wood !== 'tool', far = food ? BY_STUMP : BY_WOOD; m.piece.setTexture(this.pics.piece(wood, v.making!.part)).setPosition(m.sprite.x + (west ? -far : far), m.sprite.y + 4).setFlipX(food === west).setDepth(m.sprite.depth + (food ? 0.01 : -0.001)); this.shine(m.piece); } else if (m.piece) { m.piece.destroy(); delete m.piece; }
     // A few twigs burn beside what they cook in the open.
