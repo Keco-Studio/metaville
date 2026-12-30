@@ -788,7 +788,7 @@ export class TownScene extends Phaser.Scene {
       const beds = o.room.beds ?? [], rests = (m: Mover): boolean => m.view!.status === 'asleep' && beds.length > 0, idle = who.filter(m => !works(m) && !rests(m)), sit = o.room.sit;
       o.places = keepPlaces(o.places, idle.map(m => m.view!.id));
       // Whoever is ill comes first: the first bed is theirs.
-      const abed = who.filter(rests).sort((a, b) => Number(!!b.view!.ill) - Number(!!a.view!.ill)); o.beds = keepPlaces(o.beds, abed.map(m => m.view!.id), beds.length);
+      const abed = who.filter(rests).sort((a, b) => Number(!!b.view!.ill) - Number(!!a.view!.ill)); o.beds = keepPlaces(o.beds, abed.map(m => m.view!.id), beds.length + (o.room.rolls?.length ?? 0));
       let makers = 0; const bakes = !!made && !!o.room.oven && toolFor(made.item, made.part) === 'peel';
       for (const m of [...inside.get(id) ?? []]) if (m.out) m.sprite.setData('light', tint);
       who.forEach(m => {
@@ -1008,7 +1008,7 @@ export class TownScene extends Phaser.Scene {
     if (enters) m.sprite.setTexture(this.pics.person(v, turned(v.facing, 'walk', 0).view, { kind: 'walk', frame: Math.floor(now / 110) % 6 }));
     const at = room ? 'room' : ring ? 'fire' : stall ? 'stall' : trunk ? 'tree' : job ? 'work' : undefined;
     // A step to a tree or a fire takes a moment, so that neither they nor the view jump. In a room they walk, and whoever comes out goes after where they are by now.
-    if (room) delete m.from2; else if (m.in === 'stall' && at !== 'stall' && m.counter && m.drawn && !m.trail && !m.inside && !calm.matches) this.leavesStall(m, now); else if (m.drawn && m.in !== at && !m.trail) m.from2 = { x: m.drawn[0], y: m.drawn[1], at: now };
+    if (room) delete m.from2; else if (m.in === 'stall' && at !== 'stall' && m.counter && m.drawn && !m.trail && !m.inside && !calm.matches) this.leavesStall(m, now); else if (calm.matches && m.in === 'stall' && at !== 'stall') delete m.from2; else if (m.drawn && m.in !== at && !m.trail) m.from2 = { x: m.drawn[0], y: m.drawn[1], at: now };
     if (m.in !== at && m.from2 && at === 'stall') {
       const from = m.from2, off = (e: Pos[]): number => Math.hypot(e[0]!.x - from.x, e[0]!.y - from.y), end = [...stall!.ends].sort((a, b) => off(a) - off(b))[0];
       if (calm.matches) delete m.from2; else if (end) from.via = [...(this.overland([from.x, from.y], [end[0]!.x, end[0]!.y]) ?? [[end[0]!.x, end[0]!.y]]).map(([x, y]) => ({ x, y })), end[1]!];

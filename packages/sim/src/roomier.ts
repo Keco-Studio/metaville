@@ -26,7 +26,9 @@ const PLANTS = ['berry_bush', 'tree', 'herb_patch'], FURTHER = 6;
 export function useRoomier(s: WorldState): void {
   if (s.roomier) return; s.roomier = true; if (!isNewLand(s)) return;
   const rules = structuredClone(s.rules), kinds = new Set<string>();
-  for (const [kind, { first, was, now }] of Object.entries(ROOMS)) { const r = own(rules.buildings, kind); if (r && (same(r, was) || same(r, first))) { [r.w, r.h] = now; kinds.add(kind); } }
+  // All were of one age when the town began. One that measures what was usual in the other age was made so by a law. If it cannot be told, all stay as they are.
+  const of = (age: 'first' | 'was'): string[] => Object.entries(ROOMS).filter(([kind, r]) => same(own(rules.buildings, kind), r[age])).map(([kind]) => kind), first = of('first'), was = of('was'), house = own(rules.buildings, 'house'), older = first.length - was.length + (same(house, [4, 3]) ? 0.5 : same(house, HOUSE) ? -0.5 : 0);
+  for (const kind of older > 0 ? first : older < 0 ? was : []) { const r = rules.buildings[kind]!; [r.w, r.h] = ROOMS[kind]!.now; kinds.add(kind); }
   if (kinds.size === 0) return;
   takeRules(s, rules);
   const small = Object.values(s.buildings).filter(b => kinds.has(b.kind) && b.size && (same(b.size, ROOMS[b.kind]!.was) || same(b.size, ROOMS[b.kind]!.first))).map(b => b.id);
@@ -73,7 +75,7 @@ function replanted(s: WorldState, r: Rect): [ResourceNode, Pos][] | null {
   return out;
 }
 /** Whether they can be asked to step aside without losing what they are at. */
-const mayStep = (c: Character, b: Building): boolean => { const cur = c.current, a = cur?.action; return c.status === 'awake' && (!cur || cur.phase === 'walking' || c.id === b.ownerId && a!.type === 'build' && 'enlargeId' in a! || (a!.type === 'wait' && (!a!.shopId || a!.shopId === b.id))); };
+const mayStep = (c: Character, b: Building): boolean => { const cur = c.current, a = cur?.action; return c.status === 'awake' && (!cur || cur.phase === 'walking' || c.id === b.ownerId && a!.type === 'build' && 'enlargeId' in a! || /* Whoever keeps a shop would begin their hours again. */ (a!.type === 'wait' && !a!.shopId)); };
 function hasRoom(s: WorldState, b: Building, old: Rect, r: Rect): boolean {
   if (r.x < 3 || r.y < 3 || r.x + r.w > s.width - 3 || r.y + r.h > s.height - 3) return false;
   const inside = (p: Pos): boolean => distance(p, r) === 0, fresh = (p: Pos): boolean => inside(p) && distance(p, old) > 0;

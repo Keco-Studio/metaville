@@ -191,7 +191,7 @@ export function room(kind: string, w: number, h: number, seed: number, trade?: s
     if (vast) { { /* Beyond the drawers. */ const y = Math.max(D - 52, 96); if (D - y > 34) bookcase(s, to, W - 13, y, Math.min(30, D - 20 - y), seed); } chest(s, to, W * 0.42 + 32, two ? 40 : 3, 24, seed); tub(s, to, 13, 62, 0); }
     // A larger house has a second chair by the fire and something green.
     if (D > 95) { pot(s, to, W - 12, D - 12, 0, seed); slab(s, to, W * 0.42 + 2, 34, 0, 20, 8, 8, P.wood); }
-    if (two) { gallery(s, to, W); out.bed = bed(s, to, W - 32, 3, UPSTAIRS, 27, 36, cover); if (W - FLIGHT > 60) { slab(s, to, FLIGHT + 8, 3, UPSTAIRS, 18, 11, 12, P.wood); pot(s, to, FLIGHT + 17, 9, UPSTAIRS + 12, seed + 5); } rail(s, to, W); }
+    if (two) { gallery(s, to, W); out.bed = bed(s, to, W - 32, 3, UPSTAIRS, 27, 36, cover); /* Along the gallery to the side of the bed, near its foot. */ out.aisles = [to(Math.max(FLIGHT + 14, W - 38), 32, UPSTAIRS).map(Math.round) as [number, number]]; if (W - FLIGHT > 60) { slab(s, to, FLIGHT + 8, 3, UPSTAIRS, 18, 11, 12, P.wood); pot(s, to, FLIGHT + 17, 9, UPSTAIRS + 12, seed + 5); } rail(s, to, W); }
     table_(W * 0.12 + 26, D * 0.34 + 17, 18);
   } else if (roomy) {
     if (kind === 'inn') {

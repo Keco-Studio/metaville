@@ -87,8 +87,10 @@ export type Painted = { /** The way round either end of its counter: a spot in t
   /** Where whoever keeps a stall stands, behind the counter. */ keeper?: [number, number]; sprite: Sprite; base: [number, number]; solid?: Solid; smoke?: [number, number]; sails?: [number, number]; door?: [number, number]; /** The foot of the front wall, from its left end to its right. */ wall?: { from: [number, number]; to: [number, number] }; /** Where goods lie on the counters of a stall, on their lower edge: for each crate from the front to the back. */ slots?: [number, number][][]; /** What stands before the goods. */ before?: Sprite; /** The ground along the front, from its left end to its right, how wide that is and where the door comes. */ front?: { from: [number, number]; to: [number, number]; w: number; door: number } };
 
 /** How a building invented later is built, from its shape and its two colours. */
-function styled({ shape: s, colour, accent }: Look): Style {
-  const o: Style = { roof: tones(colour), paint: tones(accent), open: true };
+/** A look changes what a building is made of. An upper floor that it has stays. */
+const keepsFloor = (kind: string, floors?: 1 | 2): boolean => kind === 'inn' || floors === 2;
+function styled({ shape: s, colour, accent }: Look, up = false): Style {
+  const o: Style = { roof: tones(colour), paint: tones(accent), open: true, ...(up ? { storeys: 2 as const } : {}) };
   return s === 'tower' ? { ...o, storeys: 2, walls: 'stone' } : s === 'hall' ? { ...o, walls: 'stone' } : { ...o, vines: P.leaf };
 }
 /** Any kind at any size: kinds invented later get a plain cottage. `trade` is the work of whoever lives there. */
@@ -107,7 +109,7 @@ function raise(kind: string, w: number, h: number, seed: number, look: Look | un
   if (kind === 'hut') return hut(w, h, seed, snow, false, lit);
   if (kind === 'market') return market(front, side, undefined, snow);
   if (look?.shape === 'stall') return market(front, side, [tones(look.colour), tones(look.accent)], snow);
-  if (look) return cottage(roofed(styled(look)), kind, h, front, side, seed);
+  if (look) return cottage(roofed(styled(look, keepsFloor(kind, floors))), kind, h, front, side, seed);
   return cottage(roofed(own(STYLES, kind) ?? houseOf(trade, seed, floors)), kind, h, front, side, seed);
 }
 /** How long the front of a building is, and how deep it goes. Its room inside is the same size. */
@@ -117,10 +119,10 @@ export function insideOf(kind: string, w: number, h: number, seed: number, trade
 }
 /** How large it will be once it stands, and how high its walls and its roof go: what is being built is as large from the first day. */
 export function frameOf(kind: string, w: number, h: number, seed: number, trade?: string, look?: Look, floors?: 1 | 2): { W: number; D: number; eaves: number; ridge: number } {
-  const o = look ? styled(look) : own(STYLES, kind) ?? houseOf(trade, seed, floors), { eaves, ridge } = shape(kind, h, o); return { ...insideOf(kind, w, h, seed, trade, !!look), eaves, ridge };
+  const o = look ? styled(look, keepsFloor(kind, floors)) : own(STYLES, kind) ?? houseOf(trade, seed, floors), { eaves, ridge } = shape(kind, h, o); return { ...insideOf(kind, w, h, seed, trade, !!look), eaves, ridge };
 }
 /** Whether it has an upper floor. */
-export const hasUpstairs = (kind: string, seed: number, trade?: string, invented = false, floors?: 1 | 2): boolean => !invented && (own(STYLES, kind) ?? houseOf(trade, seed, floors)).storeys === 2;
+export const hasUpstairs = (kind: string, seed: number, trade?: string, invented = false, floors?: 1 | 2): boolean => (invented ? keepsFloor(kind, floors) : (own(STYLES, kind) ?? houseOf(trade, seed, floors)).storeys === 2);
 /** Lays a building out with its nearest corner at cx, cy. */
 export const place = (cx: number, cy: number, D: number): To => (x, y, z) => [cx + x - (D - y), cy - x * RISE - (D - y) * FALL - z];
 

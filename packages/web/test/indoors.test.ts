@@ -72,3 +72,8 @@ test('whoever comes from the far side of a pond goes round it to the door', () =
   const way = walk(Indoors.at(r, goal, start, (_, door) => [corner, door]), goal); expect(way.some(p => Math.hypot(p.s.x - corner[0], p.s.y - corner[1]) < 6)).toBe(true); expect(way.at(-1)!.s).toMatchObject({ x: goal.at[0], y: goal.at[1] });
 });
 test('a place that is nowhere does not stop the town', () => { const r = room('inn', 5, 3, 1); expect(Indoors.at(r, { at: [NaN, 5] }).step(0, { at: [NaN, 5] })).toMatchObject({ walks: false }); });
+test('at home too they walk along the upper floor to the side of the bed, and back from there', () => {
+  for (const [w, h] of [[4, 3], [5, 4], [6, 5]] as const) for (const t of trades) { const r = room('house', w, h, 1, t, false, false, 5, true, 2), f = new Floor({ base: r.base, floor: r.floor! }), g: Goal = { at: r.bed!, bed: true, up: true, aisle: r.aisles?.[0] }; if (!r.climb) continue;
+    const who = Indoors.at(r, g, f.outside), up = walk(who, g), down = walk(who, who.exit, up.at(-1)!.at + 30), all = [...up, ...down]; for (const [k, { s }] of all.entries()) if (k) expect(Math.hypot(s.x - all[k - 1]!.s.x, s.y - all[k - 1]!.s.y), `${t} ${w}x${h}`).toBeLessThan(40);
+    expect(up.some(({ s }) => s.walks && Math.hypot(s.x - r.aisles![0]![0], s.y - r.aisles![0]![1]) < 4)).toBe(true); }
+});

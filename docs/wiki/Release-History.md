@@ -22,7 +22,7 @@ People in **wild** villages no longer stay in the house they first built. Whoeve
 
 What lies on the shelves is really there. Every loaf, bottle, plank, tool and sack in a bakery, healer's house, workshop, mill or inn is one that its owner has, in the bag or up for sale, and the shelf is empty when it is sold.
 
-The inn has its hearth in the corner under the guest rooms, with the cook's table beside it. Guests sit at small tables, each on a stool of their own, and there is room to walk to every bed. On a full night, whoever comes too late for a bed gets a bedroll on the floor. The larger workplaces have more to work with: a dough trough and a bread shelf, a grindstone, a second bench and bellows, a desk and a basin, scales and a barrow.
+The inn has its hearth in the corner under the guest rooms, with the cook's table beside it. Guests sit at small tables, each on a stool of their own, and there is room to walk to every bed. On a full night, whoever comes too late for a bed gets a bedroll on the floor, as long as there is floor left. The larger workplaces have more to work with: a dough trough and a bread shelf, a grindstone, a second bench and bellows, a desk and a basin, scales and a barrow.
 
 Every public building can be told by its outline. The mill has a tower that carries its sails, the healer a turret with a bell, the inn a broad gable and a balcony over its door, the bakery a great oven chimney and a striped awning, and the workshop two forge chimneys and a raised roof that lets the smoke out. Some houses have a gable, a lookout or a large chimney of their own. Towers throw shade like everything else.
 

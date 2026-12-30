@@ -17,8 +17,8 @@ const TWO_FLOORS = ['miller', 'baker', 'carpenter', 'cook'];
 /** The stage a house could be brought to next, or null. There has to be ground for a larger one, and it is taken with the first step. */
 export function nextStage(s: WorldState, b: Building): 1 | 2 | null {
   if (!s.homesGrow || !isNewLand(s) || b.kind !== 'house' || b.site || b.condition <= 0) return null;
-  // An upper floor needs walls long enough for the stairs, and what a law has given a look of its own keeps it.
-  const { w, h } = sizeOf(s.rules.buildings, b); if (!b.grade) return w >= 4 && h >= 3 && !own(s.rules.buildings, b.kind)?.look ? 1 : null;
+  // An upper floor needs walls long enough for the stairs, and a stall has none. What is paid for in part is finished whatever a law says since.
+  const { w, h } = sizeOf(s.rules.buildings, b); if (!b.grade) return b.works || (w >= 4 && h >= 3 && own(s.rules.buildings, b.kind)?.look?.shape !== 'stall') ? 1 : null;
   return b.grade === 1 && (b.works || groundFor(s, b, LARGE, true)) ? 2 : null;
 }
 export const stageLacks = (stage: 1 | 2, holds: (item: string) => number): [item: string, n: number][] => TAKES[stage].map(([i, n]): [string, number] => [i, n - holds(i)]).filter(([, n]) => n > 0);

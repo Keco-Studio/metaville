@@ -154,3 +154,8 @@ test("the baker's peel reaches the loaves in the oven", () => {
 test('there is always somewhere to stand, in a room of any kind and size', () => {
   for (const kind of ['house', 'mill', 'bakery', 'workshop', 'inn', 'healer', 'school']) for (let w = 1; w <= 9; w++) for (let h = 1; h <= 7; h++) { const r = room(kind, w, h, 1); expect(r.spots.length, `${kind} ${w}×${h}`).toBeGreaterThan(0); for (const p of [...r.spots, r.maker(), r.work]) expect(p.every(Number.isFinite), `${kind} ${w}×${h}`).toBe(true); }
 }, 20_000);
+test('a new look takes no floor away: the stairs and the beds stay where they were', () => {
+  for (const [w, h] of [[5, 3], [7, 5], [8, 6]] as const) { const r = room('inn', w, h, 1, undefined, true); expect(r.climb).toBeDefined(); expect(r.beds!.length).toBeGreaterThan(2); }
+  expect(room('house', 5, 4, 1, 'farmer', true, false, 0, true, 2).climb).toBeDefined(); expect(room('house', 5, 4, 1, 'farmer', true, false, 0, true, 1).climb).toBeUndefined();
+  const look = { shape: 'cottage', colour: '#884422', accent: '#88aa66' } as const; expect(building('house', 5, 4, 1, look, 'summer', 'farmer', true, 2).sprite.h).toBeGreaterThan(building('house', 5, 4, 1, look, 'summer', 'farmer', true, 1).sprite.h);
+});
