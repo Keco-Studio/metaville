@@ -77,3 +77,14 @@ test('at home too they walk along the upper floor to the side of the bed, and ba
     const who = Indoors.at(r, g, f.outside), up = walk(who, g), down = walk(who, who.exit, up.at(-1)!.at + 30), all = [...up, ...down]; for (const [k, { s }] of all.entries()) if (k) expect(Math.hypot(s.x - all[k - 1]!.s.x, s.y - all[k - 1]!.s.y), `${t} ${w}x${h}`).toBeLessThan(40);
     expect(up.some(({ s }) => s.walks && Math.hypot(s.x - r.aisles![0]![0], s.y - r.aisles![0]![1]) < 4)).toBe(true); }
 });
+test('whoever lies down on the floor is walked round, also by those who are on their way already', () => {
+  const r = room('inn', 8, 6, 1), f = new Floor({ base: r.base, floor: r.floor! }); let turned = 0;
+  for (const [k, p] of r.spots.entries()) for (const [i, mat] of r.mats!.entries()) {
+    f.lie([]); const straight = f.way(f.outside, p, false, true); f.lie([mat]); if (r.covers![i]!.includes(k) || !f.treads(straight)) continue;
+    turned++; const who = Indoors.at(r, { at: p }, f.outside); let was: Stand | null = null; for (let t = 0; t < 20_000; t += 30) { if (t >= 90) who.lie([mat], t); const s = who.step(t, { at: p }); if (was) expect(Math.hypot(s.x - was.x, s.y - was.y)).toBeLessThan(8); was = s; expect(f.treads([[s.x, s.y]])).toBe(false); if (!s.walks) break; } expect(was).toMatchObject({ x: p[0], y: p[1], walks: false }); }
+  expect(turned).toBeGreaterThan(0);
+});
+test('whoever changes their mind on the way round a pond stays on dry land', () => {
+  const r = room('house', 5, 4, 3, 'farmer'), f = new Floor({ base: r.base, floor: r.floor! }), corner: [number, number] = [f.outside[0] - 80, f.outside[1] + 60], start: [number, number] = [f.outside[0], f.outside[1] + 90], goal: Goal = { at: r.maker() }, who = Indoors.at(r, goal, start, (_, door) => [corner, door]);
+  for (let t = 0; t < 400; t += 30) who.step(t, goal); const back = walk(who, who.exit, 420); expect(back.some(p => Math.hypot(p.s.x - corner[0], p.s.y - corner[1]) < 6)).toBe(true); expect(back.at(-1)!.s).toMatchObject({ x: f.outside[0], y: f.outside[1] });
+});

@@ -4,6 +4,7 @@ import { tipOf, toward } from '../src/art/people';
 import { bite, flames, onStump, workpiece, good, laidOut, millstone, room, wares, type Part } from '../src/art/rooms';
 import type { Sprite } from '../src/art/pixels';
 import { FALL, RISE } from '../src/art/angle';
+import { Floor } from '../src/indoors';
 
 const painted = (s: Sprite): number => { let n = 0; for (let k = 3; k < s.d.length; k += 4) if (s.d[k]) n++; return n; };
 
@@ -50,7 +51,7 @@ test('one thing lies on the shelf for each there is, and none for what there is 
   const crate = [{ items: ['fish', 'meat', 'berries'], at: at(4) }]; for (const [f, m, b] of [[3, 2, 1], [1, 2, 3], [9, 9, 1]]) expect(new Set(laidOut([{ item: 'fish', qty: f! }, { item: 'meat', qty: m! }, { item: 'berries', qty: b! }], crate).map(g => g.item)).size).toBe(3); expect(new Set(['meal', 'bread', 'flour', 'plank', 'tool', 'medicine', 'moon cake'].map(i => good(i).d.join())).size).toBe(7);
 });
 test('guests at the inn sit on stools of their own, apart from each other and from the cook', () => {
-  for (const [w, h, n] of [[5, 3, 2], [7, 5, 7], [8, 6, 9]] as const) { const r = room('inn', w, h, 1), all = [r.sit!.at, ...r.seats!]; expect(r.seats, `${w}×${h}`).toHaveLength(n); expect(r.looks).toHaveLength(n); for (const [x, y] of all) expect(r.sprite.on(x, y)).toBe(true); for (const a of all) for (const b of [...all, r.maker()]) if (a !== b) expect(Math.hypot(a[0] - b[0], a[1] - b[1]), `${w}×${h}`).toBeGreaterThan(20); }
+  for (const [w, h, n] of [[5, 3, 1], [7, 5, 7], [8, 6, 7]] as const) { const r = room('inn', w, h, 1), all = [r.sit!.at, ...r.seats!]; expect(r.seats, `${w}×${h}`).toHaveLength(n); expect(r.looks).toHaveLength(n); for (const [x, y] of all) expect(r.sprite.on(x, y)).toBe(true); for (const a of all) for (const b of [...all, r.maker()]) if (a !== b) expect(Math.hypot(a[0] - b[0], a[1] - b[1]), `${w}×${h}`).toBeGreaterThan(20); }
   expect(room('mill', 4, 3, 1).seats).toBeUndefined();
 });
 test("the inn's hearth stands against the wall under the upper floor, and every bed can be walked up to", () => {
@@ -158,4 +159,20 @@ test('a new look takes no floor away: the stairs and the beds stay where they we
   for (const [w, h] of [[5, 3], [7, 5], [8, 6]] as const) { const r = room('inn', w, h, 1, undefined, true); expect(r.climb).toBeDefined(); expect(r.beds!.length).toBeGreaterThan(2); }
   expect(room('house', 5, 4, 1, 'farmer', true, false, 0, true, 2).climb).toBeDefined(); expect(room('house', 5, 4, 1, 'farmer', true, false, 0, true, 1).climb).toBeUndefined();
   const look = { shape: 'cottage', colour: '#884422', accent: '#88aa66' } as const; expect(building('house', 5, 4, 1, look, 'summer', 'farmer', true, 2).sprite.h).toBeGreaterThan(building('house', 5, 4, 1, look, 'summer', 'farmer', true, 1).sprite.h);
+});
+test('bedrolls lie where nothing else is, one gets to each of them, and all other ways stay open with every one taken', () => {
+  for (const kind of ['inn', 'healer']) for (let w = 2; w <= 9; w++) for (let h = 2; h <= 7; h++) {
+    const r = room(kind, w, h, 1), name = `${kind} ${w}×${h}`, f = new Floor({ base: r.base, floor: r.floor! }), way = [r.maker(), ...(r.climb ? [r.climb[0]!] : [])]; expect(r.beds?.length, name).toBeGreaterThan(0); expect(r.fire, name).toBeDefined(); expect(r.stores.flatMap(o => o.at).length, name).toBeGreaterThan(2);
+    for (const p of way) expect(f.reaches(f.outside, p), name).toBe(true);
+    const mats = r.mats!; f.lie(mats); expect(r.rolls).toHaveLength(mats.length); expect(r.besides).toHaveLength(mats.length);
+    for (const p of [...way, ...r.besides!]) { expect(f.reaches(f.outside, p), `${name} with all lying`).toBe(true); expect(f.treads(f.way(f.outside, p, false, true)), name).toBe(false); }
+    for (const [i, [a, b, c, d]] of mats.entries()) for (const [e, g, k, l] of [...r.floor!.taken, ...mats.slice(i + 1)]) expect(a < e + k && e < a + c && b < g + l && g < b + d, name).toBe(false);
+  }
+  for (const [kind, w, h, n] of [['inn', 5, 3, 1], ['inn', 8, 6, 6], ['healer', 4, 3, 1], ['healer', 7, 6, 6]] as const) expect(room(kind, w, h, 1).mats!.length, `${kind} ${w}×${h}`).toBeGreaterThanOrEqual(n);
+}, 30_000);
+test('no bedroll seems to lie on a table or a stool that stands in front of it', () => {
+  for (const [kind, w, h] of [['inn', 5, 3], ['inn', 4, 5], ['inn', 7, 5], ['inn', 8, 6], ['healer', 4, 3], ['healer', 5, 4], ['healer', 7, 6]] as const) {
+    // Whatever is so high hides the floor that far behind it.
+    const r = room(kind, w, h, 1); for (const [a, b, c, d] of r.floor!.taken) for (const [x, y, p, q] of r.mats!) for (const k of c >= 20 ? [9, 18] : [9]) expect(x < a + c + k && x + p > a + k && y < b + d - k && y + q > b - k, `${kind} ${w}×${h}: ${[x, y]} behind ${[a, b, c, d]}`).toBe(false);
+  }
 });

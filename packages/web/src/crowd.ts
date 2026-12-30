@@ -20,6 +20,14 @@ export function keepPlaces(had: ReadonlyMap<Id, number>, here: Id[], most = Infi
   return out;
 }
 
+/** Who stands where: each at the place of their own number if it is free, or else at the next that is. Places in `shut` are not free. Where none is left they stand close beside each other, `aside` places over. */
+export function standing(numbers: readonly number[], places: number, shut: ReadonlySet<number>): { at: number; aside: number }[] {
+  const open = Array.from({ length: places }, (_, i) => i).filter(i => !shut.has(i)), use = open.length ? open : [0], got = new Map<number, number>(), out: { at: number; aside: number }[] = [];
+  numbers.forEach((n, k) => { if (use.includes(n) && !got.has(n)) { got.set(n, 1); out[k] = { at: n, aside: 0 }; } });
+  numbers.forEach((_, k) => { if (out[k]) return; const at = use.reduce((a, b) => ((got.get(b) ?? 0) < (got.get(a) ?? 0) ? b : a)), aside = got.get(at) ?? 0; got.set(at, aside + 1); out[k] = { at, aside }; });
+  return out;
+}
+
 type Name = { id: Id; /** Its middle. */ x: number; /** Its lower edge. */ y: number; w: number; h: number; walks?: boolean };
 /** How far each name goes up so that none lies over another. Those who stand keep theirs in place before those who walk by, and whoever is in front before those behind.
  * They keep clear of the faces of others too, unless that would take a name further up than `most`: then nobody could tell whose it is. */

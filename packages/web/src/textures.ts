@@ -102,7 +102,7 @@ export class Pictures {
     this.make(name, () => { const { sprite, ...rest } = room(kind, w, h, home ? seed % 20 : seed, trade, !!look, night, comfort, lit, floors); this.rooms.set(name, rest); return sprite; });
     return { name, room: this.rooms.get(name)! };
   }
-  bedroll(n: number): { name: string; head: [number, number] } { const name = `bedroll-${n % 6}`; this.make(name, () => { const { sprite, head } = bedroll(n); this.heads.set(name, head); return sprite; }); return { name, head: this.heads.get(name)! }; }
+  bedroll(n: number, across: boolean): { name: string; head: [number, number] } { const name = `bedroll-${n % 6}${across ? '-across' : ''}`; this.make(name, () => { const { sprite, head } = bedroll(n, across); this.heads.set(name, head); return sprite; }); return { name, head: this.heads.get(name)! }; }
   private readonly heads = new Map<string, [number, number]>();
   wares(item: string, part: Part): string { return this.make(`wares-${item}-${part}`, () => wares(item, part)); }
   good(item: string): string { return this.make(`good-${item}`, () => good(item)); }

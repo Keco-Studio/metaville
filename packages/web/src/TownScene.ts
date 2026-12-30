@@ -9,7 +9,7 @@ import { TH, TW, inFront, spot, under } from './art/angle';
 import { roundAbout } from './climb';
 import { CHUNK, Land, groundJobs } from './art/ground';
 import { covers, veils, type Pane } from './cover';
-import { besideTrees, placeByTree, type ByTree, keepPlaces, spread, stackNames } from './crowd';
+import { besideTrees, placeByTree, type ByTree, keepPlaces, spread, stackNames, standing } from './crowd';
 import { aimAt, bowAt, busyWith, eaten, sitsDown, CHIN, FOOT, LOW, SEAT, toward, turned, type Pose, type Tool, tipOf, toolFor } from './art/people';
 import { laidOut, workpiece, type Room } from './art/rooms';
 import { PASS_MS, along, type Passing } from './exchange';
@@ -44,7 +44,7 @@ type Mover = { /** A blow given or taken: since when, how far off the other is, 
   /** Where they were drawn last, and where they step from when they go in or out. */
   drawn?: [number, number]; from2?: { x: number; y: number; at: number; /** Round the end of a counter, to get behind it. */ via?: Pos[] }; /** The counter they stand behind. */ counter?: { depth: number; at: Pos; ends: Pos[][] }; /** Where they have walked while they were still seen indoors: they go after that, and across nothing else. */ trail?: { way: [number, number][]; at: number; /** So many places of it are left once they are out from behind the counter, and once they are round its end. */ round?: { depth: number; behind: number; before: number }; more?: number }; in?: string | undefined; /** They sit on the ground. */ sat?: boolean; };
 /** A building with its roof off. `of` is the picture it stands in for. */
-type Open = { of: Standing; image: Image; x: number; y: number; room: Omit<Room, 'sprite'>; until: number; ware?: Image; fire?: Image; glow?: Image; stone?: Image; steam: Image[]; /** The goods on its shelves, and what they were laid out for. */ stock: Image[]; held: string; /** Who keeps which place. */ places: Map<Id, number>; /** Who lies in which bed. */ beds: Map<Id, number>; /** What those lie on who came too late for a bed. */ rolls: Map<number, Image> };
+type Open = { /** The floor that people lie on now. */ down: [number, number, number, number][]; of: Standing; image: Image; x: number; y: number; room: Omit<Room, 'sprite'>; until: number; ware?: Image; fire?: Image; glow?: Image; stone?: Image; steam: Image[]; /** The goods on its shelves, and what they were laid out for. */ stock: Image[]; held: string; /** Who keeps which place. */ places: Map<Id, number>; /** Who lies in which bed. */ beds: Map<Id, number>; /** What those lie on who came too late for a bed. */ rolls: Map<number, Image> };
 /** The ground a building covers, and how near the viewer it counts as being. */
 type Block = { x: number; y: number; w: number; h: number; depth: number };
 /** Something that stands still. `draw` gives its picture for the wind of the moment. */
@@ -789,25 +789,26 @@ export class TownScene extends Phaser.Scene {
       o.places = keepPlaces(o.places, idle.map(m => m.view!.id));
       // Whoever is ill comes first: the first bed is theirs.
       const abed = who.filter(rests).sort((a, b) => Number(!!b.view!.ill) - Number(!!a.view!.ill)); o.beds = keepPlaces(o.beds, abed.map(m => m.view!.id), beds.length + (o.room.rolls?.length ?? 0));
-      let makers = 0; const bakes = !!made && !!o.room.oven && toolFor(made.item, made.part) === 'peel';
+      const rolls = o.room.rolls ?? [], down = new Set([...o.beds.values()].map(n => n - beds.length).filter(r => r >= 0 && r < rolls.length)); o.down = [...down].sort((a, b) => a - b).map(r => o.room.mats![r]!);
+      // Those who have work come first, each with their tool. The first of them stands at the table, and nobody stands where somebody lies.
+      const seats = (sit ? 1 : 0) + (o.room.looks?.length ?? 0), upright = [...who.filter(works).slice(1).map((m, i) => ({ id: m.view!.id, n: i + 1 })), ...idle.map(m => ({ id: m.view!.id, n: o.places.get(m.view!.id)! - seats })).filter(x => x.n >= 0)], stood = standing(upright.map(x => x.n), o.room.spots.length, new Set([...down].flatMap(r => o.room.covers?.[r] ?? []))), at_ = new Map(upright.map((x, i) => [x.id, stood[i]!]));
+      const bakes = !!made && !!o.room.oven && toolFor(made.item, made.part) === 'peel';
       for (const m of [...inside.get(id) ?? []]) if (m.out) m.sprite.setData('light', tint);
       who.forEach(m => {
         const vid = m.view!.id, place = o.places.get(vid), put = (at: readonly [number, number], left: boolean, more: { bench?: boolean; aside?: number; aisle?: [number, number] | undefined; up?: boolean; sit?: boolean; bed?: boolean } = {}): void => {
           m.sprite.setData('sit', more.sit ? left : null).setData('left', left).setData('bench', !!more.bench).setData('light', tint);
           m.sprite.setData('goal', { at: [at[0] + (more.aside ?? 0), at[1]], ...(more.bed ? { bed: true } : {}), ...(more.up ? { up: true } : {}), aisle: more.aisle } satisfies Goal);
         };
-        if (rests(m)) { const n = o.beds.get(vid)!, k = n % beds.length, rolls = o.room.rolls ?? [], r = n - beds.length; if (r >= 0 && r < rolls.length) return put(rolls[r]!, false, { bed: true, aisle: o.room.besides?.[r] }); return put(beds[k]!, false, { bed: true, aside: Math.floor(Math.max(0, n - rolls.length) / beds.length) * 9, up: !!o.room.climb, aisle: o.room.aisles?.[k] }); }
+        if (rests(m)) { const n = o.beds.get(vid)!, r = n - beds.length, more = r - rolls.length, k = more < 0 ? n : more % beds.length; if (r >= 0 && more < 0) return put(rolls[r]!, false, { bed: true, aisle: o.room.besides?.[r] }); return put(beds[k]!, false, { bed: true, aside: more < 0 ? 0 : (1 + Math.floor(more / beds.length)) * 9, up: !!o.room.climb, aisle: o.room.aisles?.[k] }); }
         // Whoever has no work to look at faces into the room.
         if (sit && place === 0) return put(sit.at, sit.flip, { sit: true });
         if (place !== undefined && o.room.looks && place <= o.room.looks.length) return put(o.room.seats![place - 1]!, o.room.looks[place - 1]!, { sit: true });
-        // Those who have work come first, each with their tool; whoever sleeps or rests here takes no place from them.
-        const places = o.room.spots, n = place !== undefined ? place - (sit ? 1 : 0) - (o.room.looks?.length ?? 0) : makers++, at = place === undefined && n === 0 ? (bakes ? o.room.oven!.at : o.room.maker()) : places[n % places.length]!;
-        put(at, place === undefined && n === 0 || at[0] > o.room.base[0], { bench: place === undefined, aside: Math.floor(n / Math.max(1, places.length)) * 9 });
+        const other = at_.get(vid), at = other ? o.room.spots[other.at]! : bakes ? o.room.oven!.at : o.room.maker();
+        put(at, !other || at[0] > o.room.base[0], { bench: place === undefined, aside: (other?.aside ?? 0) * 9 });
       });
       o.ware?.setVisible(!!made).setTint(tint); if (made) o.ware?.setTexture(this.pics.wares(made.item, made.part)).setOrigin(0.5, 23 / 26).setPosition(o.x + (bakes ? o.room.oven!.work : o.room.work)[0], o.y + (bakes ? o.room.oven!.work : o.room.work)[1]);
-      const down = new Set([...o.beds.values()].map(n => n - beds.length).filter(r => r >= 0 && r < (o.room.rolls?.length ?? 0)));
       for (const [r, pic] of o.rolls) if (!down.has(r)) { pic.destroy(); o.rolls.delete(r); }
-      for (const r of down) { const [x, y] = o.room.rolls![r]!; let pic = o.rolls.get(r); if (!pic) { const { name, head } = this.pics.bedroll(r); pic = this.add.image(o.x + x - head[0], o.y + y - head[1], name).setOrigin(0).setDepth(o.image.depth + 0.004 + y / 1e6); o.rolls.set(r, pic); } pic.setTint(tint); }
+      for (const r of down) { const [x, y] = o.room.rolls![r]!; let pic = o.rolls.get(r); if (!pic) { const { name, head } = this.pics.bedroll(r, o.room.mats![r]![2] > o.room.mats![r]![3]); pic = this.add.image(o.x + x - head[0], o.y + y - head[1], name).setOrigin(0).setDepth(o.image.depth + 0.004 + y / 1e6); o.rolls.set(r, pic); } pic.setTint(tint); }
       this.stockUp(id, o); for (const g of o.stock) g.setTint(tint);
       o.stone?.setTint(tint).setTexture(this.pics.millstone(busy ? Math.floor(now / 90) % 8 : 0));
       o.fire?.setTexture(this.pics.flames(still ? 0 : Math.floor(now / 130) % 4));
@@ -824,7 +825,7 @@ export class TownScene extends Phaser.Scene {
   private openRoom(id: string, of: Standing, now: number): void {
     const { name, room } = of.within!(this.light.lamps > 0.5), i = of.image, { base } = extraOf(of.draw(0)), x = i.x - i.width / 2 + base[0] - room.base[0], y = i.y - i.height + base[1] - room.base[1], d = i.depth;
     const put = (p: readonly [number, number], pic: string, up: number): Image => this.add.image(x + p[0], y + p[1], pic).setDepth(d + up);
-    const o: Open = { of, x, y, room, until: now + LINGER, places: new Map(), beds: new Map(), image: this.add.image(x, y, name).setOrigin(0).setDepth(d), steam: [], stock: [], rolls: new Map(), held: '', ware: put(room.work, this.pics.wares('', 0), 0.01) };
+    const o: Open = { of, x, y, room, until: now + LINGER, places: new Map(), beds: new Map(), image: this.add.image(x, y, name).setOrigin(0).setDepth(d), steam: [], stock: [], rolls: new Map(), down: [], held: '', ware: put(room.work, this.pics.wares('', 0), 0.01) };
     if (room.stone) o.stone = put(room.stone, this.pics.millstone(0), 0.005).setOrigin(0.5, 13 / 28);
     if (room.fire && !of.cold) { o.fire = put(room.fire, this.pics.flames(0), 0.006).setOrigin(0.5, 1); o.glow = put(room.fire, this.pics.glow(), 0).setDepth(DEPTH.glow).setBlendMode(Phaser.BlendModes.ADD).setScale(0.95); }
     if (room.steam) for (let n = 0; n < 4; n++) o.steam.push(put(room.steam, this.pics.puff(), 0.008));
@@ -965,7 +966,7 @@ export class TownScene extends Phaser.Scene {
       // The room may have become another around them: a new floor above, or more ground. They go on from where they are in it.
       if (m.walker && !m.walker.isIn(room.room)) m.walker = Indoors.again(room.room, m.out ? m.walker.exit : goal, m.paces && m.drawn ? [m.drawn[0] - room.x, m.drawn[1] - room.y] : null);
       m.walker ??= Indoors.at(room.room, goal, fresh ? [m.drawn![0] - room.x, m.drawn![1] - room.y] : undefined, (from, door) => this.overland([from[0] + room.x, from[1] + room.y], [door[0] + room.x, door[1] + room.y])?.map(([x, y]) => [x - room.x, y - room.y] as const) ?? null);
-      on = m.walker.step(now, m.out ? m.walker.exit : goal, calm.matches);
+      m.walker.lie(room.down, now); on = m.walker.step(now, m.out ? m.walker.exit : goal, calm.matches);
       m.paces = on.walks && !on.up;
       if (m.out && !on.walks) {
         this.comesOut(m, [room.x + on.x, room.y + on.y], now); return this.drawMover(m, now, zoom);
