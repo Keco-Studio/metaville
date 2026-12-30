@@ -29,6 +29,9 @@ export function gazeOf(s: WorldState, c: Character): string {
   if (n.kind !== 'field' && c.pos.x === x && c.pos.y === y) return s.surer ? 'right' : c.facing;
   return ['tree', 'rock', 'ore_vein'].includes(n.kind) ? (c.pos.x < x ? 'right' : 'left') : c.pos.x > to ? 'left' : 'right';
 }
+/** Whether they pick something with somebody else on the same tile. Then they are drawn on one side of it or the other, as there is room. */
+const inCompany = (s: WorldState, c: Character): boolean => { const a = c.status === 'awake' && c.current?.phase === 'doing' ? c.current.action : undefined, n = a?.type === 'gather' ? own(s.nodes, a.targetId) : undefined; return !!n && n.kind !== 'field' && same(n.pos, c.pos) && Object.values(s.characters).some(o => o !== c && same(o.pos, c.pos)); };
+const same = (p: Pos, q: Pos): boolean => p.x === q.x && p.y === q.y;
 /** Whether somebody is turned towards it. */
 const looksAt = (c: { pos: Pos; facing: string }, p: Pos): boolean => { const dx = p.x - c.pos.x, dy = p.y - c.pos.y; return Math.abs(dx) >= Math.abs(dy) ? c.facing === (dx < 0 ? 'left' : 'right') : c.facing === (dy < 0 ? 'up' : 'down'); };
 
@@ -47,7 +50,7 @@ export function prowl(s: WorldState, a: Creature): void {
   // Creeping up: still as a stone while they look its way, and never past the last leap.
   const prey = preyOf(s, a); if (prey && (a.mood !== 'asleep' || distance(a.pos, tile(prey.pos)) <= WAKES)) {
     mood(a, 'stalking'); delete a.to; delete a.until; const off = (p: Pos): number => Math.abs(distance(p, tile(prey.pos)) - SPEAR);
-    if (off(a.pos) > 0 && !(s.sharper ? looksAt({ pos: prey.pos, facing: gazeOf(s, prey) }, a.pos) : looksAt(prey, a.pos) && next(s.rng) < 0.6)) go(off); return;
+    if (off(a.pos) > 0 && !(s.sharper ? looksAt({ pos: prey.pos, facing: gazeOf(s, prey) }, a.pos) || (!!s.eitherSide && inCompany(s, prey) && looksAt({ pos: prey.pos, facing: 'left' }, a.pos)) : looksAt(prey, a.pos) && next(s.rng) < 0.6)) go(off); return;
   }
   if (a.mood === 'stalking' || a.mood === 'bay') mood(a, null);
   const sleepy = asleepAt(a.species, hourOf(s.tick)) || (a.calmUntil ?? 0) > s.tick;

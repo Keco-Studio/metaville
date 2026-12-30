@@ -8,6 +8,8 @@ However small a law makes an inn or a healer's house, down to two tiles by two, 
 
 Whoever turns back on the way round water to a door goes by dry land.
 
+Nobody sets out for the market stall by a way that the laws let them walk only in part, and nobody is told to buy what they may not walk to. A cragcat keeps still in front of somebody who picks herbs or berries, also when another person stands on the same spot. The small end of a turn of the mouse wheel no longer counts as a step of its own.
+
 ## 0.2.1, 30 December 2026
 
 People live as who they are. Those who like their bed sleep in at home, and those who like the evening sit at the inn until late. Nobody takes up a trade that the town’s laws forbid, that they may not walk to, or that they cannot pay for. What is said of somebody decides when they get up and go to bed, how often they sit down between two pieces of work, and whether they look for company, go to the water or cannot keep still. Now and then they leave their trade for a morning. After a week or two some would rather do something else: in a small town two people change places, in a larger one somebody moves over to a trade that has too few. The page says what each person is like, and a home shows the new trade of its owner at once.

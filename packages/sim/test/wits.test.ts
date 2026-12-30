@@ -53,3 +53,11 @@ test('whoever picks or cuts something is turned sideways to it, and sees what co
   s.nodes = { h1: { id: 'h1', kind: 'herb_patch', pos: { x: c.pos.x, y: c.pos.y - 1 }, amount: 4, ownerId: null } }; c.current = { action: { type: 'gather', targetId: 'h1' }, path: [], phase: 'doing', ticksLeft: 9999, repaths: 0 }; expect(gazeOf(s, c)).toBe('right');
   live(s, 200); expect(cat.pos).toEqual(from); s.nodes.h1!.kind = 'tree'; expect(gazeOf(s, c)).toBe('left'); live(s, 60); expect(cat.pos).not.toEqual(from);
 });
+test('with two on one tile either side of what is picked is watched, for either may stand there', () => {
+  for (const both of [true, false]) {
+    const { s, cat } = town(), [c, o] = Object.values(s.characters) as [Character, Character]; s.surer = true; if (both) s.eitherSide = true; else delete s.eitherSide; s.tick = 17 * TICKS_PER_HOUR; c.status = 'awake'; c.pos = { x: cat.pos.x + 5, y: cat.pos.y }; const from = { ...cat.pos };
+    s.nodes = { h1: { id: 'h1', kind: 'herb_patch', pos: { ...c.pos }, amount: 4, ownerId: null } }; c.current = { action: { type: 'gather', targetId: 'h1' }, path: [], phase: 'doing', ticksLeft: 9999, repaths: 0 }; o.status = 'asleep'; o.pos = { ...c.pos };
+    live(s, 100); expect(cat.mood).toBe('stalking'); if (both) expect(cat.pos).toEqual(from); else expect(cat.pos).not.toEqual(from);
+    if (both) { o.pos = { x: 1, y: 1 }; live(s, 60); expect(cat.pos).not.toEqual(from); }
+  }
+});

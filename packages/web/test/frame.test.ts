@@ -85,3 +85,7 @@ test('notches in quick succession all count, and slow small moves add up', () =>
 test('on a very wide screen one can go back to the size it opened with', () => {
   expect(nextZoom(5, false, 0.4, 5)).toBe(4); expect(nextZoom(4, true, 0.4, 5)).toBe(5); expect(nextZoom(5, true, 0.4, 5)).toBe(5); expect(nextZoom(4, true, 0.4, 3)).toBe(4); expect(nextZoom(4, true, 0.4)).toBe(4);
 });
+test('the small end of a turn is no notch of its own', () => {
+  const w = new Wheel(), turn = (by: number, ms: number, ctrlKey = false): number => w.turn({ deltaY: by, deltaMode: 0, ctrlKey }, ms); expect([turn(4, 0), turn(4, 130), turn(1, 185), turn(1, 235)]).toEqual([-1, -1, 0, 0]);
+  const v = new Wheel(); expect([0, 130, 260].map(ms => v.turn({ deltaY: 4, deltaMode: 0, ctrlKey: ms === 260 }, ms))).toEqual([-1, -1, 0]);
+});

@@ -72,3 +72,9 @@ test('a floor that is paid for in part can be finished whatever look a law gives
   const look = (shape: string): void => { s.rules.buildings.house!.look = { shape, colour: '#884422', accent: '#88aa66' } as never; };
   look('cottage'); expect(nextStage(s, b)).toBe(1); look('stall'); expect(nextStage(s, b)).toBeNull(); b.works = 2; expect(nextStage(s, b)).toBe(1);
 });
+test('nobody is sent to the stall by a way that the law lets them walk only in part', () => {
+  const { s, c } = town('market'); bringUpToDate(s); s.tick = 9 * 3000; s.weather = { ...s.weather, kind: 'clear' }; const other = Object.values(s.characters)[1]!; for (const [id, by] of [['o1', other.id], ['o2', c.id]] as const) s.offers[id] = { id, by, side: 'sell', item: 'berries', qty: 1, unitPrice: 2, tick: 0 } as never;
+  c.needs = { fed: 90, energy: 90, health: 100 }; c.pos = { x: 42, y: 54 }; c.coins = 100; s.rules.actions.move.coins = 5; expect(stallTurn(s, c)).toMatchObject({ shopId: 'b1' });
+  // They have to own that much before each step: enough at the door, but not half way.
+  s.rules.actions.move.requires = { cmp: '>=', a: { stat: 'coins', of: 'actor' }, b: 90 } as never; expect(stallTurn(s, c)).toBeNull(); s.rules.actions.move.requires = { cmp: '>=', a: { stat: 'coins', of: 'actor' }, b: 20 } as never; expect(stallTurn(s, c)).toMatchObject({ shopId: 'b1' });
+});

@@ -1,5 +1,5 @@
 import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, piecesOf, type Action, type Building, type Character, type Id, type Law, type Offer, type Proposal, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { BUILDS_ON, STAGES, STAGE_STEPS, homeWish, stageLacks, stageParts, overFire, isOpen, shopOf, unkept, gainFrom, idleRooms, worthOf, A_PILE, CURES, yieldOf, lacksFuel, stepTicks, builderOf, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, lacking as partsFor, madeOf, goodsText as goods, HANDY, hired, PIECES, wantsPiece, USEFUL_PIECES, nextPiece, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
+import { BUILDS_ON, STAGES, STAGE_STEPS, homeWish, stageLacks, stageParts, overFire, isOpen, shopOf, unkept, gainFrom, idleRooms, worthOf, A_PILE, CURES, yieldOf, lacksFuel, stepTicks, builderOf, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, mayGo, countItem, distance, explain, mayUse, lacking as partsFor, madeOf, goodsText as goods, HANDY, hired, PIECES, wantsPiece, USEFUL_PIECES, nextPiece, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
 import { tried } from './sense';
 
@@ -337,7 +337,7 @@ function properFood(s: WorldState, me: Character): string | false {
 function partFor(s: WorldState, me: Character, lacks: readonly (readonly [string, number])[]): Extract<Action, { type: 'take_offer' }> | undefined {
   if (!s.rules.actions.take_offer.enabled) return undefined;
   for (const o of Object.values(s.offers).filter(x => x.side === 'sell' && x.by !== me.id && lacks.some(([i]) => i === x.item) && isOpen(s, x, me)).sort((a, b) => a.unitPrice - b.unitPrice).slice(0, TRIES))
-    for (let qty = Math.min(o.qty, lacks.find(([i]) => i === o.item)![1]); qty > 0; qty--) { const a = { type: 'take_offer' as const, offerId: o.id, qty }; if (actionError(s, me.id, a) === null) return a; }
+    for (let qty = Math.min(o.qty, lacks.find(([i]) => i === o.item)![1]); qty > 0; qty--) { const a = { type: 'take_offer' as const, offerId: o.id, qty }; if (actionError(s, me.id, a) === null && mayGo(s, me, a)) return a; }
   return undefined;
 }
 /** For those with more coins than they need: something of their own to spend them on, which pays the carpenter. */

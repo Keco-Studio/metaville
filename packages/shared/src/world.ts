@@ -242,6 +242,8 @@ export type WorldState = {
   toGrow?: Id[];
   /** Those who do well build on to their house. Absent in settled towns, and when replaying saves from when a house stayed as it was built. */
   homesGrow?: true;
+  /** Whoever picks something in company may stand on either side of it, and beasts reckon with both. */
+  eitherSide?: true;
   characters: Record<Id, Character>;
   buildings: Record<Id, Building>;
   nodes: Record<Id, ResourceNode>;

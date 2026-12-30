@@ -336,16 +336,23 @@ export function pursesThere(s: WorldState, ch: Character, a: Action): number[] {
 }
 function pursesBy(s: WorldState, ch: Character, a: Action, reach: Reach | null): number[] {
   if (!reach || inPlace(ch, a, reach)) return [ch.coins];
+  return stepsBy(s, ch, a, reach).map(n => leftAfter(s, ch, n, a));
+}
+/** How many steps it is there: by the quickest way, and by the one with the fewest steps if that is another. */
+function stepsBy(s: WorldState, ch: Character, a: Action, reach: Reach): number[] {
   // Off the plot they stand on, first of all.
-  if (s.sureTrips && needsRoom(a) && distance(ch.pos, reach.rect) === 0) return [leftAfter(s, ch, wayOff(s, ch.pos, reach.rect)?.length ?? 0, a)];
+  if (s.sureTrips && needsRoom(a) && distance(ch.pos, reach.rect) === 0) return [wayOff(s, ch.pos, reach.rect)?.length ?? 0];
   const steps = (direct: boolean): number => pathTo(s, ch.pos, reach.rect, reach.range, direct)?.length ?? 0, direct = steps(true), quick = mayDetour(s) ? steps(false) : direct;
-  return (quick === direct ? [direct] : [quick, direct]).map(n => leftAfter(s, ch, n, a));
+  return quick === direct ? [direct] : [quick, direct];
 }
 /** Whoever cannot pay for the way to a bed or a table, and for what it costs there, stays where they are. */
 const ifPaid = (s: WorldState, ch: Character, a: Action, to: Reach | null): Reach | null => (!s.sureTrips || s.rules.actions.move.coins === 0 || !to || pursesBy(s, ch, a, to).some(left => canPayFor(s, ch, a, left)) ? to : null);
-/** Whether the laws let them walk there now, or they are there. */
+/** Whether the laws let them walk all the way there, or they are there. Each step is asked for with what the steps before have left in the purse. By the way they can pay for, the quickest first, as they will go. */
 export function mayGo(s: WorldState, ch: Character, a: Action): boolean {
-  const reach = kindOf(a).reach?.(s, ch, a), move = s.rules.actions.move; return !reach || inPlace(ch, a, reach) || (move.enabled && allowed(context(s, [], ch, { type: 'move', to: ch.pos }), move.requires));
+  const reach = kindOf(a).reach?.(s, ch, a), rule = s.rules.actions.move; if (!reach || inPlace(ch, a, reach)) return true; if (!rule.enabled) return false; if (rule.requires === true) return true;
+  const move: Action = { type: 'move', to: ch.pos }, may = (left: number): boolean => withPurse(ch, left, () => allowed(context(s, [], ch, move), rule.requires)); if (rule.coins === 0 || isGift(s, ch.id, a)) return may(ch.coins);
+  const ways = stepsBy(s, ch, a, reach), steps = ways.find(n => canPayFor(s, ch, a, leftAfter(s, ch, n, a))) ?? ways[0]!;
+  let left = ch.coins; for (let i = 0; i < steps; i++) { if (left < 0 || !may(left)) return false; left -= withPurse(ch, left, () => price(context(s, [], ch, move), move)); } return true;
 }
 /** Nobody sets out on a trip they cannot pay for to its end. */
 const tooDear = (s: WorldState, ch: Character, a: Action): ActionError | null => (s.sureTrips && s.rules.actions.move.coins !== 0 && !pursesThere(s, ch, a).some(left => canPayFor(s, ch, a, left)) ? 'no_coins' : null);
