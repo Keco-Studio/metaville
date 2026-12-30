@@ -5,7 +5,7 @@ import { smaller } from './sizes-of-old';
 
 /** Somebody with a plain house of their own, few coins and nothing else to do. */
 function plain(land: 'wild' | 'settled' = 'wild'): { s: WorldState; c: Character } {
-  const s = smaller(createWorld(7, 11, land)), c = Object.values(s.characters).find(x => x.job === 'fisher')!, home = s.buildings[c.homeId!]!;
+  const s = smaller(createWorld(7, 11, land)), c = Object.values(s.characters).find(x => x.job === 'fisher')!, home = s.buildings[c.homeId!]!; /* Furniture alone. */ delete s.homesGrow;
   s.creatures = {}; s.weather = { ...s.weather, kind: 'clear' }; home.kind = 'house'; home.ownerId = c.id; home.condition = 100; delete home.comfort; delete home.site;
   s.ledger.coins += 30 - c.coins; c.coins = 30; c.needs = { ...c.needs, fed: 100, energy: 100, health: 100 }; for (const id in s.nodes) if (s.nodes[id]!.ownerId === c.id) delete s.nodes[id];
   // Wood and stone for the first tool have to be within reach of the house.

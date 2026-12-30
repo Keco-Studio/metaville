@@ -4,7 +4,7 @@ import { expect, test } from 'vitest';
 import { atStall } from './helpers';
 
 function home(comfort: number, coins: number, land: 'wild' | 'settled' = 'wild') {
-  const s = createWorld(7, 11, land), all = Object.values(s.characters), c = all.find(x => x.job === 'cook')!, b = Object.values(s.buildings)[0]!; s.creatures = {}; s.offers = {}; s.nodes = {}; for (const x of all) { x.driver = 'human'; x.plan = []; x.current = null; x.needs = { fed: 100, energy: 100, health: 100 }; }
+  const s = createWorld(7, 11, land), all = Object.values(s.characters), c = all.find(x => x.job === 'cook')!, b = Object.values(s.buildings)[0]!; /* Furniture alone. */ delete s.homesGrow; s.creatures = {}; s.offers = {}; s.nodes = {}; for (const x of all) { x.driver = 'human'; x.plan = []; x.current = null; x.needs = { fed: 100, energy: 100, health: 100 }; }
   s.buildings.b900 = { ...b, id: 'b900', kind: 'house', ownerId: c.id, pos: { x: 60, y: 60 }, condition: 100, comfort }; delete s.buildings.b900.site; c.homeId = 'b900'; s.buildings.b901 = { ...s.buildings.b900, id: 'b901', kind: 'market', ownerId: null, pos: { x: 66, y: 60 }, comfort: 0 }; s.ledger.coins += coins - c.coins; c.coins = coins; c.items = []; s.ledger.items = {}; for (const x of [...all, ...Object.values(s.piles)]) x.items = []; return { s, c };
 }
 const lines = (c: Character): number => c.items.reduce((n, k) => n + (k.item === 'plank' ? k.qty : 0), 0);

@@ -1,3 +1,4 @@
+import { STAGES, STAGE_STEPS, homeToRaise, stageParts } from './homes';
 import { TUNE, fluteRefusal } from './music';
 import { GAME, skittlesRefusal } from './skittles';
 import { gardenRefusal, gardenWork } from './garden';
@@ -125,6 +126,8 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
   for (const b of buildings) if (!b.site && b.condition < 100) add('here', 'Repair ' + s.rules.buildings[b.kind]!.name, { type: 'build', repairId: b.id });
   const home = plainHome(s, s.characters[id]!);
   if (home && buildings.includes(home)) add('here', `Furnish your home with ${PIECES[nextPiece(home)]!} · ${madeOf(s, home)}`, { type: 'build', furnishId: home.id, ...(s.ownParts ? { piece: nextPiece(home) } : {}) });
+  const more = homeToRaise(s, s.characters[id]!);
+  if (more && buildings.includes(more.b)) add('here', `Build on to your home: ${STAGES[more.stage]}, step ${(more.b.works ?? 0) + 1} of ${STAGE_STEPS} · ${stageParts(more.stage)}`, { type: 'build', enlargeId: more.b.id });
   if (fluteRefusal(s, c) === null) add('here', c.flute ? 'Play your flute for three minutes' : 'Carve a flute · 1 wood', { type: 'wait', ticks: TUNE, flute: true });
   if (skittlesRefusal(s, c) === null) add('here', c.skittles ? 'Play skittles for three minutes' : 'Carve skittles · 1 wood', { type: 'wait', ticks: GAME, skittles: true });
   const front = buildings.find(b => b.id === c.homeId); if (front && snowmanRefusal(s, c, front.id) === null) add('here', 'Make a snowman beside your home', { type: 'build', snowmanId: front.id });

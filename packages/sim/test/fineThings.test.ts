@@ -7,7 +7,7 @@ const NOW = { ownParts: true } as WorldState, deserialize = load;
 const fromOld = (s: WorldState): WorldState => { delete s.ownParts; const w = load(serialize(s)); useOwnParts(w); return w; };
 /** A cook with so many pieces at home, nobody else about, and nothing in the bags. */
 function home(comfort: number, coins = 260) {
-  const s = createWorld(7, 11, 'wild'), all = Object.values(s.characters), c = all.find(x => x.job === 'cook')!, b = Object.values(s.buildings)[0]!; s.creatures = {}; s.offers = {}; s.nodes = {};
+  const s = createWorld(7, 11, 'wild'), all = Object.values(s.characters), c = all.find(x => x.job === 'cook')!, b = Object.values(s.buildings)[0]!; /* Furniture alone. */ delete s.homesGrow; s.creatures = {}; s.offers = {}; s.nodes = {};
   for (const x of all) { x.driver = 'human'; x.plan = []; x.current = null; x.needs = { fed: 100, energy: 100, health: 100 }; }
   s.buildings.b900 = { ...b, id: 'b900', kind: 'house', ownerId: c.id, pos: { x: 60, y: 60 }, condition: 100, comfort }; delete s.buildings.b900.site; c.homeId = 'b900'; c.pos = { x: 60, y: 64 };
   s.ledger.coins += coins - c.coins; c.coins = coins; s.ledger.items = {}; for (const x of [...all, ...Object.values(s.piles)]) x.items = []; s.tick = 9 * 3000; return { s, c, b: s.buildings.b900! };

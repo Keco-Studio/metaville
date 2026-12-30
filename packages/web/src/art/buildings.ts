@@ -73,7 +73,8 @@ const HOUSES: Record<string, Style[]> = {
   healer: [{ tint: tones('#c9b3dc'), roof: P.green, paint: P.violet, pitch: 0.58, wide: 0.92, vines: P.pink, yard: 2 }],
 };
 const ANY_HOUSE = Object.values(HOUSES).flat();
-const houseOf = (trade: string | undefined, seed: number): Style => { const all = own(HOUSES, trade) ?? ANY_HOUSE; return { ...all[seed % all.length]!, open: true }; };
+/** `floors` is how many it has been given, where that is up to its owner. Elsewhere it goes by the trade. */
+const houseOf = (trade: string | undefined, seed: number, floors?: 1 | 2): Style => { const all = own(HOUSES, trade) ?? ANY_HOUSE; return { ...all[seed % all.length]!, open: true, ...(floors ? { storeys: floors } : {}) }; };
 
 /** A place on a building: along the front wall, forward from the back wall, and up. */
 export type To = (x: number, y: number, z: number) => [number, number];
@@ -81,7 +82,9 @@ export type To = (x: number, y: number, z: number) => [number, number];
  * A building seen from above, turned so that its long front wall faces down and one end wall faces left. `base` is where
  * the middle of its ground lies in the picture, `solid` is the shape that throws its shade, and `door` is the foot of the door.
  */
-export type Painted = { /** Where whoever keeps a stall stands, behind the counter. */ keeper?: [number, number]; sprite: Sprite; base: [number, number]; solid?: Solid; smoke?: [number, number]; sails?: [number, number]; door?: [number, number]; /** The foot of the front wall, from its left end to its right. */ wall?: { from: [number, number]; to: [number, number] }; /** Where goods lie on the counters of a stall, on their lower edge: for each crate from the front to the back. */ slots?: [number, number][][]; /** What stands before the goods. */ before?: Sprite; /** The ground along the front, from its left end to its right, how wide that is and where the door comes. */ front?: { from: [number, number]; to: [number, number]; w: number; door: number } };
+export type Painted = { /** The way round either end of its counter: a spot in the street and one in the lane behind. */
+  ends?: [[number, number], [number, number]][];
+  /** Where whoever keeps a stall stands, behind the counter. */ keeper?: [number, number]; sprite: Sprite; base: [number, number]; solid?: Solid; smoke?: [number, number]; sails?: [number, number]; door?: [number, number]; /** The foot of the front wall, from its left end to its right. */ wall?: { from: [number, number]; to: [number, number] }; /** Where goods lie on the counters of a stall, on their lower edge: for each crate from the front to the back. */ slots?: [number, number][][]; /** What stands before the goods. */ before?: Sprite; /** The ground along the front, from its left end to its right, how wide that is and where the door comes. */ front?: { from: [number, number]; to: [number, number]; w: number; door: number } };
 
 /** How a building invented later is built, from its shape and its two colours. */
 function styled({ shape: s, colour, accent }: Look): Style {
@@ -89,15 +92,15 @@ function styled({ shape: s, colour, accent }: Look): Style {
   return s === 'tower' ? { ...o, storeys: 2, walls: 'stone' } : s === 'hall' ? { ...o, walls: 'stone' } : { ...o, vines: P.leaf };
 }
 /** Any kind at any size: kinds invented later get a plain cottage. `trade` is the work of whoever lives there. */
-export function building(kind: string, w: number, h: number, seed: number, look?: Look, season: Season = 'summer', trade?: string, lit = true): Painted {
+export function building(kind: string, w: number, h: number, seed: number, look?: Look, season: Season = 'summer', trade?: string, lit = true, floors?: 1 | 2): Painted {
   bare = season === 'winter'; leaves = GREENS[season].leaf;
-  const made = raise(kind, w, h, seed, look, bare, trade, lit);
+  const made = raise(kind, w, h, seed, look, bare, trade, lit, floors);
   bare = false; leaves = GREENS.summer.leaf;
   // What climbs the walls and stands in tubs turns with the season too.
   seasoned(made.sprite, season, seed);
   return made;
 }
-function raise(kind: string, w: number, h: number, seed: number, look: Look | undefined, snow: boolean, trade?: string, lit = true): Painted {
+function raise(kind: string, w: number, h: number, seed: number, look: Look | undefined, snow: boolean, trade?: string, lit = true, floors?: 1 | 2): Painted {
   const roofed = (o: Style): Style => (snow ? { ...o, roof: snowed(o.roof), snow } : o);
   const { front, side } = plan(w, h);
   if (kind === 'well') { const sprite = well(snow); return { sprite, base: [24, sprite.h - 10], solid: { W: front, D: side, tall: 30, ridge: 8, over: 0, floor: 22 } }; }
@@ -105,7 +108,7 @@ function raise(kind: string, w: number, h: number, seed: number, look: Look | un
   if (kind === 'market') return market(front, side, undefined, snow);
   if (look?.shape === 'stall') return market(front, side, [tones(look.colour), tones(look.accent)], snow);
   if (look) return cottage(roofed(styled(look)), kind, h, front, side, seed);
-  return cottage(roofed(own(STYLES, kind) ?? houseOf(trade, seed)), kind, h, front, side, seed);
+  return cottage(roofed(own(STYLES, kind) ?? houseOf(trade, seed, floors)), kind, h, front, side, seed);
 }
 /** How long the front of a building is, and how deep it goes. Its room inside is the same size. */
 export function insideOf(kind: string, w: number, h: number, seed: number, trade?: string, invented = false): { W: number; D: number } {
@@ -113,11 +116,11 @@ export function insideOf(kind: string, w: number, h: number, seed: number, trade
   return { W: Math.round(front * (invented ? 1 : (own(STYLES, kind) ?? houseOf(trade, seed)).wide ?? 1)), D: side };
 }
 /** How large it will be once it stands, and how high its walls and its roof go: what is being built is as large from the first day. */
-export function frameOf(kind: string, w: number, h: number, seed: number, trade?: string, look?: Look): { W: number; D: number; eaves: number; ridge: number } {
-  const o = look ? styled(look) : own(STYLES, kind) ?? houseOf(trade, seed), { eaves, ridge } = shape(kind, h, o); return { ...insideOf(kind, w, h, seed, trade, !!look), eaves, ridge };
+export function frameOf(kind: string, w: number, h: number, seed: number, trade?: string, look?: Look, floors?: 1 | 2): { W: number; D: number; eaves: number; ridge: number } {
+  const o = look ? styled(look) : own(STYLES, kind) ?? houseOf(trade, seed, floors), { eaves, ridge } = shape(kind, h, o); return { ...insideOf(kind, w, h, seed, trade, !!look), eaves, ridge };
 }
 /** Whether it has an upper floor. */
-export const hasUpstairs = (kind: string, seed: number, trade?: string, invented = false): boolean => !invented && (own(STYLES, kind) ?? houseOf(trade, seed)).storeys === 2;
+export const hasUpstairs = (kind: string, seed: number, trade?: string, invented = false, floors?: 1 | 2): boolean => !invented && (own(STYLES, kind) ?? houseOf(trade, seed, floors)).storeys === 2;
 /** Lays a building out with its nearest corner at cx, cy. */
 export const place = (cx: number, cy: number, D: number): To => (x, y, z) => [cx + x - (D - y), cy - x * RISE - (D - y) * FALL - z];
 
@@ -561,7 +564,7 @@ function market(W: number, D: number, cloth: Ramp[] = [P.red, P.teal, P.blue], s
   const post = (x: number, y: number, tall: number, on = s): void => { for (let z = 0; z < tall; z++) { const [X, Y] = to(x, y, z); for (let i = 0; i < 4; i++) on.px(X + i, Y, P.wood[4 - i]); } };
   for (let i = n - 1; i >= 0; i--) { // the far stall first
     const x0 = i * each + 4, w = each - 9;
-    post(x0, 0, 98); post(x0 + w - 2, 0, 98); keeper.push(to(x0 + w / 2, D * 0.2, 0).map(Math.round) as [number, number]);
+    post(x0, 0, 98); post(x0 + w - 2, 0, 98); /* Seen between the posts in front of them, which stand further forward and so further to the right. */ keeper.push(to(x0 + w / 2 + brim - D * 0.2, D * 0.2, 0).map(Math.round) as [number, number]);
     for (const on of over) { post(x0, brim, 88, on); post(x0 + w - 2, brim, 88, on); }
     // A counter of planks with crates of goods on it.
     const planks = (len: number): Sprite => { const f = new Sprite(fl(len), 24); for (let y = 0; y < 24; y++) for (let x = 0; x < f.w; x++) f.px(x, y, x % 9 === 0 ? P.wood[1] : at(P.wood, cl(0.66 + (noise(x, y / 8, 1) - 0.5) * 0.3 - y * 0.008))); return f; };
@@ -575,7 +578,7 @@ function market(W: number, D: number, cloth: Ramp[] = [P.red, P.teal, P.blue], s
     const [ax, ay] = to(x0 - 4, -5, 102); for (const on of over) on.lay(sheet, ax, ay, [1, -RISE], [v, v * FALL + (12 * v) / run]);
     const [lx, ly] = to(x0 + w - 6, brim + 4, 84); s.rect(lx, ly, 5, 7, '#ffd978'); s.rect(lx, ly - 1, 5, 1, P.iron[1]); s.light(fl(lx), fl(ly), 5, 7, '#ffe9a8');
   }
-  return { sprite: s.outline(0.4), base: to(W / 2, D / 2, 0), solid: { W, D, tall: 74, ridge: 24, over: 5, floor: 70 }, slots: slots.reverse(), keeper: keeper[n >> 1]!, before: before.outline(0.4), wall: { from: to(0, D, 0), to: to(W, D, 0) } };
+  return { sprite: s.outline(0.4), base: to(W / 2, D / 2, 0), solid: { W, D, tall: 74, ridge: 24, over: 5, floor: 70 }, slots: slots.reverse(), keeper: keeper[n >> 1]!, ends: ([-14, W + 12] as const).map(x => [to(x, D + 16, 0), to(x, D * 0.2, 0)].map(p => p.map(Math.round))) as [[number, number], [number, number]][], before: before.outline(0.4), wall: { from: to(0, D, 0), to: to(W, D, 0) } };
 }
 
 function well(snow = false): Sprite {

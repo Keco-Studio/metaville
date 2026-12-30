@@ -43,6 +43,7 @@ export function retell(s: WorldState, e: WorldEvent, id: Id): string | null {
     case 'site_marked': return `You marked out ground for a ${kindName(String(d.kind))}${d.why ? `: ${quoted(String(d.why), 120)}` : ''}.`;
     case 'site_worked': return d.stepped ? `You built on at the ${kindName(String(d.kind))}: step ${d.step} of 5.` : `You brought ${d.brought} things for the ${kindName(String(d.kind))}.`;
     case 'furniture_broke': return `${d.thing} in your home fell to pieces${d.days ? ` after ${d.days} days` : ''}.`.replace(/^./, x => x.toUpperCase());
+    case 'built_on': return d.done ? `You finished ${d.stage} at home.` : `You worked on ${d.stage} at home.`;
     case 'furnished': return `You put ${d.thing} in your home.`;
     case 'flute': return d.what === 'carved' ? 'You carved yourself a flute.' : d.what === 'split' ? 'Your flute split.' : null;
     case 'skittles': return d.what === 'carved' ? 'You carved yourself a set of skittles.' : d.what === 'split' ? 'Your skittles split.' : null;
@@ -111,7 +112,7 @@ export function actedMyself(s: WorldState, id: Id, from: number, to: number, eve
     if (!line) continue;
     if (e.type === 'talked' || e.type === 'petitioned') spoken.push(line);
     else if (['item_sold', 'place_sold', 'gave', 'traded', 'trade_proposed', 'work_proposed', 'hired', 'worked', 'offer_posted'].includes(e.type)) deals.push(line);
-    else if (['item_gathered', 'item_crafted', 'item_eaten', 'picked_up', 'building_built', 'repaired', 'furnished', 'befriended', 'public_work', 'town_bought'].includes(e.type))
+    else if (['item_gathered', 'item_crafted', 'item_eaten', 'picked_up', 'building_built', 'repaired', 'furnished', 'built_on', 'befriended', 'public_work', 'town_bought'].includes(e.type))
       chores.set(line, (chores.get(line) ?? 0) + 1);
   }
   // Each kind has room of its own first. What is left over goes to whatever did not fit.

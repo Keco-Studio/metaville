@@ -25,6 +25,8 @@ export const ActionSchema = z.union([
   z.strictObject({ type: z.literal('build'), repairId: id }),
   // Which piece it is to be. What stands at home may change before it is done, and nobody is to be charged for another.
   z.strictObject({ type: z.literal('build'), furnishId: id, piece: z.number().int().min(0).max(5).optional() }),
+  /** The next step of building on to their own house: an upper floor, and then more room. */
+  z.strictObject({ type: z.literal('build'), enlargeId: id }),
   /** Their own garden, beside their house: dug, sown or tended, whichever comes next. */
   z.strictObject({ type: z.literal('build'), gardenId: id }),
   /** The flowers before their own house: a clump dug up in the meadow, planted, or all of them watered, whichever comes next. */

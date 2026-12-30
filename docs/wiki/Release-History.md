@@ -10,13 +10,15 @@ Beasts behave like animals. A cragcat sleeps in its den through the middle of th
 
 People work with the right tool, at the thing they are working on. They dig with a spade and tend with a hoe. A smith's hammer comes down on the anvil, a cook's spoon reaches the food, and a fisher casts a line and float onto the water. Whoever waters flowers stands over them, and whoever mends a hut or a market hits its wall. Bread made in the open is kneaded on a stump beside a small fire, which lights the ground after dark.
 
-The market has somebody to sell at it. While goods lie there by day, those who are free and have some for sale take turns behind the counter, in towns whose people think with an AI as well. The stall is open to the street, with the seller and the goods in plain sight under the awning.
+The market of a **wild** village has somebody to sell at it. While goods lie there on a dry day, those who are free and have some for sale take turns behind the counter, in towns whose people think with an AI as well. The stall is open to the street, with the seller and the goods in plain sight under the awning.
 
 The healer works at a table beside a stone hearth, between the herbs and the sickbeds, and the baker reaches into the oven. Whoever lies in a bed has a body under the blanket. People go to every bed by the door, a hut's as well, and whoever leaves a house keeps off the water and out of the neighbours' rooms.
 
 A house under construction has the width and height of the finished one from the first day.
 
 New **wild** villages build larger. A house covers 5 × 4 tiles instead of 4 × 3, the inn 8 × 6 and the workshop 8 × 5. In a saved wild village a workplace that stands grows to its new size when the town is opened, if there is free ground around it. Bushes and trees in the way are planted again beside it. Settled towns keep the sizes they have.
+
+People in **wild** villages no longer stay in the house they first built. Whoever has some comfort at home and does well builds on: first an upper floor with the bed upstairs, then a larger house where there is ground for it. Each takes three steps of a few planks and stones, scaffolding stands before the front meanwhile, and whoever lives there sleeps better and catches fewer colds. For a character you play, look for **Build on to your home** under **Actions → Nearby**.
 
 What lies on the shelves is really there. Every loaf, bottle, plank, tool and sack in a bakery, healer's house, workshop, mill or inn is one that its owner has, in the bag or up for sale, and the shelf is empty when it is sold.
 

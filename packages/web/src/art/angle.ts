@@ -28,7 +28,7 @@ export function inFront(b: { x: number; y: number; w: number; h: number }, x: nu
   return out > -side / 2 && along < front / 2 && dy > 0;
 }
 /** Whether that place on the ground, in dots of the picture, is under a turned building, or as close to one as `gap`. */
-export function under(b: { x: number; y: number; w: number; h: number }, x: number, y: number, gap = 0): boolean {
-  const { front, side } = plan(b.w, b.h), dx = x - (b.x + b.w / 2) * TW, dy = y - (b.y + b.h / 2) * TH, out = (dy + dx * RISE) / (RISE + FALL);
+export function under(b: { x: number; y: number; w: number; h: number; /** A hut fills only this much of its front. */ hut?: boolean }, x: number, y: number, gap = 0): boolean {
+  const full = plan(b.w, b.h), front = full.front * (b.hut ? 0.78 : 1), side = full.side * (b.hut ? 0.8 : 1), dx = x - (b.x + b.w / 2) * TW, dy = y - (b.y + b.h / 2) * TH, out = (dy + dx * RISE) / (RISE + FALL);
   return Math.abs(out) < side / 2 + gap && Math.abs(dx - out) < front / 2 + gap;
 }

@@ -127,3 +127,9 @@ test('the healer works beside the fire, and the baker can reach into the oven', 
     expect(Math.hypot(o.work[0] - b.fire![0], o.work[1] - b.fire![1]), `oven ${w}x${h}`).toBeLessThan(25); expect(Math.abs(o.at[0] - o.work[0]), `peel ${w}x${h}`).toBeLessThan(50);
   }
 });
+test('a house shows how far it has been built on, inside and out', () => {
+  for (const trade of ['farmer', 'baker', 'miner']) {
+    const one = room('house', 5, 4, 3, trade, false, false, 2, true, 1), two = room('house', 5, 4, 3, trade, false, false, 2, true, 2); expect(one.climb, trade).toBeUndefined(); expect(two.climb, trade).toBeDefined(); expect(two.sprite.h).toBeGreaterThan(one.sprite.h);
+    const small = building('house', 5, 4, 3, undefined, 'summer', trade, true, 1), high = building('house', 5, 4, 3, undefined, 'summer', trade, true, 2); expect(high.sprite.h, trade).toBeGreaterThan(small.sprite.h);
+  }
+});

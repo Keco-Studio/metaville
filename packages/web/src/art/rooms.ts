@@ -111,11 +111,11 @@ function mouth(s: Sprite, to: To, x: number, y: number, z: number, w: number, h:
 
 const MEALS = ['meal'], LARDER = ['fish', 'meat', 'berries', 'herbs'], BREAD = ['bread', 'pie'], FLOUR = ['flour', 'grain', 'berries'], GRAIN = ['grain'], PLANKS = ['plank'], TOOLS = ['tool'], ORE = ['ore'], LOGS = ['wood'], MEDICINE = ['medicine'], HERBS = ['herbs'];
 /** The inside of a building. Kinds invented later get a room with a plain work table. */
-export function room(kind: string, w: number, h: number, seed: number, trade?: string, invented = false, night = false, /** How many pieces of furniture stand there besides the plainest, or which ones. */ comfort: number | readonly number[] = 0, lit = true): Room {
+export function room(kind: string, w: number, h: number, seed: number, trade?: string, invented = false, night = false, /** How many pieces of furniture stand there besides the plainest, or which ones. */ comfort: number | readonly number[] = 0, lit = true, floors?: 1 | 2): Room {
   const got = (i: number): boolean => (typeof comfort === 'number' ? i < comfort : comfort.includes(i));
   if (kind === 'hut') { const { sprite, base, bed, floor, smoke, plan } = hut(w, h, seed, false, true, lit); return { sprite, base, bed, floor: plan, beds: bed ? [bed] : [], fire: [Math.round(smoke![0]), Math.round(smoke![1]) + 11], spots: floor, work: floor[0]!, stores: [], maker: () => floor[0]! }; }
   const { W, D } = insideOf(kind, w, h, seed, trade, invented), home = kind === 'house', look = own(WALLS, kind) ?? (home ? HOME[(seed + [...(trade ?? '')].reduce((n, c) => n + c.charCodeAt(0), 0)) % HOME.length]! : { paint: P.plaster, low: P.wood, floor: P.wood });
-  const roomy = W >= 100 && D >= 60, two = roomy && hasUpstairs(kind, seed, trade, invented), tall_ = two ? TWO_HIGH : HIGH;
+  const roomy = W >= 100 && D >= 60, two = roomy && hasUpstairs(kind, seed, trade, invented, floors), tall_ = two ? TWO_HIGH : HIGH;
   const cx = D + EDGE, cy = Math.ceil(W * RISE + D * FALL + tall_ + 12), s = new Sprite(W + D + EDGE * 2, cy + 16), to = place(cx, cy, D);
   const spotAt = (x: number, y: number): [number, number] => to(cl(x, 10, W - 8), cl(y, 8, D - 6), 0).map(Math.round) as [number, number];
   for (let y = 0; y < D; y += 0.5) for (let x = 0; x < W; x += 0.5) {
@@ -138,7 +138,7 @@ export function room(kind: string, w: number, h: number, seed: number, trade?: s
   const pallet = (x: number, y: number, w_: number, d_: number): void => { for (const j of [0, d_ - 4]) slab(s, to, x, y + j, 0, w_, 4, 2, P.wood); for (let i = 0; i < w_; i += 7) slab(s, to, x + i, y, 2, 5, d_, 1, P.wood); };
   const taken: Taken[] = []; noting(taken); out.floor = { W, D, taken };
   // In a shallow room the table stands further forward, clear of the fire at the back wall.
-  const vast = D > 130 && W > 160, tx = kind === 'workshop' && D > 95 ? W - 88 : W - 66, ty = D < 95 ? D - 30 : Math.min(D * 0.5, 60), wide = 40, deep = 17, tall = 21;
+  const vast = D > 130 && W > 150, tx = kind === 'workshop' && D > 95 ? W - 88 : W - 66, ty = D < 95 ? D - 30 : Math.min(D * 0.5, 60), wide = 40, deep = 17, tall = 21;
   if (two) { stairs(s, to); out.climb = ([[7, 24, 0], [6, 10, 8], [FLIGHT, 10, UPSTAIRS], kind === 'inn' ? [FLIGHT + 11, 47, UPSTAIRS] : [FLIGHT + 14, 30, UPSTAIRS]] as const).map(([x, y, z]) => to(x, y, z).map(Math.round) as [number, number]); }
   if (home && roomy) {
     rug(s, to, W * 0.42, D * 0.42, W * 0.4, D * 0.4, [P.red, P.teal, P.violet, P.blue][seed % 4]!);

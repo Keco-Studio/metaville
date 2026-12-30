@@ -110,5 +110,5 @@ test('whoever stands beside somebody who gathers, builds or sells keeps them com
 });
 test('whoever keeps a shop or the stall is turned to those who come, whichever way they walked up', () => {
   const { s, c, rest } = idle(), market = Object.values(s.buildings).find(b => b.kind === 'market')!; rest(c, { x: market.pos.x - 1, y: market.pos.y + 1 }); c.facing = 'up'; c.current!.action = { type: 'wait', ticks: 90, shopId: market.id };
-  expect(characterView(s, c)).toMatchObject({ facing: 'down', serves: true }); c.driver = 'human'; expect(characterView(s, c).facing).toBe('up'); expect(characterView(s, c)).not.toHaveProperty('serves');
+  expect(characterView(s, c)).toMatchObject({ facing: 'down', serves: expect.any(String) }); c.driver = 'human'; expect(characterView(s, c).facing).toBe('up'); expect(characterView(s, c)).toHaveProperty('serves');
 });

@@ -1,9 +1,9 @@
 import type { AreaUse } from '@metaville/shared';
 import type { CharacterView, Disaster, Look, Season } from '@metaville/shared';
-import { pegged, post, site, type Stock } from './art/sites';
+import { pegged, post, scaffold, site, type Stock } from './art/sites';
 import { paving, roadbed } from './art/road';
 import type Phaser from 'phaser';
-import { SAIL_FRAMES, building, lamp, sack, sails, type Painted } from './art/buildings';
+import { SAIL_FRAMES, building, frameOf, lamp, sack, sails, type Painted } from './art/buildings';
 import { CHUNK, waterSheet } from './art/ground';
 import { apples, boulder, bridge, bush, cat, chicken, cobbles, creature, type Mood, fishing, flowers, garden, herbs, lean, lily, pine, reeds, slabs, snowman, stump, sunflowers, tree, wheat } from './art/nature';
 import { inventedCreature, inventedPlant } from './art/invented';
@@ -84,22 +84,22 @@ export class Pictures {
   ring(): string { return this.raw('ring', 32, 16, () => { const d = new Uint8ClampedArray(2048); for (let y = 0; y < 16; y++) for (let x = 0; x < 32; x++) { const r = Math.hypot((x - 15.5) / 15, (y - 7.5) / 7); if (r > 0.74 && r <= 1) d.set([235, 248, 255, 255], (y * 32 + x) * 4); } return d; }); }
   puff(): string { return this.raw('puff', 16, 16, () => { const d = new Uint8ClampedArray(1024); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if ((x - 7.5) ** 2 + (y - 7.5) ** 2 < 58) d.set(x + y < 15 ? [255, 252, 244, 255] : [226, 214, 226, 255], (y * 16 + x) * 4); return d; }); }
 
-  building(kind: string, w: number, h: number, seed: number, look?: Look, trade?: string, lit = true): string {
-    const key = `building-${kind}-${w}x${h}-${kind === 'house' || kind === 'hut' ? `${trade ?? ''}${seed % 20}` : 0}${tag(look)}${kind === 'hut' && !lit ? '-out' : ''}${this.suffix}`;
-    return this.make(key, () => { const { sprite, before, ...rest } = building(kind, w, h, kind === 'house' || kind === 'hut' ? seed % 20 : seed, look, this.season, trade, lit); if (before) this.make(`${key}-before`, () => before); extras.set(key, rest); return sprite; });
+  building(kind: string, w: number, h: number, seed: number, look?: Look, trade?: string, lit = true, floors?: 1 | 2, works = 0): string {
+    const key = `building-${kind}-${w}x${h}-${kind === 'house' || kind === 'hut' ? `${trade ?? ''}${seed % 20}${floors ? `-f${floors}` : ''}${works ? `-w${works}` : ''}` : 0}${tag(look)}${kind === 'hut' && !lit ? '-out' : ''}${this.suffix}`;
+    return this.make(key, () => { const made = building(kind, w, h, kind === 'house' || kind === 'hut' ? seed % 20 : seed, look, this.season, trade, lit, floors), { sprite, before, ...rest } = made; if (works) { const f = frameOf(kind, w, h, seed % 20, trade, look, floors); scaffold(made, f.W, f.D, f.eaves, works); } if (before) this.make(`${key}-before`, () => before); extras.set(key, rest); return sprite; });
   }
-  site(kind: string, w: number, h: number, step: number, stock: Stock, seed = 0, look?: Look, trade?: string): string {
-    const key = `site-${kind}-${w}x${h}-${kind === 'house' ? `${trade ?? ''}${seed % 20}-` : ''}${step}${stock.stone ? '-stone' : ''}${stock.wood ? '-wood' : ''}${tag(look)}`;
-    return this.make(key, () => { const { sprite, ...rest } = site(kind, w, h, step, w * 7 + step, stock, { seed: kind === 'house' ? seed % 20 : seed, trade, look }); extras.set(key, rest); return sprite; });
+  site(kind: string, w: number, h: number, step: number, stock: Stock, seed = 0, look?: Look, trade?: string, floors?: 1 | 2): string {
+    const key = `site-${kind}-${w}x${h}-${kind === 'house' ? `${trade ?? ''}${seed % 20}${floors ? `f${floors}` : ''}-` : ''}${step}${stock.stone ? '-stone' : ''}${stock.wood ? '-wood' : ''}${tag(look)}`;
+    return this.make(key, () => { const { sprite, ...rest } = site(kind, w, h, step, w * 7 + step, stock, { seed: kind === 'house' ? seed % 20 : seed, trade, look, floors }); extras.set(key, rest); return sprite; });
   }
   paving(v: number, open: readonly boolean[], worn = false): string { return this.make(`paving-${v}-${open.map(Number).join('')}-${worn}`, () => paving(v, open, worn)); }
   roadbed(v: number, open: readonly boolean[], peg: boolean): string { return this.make(`roadbed-${v}-${open.map(Number).join('')}-${peg}`, () => roadbed(v, open, peg)); }
   post(use: AreaUse, tall: boolean): string { return this.make(`post-${use}-${tall}`, () => post(use, tall)); }
   pegged(i: number, j: number): string { return this.make(`pegged-${i}-${j}`, () => pegged(i, j)); }
   /** The same building opened up, and where everything in it is. */
-  room(kind: string, w: number, h: number, seed: number, look?: Look, trade?: string, night = false, comfort: readonly number[] = [], lit = true): { name: string; room: Omit<Room, 'sprite'> } {
-    const home = kind === 'house' || kind === 'hut', name = `room-${kind}-${w}x${h}-${home ? `${trade ?? ''}${seed % 20}` : 0}${tag(look)}${night ? '-night' : ''}${comfort.length ? `-p${comfort.join('')}` : ''}${lit ? '' : '-out'}`;
-    this.make(name, () => { const { sprite, ...rest } = room(kind, w, h, home ? seed % 20 : seed, trade, !!look, night, comfort, lit); this.rooms.set(name, rest); return sprite; });
+  room(kind: string, w: number, h: number, seed: number, look?: Look, trade?: string, night = false, comfort: readonly number[] = [], lit = true, floors?: 1 | 2): { name: string; room: Omit<Room, 'sprite'> } {
+    const home = kind === 'house' || kind === 'hut', name = `room-${kind}-${w}x${h}-${home ? `${trade ?? ''}${seed % 20}${floors ? `f${floors}` : ''}` : 0}${tag(look)}${night ? '-night' : ''}${comfort.length ? `-p${comfort.join('')}` : ''}${lit ? '' : '-out'}`;
+    this.make(name, () => { const { sprite, ...rest } = room(kind, w, h, home ? seed % 20 : seed, trade, !!look, night, comfort, lit, floors); this.rooms.set(name, rest); return sprite; });
     return { name, room: this.rooms.get(name)! };
   }
   wares(item: string, part: Part): string { return this.make(`wares-${item}-${part}`, () => wares(item, part)); }

@@ -3,6 +3,7 @@ import { clampNeed, emit, note } from './effects';
 import { RULE_WORK, num, type RuleContext } from './expr';
 import { countItem, destroyItem, moveItem, newId, type Holder } from './inventory';
 import { closeOffer, closeProposal } from './market';
+import { warmer } from './homes';
 import { HOLDS, ONE_IN, PIECES, homeCold, setPiece, usefulIn } from './furnish';
 import { burnOut, chill, stoke } from './hearth';
 import { breed } from './beasts';
@@ -123,7 +124,7 @@ function catchColds(s: WorldState, events: WorldEvent[]): void {
   for (const ch of Object.values(s.characters)) {
     if (ch.lodged || ch.illUntil !== undefined) continue;
     const home = own(s.buildings, ch.homeId), rough = ch.status === 'asleep' && !(home && distance(ch.pos, footprint(s.rules, home)) <= 1);
-    if (next(s.rng) * 100 >= percent * (rough ? 1 : (home?.kind === 'hut' ? HUT_COLD : homeCold(usefulIn(home))) * chill(s, ch)) * (wet ? 2 : 1)) continue;
+    if (next(s.rng) * 100 >= percent * (rough ? 1 : (home?.kind === 'hut' ? HUT_COLD : homeCold(usefulIn(home)) * warmer(home)) * chill(s, ch)) * (wet ? 2 : 1)) continue;
     ch.illUntil = s.tick + COLD_DAYS * TICKS_PER_DAY;
     note(context(s, events, ch.id), 'fell_ill', { rough: rough ? 1 : 0 });
   }

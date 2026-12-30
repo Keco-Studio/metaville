@@ -10,6 +10,7 @@ import { inSickbed, poorly, sickbedFor } from './sickbed';
 import { answer, oneRoof, shelterOf, spokenLately, stillSo } from './shelter';
 import { byHand, cooksAt, needsFire } from './hearth';
 import { liesIn } from './ways';
+import { buildOn, homeToRaise, nextStage, restful, stageLacks, stageTakes } from './homes';
 import { PIECES, lacking, namePieces, materials, nextPiece, plainHome, setPiece, sleepShare, usefulIn } from './furnish';
 import { CURES, HANDIER, HANDY, teach, learnFarm, trained, UNTRAINED, learn, mendsWith } from './trades';
 import { clampNeed, emit, limitNote, note, onlyTaught, relate, runEffects } from './effects';
@@ -134,7 +135,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
     },
   },
   build: {
-    reach: (s, ch, a) => ('snowmanId' in a ? (r => (r ? { rect: r, range: 0 } : null))(snowmanSide(s, a.snowmanId)) : 'siteId' in a ? (a.inviteId ? personReach(s, a.inviteId, 2) : frontReach(s, a.siteId)) : 'repairId' in a ? frontReach(s, a.repairId) : 'furnishId' in a ? buildingReach(s, a.furnishId) : 'flowersId' in a ? (s.buildings[a.flowersId] && flowerWork(s, ch, s.buildings[a.flowersId]!) !== 'dig' ? frontReach(s, a.flowersId) : null) : 'gardenId' in a ? (r => (r ? { rect: r, range: 0 } : null))(gardenAt(s, a.gardenId)) : 'roadTo' in a ? frontReach(s, a.roadTo) : 'pave' in a ? (p => (p ? { rect: tile(p), range: 1 } : null))(nextTile(s)) : 'area' in a ? { rect: { ...a.at, w: a.w, h: a.h }, range: 1 } : { rect: footprint(s.rules, { kind: a.kind, pos: a.at }), range: 1 }),
+    reach: (s, ch, a) => ('snowmanId' in a ? (r => (r ? { rect: r, range: 0 } : null))(snowmanSide(s, a.snowmanId)) : 'siteId' in a ? (a.inviteId ? personReach(s, a.inviteId, 2) : frontReach(s, a.siteId)) : 'repairId' in a ? frontReach(s, a.repairId) : 'enlargeId' in a ? frontReach(s, a.enlargeId) : 'furnishId' in a ? buildingReach(s, a.furnishId) : 'flowersId' in a ? (s.buildings[a.flowersId] && flowerWork(s, ch, s.buildings[a.flowersId]!) !== 'dig' ? frontReach(s, a.flowersId) : null) : 'gardenId' in a ? (r => (r ? { rect: r, range: 0 } : null))(gardenAt(s, a.gardenId)) : 'roadTo' in a ? frontReach(s, a.roadTo) : 'pave' in a ? (p => (p ? { rect: tile(p), range: 1 } : null))(nextTile(s)) : 'area' in a ? { rect: { ...a.at, w: a.w, h: a.h }, range: 1 } : { rect: footprint(s.rules, { kind: a.kind, pos: a.at }), range: 1 }),
     check: (s, ch, a, later) => {
       if ('siteId' in a) { const b = own(s.buildings, a.siteId); if (!b?.site) return 'bad_target';
         if (!a.inviteId) return siteRefusal(s, b, ch);
@@ -145,6 +146,10 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         if (!b || b.site) return 'bad_target';
         if (b.condition >= 100) return 'invalid';
         return mendsWith(s, b).some(i => countItem(s, holderOf(ch), i) > 0) ? null : 'no_item';
+      }
+      if ('enlargeId' in a) {
+        const home = a.enlargeId === ch.homeId ? homeToRaise(s, ch) : undefined; if (a.enlargeId !== ch.homeId || own(s.buildings, a.enlargeId)?.ownerId !== ch.id) return 'bad_target';
+        return !home ? 'invalid' : stageLacks(home.stage, i => countItem(s, holderOf(ch), i)).length === 0 ? null : 'no_item';
       }
       if ('furnishId' in a) {
         if (a.furnishId !== ch.homeId || own(s.buildings, a.furnishId)?.ownerId !== ch.id) return 'bad_target';
@@ -166,7 +171,7 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
       // The builder may be standing on the site; they step off it before starting.
       return !siteFree(s, site, ch.id, later) ? 'bad_target' : meantFor(s, a.kind, site) || roadComing(s, site) ? 'planned' : cutsOff(s, site) ? 'blocks_way' : isNewLand(s) && causeFor(s, ch, a.kind) === null ? 'no_reason' : null;
     },
-    baseTicks: (s, ch, a) => ('snowmanId' in a ? SNOW_TICKS : 'flowersId' in a ? FLOWER_TICKS[flowerWork(s, ch, own(s.buildings, a.flowersId) ?? {})] : 'repairId' in a ? 300 : 'furnishId' in a ? 600 : 'gardenId' in a ? GARDEN_TICKS : 'pave' in a ? PAVE_TICKS : 'siteId' in a ? (a.inviteId ? INVITE_TICKS : STEP_TICKS) : MARK_TICKS),
+    baseTicks: (s, ch, a) => ('snowmanId' in a ? SNOW_TICKS : 'flowersId' in a ? FLOWER_TICKS[flowerWork(s, ch, own(s.buildings, a.flowersId) ?? {})] : 'repairId' in a ? 300 : 'furnishId' in a ? 600 : 'enlargeId' in a ? STEP_TICKS : 'gardenId' in a ? GARDEN_TICKS : 'pave' in a ? PAVE_TICKS : 'siteId' in a ? (a.inviteId ? INVITE_TICKS : STEP_TICKS) : MARK_TICKS),
     finish: (c, ch, a) => {
       const s = c.state;
       if ('siteId' in a) {
@@ -193,6 +198,11 @@ const KINDS: { [T in ActionName]: ActionKind<T> } = {
         const with_ = mendsWith(s, b).sort((x, y) => have(y) - have(x))[0]!; destroyItem(s, holderOf(ch), with_, 1);
         b.condition = Math.min(100, b.condition + REPAIR);
         note(c, 'repaired', { kind: b.kind, goods: with_ });
+        return 'reported';
+      }
+      if ('enlargeId' in a) {
+        const b = s.buildings[a.enlargeId]!, stage = nextStage(s, b)!; for (const [item, n] of stageTakes(stage)) destroyItem(s, holderOf(ch), item, n);
+        note(c, 'built_on', buildOn(s, b, stage));
         return 'reported';
       }
       if ('furnishId' in a) {
@@ -297,7 +307,7 @@ const kindOf = (a: Action): ActionKind<any> => KINDS[a.type];
 function context(s: WorldState, events: WorldEvent[], ch: Character, a: Action): RuleContext {
   const args: Record<string, string | number> = { base_ticks: kindOf(a).baseTicks?.(s, ch, a) ?? 1 };
   for (const [k, v] of Object.entries(inFact(s, a))) if (typeof v === 'string' || typeof v === 'number') args[k] = v;
-  const targetId = 'targetId' in a ? a.targetId ?? undefined : 'repairId' in a ? a.repairId : 'furnishId' in a ? a.furnishId : 'gardenId' in a ? a.gardenId : 'flowersId' in a ? a.flowersId : 'snowmanId' in a ? a.snowmanId : undefined;
+  const targetId = 'targetId' in a ? a.targetId ?? undefined : 'repairId' in a ? a.repairId : 'furnishId' in a ? a.furnishId : 'enlargeId' in a ? a.enlargeId : 'gardenId' in a ? a.gardenId : 'flowersId' in a ? a.flowersId : 'snowmanId' in a ? a.snowmanId : undefined;
   return { state: s, events, actorId: ch.id, targetId, args, work: { left: RULE_WORK }, depth: 0 };
 }
 export const feeFor = (s: WorldState, id: string, a: Action): number => { const ch = s.characters[id]!; return price(context(s, [], ch, a), a); };
@@ -648,7 +658,7 @@ function sleepScale(s: WorldState, ch: Character, a: Action): number {
   if (a.type !== 'sleep') return 1;
   const home = own(s.buildings, ch.homeId);
   if (inSickbed(s, ch)) return 1;
-  return home && distance(ch.pos, footprint(s.rules, home)) <= 1 ? (home.kind === 'hut' ? 1.3 : sleepShare(usefulIn(home))) : 2;
+  return home && distance(ch.pos, footprint(s.rules, home)) <= 1 ? (home.kind === 'hut' ? 1.3 : sleepShare(usefulIn(home)) * restful(home)) : 2;
 }
 
 /** Small talk that a law has forbidden or put a price on since they thought of it is left unsaid. */

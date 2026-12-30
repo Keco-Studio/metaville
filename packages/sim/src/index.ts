@@ -15,6 +15,7 @@ export * from './laws';
 export * from './nature';
 export * from './newcomers';
 export * from './furnish';
+export * from './homes';
 export * from './town';
 export { RESERVE } from './principles';
 export * from './trades';

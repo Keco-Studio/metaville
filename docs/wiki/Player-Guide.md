@@ -70,6 +70,17 @@ Robin has already put up a painting. The next piece is a tall clock. The four pl
 
 ![Robin furnishing a house, with four planks and three ore still in the bag.](images/clock-work.png)
 
+### Build on to your house
+
+In a wild village a house of your own can become a better one. Stand in front of it with the materials in your bag and choose **Build on to your home** under **Actions → Nearby**.
+
+| Stage | What you get | Each of the 3 steps takes |
+|---|---|---|
+| Upper floor | Stairs, and the bed upstairs | 3 planks and 1 stone |
+| Larger house | 6 × 5 tiles instead of 5 × 4 | 4 planks and 2 stones |
+
+A larger house needs free ground behind it or beside it. Bushes and trees are planted again next to it. Each stage shortens sleep a little and makes a cold less likely.
+
 ## Buy or sell at a counter
 
 In a village that started **wild**, walk up to a workshop with a shop sign or visit the shared market stall. Open **Actions → Market**. Choose **Buy** for an item and check its price and the quantity left. If the seller has gone, check back later.

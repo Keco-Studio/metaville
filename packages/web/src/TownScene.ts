@@ -42,7 +42,7 @@ type Mover = { /** A blow given or taken: since when, how far off the other is, 
   /** What they are at with somebody, the sign over their head for it, and which one is up now. */
   sign?: { kind: 'talk'; with: Id; until: number } | { kind: 'trade'; until: number }; bubble?: Image; /** What burns under what they cook in the open. */ twigs?: Image; heat?: { pool: Image; source: Lamp & { of: string } }; shown?: Sign; pins?: Image; ball?: Image; /** What flies off a tree or a rock. */ chips?: Image[]; /** What is seen of their breath in winter. */ breath?: Image[]; /** A pebble they throw, and its rings on the water. */ pebble?: Image; rings?: Image[]; /** Wild flowers, in the ground before them or in their arms. */ posy?: Image; /** The water they pour, or the seed they sow. */ drops?: Image[]; /** The earth they turn over. */ hole?: Image; /** A fishing line and its float. */ line?: Image; float?: Image;
   /** Where they were drawn last, and where they step from when they go in or out. */
-  drawn?: [number, number]; from2?: { x: number; y: number; at: number }; /** Where they have walked while they were still seen indoors: they go after that, and across nothing else. */ trail?: { way: [number, number][]; at: number }; in?: string | undefined; /** They sit on the ground. */ sat?: boolean; };
+  drawn?: [number, number]; from2?: { x: number; y: number; at: number; /** Round a counter, and whether to get behind it. */ via?: Pos[]; enters?: boolean }; /** The counter they stand behind. */ counter?: { depth: number; ends: Pos[][] }; /** Where they have walked while they were still seen indoors: they go after that, and across nothing else. */ trail?: { way: [number, number][]; at: number }; in?: string | undefined; /** They sit on the ground. */ sat?: boolean; };
 /** A building with its roof off. `of` is the picture it stands in for. */
 type Open = { of: Standing; image: Image; x: number; y: number; room: Omit<Room, 'sprite'>; until: number; ware?: Image; fire?: Image; glow?: Image; stone?: Image; steam: Image[]; /** The goods on its shelves, and what they were laid out for. */ stock: Image[]; held: string; /** Who keeps which place. */ places: Map<Id, number>; /** Who lies in which bed. */ beds: Map<Id, number> };
 /** The ground a building covers, and how near the viewer it counts as being. */
@@ -95,6 +95,8 @@ const WIND = [0, 1, 0, -1];
 const TOOLS: Record<string, Tool> = { wood: 'axe', stone: 'pick', ore: 'pick', fish: 'rod', grain: 'sickle', planks: 'hammer', plank: 'hammer', tools: 'hammer', tool: 'hammer' };
 /** How long people stay inside after they stop, so that nobody pops in and out between two loaves. */
 const LINGER = 1600, GAZE = 6000, STEP_IN = 380, /** Dots in a second, well above the pace of anybody who walks. */ CATCH_UP = 300, GLIDE = 150, SHAKEN = 4500;
+/** How far somebody gets in a second on their way round a counter. */
+const COUNTER_PACE = 170;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 export class TownScene extends Phaser.Scene {
@@ -318,10 +320,10 @@ export class TownScene extends Phaser.Scene {
       const trade = b.kind === 'house' ? w.characters.find(c => c.id === b.ownerId)?.job : undefined;
       // Where people begin with a hut, a fire at home burns only as long as there is a log on it.
       const lit = !['house', 'hut'].includes(b.kind) || !own(w.sizes, 'hut') || b.fire !== undefined;
-      const step = b.site?.step, pile = stockOf(b.site?.has ?? {}), draw = (): string => step !== undefined ? this.pics.site(b.kind, d.w, d.h, step, pile, b.pos.x * 7 + b.pos.y * 3, d.look, trade) : this.pics.building(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, lit), { base, smoke, sails, door, slots, keeper } = (draw(), extraOf(draw())), goods = step === undefined && (!broken || b.kind === 'market') ? (b.stock ?? []).slice(0, slots?.length ?? 0) : [];
-      const o = this.stand(id, b.pos.x + d.w / 2, b.pos.y + d.h / 2, draw, { tall: true, note: `${broken} ${step} ${pile.stone} ${pile.wood} ${lit} ${b.sale?.wares} ${b.sale?.open} ${goods.map(g => `${g.item}${heap(g.qty)}`)}`, base, depth: block.depth });
+      const floors = b.grade === undefined ? undefined : b.grade > 0 ? 2 as const : 1 as const, step = b.site?.step, pile = stockOf(b.site?.has ?? {}), draw = (): string => step !== undefined ? this.pics.site(b.kind, d.w, d.h, step, pile, b.pos.x * 7 + b.pos.y * 3, d.look, trade, floors) : this.pics.building(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, lit, floors, b.works), { base, smoke, sails, door, slots, keeper } = (draw(), extraOf(draw())), goods = step === undefined && (!broken || b.kind === 'market') ? (b.stock ?? []).slice(0, slots?.length ?? 0) : [];
+      const o = this.stand(id, b.pos.x + d.w / 2, b.pos.y + d.h / 2, draw, { tall: true, note: `${broken} ${step} ${b.grade} ${b.works} ${pile.stone} ${pile.wood} ${lit} ${b.sale?.wares} ${b.sale?.open} ${goods.map(g => `${g.item}${heap(g.qty)}`)}`, base, depth: block.depth });
       // The inside changes while the outside stays as it is: a new chair, or a clock that fell to pieces.
-      const here = this.things.get(id); if (here && step === undefined && !broken && b.kind !== 'market' && b.kind !== 'well' && d.look?.shape !== 'stall') here.within = night => this.pics.room(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, night, piecesOf(b), lit);
+      const here = this.things.get(id); if (here && step === undefined && !broken && b.kind !== 'market' && b.kind !== 'well' && d.look?.shape !== 'stall') here.within = night => this.pics.room(b.kind, d.w, d.h, b.pos.x * 7 + b.pos.y * 3, d.look, trade, night, piecesOf(b), lit, floors);
       // What they planted before the house, along its front.
       const front = b.flowers && here && step === undefined && !broken ? extraOf(draw()).front : undefined;
       if (front) clumpsAt(front.w / TW, front.door / TW, b.flowers!.n).forEach((at, i) => {
@@ -840,7 +842,7 @@ export class TownScene extends Phaser.Scene {
   }
   /** A way between two places near each other that keeps off the water, the rock and the houses. */
   private overland(from: readonly [number, number], to: readonly [number, number]): [number, number][] | null {
-    const w = this.world!, boxes = (this.last ?? w).buildings.map(b => ({ x: b.pos.x, y: b.pos.y, ...sizeOf(w.sizes, b) })).filter(b => Math.hypot((b.x - from[0] / TW) , (b.y - from[1] / TH)) < 24);
+    const w = this.world!, boxes = (this.last ?? w).buildings.map(b => ({ x: b.pos.x, y: b.pos.y, ...sizeOf(w.sizes, b), hut: b.kind === 'hut' })).filter(b => Math.hypot((b.x - from[0] / TW) , (b.y - from[1] / TH)) < 24);
     return roundAbout(from, to, (x, y) => { const t = w.terrain[Math.floor(y / TH) * w.width + Math.floor(x / TW)]; return t !== undefined && t !== 'water' && t !== 'wall' && !boxes.some(b => under(b, x, y, 2)); });
   }
   private leaves(m: Mover): void { delete m.inside; delete m.walker; delete m.out; }
@@ -912,10 +914,15 @@ export class TownScene extends Phaser.Scene {
     const far = out + (plant ? 4 : tool === 'hands' || beast ? 8 : 0), fy = y + (beast ? 5 : Math.min(up, 6) + 2);
     return { x: x + (left ? far : -far), y: fy, left, depth: this.depthAt(x / TW, fy / TH) + 0.01 };
   }
-  /** The place behind the counter of the market they are at. */
-  private stallAt(m: Mover): { x: number; y: number; depth: number } | undefined {
-    const b = (this.last ?? this.world)?.buildings.find(b => { if (b.kind !== 'market' || b.site) return false; const d = sizeOf(this.world!.sizes, b); return m.at.x >= b.pos.x - 1 && m.at.y >= b.pos.y - 1 && m.at.x <= b.pos.x + d.w + 1 && m.at.y <= b.pos.y + d.h + 1; });
-    const o = b && this.things.get(`building-${b.id}`), at = o && extraOf(o.draw(0)).keeper; return at && { x: Math.round(o.image.x - o.image.width / 2 + at[0]), y: Math.round(o.image.y - o.image.height + at[1]), depth: o.image.depth + 0.005 };
+  /** The place behind the counter of the market they keep, and the ways round its two ends. */
+  private stallAt(shop: Id): { x: number; y: number; depth: number; ends: Pos[][] } | undefined {
+    const b = (this.last ?? this.world)?.buildings.find(b => b.id === shop && b.kind === 'market' && !b.site), o = b && this.things.get(`building-${b.id}`), had = o && extraOf(o.draw(0)); if (!had?.keeper) return undefined;
+    const at = ([x, y]: [number, number]): Pos => ({ x: Math.round(o!.image.x - o!.image.width / 2 + x), y: Math.round(o!.image.y - o!.image.height + y) }); return { ...at(had.keeper), depth: o!.image.depth + 0.005, ends: (had.ends ?? []).map(e => e.map(at)) };
+  }
+  /** Round the end of a counter rather than through it: where they are by now, and whether they are behind it. */
+  private roundCounter(m: Mover, now: number): { x: number; y: number; left: boolean; behind: boolean } | null {
+    const f = m.from2!, all = [{ x: f.x, y: f.y }, ...f.via!, { x: m.sprite.x, y: m.sprite.y }]; let far = ((now - f.at) / 1000) * COUNTER_PACE;
+    for (let i = 1; i < all.length; i++) { const a = all[i - 1]!, b = all[i]!, long = Math.hypot(b.x - a.x, b.y - a.y); if (far < long) return { x: a.x + ((b.x - a.x) * far) / long, y: a.y + ((b.y - a.y) * far) / long, left: b.x < a.x, behind: f.enters ? i > 2 : i < 2 }; far -= long; } return null;
   }
   /** Who stands where beside the tree they cut. */
   private felling = new Map<string, ByTree>();
@@ -970,7 +977,7 @@ export class TownScene extends Phaser.Scene {
     const still = k >= 1 && !room && !m.trail, ring = v.atFire && still ? this.things.get(`building-${v.atFire}`)?.ring : undefined, by = v.felling && still ? this.felling.get(v.id) : undefined, trunk = by && this.things.get(`node-${by.tree}`)?.image, left = by?.side === 'left';
     if (ring) m.sprite.setPosition(Math.round(ring.x - BY_FIRE), Math.round(ring.y + 5)).setTexture(this.pics.person(v, 'side', pose)).setFlipX(false);
     // Whoever keeps the stall stands behind its counter, facing those who come.
-    const stall = v.serves && still && !ring ? this.stallAt(m) : undefined; if (stall) m.sprite.setPosition(stall.x, stall.y).setDepth(stall.depth).setTexture(this.pics.person(v, 'front', pose)).setFlipX(false);
+    const stall = v.serves && still && !ring ? this.stallAt(v.serves) : undefined; if (stall) m.sprite.setPosition(stall.x, stall.y).setDepth(stall.depth).setTexture(this.pics.person(v, 'front', pose)).setFlipX(false);
     // A tree would hide whoever cuts it from behind or from close beside it, so they are drawn next to the trunk.
     if (trunk && by) { const p = placeByTree(by), wide = v.felling?.rock ? (left ? -BY_ROCK : BY_ROCK) : 0; m.sprite.setPosition(Math.round(trunk.x + p.x * BODY + wide), Math.round(trunk.y + p.y)).setDepth(trunk.depth + 0.01 + (p.y + 20) / 1e4).setTexture(this.pics.person(v, 'side', pose)).setFlipX(!left); }
     // Whoever works wood in the open is turned to it.
@@ -984,11 +991,17 @@ export class TownScene extends Phaser.Scene {
     const at = room ? 'room' : ring ? 'fire' : stall ? 'stall' : trunk ? 'tree' : job ? 'work' : undefined;
     // A step to a tree or a fire takes a moment, so that neither they nor the view jump. In a room they walk, and whoever comes out goes after where they are by now.
     if (room) delete m.from2; else if (m.drawn && m.in !== at && !m.trail) m.from2 = { x: m.drawn[0], y: m.drawn[1], at: now };
-    m.in = at;
-    if (m.from2) { const t = (now - m.from2.at) / STEP_IN; if (t >= 1 || Math.hypot(m.sprite.x - m.from2.x, m.sprite.y - m.from2.y) > 400) delete m.from2; else m.sprite.setPosition(m.from2.x + (m.sprite.x - m.from2.x) * t, m.from2.y + (m.sprite.y - m.from2.y) * t); }
+    if (m.in !== at && m.from2 && (at === 'stall' || m.in === 'stall')) {
+      const enters = at === 'stall', had = enters ? stall : m.counter, off = (e: Pos[]): number => Math.hypot(e[0]!.x - m.sprite.x, e[0]!.y - m.sprite.y) * (enters ? 0 : 1) + Math.hypot(e[0]!.x - m.from2!.x, e[0]!.y - m.from2!.y), end = [...had?.ends ?? []].sort((a, b) => off(a) - off(b))[0];
+      if (calm.matches) delete m.from2; else if (end) { m.from2.via = enters ? end : [...end].reverse(); m.from2.enters = enters; }
+    }
+    m.in = at; if (stall) m.counter = stall;
+    if (m.from2?.via) {
+      const p = this.roundCounter(m, now); if (!p) delete m.from2; else m.sprite.setPosition(Math.round(p.x), Math.round(p.y)).setDepth(m.counter ? m.counter.depth + (p.behind ? 0 : 0.02) : this.depthAt(p.x / TW, p.y / TH)).setTexture(this.pics.person(v, 'side', { kind: 'walk', frame: Math.floor(now / 110) % 6 })).setFlipX(p.left);
+    } else if (m.from2) { const t = (now - m.from2.at) / STEP_IN; if (t >= 1 || Math.hypot(m.sprite.x - m.from2.x, m.sprite.y - m.from2.y) > 400) delete m.from2; else m.sprite.setPosition(m.from2.x + (m.sprite.x - m.from2.x) * t, m.from2.y + (m.sprite.y - m.from2.y) * t); }
     const after = m.trail && m.drawn && !room && !m.inside ? this.catchUp(m, now) : undefined; if (after === null || (m.inside && !m.out)) delete m.trail;
     if (after) m.sprite.setPosition(Math.round(after.x), Math.round(after.y)).setDepth(this.depthAt(after.x / TW, after.y / TH)).setAngle(0).setTexture(this.pics.person(v, 'side', { kind: 'walk', frame: Math.floor(now / 80) % 6 })).setFlipX(after.left);
-    m.drawn = [m.sprite.x, m.sprite.y]; if (room || ring || trunk || job || m.from2 || after) m.shade.setPosition(m.sprite.x + 3 * BODY, m.sprite.y).setDepth(room ? room.image.depth + 0.004 : DEPTH.shadow + 0.5); else m.shade.setDepth(DEPTH.shadow + 0.5);
+    m.drawn = [m.sprite.x, m.sprite.y]; if (room || ring || trunk || job || stall || m.from2 || after) m.shade.setPosition(m.sprite.x + 3 * BODY, m.sprite.y).setDepth(room ? room.image.depth + 0.004 : DEPTH.shadow + 0.5); else m.shade.setDepth(DEPTH.shadow + 0.5);
     if (wood) { m.piece ??= this.add.image(0, 0, this.pics.piece(wood, 0)).setOrigin(0.5, 1); const food = wood !== 'plank' && wood !== 'tool', far = food ? BY_STUMP : BY_WOOD; m.piece.setTexture(this.pics.piece(wood, v.making!.part)).setPosition(m.sprite.x + (west ? -far : far), m.sprite.y + 4).setFlipX(food === west).setDepth(m.sprite.depth + (food ? 0.01 : -0.001)); this.shine(m.piece); } else if (m.piece) { m.piece.destroy(); delete m.piece; }
     // A few twigs burn beside what they cook in the open.
     if (wood && wood !== 'plank' && wood !== 'tool') { m.twigs ??= this.add.image(0, 0, this.pics.flames(0)).setOrigin(0.5, 1); m.twigs.setTexture(this.pics.flames(calm.matches ? 0 : Math.floor(now / 130) % 4)).setPosition(m.sprite.x + (west ? -1 : 1) * (BY_STUMP + 26), m.sprite.y + 2).setDepth(m.sprite.depth + 0.009);

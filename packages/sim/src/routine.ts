@@ -24,6 +24,7 @@ import { bowl, isGame, playAlong } from './skittles';
 import { beside } from './upkeep';
 import { isOpen, isTrading, keeperOf, shopFor, shopOf, unkept } from './shops';
 import { PLENTY, lacking, materials, nextPiece, wantsPiece } from './furnish';
+import { BUILDS_ON, homeWish, stageLacks } from './homes';
 import { coinsAfter, gainAt, gainFrom, whileDeciding } from './foresee';
 import { FUEL, lacksFuel } from './hearth';
 import { gardenRefusal, isPlanted } from './garden';
@@ -565,12 +566,14 @@ function firewood(s: WorldState, ch: Character): Action[] | null {
   const n = (ch.illUntil ?? ch.hurtUntil) === undefined ? open(s, ch, x => own(s.rules.nodes, x.kind)?.item === FUEL && nearHouses(s, x.pos) && !spokenFor(s, ch, x)) : undefined;
   return n ? gatherAt(n, LOGS) : null;
 }
+/** What they lack for it, of all that they can use. */
+const wishLacks = (s: WorldState, ch: Character, w: NonNullable<ReturnType<typeof homeWish>>): [string, number][] => (w.stage ? stageLacks(w.stage, i => toUse(s, ch, i)) : lacking(s, w.b, i => toUse(s, ch, i)));
 /** Whoever has plenty makes their home nicer, once their own work has its tools. */
 function furnish(s: WorldState, ch: Character): Action[] | null {
-  const home = wantsPiece(s, ch), lacks = home ? lacking(s, home, i => toUse(s, ch, i)) : [];
-  if (!home || ch.coins < PLENTY && lacks.length > 0) return null;
-  if (lacks.length === 0) return ch.coins >= PLENTY - 50 ? [{ type: 'build', furnishId: home.id }] : null;
-  if (ch.coins - owed(s, ch) < PLENTY) return null;
+  const wish = homeWish(s, ch), home = wish?.b, lacks = wish ? wishLacks(s, ch, wish) : [], plenty = wish?.stage ? BUILDS_ON : PLENTY;
+  if (!home || ch.coins < plenty && lacks.length > 0) return null;
+  if (lacks.length === 0) return ch.coins >= plenty - 50 ? [wish.action] : null;
+  if (ch.coins - owed(s, ch) < plenty) return null;
   for (const [item, n] of lacks) { const o = cheapest(s, ch, item), got = o && o.unitPrice <= (item === 'plank' ? PLANK_WORTH : fairPrice(item)) ? spend(s, ch, o, n) : null; if (got) return got; }
   return null;
 }
@@ -578,10 +581,10 @@ function furnish(s: WorldState, ch: Character): Action[] | null {
 /** Whoever has the time but not the coins makes their home nicer with their own hands: a bare one is cold, and nobody sleeps well there. Not worth a walk among the beasts, though. */
 const DUSK = 18, /** What is left of a tree by the houses is for the fires. */ SPARED = 4;
 function improve(s: WorldState, ch: Character): Action[] | null {
-  const home = isNewLand(s) && !siteOf(s, ch) ? wantsPiece(s, ch) : undefined, h = hourOf(s.tick);
-  if (!home || h >= DUSK || h < 5 || (ch.illUntil ?? ch.hurtUntil) !== undefined) return null;
-  const lacks = lacking(s, home, i => toUse(s, ch, i));
-  return lacks.length === 0 ? [{ type: 'build', furnishId: home.id }] : fetch(s, ch, lacks, n => n.amount >= SPARED && nearHouses(s, n.pos));
+  const wish = isNewLand(s) && !siteOf(s, ch) ? homeWish(s, ch) : undefined, h = hourOf(s.tick);
+  if (!wish || h >= DUSK || h < 5 || (ch.illUntil ?? ch.hurtUntil) !== undefined) return null;
+  const lacks = wishLacks(s, ch, wish);
+  return lacks.length === 0 ? [wish.action] : fetch(s, ch, lacks, n => n.amount >= SPARED && nearHouses(s, n.pos));
 }
 
 const DETOUR = 60;
@@ -626,10 +629,10 @@ function keepStall(s: WorldState, ch: Character): Action[] | null {
   return [{ type: 'wait', ticks: SHIFT, shopId: b.id }];
 }
 
-/** For whoever is free and does not live by habit: the stall, if nobody else is at it and they are fit for a shift there. */
+/** For whoever is free and does not live by habit: the stall, if they have something for sale there, nobody else is at it, and they are fit for a shift and can pay for the walk. */
 export function stallTurn(s: WorldState, ch: Character): Action | null {
-  if (ch.status !== 'awake' || ch.needs.fed < 35 || ch.needs.energy < 30 || ch.needs.health < FIT) return null;
-  const a = keepStall(s, ch)?.[0]; return a && willing(s, ch, a) ? a : null;
+  if (ch.status !== 'awake' || ch.needs.fed < 35 || ch.needs.energy < 30 || ch.needs.health < FIT || !Object.values(s.offers).some(o => o.by === ch.id && o.side === 'sell')) return null;
+  const a = keepStall(s, ch)?.[0]; return a && !beyond(s, ch, a) && willing(s, ch, a) ? a : null;
 }
 
 /** Whether somebody can sit down here: in nobody's way, in no garden and no doorway, and not on the places of those who listen. */

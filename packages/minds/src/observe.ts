@@ -1,5 +1,5 @@
 import { AREA_NAMES, TICKS_PER_DAY, TICKS_PER_HOUR, dayOf, hourOf, isNight, own, piecesOf, type Action, type Building, type Character, type Id, type Law, type Offer, type Proposal, type Pos, type ResourceNode, type RuleChange, type Weather, type WorldState } from '@metaville/shared';
-import { overFire, isOpen, shopOf, unkept, gainFrom, idleRooms, worthOf, A_PILE, CURES, yieldOf, lacksFuel, stepTicks, builderOf, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, lacking as partsFor, madeOf, goodsText as goods, HANDY, hired, PIECES, wantsPiece, USEFUL_PIECES, nextPiece, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
+import { BUILDS_ON, STAGES, STAGE_STEPS, homeWish, stageLacks, stageParts, overFire, isOpen, shopOf, unkept, gainFrom, idleRooms, worthOf, A_PILE, CURES, yieldOf, lacksFuel, stepTicks, builderOf, inTown, huntsForLife, mostOf, refuge, beastBy, SITE_STEPS, has, isNewLand, LARGEST, SMALLEST, STAKES, areasOf, belongsIn, homeOn, choosing, fee, forAll, nextArea, againstRoad, canPay, nextRoad, stonesWanted, tilePay, officeWith, opposed, isBuilder, missing, placeFor, reasonToBuild, tally, townPlan, townSite, siteOf, siteRefusal, actionError, countItem, distance, explain, mayUse, lacking as partsFor, madeOf, goodsText as goods, HANDY, hired, PIECES, wantsPiece, USEFUL_PIECES, nextPiece, PLENTY, holderOf, makerOf, recentPrice, tile, trained, usable, fierceness, sickbedFor } from '@metaville/sim';
 import type { Memory } from './budget';
 import { tried } from './sense';
 
@@ -335,6 +335,7 @@ function properFood(s: WorldState, me: Character): string | false {
 
 /** For those with more coins than they need: something of their own to spend them on, which pays the carpenter. */
 function nicerHome(s: WorldState, me: Character): string | false {
+  const wish = homeWish(s, me); if (wish?.stage) return moreHouse(s, me, wish.b, wish.stage);
   const home = wantsPiece(s, me), lacks = home ? partsFor(s, home, i => countItem(s, holderOf(me), i)) : [];
   if (!home || !s.rules.actions.build.enabled || (me.coins < PLENTY && lacks.length > 0)) return false;
   const said = `You could furnish your home with ${madeOf(s, home)}: ${PIECES[nextPiece(home)]} would come next, ${nextPiece(home) < USEFUL_PIECES ? 'and you would sleep faster and catch fewer colds' : 'a fine thing to look at'}.`;
@@ -342,10 +343,19 @@ function nicerHome(s: WorldState, me: Character): string | false {
   const o = Object.values(s.offers).filter(x => x.side === 'sell' && lacks.some(([i]) => i === x.item) && x.by !== me.id).sort((a, b) => a.unitPrice - b.unitPrice)[0];
   return !!o && s.rules.actions.take_offer.enabled && `${said} ${nameOf(s, o.by)} sells ${o.item}${o.item === 'plank' ? 's' : ''} for ${o.unitPrice}: {"type":"take_offer","offerId":"${o.id}","qty":${Math.min(o.qty, lacks.find(([i]) => i === o.item)![1])}}`;
 }
+/** The same for an upper floor or a larger house, one step at a time. */
+function moreHouse(s: WorldState, me: Character, b: Building, stage: 1 | 2): string | false {
+  const lacks = stageLacks(stage, i => countItem(s, holderOf(me), i)); if (!s.rules.actions.build.enabled || (me.coins < BUILDS_ON && lacks.length > 0)) return false;
+  const said = `You could build on to your house: ${STAGES[stage]}, step ${(b.works ?? 0) + 1} of ${STAGE_STEPS}, for ${stageParts(stage)}. You would sleep better, and everyone would see how well you do.`;
+  if (lacks.length === 0) return `${said} You have them: {"type":"build","enlargeId":"${b.id}"}`;
+  const o = Object.values(s.offers).filter(x => x.side === 'sell' && lacks.some(([i]) => i === x.item) && x.by !== me.id).sort((a, c) => a.unitPrice - c.unitPrice)[0];
+  return !!o && s.rules.actions.take_offer.enabled && `${said} ${nameOf(s, o.by)} sells ${o.item} for ${o.unitPrice}: {"type":"take_offer","offerId":"${o.id}","qty":${Math.min(o.qty, lacks.find(([i]) => i === o.item)![1])}}`;
+}
 function furnished(home: Building): string {
   if (home.kind !== 'house') return '';
   const has = piecesOf(home).map(i => PIECES[i]!);
-  return has.length === 0 ? '' : ` You have added ${has.length > 1 ? `${has.slice(0, -1).join(', ')} and ` : ''}${has.at(-1)}.`;
+  const more = home.grade ? ` It has an upper floor${home.grade > 1 ? ' and more room than most' : ''}.` : '';
+  return has.length === 0 ? more : `${more} You have added ${has.length > 1 ? `${has.slice(0, -1).join(', ')} and ` : ''}${has.at(-1)}.`;
 }
 const GATHERERS = new Set(['farmer', 'fisher', 'woodcutter', 'miner', 'forager']);
 /** Whose work cannot be done at all without a tool, by the skill it takes. */

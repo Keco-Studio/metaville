@@ -31,8 +31,8 @@ function stack(s: Sprite, to: To, x: number, y: number, stone: boolean, seed: nu
 export type Stock = { stone: boolean; wood: boolean };
 export const stockOf = (has: Record<string, number>): Stock => { const there = Object.keys(has).filter(i => has[i]! > 0); return { stone: there.includes('stone'), wood: there.includes('wood') || there.includes('plank') }; };
 /** `step` is how many steps are done: 0 marked ground, 1 foundation, 2 frame, 3 walls, 4 the roof half covered. */
-export function site(kind: string, w: number, h: number, step: number, seed: number, stock: Stock, will: { seed: number; trade?: string | undefined; look?: Look | undefined } = { seed }): Painted {
-  const full = frameOf(kind, w, h, will.seed, will.trade, will.look), bare = kind === 'hut' || kind === 'market' || kind === 'well' ? plan(w, h) : { front: full.W, side: full.D }, W0 = bare.front, D0 = bare.side, small = kind === 'hut', W = small ? fl(W0 * 0.62) : W0, D = small ? fl(D0 * 0.72) : D0;
+export function site(kind: string, w: number, h: number, step: number, seed: number, stock: Stock, will: { seed: number; trade?: string | undefined; look?: Look | undefined; floors?: 1 | 2 | undefined } = { seed }): Painted {
+  const full = frameOf(kind, w, h, will.seed, will.trade, will.look, will.floors), bare = kind === 'hut' || kind === 'market' || kind === 'well' ? plan(w, h) : { front: full.W, side: full.D }, W0 = bare.front, D0 = bare.side, small = kind === 'hut', W = small ? fl(W0 * 0.62) : W0, D = small ? fl(D0 * 0.72) : D0;
   const open = kind === 'market' || kind === 'well', eaves = small ? 26 : open ? 56 : full.eaves, ridge = small ? 34 : open ? 22 : full.ridge;
   const cx = D + EDGE + 12, cy = Math.ceil(W * RISE + D * FALL + eaves + ridge + 28), s = new Sprite(W + D + EDGE * 2 + 40, cy + 34), to = place(cx, cy, D);
   earth(s, to, W, D, seed);
@@ -74,6 +74,15 @@ export function site(kind: string, w: number, h: number, step: number, seed: num
   }
   if (step < 4) { if (stock.stone) stack(s, to, W * 0.1, D + 12, true, seed); if (stock.wood) stack(s, to, W * (small ? 0.1 : 0.52), D + 12, false, seed + 1); }
   return { sprite: s.outline(0.35), base: to(W / 2, D / 2, 0), ...(step >= 3 ? { solid: { W, D, tall: eaves, ridge: step >= 4 ? ridge : 0, over: 0, ...(open ? { floor: eaves - 8 } : {}) } } : {}), wall: { from: to(0, D, 0), to: to(W, D, 0) } };
+}
+
+/** Poles and boards before the front of a house that is being built on to, higher with every step, a ladder, and what has been brought. */
+export function scaffold(p: Painted, W: number, D: number, eaves: number, step: number): void {
+  const s = p.sprite, [bx, by] = p.base, to: To = (x, y, z) => [bx + (x - W / 2) + (y - D / 2), by - (x - W / 2) * RISE + (y - D / 2) * FALL - z], out = D + 11, top = Math.min(eaves + 10, 40 + step * 36), /* The first above the door, so that people get in. */ levels = [62, 100].filter(z => z < top && z <= eaves);
+  const at_ = [2, W * 0.36, W * 0.68, W - 6]; for (const x of at_) pole(s, to, [x, out, top], [x, out, 0], 3, P.wood, 0.05);
+  for (const z of levels) { for (let y = D + 2; y < out; y += 0.5) for (let x = 0; x < W; x += 0.5) { const [X, Y] = to(x, y, z); s.px(fl(X), fl(Y), at(P.hay, cl(0.66 - (fl(x / 26) % 2) * 0.1 - (y > out - 1 ? 0.3 : 0)))); } pole(s, to, [0, out, z - 1], [W, out, z - 1], 2, P.wood, 0.2); }
+  const x = W * 0.78, high = (levels.at(-1) ?? 62) + 8; for (const d of [0, 9]) pole(s, to, [x + d, D + 20, 0], [x + d, out, high], 2); for (let k = 1; k * 8 < high; k++) { const t = (k * 8) / high; pole(s, to, [x, D + 20 - 9 * t, k * 8], [x + 9, D + 20 - 9 * t, k * 8], 2); }
+  stack(s, to, W * 0.04, D + 14, step > 1, step);
 }
 
 /** Boards up to the eaves, a hole for the door and one for a window. */

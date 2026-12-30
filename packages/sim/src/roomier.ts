@@ -25,14 +25,18 @@ export function useRoomier(s: WorldState): void {
   for (const [kind, { was, now }] of Object.entries(ROOMS)) { const r = own(rules.buildings, kind); if (r?.w === was[0] && r.h === was[1]) { [r.w, r.h] = now; kinds.add(kind); } }
   if (kinds.size === 0) return;
   takeRules(s, rules);
-  for (const b of Object.values(s.buildings)) if (kinds.has(b.kind) && !b.site && !b.garden && !b.flowers && !b.snowman && b.size?.w === ROOMS[b.kind]!.was[0] && b.size.h === ROOMS[b.kind]!.was[1]) grow(s, b);
+  for (const b of Object.values(s.buildings)) if (kinds.has(b.kind) && !b.site && !b.garden && !b.flowers && !b.snowman && b.size?.w === ROOMS[b.kind]!.was[0] && b.size.h === ROOMS[b.kind]!.was[1]) { const to = groundFor(s, b, ROOMS[b.kind]!.now); if (to) grow(s, b, to); }
 }
-function grow(s: WorldState, b: Building): void {
-  const old = footprint(s.rules, b), [w, h] = ROOMS[b.kind]!.now, at: Pos[] = [];
-  for (let y = old.y + old.h - h; y <= old.y; y++) for (let x = old.x + old.w - w; x <= old.x; x++) at.push({ x, y });
+/** The ground it would cover at that size: all that it covers now, and more on the sides where nothing is in the way. */
+export function groundFor(s: WorldState, b: Building, [w, h]: Size, /** The front has to stay where it is. */ front = false): Rect | undefined {
+  const old = footprint(s.rules, b), at: Pos[] = []; if (w < old.w || h < old.h) return undefined;
+  for (let y = old.y + old.h - h; y <= (front ? old.y + old.h - h : old.y); y++) for (let x = old.x + old.w - w; x <= old.x; x++) at.push({ x, y });
   // The front stays where it is if it can, for that is where people come and go. Then as evenly to both sides as may be.
-  const off = (p: Pos): number => Math.abs(p.y + h - old.y - old.h) * 100 + Math.abs(2 * p.x + w - 2 * old.x - old.w), to = at.sort((p, q) => off(p) - off(q)).find(p => hasRoom(s, b, old, { ...p, w, h })); if (!to) return;
-  b.pos = { x: to.x, y: to.y }; delete b.size; surveyAgain(s);
+  const off = (p: Pos): number => Math.abs(p.y + h - old.y - old.h) * 100 + Math.abs(2 * p.x + w - 2 * old.x - old.w), to = at.sort((p, q) => off(p) - off(q)).find(p => hasRoom(s, b, old, { ...p, w, h })); return to && { ...to, w, h };
+}
+/** Lets it cover that ground, which has to be free. */
+export function grow(s: WorldState, b: Building, to: Rect): void {
+  const rule = own(s.rules.buildings, b.kind); b.pos = { x: to.x, y: to.y }; if (rule?.w === to.w && rule.h === to.h) delete b.size; else b.size = { w: to.w, h: to.h }; surveyAgain(s);
   const r = footprint(s.rules, b), inside = (o: { pos: Pos }): boolean => distance(o.pos, r) === 0;
   for (const n of Object.values(s.nodes)) if (n.kind !== 'field' && inside(n)) { const to = beside(s, r, true); if (to) n.pos = to; else delete s.nodes[n.id]; surveyAgain(s); }
   // Whoever stands there steps aside, and looks again for what they were about to do.
