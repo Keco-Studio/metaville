@@ -190,3 +190,72 @@ test('field heights follow changes in a town without leaking between towns', () 
   expect(level()).toBe(0);
   a.resources.dispose();
 });
+
+test('wheat leaves a clearing around wild berries and fills it again when the bush goes', () => {
+  const scene = new Group();
+  const { resources, field } = soil(scene);
+  const crop = { ...field, tilled: undefined, amount: 5 };
+  const berry: ResourceNode = { id: 'n176', kind: 'berry_bush', pos: { x: 32, y: 48 }, ownerId: null, amount: 9 };
+  const read = () => {
+    const plot = resources.models.get(field.id)!.root;
+    const wheat = plot.getObjectByName('wheat') as Mesh;
+    const vertices = wheat.geometry.getAttribute('position');
+    const shrub = resources.models.get(berry.id)?.root.position;
+    let hits = 0;
+    if (shrub)
+      for (let i = 0; i < vertices.count; i++) {
+        const d = Math.hypot(
+          plot.position.x + vertices.getX(i) - shrub.x,
+          plot.position.z + vertices.getZ(i) - shrub.z
+        );
+        if (d < 0.65) hits++;
+      }
+    return { count: vertices.count, hits };
+  };
+  resources.sync([crop], []);
+  const full = read().count;
+  // The field has 5 x 2 tiles, and an older wild town can also have a
+  // berry bush in either corner of the far row.
+  for (const x of [28, 32]) {
+    const bush = { ...berry, pos: { x, y: 48 } };
+    resources.sync([crop, bush], []);
+    const { count, hits } = read();
+    expect(hits).toBe(0);
+    expect(count).toBeGreaterThan(0.8 * full);
+    expect(count).toBeLessThan(full);
+    expect(resources.models.get(berry.id)!.node.amount).toBe(9);
+    expect(resources.models.get(field.id)!.node.amount).toBe(5);
+    resources.sync([bush, crop], []);
+    expect(read()).toEqual({ count, hits });
+    resources.sync([crop], []);
+    expect(read().count).toBe(full);
+  }
+  resources.dispose();
+});
+
+test('all the stages of a field share one bed that is released once at town close', () => {
+  const { resources, field } = soil(new Group());
+  const meshes = () => {
+    const result: Mesh[] = [];
+    resources.models.get(field.id)!.root.traverse((o) => {
+      if (o instanceof Mesh && o.name !== 'wheat') result.push(o);
+    });
+    return result;
+  };
+  const bed = meshes()[0].geometry;
+  let released = 0;
+  bed.addEventListener('dispose', () => {
+    released++;
+  });
+  const bush: ResourceNode = { id: 'berries', kind: 'berry_bush', pos: { x: 32, y: 48 }, ownerId: null, amount: 6 };
+  for (const amount of [0, 2, 5]) {
+    const crop = { ...field, tilled: undefined, amount };
+    for (const nodes of [[crop], [crop, bush]]) {
+      resources.sync(nodes, []);
+      expect(meshes().some((o) => o.geometry === bed)).toBe(true);
+    }
+  }
+  expect(released).toBe(0);
+  resources.dispose();
+  expect(released).toBe(1);
+});

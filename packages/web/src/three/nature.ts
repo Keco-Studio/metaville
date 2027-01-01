@@ -179,17 +179,75 @@ function shrub(a: Art, r: () => number, herbs: boolean, part: number) {
       }
     }
   } else {
-    leaves(a, 0, part ? 0.526 : 0.31, 0, part ? 0.721 : 0.458, r() < 0.5 ? cool : green, r, false, 0.82);
-    for (let j = 0; j < part * 9; j++) {
-      const t = j * 2.39,
-        u = r() * 0.94,
-        d = Math.sqrt(1 - u * u) * 0.697;
-      const x = d * Math.sin(t),
-        z = d * Math.cos(t),
-        y = 0.58 + 0.47 * u;
-      a.lump(j % 2 ? '#d62223' : '#ff5027', x, y, z, 0.201, 0.215, 0.201, t, 1);
-      a.lump('#85b133', x + 0.047, y + 0.103, z, 0.128, 0.058, 0.066, t, 0);
-    }
+    const ribs: Vec[] = [];
+    leaves(a, 0, part ? 0.526 : 0.31, 0, part ? 0.721 : 0.458, r() < 0.5 ? cool : green, r, false, 0.82, ribs);
+    if (part) berries(a, r, ribs, part * 7);
+  }
+}
+
+/** Ripe fruit first, then the few that are still turning. */
+const ripe = ['#c4162f', '#a5112c', '#d8263c', '#b81433', '#860f29'],
+  turning = ['#dc4a33', '#e0713c', '#b5a650'];
+
+/** Small bunches of berries hung from the leaves, where the sun and the camera can reach them. */
+function berries(a: Art, r: () => number, ribs: Vec[], bunches: number) {
+  const spots = ribs
+    // Keep the fruit off the ground, and off the outermost leaves, which brush against the wheat in a field.
+    .filter((p) => p[1] > 0.3 && Math.hypot(p[0], p[2]) < 0.72)
+    .map((at) => {
+      // Look out and up from the fruit, along the camera's slope, and count the leaves in the way.
+      const flat = Math.max(0.05, Math.hypot(at[0], at[2])),
+        dir: Vec = [(0.75 * at[0]) / flat, 0.66, (0.75 * at[2]) / flat];
+      let hidden = 0;
+      for (const p of ribs) {
+        const w = [p[0] - at[0], p[1] - at[1], p[2] - at[2]],
+          along = w[0] * dir[0] + w[1] * dir[1] + w[2] * dir[2];
+        if (along > 0.03)
+          hidden += Math.max(0, 1 - Math.sqrt(Math.max(0, w[0] ** 2 + w[1] ** 2 + w[2] ** 2 - along ** 2)) / 0.24);
+      }
+      return { at, hidden: hidden + 0.3 * r() };
+    })
+    .sort((p, q) => p.hidden - q.hidden);
+  const hung: Vec[] = [];
+  for (const { at } of spots) {
+    if (hung.length === bunches) break;
+    if (hung.some((p) => Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) < 0.19)) continue;
+    hung.push(at);
+    bunch(a, r, at);
+  }
+}
+
+function bunch(a: Art, r: () => number, [x, y, z]: Vec) {
+  // The stalk arches out past the leaf before the fruit weighs it down.
+  const away = 0.075 / Math.max(0.1, Math.hypot(x, z)),
+    knot: Vec = [x + x * away, y + 0.055, z + z * away];
+  a.beam('#6f7a35', [x, y - 0.006, z], knot, 0.011);
+  const count = 5 + Math.floor(r() * 4),
+    turn = r() * tau,
+    late = r() < 0.25 ? 0.5 : 0.08;
+  for (let k = 0; k < count; k++) {
+    const t = turn + k * 2.4,
+      d = k ? 0.041 + 0.024 * r() : 0,
+      s = 0.03 + 0.009 * r();
+    const px = knot[0] + d * Math.sin(t),
+      py = knot[1] - 0.034 - 0.011 * k - 0.012 * r(),
+      pz = knot[2] + d * Math.cos(t);
+    const tone = pick(r() < late ? turning : ripe, r);
+    const w = 0.005 * Math.cos(t),
+      e = 0.005 * Math.sin(t);
+    a.tri([knot[0] - w, knot[1], knot[2] + e], [knot[0] + w, knot[1], knot[2] - e], [px, py + s * 0.8, pz], '#7d8a3f');
+    // The green of the calyx runs into the top of each berry.
+    a.grid(5, 3, (u, v): [number, number, number, string, number] => {
+      const q = Math.sin(Math.PI * v) * s,
+        b = t + u * tau;
+      return [
+        px + q * Math.sin(b),
+        py - 1.08 * s * Math.cos(Math.PI * v),
+        pz + q * Math.cos(b),
+        v === 0 ? '#74803a' : tone,
+        v === 0 ? 1 : 1.22 - 0.5 * v,
+      ];
+    });
   }
 }
 
@@ -233,10 +291,31 @@ function grain() {
   return { material, count, collect, clock };
 }
 
-function field(g: T.Group, n: ResourceNode, r: () => number, part: number, material: T.Material, variant: number) {
+/** Where wild berries stand in a field, in steps of GAP_STEP from its centre. Rounding lets fields share templates. */
+type Gap = { i: number; j: number };
+const GAP_STEP = 0.12;
+
+/** The bushes growing inside a field's 5 x 2 tiles, in a fixed order whatever the order of the nodes. */
+function gapsIn(n: ResourceNode, bushes: ResourceNode[]): Gap[] {
+  const inside = bushes.filter((b) => {
+    const dy = b.pos.y - n.pos.y;
+    return Math.abs(b.pos.x - n.pos.x) <= 2 && dy >= 0 && dy <= 1;
+  });
+  if (!inside.length) return [];
+  const at = nodeOrigin(n);
+  return inside
+    .map((b) => {
+      const p = nodeOrigin(b);
+      return { i: Math.round((p.x - at.x) / GAP_STEP), j: Math.round((p.z - at.z) / GAP_STEP) };
+    })
+    .sort((a, b) => a.i - b.i || a.j - b.j);
+}
+
+/** The dug soil and corner posts, shared by every crop stage and clearing of a variant. */
+function bed(g: T.Group, grass: boolean, variant: number) {
   const a = new Art();
   // Grass stays flat. Dug and sown beds get sculpted soil, built once per template.
-  if (n.tilled !== 'grass') soilMesh(a, variant);
+  if (!grass) soilMesh(a, variant);
   for (const x of [-4.38, 4.38])
     for (const z of [-0.76, 2.56]) {
       a.box(wood, x, 0.317, z, 0.127, 0.691, 0.129);
@@ -244,7 +323,12 @@ function field(g: T.Group, n: ResourceNode, r: () => number, part: number, mater
       a.box('#efc88c', x, 0.513, z, 0.157, 0.066, 0.16);
     }
   a.mesh(g);
-  if (n.tilled) return;
+}
+
+function crop(g: T.Group, r: () => number, part: number, material: T.Material, variant: number, gaps: Gap[]) {
+  // A bush is up to 0.8 m across its leaves from the middle. Nobody sows right up to it, and the rim is ragged.
+  const clear = (x: number, z: number, rim: number) =>
+    gaps.some((p) => Math.hypot(x - p.i * GAP_STEP, z - p.j * GAP_STEP) < rim);
   const corn = new Art();
   for (let j = 0; j < 14; j++)
     for (let i = 0; i < 34; i++) {
@@ -253,6 +337,10 @@ function field(g: T.Group, n: ResourceNode, r: () => number, part: number, mater
       const s = (0.71 + r() * 0.39) * (part === 2 ? 1.03 : part ? 0.59 : 0.21),
         v = r() * 0.147;
       const c = part === 2 ? pick(['#f5b32b', '#ffc637', '#ffcc59', '#d28c27'], r) : '#86ab46';
+      // Skip only after the random draws, so the rest of the field grows exactly as it would without a bush.
+      // Grown stalks hold their leaves and ears out about 0.2 m, so they stand further back than shoots.
+      const rim = (part ? 1.02 : 0.91) + 0.06 * Math.sin(i * 2.7 + j * 4.3);
+      if (gaps.length && (clear(x, z, rim) || clear(x + v + 0.05, z, rim))) continue;
       // Stems root a little below the soil they grow in, so each one rises from the furrow under it.
       const ground = Math.max(0, soilLevel(variant, x, z));
       const p: Vec = [x + v, s + ground, z + 0.056];
@@ -307,14 +395,34 @@ export class Resources {
   ) {
     this.root = group(stage.scene);
   }
-  private craft(n: ResourceNode, key: string, variant: number, part: number) {
-    const old = this.templates.get(key);
-    if (old) return old.clone();
-    const g = new T.Group(),
-      r = seeded(variant * 42179 + 23490);
+  /** A copy of the model under `key`, built on first use. Each template owns its geometry alone. */
+  private stock(key: string, build: (g: T.Group) => void) {
+    let g = this.templates.get(key);
+    if (!g) {
+      build((g = new T.Group()));
+      this.templates.set(key, template(g));
+    }
+    return g.clone();
+  }
+  /** Soil and wheat are kept apart, so that every crop stage and clearing can stand on the same bed. */
+  private plot(n: ResourceNode, variant: number, part: number, gaps: Gap[]) {
+    const grass = n.tilled === 'grass',
+      g = this.stock(['bed', variant, grass].join('/'), (g) => bed(g, grass, variant));
+    if (n.tilled) return g;
+    const key = ['wheat', variant, part, ...gaps.map((p) => `${p.i},${p.j}`)].join('/');
+    const wheat = this.stock(key, (g) =>
+      crop(g, seeded(variant * 42179 + 23490), part, this.grain.material, variant, gaps)
+    );
+    return g.add(...wheat.children);
+  }
+  private craft(n: ResourceNode, key: string, variant: number, part: number, gaps: Gap[]) {
+    if (n.kind === 'field') return this.plot(n, variant, part, gaps);
+    return this.stock(key, (g) => this.build(g, n, variant, part));
+  }
+  private build(g: T.Group, n: ResourceNode, variant: number, part: number) {
+    const r = seeded(variant * 42179 + 23490);
     const look = own(this.world.looks.nodes, n.kind);
-    if (n.kind === 'field') field(g, n, r, part, this.grain.material, variant);
-    else if (n.kind === 'fishing_spot') pool(g, part, this.shoal.material);
+    if (n.kind === 'fishing_spot') pool(g, part, this.shoal.material);
     else if (!look && n.kind === 'tree' && part) oak(g, r, this.foliage.material, part);
     else {
       const a = new Art();
@@ -329,8 +437,6 @@ export class Resources {
       contact(g, 0, 0.024, 0, 2.42, 1.98);
       a.mesh(g, !look && n.kind === 'berry_bush' ? this.foliage.material : mat);
     }
-    this.templates.set(key, template(g));
-    return g.clone();
   }
   sync(nodes: ResourceNode[], piles: Pile[]) {
     const ids = new Set(nodes.map((n) => n.id));
@@ -340,11 +446,14 @@ export class Resources {
         this.models.delete(id);
         this.furrows.drop(id);
       }
+    const bushes = nodes.filter((n) => n.kind === 'berry_bush');
     for (const n of nodes) {
       const seed = hash(n.id),
         part = n.amount === 0 ? 0 : n.amount < 4 ? 1 : 2,
         variant = seed % (n.kind === 'tree' ? 17 : n.kind === 'field' ? 2 : 5);
-      const key = [n.kind, variant, part, n.tilled].join('/');
+      // Only a standing crop has to make room, so bare beds and other fields keep their plain templates.
+      const gaps = n.kind === 'field' && !n.tilled ? gapsIn(n, bushes) : [];
+      const key = [n.kind, variant, part, n.tilled, ...gaps.map((p) => `${p.i},${p.j}`)].join('/');
       const was = this.models.get(n.id);
       if (was && was.key === key && was.node.pos.x === n.pos.x && was.node.pos.y === n.pos.y) {
         was.node = n;
@@ -352,7 +461,7 @@ export class Resources {
       }
       if (was) release(was.root);
       const p = nodeOrigin(n),
-        g = this.craft(n, key, variant, part);
+        g = this.craft(n, key, variant, part, gaps);
       this.root.add(g);
       g.position.set(p.x, 0, p.z);
       g.rotation.y = p.yaw;

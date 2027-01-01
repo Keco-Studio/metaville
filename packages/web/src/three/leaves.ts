@@ -48,31 +48,32 @@ function spray(
   lean: number,
   colour: Tint,
   map: readonly [number, number],
-  fine: boolean
+  fine: boolean,
+  ribs?: Vec[]
 ) {
   const s = Math.sin(angle),
     c = Math.cos(angle);
-  a.grid(
-    fine ? 2 : 1,
-    2,
-    (u, v) => {
-      const e = 0.5 - u;
-      const w = e * width,
-        reach = length * v - Math.abs(e) * width * 0.153;
-      return [
-        x + reach * s + w * c,
-        y + v * rise + v * (1 - v) * curl + w * lean - e * e * width * 0.35,
-        z + reach * c - w * s,
-        colour,
-        0.61 + v * 0.611 + e * 0.19,
-      ];
-    },
-    false,
-    map
-  );
+  const sample = (u: number, v: number): [number, number, number, Tint, number] => {
+    const e = 0.5 - u;
+    const w = e * width,
+      reach = length * v - Math.abs(e) * width * 0.153;
+    return [
+      x + reach * s + w * c,
+      y + v * rise + v * (1 - v) * curl + w * lean - e * e * width * 0.35,
+      z + reach * c - w * s,
+      colour,
+      0.61 + v * 0.611 + e * 0.19,
+    ];
+  };
+  a.grid(fine ? 2 : 1, 2, sample, false, map);
+  if (ribs) {
+    const [px, py, pz] = sample(0.5, 0.5);
+    ribs.push([px, py, pz]);
+  }
 }
 // A branch splits into individual leaf stems. Leave sky between the limbs.
 // Colour varies through the crown, particularly beneath an overhang.
+// `ribs`, if given, receives the middle of each spray's midrib, where fruit can hang.
 export function leaves(
   a: Art,
   x: number,
@@ -82,7 +83,8 @@ export function leaves(
   pal: string[],
   r: () => number,
   detail = true,
-  skinny = 1
+  skinny = 1,
+  ribs?: Vec[]
 ) {
   const h = s * skinny;
   const column = skinny > 1.45;
@@ -143,7 +145,8 @@ export function leaves(
           (r() - 0.5) * 1.712,
           shade,
           i % 4 ? bough : bud,
-          detail && i % 2 === 1
+          detail && i % 2 === 1,
+          ribs
         );
       }
     }
