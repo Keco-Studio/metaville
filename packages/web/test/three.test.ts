@@ -7,7 +7,7 @@ import { insidePath, Streets } from '../src/three/paths';
 import { at, dist, tile, within, xyz, type Lot, type Point, type Position, type World } from '../src/three/space';
 import { Travel } from '../src/three/travel';
 import type { House } from '../src/three/places';
-import { benches, implement, type Task } from '../src/three/tasks';
+import { workAreas, fieldTask, implement, type Task } from '../src/three/tasks';
 
 function building(kind: string, w: number, h: number, grade?: Place['grade']) {
   const b: Place = {
@@ -198,7 +198,7 @@ describe('outdoor work has room to move', () => {
     const { streets } = town();
     const a = carpenter(10, Math.PI / 2),
       b = carpenter(11.8, -Math.PI / 2);
-    const lots = (streets.benches = benches([a, b], streets));
+    const lots = (streets.workAreas = workAreas([a, b], streets));
     expect(lots).toHaveLength(2);
     const [one, two] = lots;
     expect(within(one, two, 0.86)).toBe(false);
@@ -213,18 +213,71 @@ describe('outdoor work has room to move', () => {
   test('a passer goes around the laid-out work without turning the sawyer', () => {
     const { streets } = town(),
       worker = carpenter(10, Math.PI / 2);
-    const [before] = benches([worker], streets);
+    const [before] = workAreas([worker], streets);
     const walking = { spot: xyz(before), yaw: 0, scale: 1 };
-    const [after] = benches([worker, walking], streets);
+    const [after] = workAreas([worker, walking], streets);
     expect(after).toEqual(before);
     expect(within(walking.spot, after, 0.36)).toBe(false);
+  });
+  test('a visitor sits beside the worked patch and walkers skirt it through sowing and harvest', () => {
+    // Seed 4, first morning. Calla stops for a chat and sits down right on the tile Tala is digging.
+    const { streets } = town();
+    const pos = { x: 10, y: 9 },
+      works = { x: 10, y: 10 };
+    const job = (doing: string, working: boolean) =>
+      fieldTask(
+        {
+          status: 'awake',
+          pos: working ? pos : works,
+          doing,
+          facing: 'up',
+          works: working ? works : undefined,
+        } as CharacterView,
+        streets,
+        { all: new Map() },
+        { models: new Map() },
+        0,
+        0
+      );
+    for (const doing of ['digging over their plot', 'sowing grain', 'gathering grain']) {
+      const worker = job(doing, true),
+        visitor = job("resting beside Tala's field", false);
+      const before = { ...worker.spot };
+      streets.workAreas = workAreas([visitor, worker], streets);
+      expect(worker.spot).toEqual(before);
+      expect(dist(worker.aim!, tile(works))).toBeCloseTo(0);
+      expect(dist(visitor.spot, worker.aim!)).toBeGreaterThan(1.17);
+      expect(dist(visitor.spot, worker.spot)).toBeGreaterThan(1.17);
+      expect(Math.abs(visitor.spot.x - worker.aim!.x)).toBeGreaterThan(1);
+      const { x, z } = worker.aim!;
+      const path = streets.path(at(x - 2, z), at(x + 2, z))!;
+      checkWalk(at(x - 2, z), path, (p) => dist(p, worker.aim!) > 0.54);
+    }
+    streets.workAreas = workAreas([], streets);
+    expect(streets.path(at(17, 18.9), at(21, 18.9))).toHaveLength(1);
+  });
+  test('a second onlooker stays clear and the riverbank takes precedence over the preferred side', () => {
+    const { w, streets } = town();
+    const aim = xyz(tile({ x: 10, y: 10 }), 0.093);
+    const worker: Task = { spot: xyz(at(aim.x, aim.z - 1.105)), yaw: 0, scale: 1, plot: true, tool: 'spade', aim };
+    const watch = (offset: number): Task => ({ spot: xyz(at(aim.x + offset, aim.z)), scale: 1, yaw: Math.PI });
+    w.terrain[10 * w.width + 11] = 'water';
+    const a = watch(0.4),
+      b = watch(-0.4);
+    workAreas([a, worker, b], streets);
+    expect(a.spot.x).toBeLessThan(aim.x);
+    expect(dist(a.spot, b.spot)).toBeGreaterThan(0.88);
+    for (const t of [a, b]) {
+      expect(streets.open(t.spot, 0.39)).toBe(true);
+      expect(dist(t.spot, aim)).toBeGreaterThan(1.17);
+    }
   });
   test('the far end of a log cannot overhang the river', () => {
     const { w, streets } = town(),
       worker = carpenter(9.87, Math.PI / 2);
     worker.spot.z = 10.45;
     w.terrain[6 * w.width + 6] = 'water';
-    const [bench] = benches([worker], streets);
+    const [bench] = workAreas([worker], streets);
     expect(bench.x).toBeLessThan(worker.spot.x);
     expect(streets.open(bench, 0.44)).toBe(true);
   });

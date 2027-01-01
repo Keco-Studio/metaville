@@ -29,6 +29,7 @@ export type Task = {
   animal?: string;
   fire?: boolean;
   felling?: boolean;
+  plot?: boolean;
   object?: string;
   eat?: string;
   site?: string;
@@ -63,8 +64,8 @@ export function implement(v: CharacterView): Tool | undefined {
 export function fieldTask(
   v: CharacterView,
   streets: Streets,
-  places: Places,
-  resources: Resources,
+  places: Pick<Places, 'all'>,
+  resources: Pick<Resources, 'models'>,
   offset: number,
   side: number
 ): Task {
@@ -165,7 +166,11 @@ export function fieldTask(
       t.aim = xyz(q, -0.146);
     } else if (n?.node.kind === 'berry_bush') use(q, 0.753, 0.685, 0.57);
     else if (n?.node.kind === 'herb_patch') use(q, 0.386, 0.701, 0.256);
-    else use(q, tool === 'sickle' ? 0.464 : 0.093, tool === 'hands' ? 0.786 : 1.105);
+    else {
+      use(q, tool === 'sickle' ? 0.464 : 0.093, tool === 'hands' ? 0.786 : 1.105);
+      // The server sends a tile within the field or garden, with no node id.
+      t.plot = !target.node && (tool === 'spade' || tool === 'hoe' || tool === 'hands' || tool === 'sickle');
+    }
     return t;
   }
   if (v.making) t.object = v.making.item;
@@ -174,13 +179,16 @@ export function fieldTask(
   return t;
 }
 
-/** Reserve the whole width of a log, including its ends. Put work on a
- * clear side of the worker and keep it there through changes of stage. */
-export function benches(outside: Task[], streets: Streets): Lot[] {
+/** Keep the whole log and the patch being worked clear of other people.
+ * Reserve only the working area, so the rest of a field stays walkable. */
+export function workAreas(outside: Task[], streets: Streets): Lot[] {
   const workers = outside.filter((t) => !!t.object && !t.fire);
+  const plots = outside.filter((t): t is Task & { aim: Position } => !!(t.plot && t.aim));
   const stops: Lot[] = [],
-    tables: Lot[] = [];
-  if (!workers.length) return tables;
+    areas: Lot[] = [];
+  if (!workers.length && !plots.length) return areas;
+  for (const { aim } of plots) areas.push({ ...aim, w: 0.86, d: 0.86 });
+  stops.push(...areas);
   const bodies = new Map<Task, Lot>();
   for (const t of outside) {
     if (t.tool || t.object || t.counter) bodies.set(t, { ...t.spot, w: 0.82, d: 0.82 });
@@ -222,12 +230,27 @@ export function benches(outside: Task[], streets: Streets): Lot[] {
     t.aim = xyz(along(t.spot, t.yaw, 1.048), t.object === 'tool' ? 0.975 : 0.842);
     const tall = across && Math.abs(Math.sin(t.yaw)) > 0.5;
     const lot = { ...t.aim, w: across ? (tall ? 0.812 : 1.72) : 1.108, d: across ? (tall ? 1.72 : 0.812) : 1.108 };
-    tables.push(lot);
+    areas.push(lot);
     stops.push(lot);
   }
-  // A passer-by yields to a laid-out bench, not the other way around.
   for (const t of outside) {
-    if (t.tool || t.object || t.counter || clear(t.spot, 0.36)) continue;
+    if (bodies.has(t)) continue;
+    // Leave room for a seated visitor's outstretched boots as well as the blade.
+    // Try either side of the furrow first, keeping a listener turned towards the worker.
+    const worker = plots.find((p) => dist(p.aim, t.spot) < 1.21 || dist(p.spot, t.spot) < 0.83);
+    if (worker) {
+      const { aim, yaw, spot } = worker;
+      const side = Math.sin(facing(aim, t.spot) - yaw) < 0 ? -1 : 1;
+      const q = [0.5, -0.5, 0.7, -0.7, 0.3, -0.3, 0]
+        .map((d) => along(aim, yaw + side * d * Math.PI, 1.42))
+        .find((p) => clear(p, 0.39) && outside.every((o) => o === t || dist(o.spot, p) > 0.88));
+      if (q) {
+        if (Math.cos(t.yaw - facing(t.spot, spot)) > 0.7) t.yaw = facing(q, spot);
+        t.spot = xyz(q);
+        continue;
+      }
+    }
+    if ((!worker && !workers.length) || clear(t.spot, 0.36)) continue;
     for (const d of [0.66, 1.09, 1.42]) {
       const empty = [0, 1, 2, 3, 4, 5, 6, 7]
         .map((i) => along(t.spot, (Math.PI * i) / 4, d))
@@ -238,5 +261,5 @@ export function benches(outside: Task[], streets: Streets): Lot[] {
       }
     }
   }
-  return tables;
+  return areas;
 }

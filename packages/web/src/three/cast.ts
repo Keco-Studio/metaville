@@ -6,7 +6,7 @@ import { group, pi, release } from './art';
 import { Beast } from './beasts';
 import { figure, detail, appearance, type Figure } from './figure';
 import { Pose } from './pose';
-import { benches, fieldTask, implement, type Task } from './tasks';
+import { workAreas, fieldTask, implement, type Task } from './tasks';
 import { note, Places, type House } from './places';
 import { Streets } from './paths';
 import { dist, tile, xyz, within, TILE, type World } from './space';
@@ -127,7 +127,7 @@ export class Cast {
       outside.push(task);
       goals.set(a, { task });
     }
-    this.streets.benches = benches(outside, this.streets);
+    this.streets.workAreas = workAreas(outside, this.streets);
     for (const [a, destination] of goals) a.travel.send(destination, this.streets, ms, this.stage.still);
     this.dirty = false;
     note('sides', marks.sort().join(' '));

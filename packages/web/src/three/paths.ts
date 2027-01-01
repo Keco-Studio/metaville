@@ -77,7 +77,7 @@ export function insidePath(plan: Plan, goal: Stop, mats: readonly Lot[] = []): P
 export class Streets {
   private solids = new Map<number, Lot[]>();
   private buildings: Plan[] = [];
-  benches: Lot[] = [];
+  workAreas: Lot[] = [];
   version = 0;
   constructor(private world: World) {}
   update(plans: Plan[], extras: Lot[] = []) {
@@ -148,7 +148,7 @@ export class Streets {
   path(from: Point, to: Point): Position[] | null {
     if (dist(from, to) < 0.08) return [xyz(to)];
     for (const radius of [0.344, 0.232, 0.118]) {
-      const ok = (p: Point) => this.open(p, radius) && !this.benches.some((b) => within(p, b, radius));
+      const ok = (p: Point) => this.open(p, radius) && !this.workAreas.some((b) => within(p, b, radius));
       const nodes = horizontal(from, to, ok, 0.344, 16);
       if (nodes) return nodes.map((p) => xyz(p));
     }
