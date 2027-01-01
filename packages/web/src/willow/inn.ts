@@ -12,7 +12,7 @@ import { casement, hooks, wallpaper } from '../three/interior';
 import { hearthStone } from '../three/hearth';
 import { mug, plate } from '../three/furnishings';
 import { posy } from '../three/keepsakes';
-import { smooth } from '../../../shared/src/willow/landmarks';
+import { sites, smooth } from '../../../shared/src/willow/landmarks';
 import { cast, type Resident } from '../../../shared/src/willow/village';
 import type { VillageSet } from './set';
 import type { Actors } from './people';
@@ -325,8 +325,14 @@ export class WillowInn {
       if (this.root.visible) burn(t, 0.423);
     });
     this.root.visible = false;
+    // Guests come in from the very spot on the doorstep where they stood outside.
+    g.updateWorldMatrix(true, false);
+    const { goal } = sites.inn,
+      sill = g.worldToLocal(new T.Vector3(goal.x, 0, goal.z)),
+      doorstep: Vec = [sill.x, 0, sill.z];
     for (let i = 0; i < 5; i++) {
       const path: Vec[] = [
+        doorstep,
         [0.149, 0, 2.897],
         [0.149, 0, 0.991],
         [1.227, 0, 0.677],
@@ -349,7 +355,7 @@ export class WillowInn {
               [0.149, 0, -0.293],
               [x, 0, -0.653],
             ];
-      this.seats.push([[0.149, 0, 2.897], ...approach, [x, 0, z]]);
+      this.seats.push([doorstep, [0.149, 0, 2.897], ...approach, [x, 0, z]]);
     }
   }
   // Kept separate so the camera can follow a guest while the rest
@@ -389,7 +395,7 @@ export class WillowInn {
         ? Infinity
         : 4.7 *
           (c.asleep ? this.actors.untilDawn + 0.23 + 0.632 * c.id : c.order?.site === 'sleep' ? Infinity : c.rest);
-    const onDeck = (c: Resident) => upstairs(c) && Math.min(elapsed(c), leaving(c)) > 8.886;
+    const onDeck = (c: Resident) => upstairs(c) && Math.min(elapsed(c), leaving(c)) > 9.05;
     const following = actor?.inside ? focus : null;
     this.upstairs = following ? onDeck(following) : (this.floor ?? visitors.some(onDeck));
 
@@ -412,13 +418,20 @@ export class WillowInn {
       const time = elapsed(c),
         climb = upstairs(c);
       const walk = (points: Vec[], d: number, out = false) => {
-        const { x, y, z, yaw } = along(points, d);
+        const { x, y, z, yaw } = along(points, d),
+          from = g.rotation.y;
         place(x, y, z, yaw + (out ? pi : 0));
+        // Turn in from the trail over the first step, rather than at once.
+        if (!out && d < 0.9) {
+          const turn = g.rotation.y - from;
+          g.rotation.y = from + Math.atan2(Math.sin(turn), Math.cos(turn)) * smooth(0, 0.9, d);
+        }
         const phase = d * 5.08 * (out ? -1 : 1);
         body.position.y = -0.046 * Math.sin(phase) ** 2;
         step(legs, phase, body, 6.51);
         for (const [i, arm] of arms.entries()) arm.rotation.x = (i ? 1 : -1) * Math.sin(phase) * 0.348;
-        g.scale.setScalar(0.924);
+        // People are a little smaller under a roof. Change size over the first step.
+        g.scale.setScalar(1 - 0.076 * smooth(0, 0.9, d));
       };
       if (climb) {
         const { path, len } = this.arrivals[c.id];
@@ -429,7 +442,7 @@ export class WillowInn {
           walk(path, d, out < time);
           // When looking at the ground floor, guests disappear through
           // the opening instead of walking in mid-air above the tables.
-          if (!this.upstairs && d > 10.615) g.visible = false;
+          if (!this.upstairs && d > 10.779) g.visible = false;
         } else if (this.upstairs) {
           const cover = this.guest.covers[c.id];
           const phase = (d - len) / tuck;

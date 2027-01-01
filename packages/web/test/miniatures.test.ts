@@ -92,6 +92,29 @@ describe('the inn is a view of the same guests and clock', () => {
     expect(inn.open).toBe(false);
     expect(people.actors.every((a) => a.hat.visible && a.g.visible && a.sh.visible)).toBe(true);
   });
+  test('the five guests walk out at dawn without dodging people still in the inn', () => {
+    const { sim, people, inn } = guests();
+    sim.skip();
+    while (sim.minute > 720 || sim.minute < 340) sim.tick(1 / 30);
+    expect(sim.people.every((c) => c.asleep)).toBe(true);
+    const outside = new Set<number>();
+    let longest = 0;
+    for (let frame = 0; frame < 205; frame++) {
+      const previous = people.actors.map((a) => (a.g.visible && !a.inside ? a.g.position.clone() : null));
+      sim.tick(1 / 30);
+      people.update(1 / 30, sim.seconds, false);
+      inn.update(-0.205, null, frame % 60 < 30, false);
+      for (const [id, actor] of people.actors.entries()) {
+        const from = previous[id];
+        if (actor.inside || !from || !sim.people[id].moving) continue;
+        outside.add(id);
+        longest = Math.max(longest, from.distanceTo(actor.g.position));
+      }
+    }
+    expect(outside.size).toBe(5);
+    // A normal step here covers about 7 cm. Allow room to turn and pass.
+    expect(longest).toBeLessThan(0.16);
+  });
   test('a visitor can reach the seat by the hearth and return past an occupied stool', () => {
     const { sim, people, inn, pose } = guests();
     const ivy = sim.people[3],
