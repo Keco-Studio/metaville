@@ -1,16 +1,17 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { Vector3 } from 'three';
+import { Group, Vector3 } from 'three';
 import type { CharacterView, Place } from '@metaville/shared';
 import { Lens } from '../src/three/lens';
 import { Plan, UP, STEP_COUNT, hasUpstairs } from '../src/three/plan';
 import { insidePath, Streets } from '../src/three/paths';
 import { at, dist, tile, within, xyz, type Lot, type Point, type Position, type World } from '../src/three/space';
 import { Travel } from '../src/three/travel';
-import type { House } from '../src/three/places';
+import type { Stage } from '../src/three/stage';
+import { House, Places } from '../src/three/places';
 import { workAreas, fieldTask, implement, type Task } from '../src/three/tasks';
 
-function building(kind: string, w: number, h: number, grade?: Place['grade']) {
-  const b: Place = {
+function site(kind: string, w: number, h: number, grade?: Place['grade']): Place {
+  return {
     id: 'b',
     kind,
     pos: { x: 7, y: 7 },
@@ -20,7 +21,9 @@ function building(kind: string, w: number, h: number, grade?: Place['grade']) {
     size: { w, h },
     grade,
   };
-  return new Plan({ [kind]: { name: kind, w: 8, h: 6 } }, b);
+}
+function building(kind: string, w: number, h: number, grade?: Place['grade']) {
+  return new Plan({ [kind]: { name: kind, w: 8, h: 6 } }, site(kind, w, h, grade));
 }
 function town() {
   const w = { width: 30, height: 30, terrain: Array(900).fill('grass') } as World;
@@ -346,4 +349,52 @@ describe('the camera and pointer agree', () => {
       expect(dist(lens.ground(press.x, press.y), mark)).toBeLessThan(0.001);
     }
   });
+});
+
+test('the cook, diners and standing guests all have their own places when the small inn fills up', () => {
+  const world = { sizes: { inn: { name: 'Inn', w: 5, h: 3 } } } as World;
+  const guests = new Places({ scene: new Group() } as unknown as Stage, world);
+  const home = new House(guests.root, world, site('inn', 5, 3), 'inn');
+  const p = home.plan;
+  guests.all.set('b', home);
+  const views = new Map<string, CharacterView>();
+  const visit = (id: string, status: 'asleep' | 'awake') => {
+    views.set(id, {
+      id,
+      status,
+      indoors: 'b',
+      making: id === 'cook' ? { item: 'meal', part: 1 } : undefined,
+    } as CharacterView);
+  };
+  visit('cook', 'awake');
+  for (let i = 0; i < 7; i++) visit('guest' + i, 'awake');
+  guests.assign(views);
+  const stop = (id: string) => guests.stop(home, views.get(id)!);
+  const waiting = ['guest4', 'guest5', 'guest6'];
+  const before = waiting.map(stop);
+  expect(stop('cook')).toBe(p.work);
+  for (let n = 0; n < 4; n++) {
+    visit('sleep' + n, 'asleep');
+    guests.assign(views);
+    const standing = waiting.map(stop);
+    const others = [...p.seats, p.work!];
+    for (const s of standing) {
+      expect(s.pose).toBe('stand');
+      expect(insidePath(p, s, home.mats)).not.toBeNull();
+      expect(home.mats.some((m) => within(s, m, 0.27))).toBe(false);
+      expect(others.every((o) => dist(o, s) > 0.55)).toBe(true);
+      others.push(s);
+    }
+    expect(standing).toEqual(before);
+  }
+  expect(home.mats).toHaveLength(2);
+  // Keep places even when the guest who took the first one goes home.
+  views.delete('guest4');
+  guests.assign(views);
+  expect(stop('guest5')).toBe(before[1]);
+  expect(stop('guest6')).toBe(before[2]);
+  visit('newcomer', 'awake');
+  guests.assign(views);
+  expect(stop('newcomer')).toBe(before[0]);
+  guests.dispose();
 });

@@ -30,26 +30,31 @@ function inn(w: number, h: number) {
     });
     return objects;
   }
-  return { room, cook: p.work!, visible };
+  return { room, visitors: p.visitors, cook: p.work!, visible };
 }
 
-test('the inn loft and railing leave the cook in view from the open side', () => {
-  for (const [w, h] of [
-    [3, 2],
+test('the inn loft and railing leave the cook and standing guests in view from the open side', () => {
+  for (const [w, h, guests = 3] of [
+    [3, 2, 2],
+    [5, 2, 2],
     [4, 3],
     [5, 3],
     [5, 4],
     [7, 5],
   ]) {
-    const { room, cook, visible } = inn(w, h);
+    const { room, cook, visitors, visible } = inn(w, h);
     room.work('chef', cook, 'meal', 1);
-    const head = new Vector3(cook.x, SLAB + 1.67, cook.z);
+    const people = [cook, ...visitors.slice(0, guests)];
+    expect(people).toHaveLength(1 + guests);
     for (const yaw of [-0.27, 0, 0.27]) {
       const objects = visible(true, yaw);
       for (const pitch of [0.465, 0.824, 1.08]) {
         const view = new Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
-        const ray = new Raycaster(head, view, 0.02, 2.3);
-        expect(ray.intersectObjects(objects, false).length, [w, h, yaw, pitch].join(' ')).toBe(0);
+        for (const { x, z } of people) {
+          const head = new Vector3(x, SLAB + 1.67, z);
+          const ray = new Raycaster(head, view, 0.02, 2.3);
+          expect(ray.intersectObjects(objects, false).length, [w, h, yaw, pitch, x, z].join(' ')).toBe(0);
+        }
       }
     }
   }

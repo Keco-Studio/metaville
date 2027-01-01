@@ -200,4 +200,10 @@ export class Bedrolls {
     } else for (const { map } of this.floors) map.put(mat, -1);
     return works;
   }
+  /** Which of these places can be walked to from the door with every mat taken. */
+  reachable<P extends Point>(places: P[]): P[] {
+    const { map } = this.floors[0];
+    map.flood(this.door);
+    return places.filter((p) => map.reached(p));
+  }
 }

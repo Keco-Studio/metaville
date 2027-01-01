@@ -91,6 +91,8 @@ export class House {
   seats = new Map<string, number>();
   mats: Lot[] = [];
   standing: Stop[] = [];
+  /** Who stands at which of them. */
+  stands?: Map<string, number>;
   sleepers = new Map<string, number>();
   workers = new Map<string, number>();
   keepers = new Map<string, number>();
@@ -284,6 +286,7 @@ export class Places {
         house.workers = old.workers;
         house.seats = old.seats;
         house.sleepers = old.sleepers;
+        house.stands = old.stands;
         house.keepers = old.keepers;
         house.reveal(old.open);
       }
@@ -342,11 +345,18 @@ export class Places {
         sitting.map((v) => v.id),
         p.seats.length
       );
+      // Whoever has neither a seat nor the stove keeps their own place on the floor.
+      const waiting = who.filter((v) => (h.workers.get(v.id) ?? 0) > 0 || h.seats.get(v.id)! >= p.seats.length);
+      h.stands = keepPlaces(
+        h.stands ?? new Map(),
+        waiting.map((v) => v.id),
+        h.standing.length
+      );
     }
   }
   stop(h: House, v: CharacterView): Stop {
     const p = h.plan;
-    const guest = (n: number) => h.standing[n % h.standing.length] ?? waypoint(p.threshold);
+    const guest = () => h.standing[(h.stands?.get(v.id) ?? 0) % h.standing.length] ?? waypoint(p.threshold);
     if (v.status !== 'awake') {
       const n = h.sleepers.get(v.id) ?? 0;
       const rest = p.beds[n] ?? p.rolls[n - p.beds.length];
@@ -356,12 +366,12 @@ export class Places {
     }
     if (v.making && v.status === 'awake') {
       const n = h.workers.get(v.id) ?? 0;
-      if (n) return guest(Math.max(0, h.seats.size - p.seats.length) + n - 1);
+      if (n) return guest();
       if ((v.making.item === 'bread' || v.making.item === 'pie') && v.making.part === 2 && p.oven) return p.oven;
-      return p.work ?? guest(0);
+      return p.work ?? guest();
     }
     const n = h.seats.get(v.id) ?? 0;
-    return p.seats[n] ?? guest(n - p.seats.length);
+    return p.seats[n] ?? guest();
   }
   show(now: number, followed: string | null, inside: Map<string, Set<string>>) {
     this.stage.rooms.length = 0;
