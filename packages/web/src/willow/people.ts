@@ -91,8 +91,8 @@ function model(parent: T.Group, c: Resident) {
     inside: false,
     overnight: false,
     arrival: 0,
-    // Waiting behind another guest, a step or two from the inn door.
-    queueing: false,
+    // Drawn on the street in the last frame.
+    outside: false,
     // Where the resident and the figure were, and how much further the figure
     // has walked than the resident while passing a neighbour.
     at: at(c.at.x, c.at.z),
@@ -166,15 +166,15 @@ export class Actors {
         (!c.walk.length && !c.moving && (c.order?.site === 'inn' || c.order?.site === 'sleep'))
     );
     const { aside } = this.passing;
-    // A guest who let another go first still has a step or two to the door.
-    const behind = (c: Resident) =>
-      within[c.id] && !this.actors[c.id].inside && Math.hypot(aside[c.id].x, aside[c.id].z) > 0.03;
     this.passing.update(
       dt,
       time,
-      sim.people.filter((c) => !within[c.id] || behind(c)),
-      this.entered
+      sim.people.filter((c) => !within[c.id] || this.actors[c.id].outside),
+      this.entered,
+      within.some((inn, id) => inn && id !== sim.control?.id)
     );
+    // A guest who let another go first still has a step or two to the door.
+    const behind = (c: Resident) => within[c.id] && this.actors[c.id].outside && this.passing.waiting(c, time);
     for (const c of sim.people) {
       const { g, body, arms, legs, face, cargo, pole, fishingKit, atWork, pay } = this.actors[c.id];
       const queueing = behind(c);
@@ -187,13 +187,13 @@ export class Actors {
       actor.overnight = (c.asleep && !queueing) || waking[c.id] || (site === 'sleep' && working);
       if (indoors) this.guests.push(c);
       if (indoors && !actor.inside) {
-        const walksIn = !c.asleep || actor.queueing;
-        actor.arrival = walksIn ? time : -100;
-        if (walksIn) this.entered = time;
+        const walkedIn = actor.outside ? this.passing.arrived(c, time) : null;
+        actor.arrival = walkedIn ?? (c.asleep ? -100 : time);
         // Leave room for a wide hat and a pair of elbows at the entrance.
-        if (walksIn)
+        if (walkedIn === null && !c.asleep)
           for (const other of this.actors)
             if (other.inside) actor.arrival = Math.max(actor.arrival, other.arrival + 0.268);
+        this.entered = Math.max(this.entered, actor.arrival);
       }
       if (actor.inside) {
         g.scale.setScalar(1);
@@ -204,7 +204,7 @@ export class Actors {
         for (const limb of [...arms, ...legs]) limb.visible = true;
       }
       actor.inside = indoors;
-      actor.queueing = queueing;
+      actor.outside = !indoors;
       g.visible = !indoors;
       if (indoors) aside[c.id] = at(0, 0);
       const x = c.at.x + aside[c.id].x,

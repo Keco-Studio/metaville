@@ -9,7 +9,7 @@ import { Box3, Group, Mesh, Raycaster, Vector3 } from 'three';
 import { hen, henPose, kitten } from '../src/three/yardpets';
 import { kingfisher } from '../src/three/wings';
 import { Beast } from '../src/three/beasts';
-import { duration, trade, Village } from '../../shared/src/willow/village';
+import { duration, speed, trade, Village } from '../../shared/src/willow/village';
 import { nature } from '../src/willow/nature';
 import { at, benches, dist, ground, sites } from '../../shared/src/willow/landmarks';
 import { WillowInn } from '../src/willow/inn';
@@ -115,6 +115,25 @@ describe('the inn is a view of the same guests and clock', () => {
     // A normal step here covers about 7 cm. Allow room to turn and pass.
     expect(longest).toBeLessThan(0.16);
   });
+  test('guests who reach the inn between the same two frames enter one at a time', () => {
+    const { sim, people, inn } = guests();
+    sim.skip();
+    const p = sites.inn.goal;
+    const pair = [sim.people[1], sim.people[3]];
+    for (const [index, c] of pair.entries()) {
+      c.at = at(p.x, p.z + 2.3 + index * 0.14);
+      expect(sim.assign(c, { site: 'sleep' })).toBeNull();
+    }
+    const [a, b] = pair.map((c) => people.actors[c.id]);
+    // 4× play on a device producing 15 frames a second.
+    for (let i = 0; i < 10; i++) {
+      for (let j = 0; j < 8; j++) sim.tick(1 / 30);
+      people.update(8 / 30, sim.seconds, false);
+      inn.update(-0.205, null, true, false);
+      if (a.inside || b.inside) expect(a.g.position.distanceTo(b.g.position)).toBeGreaterThan(0.4);
+    }
+    expect(a.inside && b.inside).toBe(true);
+  });
   test('a visitor can reach the seat by the hearth and return past an occupied stool', () => {
     const { sim, people, inn, pose } = guests();
     const ivy = sim.people[3],
@@ -214,6 +233,60 @@ test('walkers pass on the bridge and at the stall without moving the customer or
     expect(step).toBeLessThan(0.16);
     expect(drift).toBeLessThan(0.02);
   }
+});
+
+test('stopping on a miller keeps the miller at the handle and the player beside them, including after reload', () => {
+  const set = new VillageSet();
+  const sim = new Village(set.paths);
+  const cast = new Actors(set, sim);
+  const [robin, bram] = sim.people;
+  sim.take(robin);
+  const p = sites.mill.goal;
+  bram.at = { ...p };
+  expect(sim.assign(bram, { site: 'mill' })).toBeNull();
+  robin.at = at(p.x, p.z + (24 * speed) / 30);
+  sim.input({ op: 'walk', x: 0, z: -1 });
+  let closest = Infinity;
+  for (let i = 0; i < 58; i++) {
+    if (i === 24) sim.input({ op: 'walk', x: 0, z: 0 });
+    sim.tick(1 / 30);
+    cast.update(1 / 30, sim.seconds, false);
+    const [player, worker] = cast.actors;
+    closest = Math.min(closest, dist(player.g.position, worker.g.position));
+    expect(dist(worker.g.position, p)).toBeLessThan(0.01);
+  }
+  expect(dist(robin.at, bram.at)).toBeLessThan(0.001);
+  expect(closest).toBeGreaterThan(0.45);
+
+  const copy = new Village(set.paths, structuredClone(sim.save()));
+  const restored = new Actors(set, copy);
+  restored.update(0, copy.seconds, false);
+  const [player, worker] = restored.actors;
+  expect(dist(worker.g.position, p)).toBeLessThan(0.01);
+  expect(dist(player.g.position, p)).toBeGreaterThan(0.45);
+  expect(set.paths.clear(player.g.position.x, player.g.position.z, 0.225)).toBe(true);
+  expect(copy.save()).toEqual(sim.save());
+});
+
+test('changing control between frames never sends the new villager to the previous waiting spot', () => {
+  const set = new VillageSet();
+  const sim = new Village(set.paths);
+  const cast = new Actors(set, sim);
+  const [robin, bram] = sim.people;
+  function run(frames: number) {
+    for (let i = 0; i < frames; i++) {
+      sim.tick(1 / 30);
+      cast.update(1 / 30, sim.seconds, false);
+    }
+  }
+  sim.take(robin);
+  run(35);
+  sim.take(null);
+  sim.take(bram);
+  const here = { ...bram.at };
+  run(100);
+  expect(bram.at).toEqual(here);
+  expect(dist(cast.actors[bram.id].g.position, here)).toBeLessThan(0.01);
 });
 
 test('the hand stays on the moving mill handle and the grain only appears while working', () => {

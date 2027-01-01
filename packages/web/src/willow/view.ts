@@ -333,6 +333,6 @@ export class View {
       this.subject.y += 1;
       this.subject.applyMatrix4(stage.camera.matrixWorldInverse);
     } else this.subject.set(0, 0, 10000);
-    if (c && this.following) this.route.path(c.at, c.walk, walkY);
+    if (c && this.following) this.route.path(actor && on ? actor.position : c.at, c.walk, walkY);
   }
 }
