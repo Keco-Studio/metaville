@@ -7,10 +7,11 @@ import { bedstead, quilt, cushion, spindle } from './bedding';
 import { dye, inlaidRail, rug } from './textiles';
 import { cabinet, dining, tools, longcase } from './furnishings';
 import * as T from 'three';
-import { Art, contact, dark, gold, group, mat, pi, release, seeded, split, timber, tint, wood } from './art';
+import { Art, contact, dark, glow, gold, group, mat, pi, release, seeded, split, timber, tint, wood } from './art';
 import { barrel } from './props';
 import { fill, good, type Rack, type Stock } from './goods';
-import { SLAB, UP, STEP_COUNT, type Plan, type Piece, type Stop } from './plan';
+import { SLAB, TRIVET, UP, STEP_COUNT, type Plan, type Piece, type Stop } from './plan';
+import { stroke } from './sculpt';
 import { Hearth, type Stage } from './stage';
 
 function oven(g: T.Group) {
@@ -222,6 +223,77 @@ function bedColor(p: Plan, x: number) {
   return p.kind === 'healer' ? '#6cbbaf' : p.kind === 'inn' && x < 0 ? '#b34638' : dye(p);
 }
 
+/** The bed of coals under the pot, around the point the pot stands on. It
+ * reaches out in front, where the camera sees past the belly of the pot.
+ * Live coals are a little larger and cover the cold ones. */
+const COALS = { w: 0.6, d: 0.53, z: 0.03 };
+function coals(a: Art, y: number, z: number, live: boolean) {
+  const { w, d } = COALS,
+    r = seeded(4127);
+  a.box(live ? '#a8320f' : '#37302d', 0, y + (live ? 0.006 : 0), z + COALS.z, w, 0.016, d);
+  for (let i = 0; i < 7; i++)
+    for (let j = 0; j < 6; j++) {
+      const s = (0.066 + r() * 0.026) * (live ? 1.12 : 1);
+      const x = ((i + 0.5 + (r() - 0.5) * 0.5) / 7 - 0.5) * (w - 0.05),
+        v = ((j + 0.5 + (r() - 0.5) * 0.5) / 6 - 0.5) * (d - 0.05);
+      const tone = live ? ['#f4691c', '#c93d0d', '#ffa03a', '#932a0c'][(i * 3 + j) % 4] : j % 2 ? '#4b4441' : '#2b2624';
+      a.lump(tone, x, y + 0.014, z + COALS.z + v, s, s * 0.62, s, i * 2 + j, 0);
+    }
+}
+/** A stone fire pan let into the inn's desk, with an iron stand for the pot.
+ * The cloth ends at the stone. */
+function firePan(a: Art, w: number, d: number) {
+  const z = 0.295 - d / 2,
+    mid = z + COALS.z,
+    rim = 0.055;
+  const x = (COALS.w + rim) / 2,
+    v = (COALS.d + rim) / 2;
+  coals(a, 0.914, z, false);
+  for (const s of [-1, 1]) {
+    a.surface('stone', s < 0 ? '#9a8a78' : '#a59480', s * x, 0.931, mid, rim, 0.062, COALS.d + 2 * rim);
+    for (const u of [-1, 1])
+      a.surface(
+        'stone',
+        u * s < 0 ? '#a08f7c' : '#94836f',
+        u * COALS.w * 0.25,
+        0.931,
+        mid + s * v,
+        COALS.w / 2 - 0.004,
+        0.062,
+        rim
+      );
+  }
+  const iron = '#35373b',
+    ring = 0.205,
+    top = TRIVET - 0.013;
+  stroke(
+    a,
+    iron,
+    Array.from({ length: 17 }, (_, i) => [
+      ring * Math.sin((i * pi) / 8),
+      top,
+      z + ring * Math.cos((i * pi) / 8),
+      0.012,
+    ]),
+    7,
+    1,
+    [0, 1, 0]
+  );
+  for (let i = 0; i < 4; i++) {
+    const s = Math.sin(pi / 4 + (i * pi) / 2),
+      c = Math.cos(pi / 4 + (i * pi) / 2);
+    a.beam(iron, [s * ring, top, z + c * ring], [s * 0.235, 0.918, z + c * 0.235], 0.022, 0.022);
+    if (i < 2) a.beam(iron, [s * ring, top, z + c * ring], [-s * ring, top, z - c * ring], 0.018, 0.018);
+  }
+  const cloth = '#f2e2bb',
+    edge = COALS.w / 2 + rim,
+    side = w * 0.3285 - edge,
+    front = mid + COALS.d / 2 + rim,
+    end = d / 2 + 0.006;
+  for (const s of [-1, 1]) a.box(cloth, s * (edge + side / 2), 0.93, 0, side, 0.036, 2 * end);
+  a.box(cloth, 0, 0.93, (front + end) / 2, 2 * edge, 0.036, end - front);
+}
+
 function furniture(g: T.Group, p: Plan, f: Piece, r: () => number, racks: Rack[], covers: Map<string, T.Object3D>) {
   const a = new Art(),
     { kind: k, w, d } = f;
@@ -241,7 +313,8 @@ function furniture(g: T.Group, p: Plan, f: Piece, r: () => number, racks: Rack[]
           a.orb('#c68b4b', w * 0.411 * s, 0.731, d * 0.61, 0.117);
         }
       } else {
-        a.box(p.kind === 'healer' ? '#6c9691' : '#f2e2bb', 0, 0.93, 0, w * 0.657, 0.036, d + 0.012);
+        if (p.kind === 'inn') firePan(a, w, d);
+        else a.box(p.kind === 'healer' ? '#6c9691' : '#f2e2bb', 0, 0.93, 0, w * 0.657, 0.036, d + 0.012);
         tools(a, p.kind, w, d);
       }
       break;
@@ -324,7 +397,7 @@ export class Room {
   private clock?: ReturnType<typeof longcase>;
   private racks: Rack[] = [];
   private goods?: T.Group;
-  private jobs = new Map<string, { root: T.Group; key: string }>();
+  private jobs = new Map<string, { root: T.Group; key: string; heat?: T.Object3D }>();
   private blankets = new Map<string, { g: T.Group; cover?: T.Object3D }>();
   // Flat covers built into each cot and couch, keyed by the bed's x/z.
   private covers = new Map<string, T.Object3D>();
@@ -439,7 +512,13 @@ export class Room {
     if (item === 'tool') anvil(a, 0, 0, 0);
     inProgress(a, item, part, 0, item === 'tool' ? 0.503 : 0, 0);
     a.mesh(g);
-    this.jobs.set(id, { key, root: g });
+    // Only a meal has the coals lit, for as long as somebody is at it.
+    let heat: T.Object3D | undefined;
+    if (this.p.kind === 'inn' && target === this.p.work && (item === 'meal' || item === 'stew')) {
+      coals(a, 0.914 - pt.y, 0, true);
+      heat = a.mesh(g, glow, false, false);
+    }
+    this.jobs.set(id, { key, root: g, heat });
   }
   update(stage: Stage, light: boolean, burn: boolean, making: boolean) {
     const yaw = stage.lens.yaw;
@@ -451,6 +530,7 @@ export class Room {
     this.flue?.show(stage, burn);
     this.clock?.(stage.hour, stage.time);
     this.feed?.(making, stage.time);
+    for (const { heat } of this.jobs.values()) if (heat) heat.visible = making;
     if (this.quern) this.quern.kernels.visible = making;
     if (this.quern && making) this.quern.stone.rotation.y = 0.197 * Math.sin(stage.time * 5.07);
   }

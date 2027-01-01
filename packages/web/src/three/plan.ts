@@ -38,7 +38,9 @@ export function hasUpstairs(kind: string, seed: number, trade?: string, custom =
 export const SLAB = 0.165,
   UP = 2.51,
   STEP_COUNT = 11,
-  MATTRESS = 0.482;
+  MATTRESS = 0.482,
+  /** Top of the iron stand over the coals on an inn's desk. */
+  TRIVET = 0.985;
 export type Furniture =
   | 'stairs'
   | 'stove'
@@ -244,13 +246,20 @@ export class Plan {
         this.beds.push({ ...waypoint(couch, MATTRESS, 0, 'bed'), via: xyz(at(couch.x, couch.z + 1.843)) });
         this.piece('books', l + 0.97, b + 0.499, 1.48, 0.654);
       }
-      const px = inn ? 0.657 : healer ? -0.374 : mill ? 0.074 : 0.358,
+      let px = inn ? 0.657 : healer ? -0.374 : mill ? 0.074 : 0.358,
         pz = inn ? Math.min(0.548, f - 1.65) : 0.325;
       const width = inn ? 1.62 : plus ? 3.22 : 1.996;
+      if (inn && this.stairs) {
+        // The cook stands a metre behind the middle of the desk, and the loft
+        // must not hang over their head. In a shallow room that brings the
+        // desk as far forward as the door, so there it stands beside the way in.
+        pz = Math.max(pz, this.stairs.edge + 1.192);
+        if (pz + 0.433 > this.threshold.z - 0.42) px = 0.575 + width / 2;
+      }
       const obj = this.piece(mill ? 'grindstone' : workshop ? 'bench' : 'desk', px, pz, width, mill ? 1.348 : 0.865);
       const approach = workshop ? -0.532 : inn ? -0.269 : healer ? 0.277 : mill ? 0.313 : -0.292;
       const p = waypoint(at(px + approach, pz - obj.d * 0.5 - 0.559), 0, Math.atan2(-approach, 0.854), 'work');
-      p.aim = xyz(at(px, pz - obj.d * 0.5 + 0.295), mill ? 1.05 : 0.941);
+      p.aim = xyz(at(px, pz - obj.d * 0.5 + 0.295), mill ? 1.05 : inn ? TRIVET : 0.941);
       this.work = p;
       const start = mill ? l + 0.277 : l + 1.967,
         end = r - (two ? 1.523 : healer ? 1.76 : 0.323);

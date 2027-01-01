@@ -52,9 +52,10 @@ function floor(plan: Plan, from: Point, to: Point, occupied: readonly Lot[], ign
 export function insidePath(plan: Plan, goal: Stop, mats: readonly Lot[] = []): Position[] | null {
   const others = (m?: Lot): m is Lot => !!m && m !== goal.mat;
   // Keep off free places as well. People leave by the way they came, and by
-  // then somebody may lie there. Only a place to stand may be too close to one.
+  // then somebody may lie there. Only a place to stand may be too close to one,
+  // and not a bed upstairs that is right above it.
   const places = plan.rolls.map((r) => r.mat).filter(others);
-  const way = places.some((m) => within(goal.via, m, 0.18)) ? null : enter(plan, goal, places);
+  const way = !goal.via.y && places.some((m) => within(goal.via, m, 0.18)) ? null : enter(plan, goal, places);
   return way ?? enter(plan, goal, mats.filter(others));
 }
 function enter(plan: Plan, goal: Stop, occupied: readonly Lot[]): Position[] | null {
