@@ -72,6 +72,10 @@ export function waypoint(p: Point, y = 0, face = 0, pose: Stop['pose'] = 'stand'
   return { ...xyz(p, y), pose, via: xyz(p, y), face };
 }
 
+type Layout = { rolls: { mat: Lot; face: number }[]; places: Point[]; guests: Point[]; cook: boolean };
+/** The inns laid out last, by the size of the room. */
+const layouts = new Map<string, Layout>();
+
 /** A footprint in metres, an inner room and its furniture, all from the
  * dimensions in the save. The smallest law-made rooms are scale models.
  * Actors and their tools inherit the same scale while inside them. */
@@ -98,6 +102,8 @@ export class Plan {
   beds: Stop[] = [];
   seats: Stop[] = [];
   visitors: Stop[] = [];
+  /** Where the cook and the guests stand in an inn. Everybody else walks round them. */
+  posts: Point[] = [];
   rolls: Stop[] = [];
   fire?: Piece;
   work?: Stop;
@@ -155,7 +161,7 @@ export class Plan {
     this.door = this.toWorld(xyz(at(0, this.front + 0.62)));
     if (this.hut) this.stoveOutside = this.toWorld(xyz(at(this.left + 1.04, this.front + 1.04)));
     if (this.stall) this.counter = { x: 0, z: this.front - 0.518, w: this.w - 2.67, d: 0.926 };
-    else if (b.kind !== 'well') this.furnish();
+    else if (b.kind !== 'well') this.furnish(!b.site && b.condition > 0);
   }
   toWorld(p: Position): Position {
     return { x: this.shell.x + p.x * this.scale, z: this.shell.z + p.z * this.scale, y: (p.y + SLAB) * this.scale };
@@ -181,7 +187,7 @@ export class Plan {
     this.piece('chair', x, z, 0.487, 0.51, (side * Math.PI) / 2);
     this.seats.push({ ...waypoint(at(x, z), 0.482, (side * Math.PI) / 2, 'chair'), via: xyz(at(x, z + 0.616)) });
   }
-  private furnish() {
+  private furnish(whole: boolean) {
     const { left: l, right: r, front: f, back: b, kind: k, two } = this;
     const inn = k === 'inn',
       workshop = k === 'workshop',
@@ -272,6 +278,8 @@ export class Plan {
       }
     }
     this.freeSpaces();
+    // Nobody goes to bed on a building site or in a ruin.
+    if (inn && whole) this.furnishFloor();
   }
   private freeSpaces() {
     const clear = (p: Point, r = 0.41) => this.fittings.every((f) => f.y > 0 || !within(p, f, r));
@@ -288,97 +296,213 @@ export class Plan {
         this.visitors.push(waypoint(p, 0, Math.atan2(-x, -z)));
       }
     }
-    if (this.kind === 'inn') {
-      // Put overflow sleepers on real, full-length mats. Try both directions
-      // against furniture edges before giving up on a narrow room.
-      const avoid: Lot[] = this.fittings.filter((f) => f.y === 0);
-      avoid.push({ ...this.threshold, w: 1.15, d: 1.232 });
-      if (this.stairs) avoid.push({ x: this.right * 0.5, z: this.front - 0.412, w: this.right, d: 0.695 });
-      const around = [...avoid];
-      for (const post of [this.work, this.oven]) if (post) avoid.push({ ...post, w: 0.81, d: 0.81 });
-      const options: { mat: Lot; face: number }[] = [];
-      for (const across of [false, true]) {
-        const w = across ? 2.08 : 1.07,
-          d = across ? 1.07 : 2.08;
-        const first = this.left + 0.158 + w / 2,
-          last = this.right - 0.158 - w / 2;
-        const back = this.back + 0.158 + d / 2,
-          front = this.front - 0.158 - d / 2;
-        const xs = new Set([first, last]),
-          zs = new Set([back, front]);
-        for (const f of avoid)
-          for (const sign of [-1, 1]) {
-            xs.add(f.x + sign * ((f.w + w) * 0.5 + 0.056));
-            zs.add(f.z + sign * ((f.d + d) * 0.5 + 0.056));
-          }
-        for (let x = first; x < last; x += w + 0.126) xs.add(x);
-        for (let z = back; z < front; z += d + 0.126) zs.add(z);
-        for (const x of xs)
-          for (const z of zs) {
-            if (x < first || x > last || z < back || z > front) continue;
-            if (
-              avoid.some(
-                (f) => Math.abs(x - f.x) < (f.w + w) * 0.5 + 0.046 && Math.abs(z - f.z) < (f.d + d) * 0.5 + 0.046
-              )
-            )
-              continue;
-            options.push({ mat: { x, z, w, d }, face: across ? (x > 0 ? 0.5 : -0.5) * Math.PI : Math.PI });
-          }
-      }
-      const goals: Point[] = this.seats.map((s) => s.via);
-      for (const post of [this.work, this.oven]) if (post) goals.push(post);
-      if (this.stairs) goals.push(at(this.stairs.x, Math.min(this.front - 0.227, this.stairs.bottom + 0.396)));
-      const solids = this.fittings.filter((f) => f.y === 0);
-      const score = (f: Lot) => f.z + Math.abs(f.x) * 0.108;
-      const lay = (order: typeof options, squeeze = false) => {
-        const floor = new Bedrolls(at(this.right, this.front), this.threshold, solids, goals, this.visitors, squeeze);
-        const laid: typeof options = [];
-        for (const option of order) {
-          const m = option.mat;
-          const close = laid.some(
-            ({ mat: t }) =>
-              Math.abs(m.x - t.x) < (m.w + t.w) * 0.5 + 0.1 && Math.abs(m.z - t.z) < (m.d + t.d) * 0.5 + 0.1
-          );
-          if (close || !floor.add(m)) continue;
-          laid.push(option);
-          if (laid.length >= 24) break;
-        }
-        return { laid, floor };
-      };
-      options.sort((a, b) => score(a.mat) - score(b.mat));
-      let best = lay(options),
-        room = this.standingRoom(best.floor, around);
-      // In a small room the first mat can take the place of two others, or of
-      // the guests who would stand in view.
-      if (best.laid.length < 5 || room.clear < 3) {
-        const orders = [
-          options,
-          [...options].reverse(),
-          [...options].sort((a, b) => a.mat.w - b.mat.w),
-          [...options].sort((a, b) => b.mat.w - a.mat.w),
-        ];
-        for (const squeeze of [false, true])
-          for (const order of orders) {
-            const other = lay(order, squeeze);
-            const more = other.laid.length - best.laid.length;
-            if (more < 0 || (!more && room.clear >= 3)) continue;
-            const left = this.standingRoom(other.floor, around);
-            if (more || left.clear > room.clear) [best, room] = [other, left];
-          }
-      }
-      for (const { mat, face } of best.laid) this.rolls.push({ ...waypoint(mat, 0.163, face, 'roll'), mat });
-      if (room.places.length) this.visitors = room.places;
+  }
+  private furnishFloor() {
+    // All of it follows from the size of the room, wherever the inn stands.
+    const key = this.w + ' ' + this.d;
+    const layout = layouts.get(key) ?? this.arrange();
+    layouts.delete(key);
+    layouts.set(key, layout);
+    if (layouts.size > 16) layouts.delete(layouts.keys().next().value!);
+    for (const o of layout.rolls) {
+      const mat = { ...o.mat };
+      this.rolls.push({ ...waypoint(mat, 0.163, o.face, 'roll'), mat });
     }
+    if (layout.places.length) this.visitors = layout.places.map((p) => waypoint(p, 0, Math.atan2(-p.x, -p.z)));
+    this.posts = [...(layout.cook ? [this.work!] : []), ...layout.guests.map((p) => ({ ...p }))];
+  }
+  /** Where the mats of an inn lie, and who stands where beside them. */
+  private arrange(): Layout {
+    // Put overflow sleepers on real, full-length mats. Try both directions
+    // against furniture edges before giving up on a narrow room.
+    const avoid: Lot[] = this.fittings.filter((f) => f.y === 0);
+    avoid.push({ ...this.threshold, w: 1.15, d: 1.232 });
+    if (this.stairs) avoid.push({ x: this.right * 0.5, z: this.front - 0.412, w: this.right, d: 0.695 });
+    const around = [...avoid];
+    for (const post of [this.work, this.oven]) if (post) avoid.push({ ...post, w: 0.81, d: 0.81 });
+    const options: { mat: Lot; face: number }[] = [];
+    for (const across of [false, true]) {
+      const w = across ? 2.08 : 1.07,
+        d = across ? 1.07 : 2.08;
+      const first = this.left + 0.158 + w / 2,
+        last = this.right - 0.158 - w / 2;
+      const back = this.back + 0.158 + d / 2,
+        front = this.front - 0.158 - d / 2;
+      const xs = new Set([first, last]),
+        zs = new Set([back, front]);
+      for (const f of avoid)
+        for (const sign of [-1, 1]) {
+          xs.add(f.x + sign * ((f.w + w) * 0.5 + 0.056));
+          zs.add(f.z + sign * ((f.d + d) * 0.5 + 0.056));
+        }
+      for (let x = first; x < last; x += w + 0.126) xs.add(x);
+      for (let z = back; z < front; z += d + 0.126) zs.add(z);
+      for (const x of xs)
+        for (const z of zs) {
+          if (x < first || x > last || z < back || z > front) continue;
+          if (
+            avoid.some(
+              (f) => Math.abs(x - f.x) < (f.w + w) * 0.5 + 0.046 && Math.abs(z - f.z) < (f.d + d) * 0.5 + 0.046
+            )
+          )
+            continue;
+          options.push({ mat: { x, z, w, d }, face: across ? (x > 0 ? 0.5 : -0.5) * Math.PI : Math.PI });
+        }
+    }
+    const goals: Point[] = this.seats.map((s) => s.via);
+    if (this.stairs) goals.push(at(this.stairs.x, Math.min(this.front - 0.227, this.stairs.bottom + 0.396)));
+    const solids = this.fittings.filter((f) => f.y === 0);
+    const chairs = solids.filter((f) => f.kind === 'chair');
+    const half = at(this.right, this.front);
+    if (this.oven) goals.push(this.oven);
+    const score = (f: Lot) => f.z + Math.abs(f.x) * 0.108;
+    type Laid = { laid: typeof options; floor: Bedrolls };
+    const rooms = new Map<string, Bedrolls>(),
+      number = new Map(options.map((o, i) => [o, i])),
+      known = new Map<string, boolean>();
+    /** An empty room to lay mats in or to stand in, the same one each time. */
+    const empty = (key: string, make: () => Bedrolls) => {
+      let room = rooms.get(key);
+      if (!room) rooms.set(key, (room = make()));
+      return room.copy();
+    };
+    /** At least so many mats and at most so many, or nothing. The cook is
+     * somebody to walk round. Only where that costs a mat may one lie so
+     * that people have to brush past them. */
+    const lay = (
+      order: typeof options,
+      least: number,
+      squeeze = false,
+      direct = false,
+      round = direct,
+      most = 24
+    ): Laid | null => {
+      const kind = [squeeze, direct, round].map(Number).join('');
+      const floor = empty(kind, () => {
+        const work = this.work && !round ? [this.work] : [];
+        const room = new Bedrolls(half, this.threshold, solids, [...goals, ...work], this.visitors, squeeze);
+        if (direct) room.direct(chairs);
+        if (round && this.work) room.keep(this.work);
+        return room;
+      });
+      const laid: typeof options = [];
+      let key = kind,
+        left = order;
+      for (let i = 0; i < left.length && laid.length < most; i++) {
+        if (laid.length + left.length - i < least) return null;
+        const option = left[i],
+          m = option.mat;
+        // The same mats often come together again in another order.
+        const question = key + '+' + number.get(option),
+          answer = known.get(question);
+        if (answer) floor.put(m);
+        const works = answer ?? floor.add(m);
+        known.set(question, works);
+        if (!works) continue;
+        laid.push(option);
+        key =
+          kind +
+          ':' +
+          laid
+            .map((o) => number.get(o)!)
+            .sort((a, b) => a - b)
+            .join();
+        left = left
+          .slice(i + 1)
+          .filter(
+            ({ mat: t }) =>
+              Math.abs(m.x - t.x) >= (m.w + t.w) * 0.5 + 0.1 || Math.abs(m.z - t.z) >= (m.d + t.d) * 0.5 + 0.1
+          );
+        i = -1;
+      }
+      return laid.length < least ? null : { laid, floor };
+    };
+    const stand = (floor: Bedrolls) => {
+      let most = { places: () => [] as Point[], posts: [] as Point[], good: -1 },
+        easy: Point[] | undefined;
+      // In a tight room people let others squeeze past, and then stand a
+      // little closer to the furniture and the cook.
+      for (const [squeeze, tight] of [
+        [false, false],
+        [true, false],
+        [true, true],
+      ]) {
+        const room = empty(squeeze ? 'tight' : 'easy', () => {
+          return new Bedrolls(half, this.threshold, solids, goals, [], squeeze);
+        });
+        const all = tight
+          ? this.standingPlaces(floor, solids, true)
+          : (easy ??= this.standingPlaces(floor, around, false));
+        room.spread(floor.mats).direct(chairs);
+        const next = this.standingRoom(room, all, tight);
+        if (next.good > most.good) most = next;
+        if (most.good >= 4) break;
+      }
+      return most;
+    };
+    options.sort((a, b) => score(a.mat) - score(b.mat));
+    let best = lay(options, 0)!;
+    const orders = [
+      options,
+      [...options].reverse(),
+      [...options].sort((a, b) => a.mat.w - b.mat.w),
+      [...options].sort((a, b) => b.mat.w - a.mat.w),
+    ];
+    // In a small room the first mat can take the place of two others.
+    if (best.laid.length < 5)
+      for (const squeeze of [false, true])
+        for (const order of orders) {
+          best = lay(order, best.laid.length + 1, squeeze) ?? best;
+        }
+    // Or it lies so that nobody gets past the cook and the guests who stand
+    // in view. Then lay as many again round them, moving as few as possible.
+    let room = stand(best.floor);
+    const most = best.laid.length,
+      seen = new Set<string>();
+    if (room.good < 4) orders.unshift([...best.laid, ...options]);
+    if (most < 5) for (const first of options) orders.push([first, ...options]);
+    // Rather a longer walk than one through somebody, so that comes last.
+    for (const [direct, round, squeeze] of [
+      [true, true, false],
+      [true, true, true],
+      [true, false, false],
+      [true, false, true],
+      [false, true, false],
+      [false, true, true],
+    ])
+      for (const order of orders) {
+        if (room.good >= 4) break;
+        const other = lay(order, most, squeeze, direct, round, most);
+        if (!other) continue;
+        const key = other.laid
+          .map(({ mat }) => [mat.x, mat.z, mat.w])
+          .sort()
+          .join();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const left = stand(other.floor);
+        if (left.good > room.good) [best, room] = [other, left];
+      }
+    const cook = !!this.work && room.posts.includes(this.work);
+    return {
+      rolls: best.laid,
+      places: room.places().map((p) => at(p.x, p.z)),
+      guests: room.posts.slice(Number(cook)).map((p) => at(p.x, p.z)),
+      cook,
+    };
   }
   /** Places to stand that stay free however many go to bed, so that nobody
    * is moved on by a sleeper or has to leave across one. Each has room for an
    * adult beside the furniture, the seats, the cook and everybody else. */
-  private standingRoom(floor: Bedrolls, around: readonly Lot[]) {
+  private standingPlaces(floor: Bedrolls, around: readonly Lot[], tight: boolean): Point[] {
     const { mats } = floor;
-    const open = (p: Point) => !around.some((f) => within(p, f, 0.3)) && !mats.some((m) => within(p, m, 0.4));
+    const open = (p: Point) =>
+      !around.some((f) => within(p, f, tight ? 0.25 : 0.3)) &&
+      !mats.some((m) => within(p, m, 0.4)) &&
+      dist(p, this.threshold) > 0.75;
     const spots: Point[] = [];
     // A hall needs no finer search than a few thousand spots.
-    const step = Math.max(0.14, Math.sqrt((this.w * this.d) / 6000));
+    const step = Math.max(tight ? 0.1 : 0.14, Math.sqrt((this.w * this.d) / 6000));
     for (let z = this.back + 0.4; z <= this.front - 0.4; z += step)
       for (let x = this.left + 0.4; x <= this.right - 0.4; x += step) spots.push(at(x, z));
     const all = [...this.visitors.filter(open), ...floor.reachable(spots.filter(open))];
@@ -395,36 +519,82 @@ export class Plan {
       const corner = at(near.x + 0.65, near.z - 0.6);
       lanes.push([door, corner], [corner, at(far.x, far.z - 0.85)]);
     }
+    const lines = lanes.map(([a, b]) => {
+      const x = b.x - a.x,
+        z = b.z - a.z;
+      return { a, x, z, long: x * x + z * z || 1 };
+    });
     const aside = (p: Point) => {
-      let least = 0.5;
-      for (const [a, b] of lanes) {
-        const x = b.x - a.x,
-          z = b.z - a.z;
-        const k = Math.min(1, Math.max(0, ((p.x - a.x) * x + (p.z - a.z) * z) / (x * x + z * z || 1)));
-        least = Math.min(least, dist(p, at(a.x + k * x, a.z + k * z)));
+      let least = 0.25;
+      for (const { a, x, z, long } of lines) {
+        const u = p.x - a.x,
+          v = p.z - a.z,
+          k = Math.min(1, Math.max(0, (u * x + v * z) / long));
+        least = Math.min(least, (u - k * x) ** 2 + (v - k * z) ** 2);
       }
       return least;
     };
-    const ranked = all
+    return all
       .map((p) => ({ p, room: aside(p) }))
       .sort((a, b) => b.room - a.room)
       .map((o) => o.p);
+  }
+  /** Who stands where, those in view first. In front come the places that
+   * everybody can walk round, and last those that only a crowd will need. */
+  private standingRoom(room: Bedrolls, ranked: readonly Point[], tight: boolean) {
     // From above, the beam of the loft cuts off the face of anybody well behind
     // it. Right under it there is still a narrow strip in view.
     const seen = (under: number) =>
       ranked.filter((p) => !this.stairs || p.z >= this.stairs.edge - under || p.x < this.loftLeft - 0.4);
-    const found: Stop[] = [];
-    let clear = 0;
-    for (const places of [seen(0), seen(0.15), ranked]) {
-      for (const p of places) {
-        const close = (o: Point) => dist(o, p) < 0.8;
-        if (found.some(close) || this.seats.some(close)) continue;
-        // The cook works at the desk all day, and only now and then at the stove.
-        if ((this.work && dist(this.work, p) < 0.9) || (this.oven && dist(this.oven, p) < 0.75)) continue;
-        found.push(waypoint(p, 0, Math.atan2(-p.x, -p.z)));
+    const cook = this.work && room.keep(this.work) ? [this.work] : [];
+    let found: Point[] = [];
+    const apart = (a: Point, b: Point, gap: number) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2 >= gap * gap;
+    const free = (p: Point) =>
+      this.seats.every((s) => apart(s, p, 0.8)) &&
+      // The cook works at the desk all day, and only now and then at the stove.
+      (!this.work || apart(this.work, p, tight ? 0.8 : 0.9)) &&
+      (!this.oven || apart(this.oven, p, tight ? 0.7 : 0.75));
+    const tiers = [seen(0), seen(0.15), ranked];
+    const view = [...new Set([...tiers[0], ...tiers[1]])].filter(free);
+    // One guest in the wrong place can leave no room for two others.
+    const starts = tight ? view.filter((_, i) => !(i % Math.ceil(view.length / 40))) : view.slice(0, 1);
+    // Whoever is in the way of somebody stays so, whoever else comes.
+    const never = new Map<Point, Set<Point>>();
+    const clash = (a: Point, b: Point) => never.set(a, (never.get(a) ?? new Set()).add(b));
+    for (const start of starts) {
+      const now: Point[] = [];
+      for (const p of [start, ...view]) {
+        if (now.length >= 3) break;
+        if (!now.every((o) => apart(o, p, 0.8) && !never.get(o)?.has(p))) continue;
+        if (room.keep(p)) now.push(p);
+        else if (now.length === 1) {
+          clash(p, now[0]);
+          clash(now[0], p);
+        } else if (p === start && start !== starts[0]) break;
       }
-      if (places !== ranked) clear = found.length;
+      if (now.length > found.length) found = now;
+      if (found.length >= 3) break;
+      room.leave(cook.length);
     }
-    return { places: found, clear };
+    const posts = [...cook, ...found];
+    // Look for the others only once it is settled that the mats stay here.
+    const places = () => {
+      const all = [...found],
+        near = new Map<string, Point[]>();
+      const box = (p: Point, i = 0, j = 0) => `${Math.floor(p.x / 0.8) + i} ${Math.floor(p.z / 0.8) + j}`;
+      const settle = (p: Point) => near.set(box(p), [...(near.get(box(p)) ?? []), p]);
+      const sides = [-1, 0, 1];
+      all.forEach(settle);
+      for (const p of new Set(tiers.flat())) {
+        const alone = sides.every((i) =>
+          sides.every((j) => near.get(box(p, i, j))?.every((o) => apart(o, p, 0.8)) ?? true)
+        );
+        if (!alone || !free(p)) continue;
+        all.push(p);
+        settle(p);
+      }
+      return all;
+    };
+    return { places, posts, good: posts.length };
   }
 }

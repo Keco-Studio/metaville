@@ -53,6 +53,24 @@ describe('a 3D room comes from the actual saved footprint', () => {
     expect(hasUpstairs('inn', 0, undefined, true, 1)).toBe(true);
     expect(hasUpstairs('mill', 0, 'miller')).toBe(false);
   });
+  test('an inn site keeps its footprint and door without arranging bedrolls on each delivery', () => {
+    const inn = site('inn', 5, 5);
+    const sizes = { inn: { name: 'Inn', w: 7, h: 5 } };
+    const finished = new Plan(sizes, inn);
+    expect(finished.beds.length).toBeGreaterThan(0);
+    expect(finished.rolls.length).toBeGreaterThan(0);
+    const unfinished: Partial<Place>[] = [
+      { site: { step: 0, has: {} } },
+      { site: { step: 1, has: { plank: 3 } } },
+      { condition: 0 },
+    ];
+    for (const partial of unfinished) {
+      const plan = new Plan(sizes, { ...inn, ...partial });
+      expect(plan.shell).toEqual(finished.shell);
+      expect(plan.door).toEqual(finished.door);
+      expect(plan.rolls).toHaveLength(0);
+    }
+  });
   test('the rooms and their furniture work in old, new and custom sizes', () => {
     for (const kind of ['house', 'hut', 'inn', 'workshop', 'mill', 'bakery', 'healer']) {
       for (const [w, h] of [
@@ -349,6 +367,61 @@ describe('the camera and pointer agree', () => {
       expect(dist(lens.ground(press.x, press.y), mark)).toBeLessThan(0.001);
     }
   });
+});
+
+test('departing guests and returning diners walk around the cook and people waiting in the inn', () => {
+  for (const [w, h] of [
+    [3, 2],
+    [5, 2],
+    [4, 3],
+    [5, 3],
+    [7, 5],
+    [8, 6],
+  ]) {
+    const { w: world, streets } = town();
+    world.sizes = { inn: { name: 'Inn', w, h } };
+    const guests = new Places({ scene: new Group() } as unknown as Stage, world);
+    const home = new House(guests.root, world, site('inn', w, h), 'inn');
+    const plan = home.plan;
+    guests.all.set('b', home);
+    const views = new Map<string, CharacterView>();
+    const visit = (id: string, status = 'awake') =>
+      views.set(id, {
+        id,
+        status,
+        indoors: 'b',
+        making: id === 'cook' ? { item: 'meal', part: 1 } : undefined,
+      } as CharacterView);
+    visit('cook');
+    plan.seats.forEach((_, i) => visit('seat' + i));
+    for (let i = 0; i < 3; i++) visit('standing' + i);
+    for (let i = 0; i < Math.max(4, plan.beds.length + 1); i++) visit('sleeper' + i, 'asleep');
+    guests.assign(views);
+    const stop = (id: string) => guests.stop(home, views.get(id)!);
+    const waiting = ['cook', 'standing0', 'standing1', 'standing2'].map(stop);
+    streets.update([plan]);
+    const task = (spot: Position) => ({ spot, yaw: 0, scale: plan.scale });
+    const out = { task: task(xyz(at(plan.door.x, plan.door.z + 1))) };
+    for (const id of views.keys()) {
+      const goal = stop(id);
+      const inside = { task: task(plan.toWorld(goal)), visit: { home, goal } };
+      const walk = new Travel(inside.task.spot);
+      walk.send(inside, streets, 0, true);
+      for (const target of [out, inside]) {
+        walk.send(target, streets, 100, false);
+        expect(walk.settled).toBe(false);
+        let nearest = Infinity;
+        for (let f = 0; f < 600 && !walk.settled; f++) {
+          walk.step(1 / 60, false);
+          const p = plan.interior(walk.pos);
+          if (p.y >= 1.5) continue;
+          for (const other of waiting) if (other !== goal) nearest = Math.min(nearest, dist(p, other));
+        }
+        expect(walk.settled).toBe(true);
+        expect(nearest, [w, h, id, target === out ? 'leaving' : 'returning'].join(' ')).toBeGreaterThan(0.42);
+      }
+    }
+  }
 });
 
 test('the cook, diners and standing guests all have their own places when the small inn fills up', () => {

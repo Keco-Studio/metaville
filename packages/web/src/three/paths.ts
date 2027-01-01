@@ -1,6 +1,6 @@
 import type { Pos } from '@metaville/shared';
 import { roundAbout } from '../climb';
-import { roundSleepers } from './bedrolls';
+import { roundSleepers, SHOULDER } from './bedrolls';
 import { at, cell, dist, mix, tile, TILE, within, xyz, type Lot, type Point, type Position, type World } from './space';
 import { Plan, STEP_COUNT, UP, type Stop } from './plan';
 
@@ -17,7 +17,14 @@ function horizontal(a: Point, b: Point, clear: (point: Point) => boolean, spacin
   );
   return path?.map(([x, z]) => at(x / unit, z / unit));
 }
-function floor(plan: Plan, from: Point, to: Point, occupied: readonly Lot[], ignoreSeat?: Stop) {
+function floor(
+  plan: Plan,
+  from: Point,
+  to: Point,
+  occupied: readonly Lot[],
+  people: readonly Point[],
+  ignoreSeat?: Stop
+) {
   const pieces: Lot[] = plan.fittings.filter(
     (p) => !p.y && !(ignoreSeat && p.kind === 'chair' && dist(p, ignoreSeat) < 0.1)
   );
@@ -26,7 +33,8 @@ function floor(plan: Plan, from: Point, to: Point, occupied: readonly Lot[], ign
     const open = (p: Point) =>
       Math.abs(p.x) < plan.right - tol &&
       Math.abs(p.z) < plan.front - 0.201 &&
-      !pieces.some((f) => within(p, f, tol));
+      !pieces.some((f) => within(p, f, tol)) &&
+      !people.some((q) => dist(p, q) < Math.max(tol + 0.15, 0.45));
     if (!open(to)) continue;
     const spacing = Math.max(0.152, dist(from, to) / 70);
     const path = horizontal(from, to, open, spacing, Math.min(31, Math.ceil(Math.min(plan.d, plan.w) / 0.307)));
@@ -43,11 +51,12 @@ function floor(plan: Plan, from: Point, to: Point, occupied: readonly Lot[], ign
     const n = Math.ceil(dist(a, b) / 0.05);
     for (let i = 1; i < n; i++) {
       const p = at(mix(a.x, b.x, i / n), mix(a.z, b.z, i / n));
-      if (pieces.some((f) => within(p, f, 0.2))) return false;
+      if (pieces.some((f) => within(p, f, 0.2)) || people.some((q) => dist(p, q) < 0.44)) return false;
     }
     return true;
   };
-  return roundSleepers(at(plan.right, plan.front), pieces, from, to, clear)?.map((p) => xyz(p)) ?? null;
+  const crowd = people.map((p) => ({ ...p, w: SHOULDER * 2, d: SHOULDER * 2 }));
+  return roundSleepers(at(plan.right, plan.front), [...pieces, ...crowd], from, to, clear)?.map((p) => xyz(p)) ?? null;
 }
 export function insidePath(plan: Plan, goal: Stop, mats: readonly Lot[] = []): Position[] | null {
   const others = (m?: Lot): m is Lot => !!m && m !== goal.mat;
@@ -55,17 +64,26 @@ export function insidePath(plan: Plan, goal: Stop, mats: readonly Lot[] = []): P
   // then somebody may lie there. Only a place to stand may be too close to one,
   // and not a bed upstairs that is right above it.
   const places = plan.rolls.map((r) => r.mat).filter(others);
-  const way = !goal.via.y && places.some((m) => within(goal.via, m, 0.18)) ? null : enter(plan, goal, places);
-  return way ?? enter(plan, goal, mats.filter(others));
+  const free = !!goal.via.y || !places.some((m) => within(goal.via, m, 0.18));
+  // The same goes for the cook and the places to stand. Walk past somebody
+  // only where the room leaves no other way.
+  const people = plan.posts.filter((p) => dist(p, goal) > 0.1 && !(goal === plan.oven && p === plan.work));
+  const crowds = people.length ? [people, []] : [people];
+  for (const beds of free ? [places, mats.filter(others)] : [mats.filter(others)])
+    for (const crowd of crowds) {
+      const way = enter(plan, goal, beds, crowd);
+      if (way) return way;
+    }
+  return null;
 }
-function enter(plan: Plan, goal: Stop, occupied: readonly Lot[]): Position[] | null {
+function enter(plan: Plan, goal: Stop, occupied: readonly Lot[], people: readonly Point[]): Position[] | null {
   const start = xyz(plan.threshold),
     end = goal.via;
   const route = [xyz(at(0, plan.front + 0.57), -0.165), xyz(at(0, plan.front + 0.118)), start];
   if (end.y >= UP && plan.stairs) {
     const { x, top, bottom } = plan.stairs;
     const foot = at(x, Math.min(plan.front - 0.227, bottom + 0.396));
-    const way = floor(plan, start, foot, occupied);
+    const way = floor(plan, start, foot, occupied, people);
     if (!way) return null;
     route.push(...way);
     for (let i = 0; i <= STEP_COUNT; i++) {
@@ -80,8 +98,8 @@ function enter(plan: Plan, goal: Stop, occupied: readonly Lot[]): Position[] | n
     // destination of a sitting motion, never a shortcut to the next stop.
     const seat = goal.pose === 'chair';
     const path =
-      floor(plan, start, end, occupied, seat ? goal : undefined) ??
-      (seat ? floor(plan, start, goal, occupied, goal) : null);
+      floor(plan, start, end, occupied, people, seat ? goal : undefined) ??
+      (seat ? floor(plan, start, goal, occupied, people, goal) : null);
     if (!path) return null;
     route.push(...path);
   }
