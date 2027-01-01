@@ -294,6 +294,7 @@ export class Plan {
       const avoid: Lot[] = this.fittings.filter((f) => f.y === 0);
       avoid.push({ ...this.threshold, w: 1.15, d: 1.232 });
       if (this.stairs) avoid.push({ x: this.right * 0.5, z: this.front - 0.412, w: this.right, d: 0.695 });
+      const around = [...avoid];
       for (const post of [this.work, this.oven]) if (post) avoid.push({ ...post, w: 0.81, d: 0.81 });
       const options: { mat: Lot; face: number }[] = [];
       for (const across of [false, true]) {
@@ -345,9 +346,11 @@ export class Plan {
         return { laid, floor };
       };
       options.sort((a, b) => score(a.mat) - score(b.mat));
-      let best = lay(options);
-      // In a small room the first mat can take the place of two others.
-      if (best.laid.length < 5) {
+      let best = lay(options),
+        room = this.standingRoom(best.floor, around);
+      // In a small room the first mat can take the place of two others, or of
+      // the guests who would stand in view.
+      if (best.laid.length < 5 || room.clear < 3) {
         const orders = [
           options,
           [...options].reverse(),
@@ -357,19 +360,22 @@ export class Plan {
         for (const squeeze of [false, true])
           for (const order of orders) {
             const other = lay(order, squeeze);
-            if (other.laid.length > best.laid.length) best = other;
+            const more = other.laid.length - best.laid.length;
+            if (more < 0 || (!more && room.clear >= 3)) continue;
+            const left = this.standingRoom(other.floor, around);
+            if (more || left.clear > room.clear) [best, room] = [other, left];
           }
       }
       for (const { mat, face } of best.laid) this.rolls.push({ ...waypoint(mat, 0.163, face, 'roll'), mat });
-      this.standingRoom(best.floor, avoid);
+      if (room.places.length) this.visitors = room.places;
     }
   }
   /** Places to stand that stay free however many go to bed, so that nobody
    * is moved on by a sleeper or has to leave across one. Each has room for an
    * adult beside the furniture, the seats, the cook and everybody else. */
-  private standingRoom(floor: Bedrolls, avoid: readonly Lot[]) {
-    const mats = this.rolls.map((r) => r.mat!);
-    const open = (p: Point) => !avoid.some((f) => within(p, f, 0.3)) && !mats.some((m) => within(p, m, 0.4));
+  private standingRoom(floor: Bedrolls, around: readonly Lot[]) {
+    const { mats } = floor;
+    const open = (p: Point) => !around.some((f) => within(p, f, 0.3)) && !mats.some((m) => within(p, m, 0.4));
     const spots: Point[] = [];
     // A hall needs no finer search than a few thousand spots.
     const step = Math.max(0.14, Math.sqrt((this.w * this.d) / 6000));
@@ -403,16 +409,22 @@ export class Plan {
       .map((p) => ({ p, room: aside(p) }))
       .sort((a, b) => b.room - a.room)
       .map((o) => o.p);
-    // From above, the beam of the loft cuts off the face of anybody behind it.
-    const seen = ranked.filter((p) => !this.stairs || p.z >= this.stairs.edge || p.x < this.loftLeft - 0.4);
+    // From above, the beam of the loft cuts off the face of anybody well behind
+    // it. Right under it there is still a narrow strip in view.
+    const seen = (under: number) =>
+      ranked.filter((p) => !this.stairs || p.z >= this.stairs.edge - under || p.x < this.loftLeft - 0.4);
     const found: Stop[] = [];
-    for (const places of [seen, ranked])
+    let clear = 0;
+    for (const places of [seen(0), seen(0.15), ranked]) {
       for (const p of places) {
         const close = (o: Point) => dist(o, p) < 0.8;
         if (found.some(close) || this.seats.some(close)) continue;
-        if ([this.work, this.oven].some((o) => o && dist(o, p) < 0.9)) continue;
+        // The cook works at the desk all day, and only now and then at the stove.
+        if ((this.work && dist(this.work, p) < 0.9) || (this.oven && dist(this.oven, p) < 0.75)) continue;
         found.push(waypoint(p, 0, Math.atan2(-p.x, -p.z)));
       }
-    if (found.length) this.visitors = found;
+      if (places !== ranked) clear = found.length;
+    }
+    return { places: found, clear };
   }
 }

@@ -34,9 +34,9 @@ function inn(w: number, h: number) {
 }
 
 test('the inn loft and railing leave the cook and standing guests in view from the open side', () => {
-  for (const [w, h, guests = 3] of [
-    [3, 2, 2],
-    [5, 2, 2],
+  for (const [w, h] of [
+    [3, 2],
+    [5, 2],
     [4, 3],
     [5, 3],
     [5, 4],
@@ -44,8 +44,8 @@ test('the inn loft and railing leave the cook and standing guests in view from t
   ]) {
     const { room, cook, visitors, visible } = inn(w, h);
     room.work('chef', cook, 'meal', 1);
-    const people = [cook, ...visitors.slice(0, guests)];
-    expect(people).toHaveLength(1 + guests);
+    const people = [cook, ...visitors.slice(0, 3)];
+    expect(people).toHaveLength(4);
     for (const yaw of [-0.27, 0, 0.27]) {
       const objects = visible(true, yaw);
       for (const pitch of [0.465, 0.824, 1.08]) {
