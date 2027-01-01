@@ -1,5 +1,7 @@
+import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage } from 'node:http';
+import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ServerMessage } from '@metaville/shared';
@@ -16,6 +18,21 @@ async function town(more: { site?: string } = {}): Promise<RunningServer> { cons
 /** Opens a line from an address. Gives the status it was refused with, or 101. */
 const visit = (s: RunningServer, from: string): Promise<number> => new Promise(ok => { const w = new WebSocket(`ws://127.0.0.1:${s.port}/ws`, { headers: { 'x-test-address': from } }); sockets.push(w); w.on('error', () => {}); w.once('open', () => ok(101)); w.once('unexpected-response', (_, r) => { r.resume(); ok(r.statusCode!); }); });
 
+test('a viewer disconnected before the handshake counts as dropped and never holds up the crowd', async () => {
+  const server = createServer(socket => socket.destroy());
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    const { port } = server.address() as AddressInfo;
+    const report = await crowd({ url: `ws://127.0.0.1:${port}/ws`, count: 1, seconds: 0, addresses: 1 });
+    expect(report.refused).toBe(0);
+    expect(report.dropped).toBe(1);
+    expect(report.ticksPerSecond).toBe(0);
+    expect(report.late99).toBe(Infinity);
+  } finally {
+    server.close();
+  }
+}, 5_000);
 test('two hundred people watch for 20 seconds, and the world does not notice', async () => {
   const s = await town(), r = await crowd({ url: `ws://127.0.0.1:${s.port}/ws`, count: 200, seconds: 20, addresses: 20, deaf: 1, late: 100 });
   expect(r.refused).toBe(0); expect(r.ticksPerSecond).toBeGreaterThanOrEqual(4.9); expect(r.late99).toBeLessThan(250); expect(r.gaps).toBe(0); expect(r.details).toBeGreaterThanOrEqual(50 * 15);

@@ -1,6 +1,8 @@
 import { mkdtempSync } from 'node:fs';
+import { Agent, request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { json as readJson } from 'node:stream/consumers';
 import type { WorldEvent } from '@metaville/shared';
 import { createWorld, measure } from '@metaville/sim';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -15,8 +17,31 @@ async function town(events: WorldEvent[] = [], fill: (h: History, s: ReturnType<
 }
 const sold = (tick: number, item: string, qty: number, total: number) => ev(tick, 'item_sold', { item, qty, total, unitPrice: total / qty });
 
+/** Keep a separate HTTP connection open for each client. */
+function client(port: number) {
+  const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+  const ask = (what: string) => new Promise<{ status: number; json: any; reused: boolean }>((ok, no) => {
+    const req = request({ agent, host: '127.0.0.1', port, path: `/api/${what}` }, res => {
+      readJson(res).then(json => ok({ status: res.statusCode!, json, reused: req.reusedSocket }), no);
+    });
+    req.on('error', no).end();
+  });
+  return { ask, close: () => agent.destroy() };
+}
+
 test('200 requests at once read the database once', async () => {
-  const { get } = await town([sold(299_000, 'grain', 2, 8)]), read = vi.spyOn(Store.prototype, 'sales'); const all = await Promise.all(Array.from({ length: 200 }, () => get('prices?days=1'))); expect(all.every(r => r.status === 200 && r.json.items.length === 1)).toBe(true); expect(read).toHaveBeenCalledTimes(1);
+  const { get, server } = await town([sold(299_000, 'grain', 2, 8)]), read = vi.spyOn(Store.prototype, 'sales'), clients = Array.from({ length: 200 }, () => client(server.port));
+  try {
+    // On macOS, 200 pending connections can overflow the accept queue.
+    // Open sockets in groups without filling the price cache, then send all 200 requests together.
+    for (let n = 0; n < clients.length; n += 50) await Promise.all(clients.slice(n, n + 50).map(c => c.ask('nothing')));
+    expect(read).not.toHaveBeenCalled();
+    const all = await Promise.all(clients.map(c => c.ask('prices?days=1')));
+    expect(all).toHaveLength(200);
+    expect(all.every(r => r.reused)).toBe(true);
+    expect(all.every(r => r.status === 200 && r.json.items.length === 1 && r.json.items[0].item === 'grain')).toBe(true);
+    expect(read).toHaveBeenCalledTimes(1);
+  } finally { for (const c of clients) c.close(); }
   expect((await get('prices?days=1', { 'accept-encoding': 'gzip' })).headers.get('content-encoding')).toBe('gzip'); expect((await get('prices?days=1', { 'accept-encoding': 'identity' })).headers.get('content-encoding')).toBeNull();
 });
 test('bad and huge parameters get a plain 400', async () => {
