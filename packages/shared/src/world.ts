@@ -149,6 +149,8 @@ export type Roads = { laid: number[]; going?: RoadWork; /** How many steps have 
 
 export type WorldState = {
   schema: 1;
+  /** Only the local Willowbrook map has a playable village square. */
+  willow?: import('./willow/orders').WillowWorld;
   tick: number;
   rng: { s: number };
   nextId: number;

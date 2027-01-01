@@ -1,15 +1,35 @@
 # Getting started
 
-You need Git, npm and Node.js 22.12 or newer. The commands below use a POSIX shell such as Bash. The first run creates its own local save.
+You need Git, npm and Node.js 22.12 or newer. The commands below use a POSIX shell such as Bash. Use a browser with WebGL 2 and hardware acceleration. The first run creates its own local save.
 
 ```sh
 git clone https://github.com/Keco-Studio/metaville.git
 cd metaville
 npm ci
+npm run three
+```
+
+Open [your local village](http://127.0.0.1:8810/). Select a portrait in Willowbrook, then **Take control**. The village crest opens the road to Riverside. See the [player guide](Player-Guide.md) for movement, work and trade. No account or AI key is needed.
+
+Press **Ctrl+C** to save and stop. Run the same command again to return.
+
+| Command | Starting place | Save directory |
+| --- | --- | --- |
+| `npm run three` | Willowbrook with travel to Riverside | `data/three/willowbrook` |
+| `npm run three -- --riverside` | Standalone settled town with character creation | `data/three/settled` |
+| `npm run three -- --wild` | Wild town with huts and plots | `data/three/wild` |
+
+To start fresh and keep existing saves, set `METAVILLE_THREE_SAVES` to a new directory. For example, `METAVILLE_THREE_SAVES=data/cove npm run three` starts a second village.
+
+## Development and shared towns
+
+To run the full development server with its usual configuration, use
+
+```sh
 npm run dev
 ```
 
-Open [the village](http://127.0.0.1:5173/). The clock and the people moving around the map tell you that the server is running. The **How it works** link opens [six interactive walkthroughs](http://127.0.0.1:5173/system.html).
+Open [the village](http://127.0.0.1:5173/). The clock and the people moving around the map tell you that the server is running. Choose the book icon and **How the town works** to open [six interactive walkthroughs](http://127.0.0.1:5173/system.html).
 
 On a clean installation, residents follow their routines without a DeepSeek key. To try a separate local town with no town key, even if you have configured one elsewhere, stop the server with **Ctrl+C** and run the following.
 
@@ -19,7 +39,7 @@ METAVILLE_KEY_FILES=off DEEPSEEK_API_KEY='' METAVILLE_DB=data/practice.db npm ru
 
 This skips both `.env` and `.deepseek-key`. Use a fresh database for this exercise. A returning player's own key is separate from the town key.
 
-## Pick a starting world
+## Pick a starting world for the development server
 
 The server prints the seed as it starts. Keep the seed, land type, starting population and release version together to reproduce the same starting village. Changing the seed on an existing save resumes that save.
 

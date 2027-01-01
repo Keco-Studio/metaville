@@ -1,6 +1,22 @@
 # Release history
 
-## On main since 0.2.1
+## 0.3.0, 1 January 2027
+
+Metaville is now in 3D. Start with `npm run three` to play on your computer without an account or an AI key. You need Node.js 22.12 or newer and a browser with WebGL 2. The [getting started guide](Getting-Started.md) lists the commands and save locations.
+
+### Two towns
+
+Choose one of five neighbours in Willowbrook. Try harvesting grain as Robin, grinding it at the windmill and baking loaves for the market. You can take control at any time or let the neighbours follow their routines.
+
+Press **R** to travel to Riverside. Take your goods to the market, work in the shops and bring your earnings home. The two towns share a local save. You can also start a standalone settled town or a wild village with huts and plots.
+
+### A closer look
+
+Turn the camera with **Q** and **E**, drag to pan and scroll or pinch to zoom. Look inside the Willow Inn, follow a guest upstairs or watch the light change over the river. Press **C** for Photo mode. You can switch to a street-level perspective, take a portrait or save a PNG without the controls. The Effects panel lets you adjust shadows, reflections, motion blur and other details.
+
+### Around the village
+
+People resting beside a field leave the farmer room to dig. Walkers go around the patch being worked on.
 
 On a full night at the inn or the healer's, more people get a bedroll of their own, and the others walk round whoever lies on the floor. Nobody stands on a bedroll. The small inn of a settled town has one table instead of two, and the middle of the large inn stays open, so that there is floor for it. Only in the very smallest rooms, or when all of the floor is taken, two still share a bed.
 
@@ -9,6 +25,8 @@ However small a law makes an inn or a healer's house, down to two tiles by two, 
 Whoever turns back on the way round water to a door goes by dry land.
 
 Nobody sets out for the market stall by a way that the laws let them walk only in part, and nobody is told to buy what they may not walk to. A cragcat keeps still in front of somebody who picks herbs or berries, also when another person stands on the same spot. The small end of a turn of the mouse wheel no longer counts as a step of its own.
+
+[Compare with 0.2.1](https://github.com/Keco-Studio/metaville/compare/v0.2.1...v0.3.0)
 
 ## 0.2.1, 30 December 2026
 

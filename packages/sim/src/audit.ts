@@ -11,7 +11,9 @@ export function audit(s: WorldState): string[] {
     if (!Number.isSafeInteger(n) || n < 0) problems.push(`${where} is ${n}`);
   };
   amount(s.treasury, 'treasury');
-  for (const h of [s.characters, s.piles, s.offers, s.proposals].flatMap(r => Object.values(r))) {
+  const holders = [s.characters, s.piles, s.offers, s.proposals].flatMap(r => Object.values(r));
+  const extra = s.willow ? [s.willow.counter] : [];
+  for (const h of [...holders, ...extra]) {
     if ('coins' in h) { coins += h.coins; amount(h.coins, `${h.id} coins`); }
     for (const k of h.items) {
       amount(k.qty, `${h.id} ${k.item}`);

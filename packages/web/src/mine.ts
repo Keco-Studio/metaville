@@ -1,5 +1,4 @@
 import type { WorldEvent } from '@metaville/shared';
-import { outfit, person } from './art/people';
 
 /** What the server tells signed-in people about themselves. */
 export type Me = {
@@ -46,10 +45,23 @@ export function on(form: HTMLElement, work: () => Promise<unknown>): void {
   };
 }
 /** With the town's own art. */
+const pending = new WeakMap<HTMLCanvasElement, object>();
 export function portrait(canvas: HTMLCanvasElement, c: { name: string; job: string; look: Look }): void {
-  const s = person(outfit({ id: 'j', name: c.name, job: c.job, look: c.look }), 'front', { kind: 'still' });
-  canvas.width = s.w; canvas.height = s.h;
-  canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(s.d), s.w, s.h), 0, 0);
+  const ticket = {};
+  pending.set(canvas, ticket);
+  // Rapid name/colour changes can finish decoding in a different order.
+  void import('./three/portraits').then(async ({ preview }) => {
+    if (pending.get(canvas) !== ticket) return;
+    const image = new Image();
+    image.src = preview({ id: 'j', ...c });
+    await image.decode();
+    if (pending.get(canvas) !== ticket) return;
+    canvas.width = image.width; canvas.height = image.height;
+    canvas.getContext('2d')!.drawImage(image, 0, 0);
+  }).catch(() => {
+    // Account access still works on devices that cannot draw the town.
+    if (pending.get(canvas) === ticket) canvas.style.backgroundImage = 'url(/crest.svg)';
+  });
 }
 export const goalsIn = (box: HTMLElement): string[] => [...box.querySelectorAll('input')].map(i => i.value.trim()).filter(g => g !== '');
 export const setGoals = (box: HTMLElement, goals: string[]): void => [...box.querySelectorAll('input')].forEach((x, i) => { x.value = goals[i] ?? ''; });

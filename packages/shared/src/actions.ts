@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { WillowBatchSchema, WillowTripSchema } from './willow/orders';
 import { LAW_INPUTS, NATURE_INPUTS } from './laws';
 import { RuleSetSchema } from './rules';
 import { AREA_USES } from './world';
@@ -79,6 +80,8 @@ export const InputSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('leave'), characterId: id }),
   /** By the owner: takes back something they said, wherever the world still holds it. */
   z.strictObject({ kind: z.literal('hush'), characterId: id, text }),
+  z.strictObject({ kind: z.literal('willow'), batch: WillowBatchSchema }),
+  z.strictObject({ kind: z.literal('journey'), trip: WillowTripSchema }),
   ...LAW_INPUTS,
   ...NATURE_INPUTS,
 ]);

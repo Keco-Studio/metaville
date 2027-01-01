@@ -1,0 +1,311 @@
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { Vector3 } from 'three';
+import type { CharacterView, Place } from '@metaville/shared';
+import { Lens } from '../src/three/lens';
+import { Plan, UP, STEP_COUNT } from '../src/three/plan';
+import { insidePath, Streets } from '../src/three/paths';
+import { at, dist, tile, within, xyz, type Lot, type Point, type Position, type World } from '../src/three/space';
+import { Travel } from '../src/three/travel';
+import type { House } from '../src/three/places';
+import { workAreas, fieldTask, implement, type Task } from '../src/three/tasks';
+
+function building(kind: string, w: number, h: number, grade?: Place['grade']) {
+  const b: Place = {
+    id: 'b',
+    kind,
+    pos: { x: 7, y: 7 },
+    ownerId: null,
+    condition: 100,
+    comfort: 5,
+    size: { w, h },
+    grade,
+  };
+  return new Plan({ [kind]: { name: kind, w: 8, h: 6 } }, b);
+}
+function town() {
+  const w = { width: 30, height: 30, terrain: Array(900).fill('grass') } as World;
+  return { w, streets: new Streets(w) };
+}
+function checkWalk(start: Point, steps: Point[], ok: (p: Point) => boolean) {
+  let from = start;
+  for (const to of steps) {
+    const n = Math.ceil(dist(from, to) / 0.05);
+    for (let i = 1; i <= n; i++) {
+      const t = i / n;
+      if (!ok(at(from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t)))
+        throw Error('blocked between ' + JSON.stringify([from, to]));
+    }
+    from = to;
+  }
+}
+
+describe('a 3D room comes from the actual saved footprint', () => {
+  test('the rooms and their furniture work in old, new and custom sizes', () => {
+    for (const kind of ['house', 'hut', 'inn', 'workshop', 'mill', 'bakery', 'healer']) {
+      for (const [w, h] of [
+        [1, 1],
+        [4, 3],
+        [5, 3],
+        [5, 4],
+        [7, 5],
+        [8, 6],
+        [2, 6],
+        [7, 2],
+      ])
+        for (const grade of kind === 'house' ? ([0, 1] as const) : [undefined]) {
+          const p = building(kind, w, h, grade);
+          expect(p.lot.w).toBe(w * 1.8);
+          expect(p.lot.d).toBe(h * 1.8);
+          const goals = [...p.seats, ...p.beds, ...p.rolls, p.work, p.oven];
+          for (const stop of goals) {
+            if (!stop) continue;
+            const path = insidePath(p, stop);
+            expect(path?.at(-1), [kind, w, h, stop.pose].join(' ')).toEqual(p.toWorld(stop));
+            for (const f of p.fittings) {
+              if (
+                f.y > 0 ||
+                stop.pose === 'bed' ||
+                (stop.pose === 'chair' && f.kind === 'chair' && dist(f, stop) < 0.1)
+              )
+                continue;
+              expect(within(stop, f, 0.235), [kind, w, h, stop.pose, f.kind].join(' ')).toBe(false);
+            }
+          }
+        }
+    }
+  });
+  test('the patient is on the couch and extra guests lie on non-overlapping bedrolls', () => {
+    const h = building('healer', 4, 3);
+    expect(h.beds[0]).toMatchObject({ x: h.fittings.find((f) => f.kind === 'couch')!.x, pose: 'bed' });
+    for (const [w, d] of [
+      [5, 3],
+      [7, 5],
+    ]) {
+      const p = building('inn', w, d);
+      expect(p.beds.length + p.rolls.length).toBeGreaterThanOrEqual(4);
+      const occupied: Lot[] = p.fittings.filter((f) => !f.y);
+      for (const { mat: m } of p.rolls) {
+        expect(m).toBeDefined();
+        expect(within(p.work!, m!, 0.39)).toBe(false);
+        expect(within(p.threshold, m!, 0.38)).toBe(false);
+        expect(
+          occupied.some((f) => Math.abs(m!.x - f.x) < (f.w + m!.w) / 2 && Math.abs(m!.z - f.z) < (f.d + m!.d) / 2)
+        ).toBe(false);
+        occupied.push(m!);
+      }
+    }
+  });
+  test('the climb uses every step, stays off the nearest bed and works in reverse', () => {
+    for (const p of [building('house', 4, 3, 1), building('inn', 5, 3), building('inn', 7, 5)]) {
+      const goal = p.beds[0],
+        path = insidePath(p, goal)!.map((q) => p.interior(q));
+      const steps = path.filter((q) => q.y > 0.001 && q.y < UP - 0.001);
+      expect(steps).toHaveLength(STEP_COUNT - 1);
+      steps.forEach((q, i) => {
+        expect(q.x).toBeCloseTo(p.stairs!.x);
+        expect(q.y).toBeCloseTo((UP * (i + 1)) / STEP_COUNT);
+      });
+      const landing = path.filter((q) => Math.abs(q.y - UP) < 0.001);
+      const aisle = (v: Point) => !p.fittings.some((f) => f.y === UP && within(v, f, 0.325));
+      checkWalk(landing[0], landing.slice(1), aisle);
+      checkWalk(landing.at(-1)!, landing.slice(0, -1).reverse(), aisle);
+    }
+  });
+});
+
+test('a change of mind halfway upstairs retraces the steps, reduced motion jumps directly to bed', () => {
+  const p = building('house', 4, 3, 1),
+    { streets } = town();
+  streets.update([p]);
+  const house = { plan: p, mats: [] } as unknown as House,
+    goal = p.beds[0];
+  const task = (spot: Position) => ({ spot, yaw: 0, scale: 1 });
+  const outside = { task: task(xyz(at(p.door.x, p.door.z + 1.49))) };
+  const inside = { task: task(p.toWorld(goal)), visit: { home: house, goal } };
+  const tr = new Travel(outside.task.spot);
+  tr.send(outside, streets, 0, false);
+  tr.send(inside, streets, 10, false);
+  for (let i = 0; i < 200 && p.interior(tr.pos).y < 1.225; i++) tr.step(0.016, false);
+  const atTurn = p.interior(tr.pos);
+  expect(atTurn.y).toBeGreaterThan(1.22);
+  expect(atTurn.y).toBeLessThan(1.33);
+  tr.send(outside, streets, 1250, false);
+  for (let i = 0; i < 200 && !tr.settled; i++) {
+    tr.step(0.016, false);
+    const q = p.interior(tr.pos);
+    expect(q.y).toBeLessThanOrEqual(atTurn.y);
+    if (q.y > 0.001) expect(q.x).toBeCloseTo(p.stairs!.x);
+  }
+  expect(tr.pos).toEqual(outside.task.spot);
+  tr.send(inside, streets, 3000, true);
+  expect(tr.settled).toBe(true);
+  expect(tr.pos).toEqual(inside.task.spot);
+  tr.send(outside, streets, 3300, true);
+  expect(tr.pos).toEqual(outside.task.spot);
+});
+
+test('an angled tap on a roof goes to a dry approach by the doorway', () => {
+  const { w, streets } = town(),
+    p = building('house', 4, 3, 1);
+  streets.update([p]);
+  const from = tile({ x: 8, y: 11 });
+  const hit = streets.destination(at(0, 0), from, p);
+  expect(hit).toEqual({ x: 8, y: 10 });
+  w.terrain[10 * w.width + 8] = 'water';
+  expect(streets.destination(at(0, 0), from, p)).toEqual({ x: 9, y: 10 });
+  expect(streets.destination(tile({ x: 8, y: 10 }), from)).toBeNull();
+});
+
+test('a market keeper uses the aisle, and a blocked river requires a bridge', () => {
+  const { w, streets } = town(),
+    p = building('market', 4, 3);
+  streets.update([p]);
+  const start = at(p.door.x, p.door.z + 1.4),
+    end = p.toWorld(xyz(at(0, p.counter!.z - 1.26)));
+  const route = streets.path(start, end)!;
+  expect(route.length).toBeGreaterThan(1);
+  checkWalk(start, route, (q) => streets.open(q, 0.09));
+  for (let i = 0; i < w.height; i++) w.terrain[i * w.width + 14] = 'water';
+  const a = tile({ x: 13, y: 9 }),
+    b = tile({ x: 15, y: 9 });
+  expect(streets.path(a, b)).toBeNull();
+  w.terrain[11 * w.width + 14] = 'path';
+  checkWalk(a, streets.path(a, b)!, (q) => streets.open(q, 0.094));
+});
+
+test('the activity chooses its actual implement, including changes of stage', () => {
+  const tool = (doing: string, extra: Partial<CharacterView> = {}) => implement({ doing, ...extra } as CharacterView);
+  expect(tool('gathering wood')).toBe('axe');
+  expect(tool('gathering stone')).toBe('pick');
+  expect(tool('gathering fish')).toBe('rod');
+  expect(tool('gathering wood', { bare: true })).toBe('hands');
+  expect(tool('hunting cragcat')).toBe('bow');
+  expect(tool('mending a hut')).toBe('hammer');
+  for (const [item, part, expected] of [
+    ['plank', 1, 'saw'],
+    ['plank', 2, 'hands'],
+    ['bread', 0, 'hands'],
+    ['bread', 2, 'peel'],
+    ['meal', 1, 'spoon'],
+  ] as const)
+    expect(tool('making ' + item, { making: { item, part }, indoors: 'b' })).toBe(expected);
+});
+
+describe('outdoor work has room to move', () => {
+  const carpenter = (x: number, yaw: number) =>
+    ({ spot: xyz(at(x, 9)), scale: 1, yaw, object: 'plank', tool: 'saw' }) as Task;
+  test('two neighbouring workers keep their trestles separate even when they face one another', () => {
+    const { streets } = town();
+    const a = carpenter(10, Math.PI / 2),
+      b = carpenter(11.8, -Math.PI / 2);
+    const lots = (streets.workAreas = workAreas([a, b], streets));
+    expect(lots).toHaveLength(2);
+    const [one, two] = lots;
+    expect(within(one, two, 0.86)).toBe(false);
+    for (const task of [a, b]) {
+      expect(lots.some((lot) => within(task.spot, lot, 0.36))).toBe(false);
+      expect(dist(task.spot, task.aim!)).toBeCloseTo(1.048);
+    }
+    const from = at(one.x, one.z - 2.9),
+      to = at(one.x, one.z + 2.9);
+    checkWalk(from, streets.path(from, to)!, (q) => !within(q, one, 0.1));
+  });
+  test('a passer goes around the laid-out work without turning the sawyer', () => {
+    const { streets } = town(),
+      worker = carpenter(10, Math.PI / 2);
+    const [before] = workAreas([worker], streets);
+    const walking = { spot: xyz(before), yaw: 0, scale: 1 };
+    const [after] = workAreas([worker, walking], streets);
+    expect(after).toEqual(before);
+    expect(within(walking.spot, after, 0.36)).toBe(false);
+  });
+  test('a visitor sits beside the worked patch and walkers skirt it through sowing and harvest', () => {
+    // Seed 4, first morning. Calla stops for a chat and sits down right on the tile Tala is digging.
+    const { streets } = town();
+    const pos = { x: 10, y: 9 },
+      works = { x: 10, y: 10 };
+    const job = (doing: string, working: boolean) =>
+      fieldTask(
+        {
+          status: 'awake',
+          pos: working ? pos : works,
+          doing,
+          facing: 'up',
+          works: working ? works : undefined,
+        } as CharacterView,
+        streets,
+        { all: new Map() },
+        { models: new Map() },
+        0,
+        0
+      );
+    for (const doing of ['digging over their plot', 'sowing grain', 'gathering grain']) {
+      const worker = job(doing, true),
+        visitor = job("resting beside Tala's field", false);
+      const before = { ...worker.spot };
+      streets.workAreas = workAreas([visitor, worker], streets);
+      expect(worker.spot).toEqual(before);
+      expect(dist(worker.aim!, tile(works))).toBeCloseTo(0);
+      expect(dist(visitor.spot, worker.aim!)).toBeGreaterThan(1.17);
+      expect(dist(visitor.spot, worker.spot)).toBeGreaterThan(1.17);
+      expect(Math.abs(visitor.spot.x - worker.aim!.x)).toBeGreaterThan(1);
+      const { x, z } = worker.aim!;
+      const path = streets.path(at(x - 2, z), at(x + 2, z))!;
+      checkWalk(at(x - 2, z), path, (p) => dist(p, worker.aim!) > 0.54);
+    }
+    streets.workAreas = workAreas([], streets);
+    expect(streets.path(at(17, 18.9), at(21, 18.9))).toHaveLength(1);
+  });
+  test('a second onlooker stays clear and the riverbank takes precedence over the preferred side', () => {
+    const { w, streets } = town();
+    const aim = xyz(tile({ x: 10, y: 10 }), 0.093);
+    const worker: Task = { spot: xyz(at(aim.x, aim.z - 1.105)), yaw: 0, scale: 1, plot: true, tool: 'spade', aim };
+    const watch = (offset: number): Task => ({ spot: xyz(at(aim.x + offset, aim.z)), scale: 1, yaw: Math.PI });
+    w.terrain[10 * w.width + 11] = 'water';
+    const a = watch(0.4),
+      b = watch(-0.4);
+    workAreas([a, worker, b], streets);
+    expect(a.spot.x).toBeLessThan(aim.x);
+    expect(dist(a.spot, b.spot)).toBeGreaterThan(0.88);
+    for (const t of [a, b]) {
+      expect(streets.open(t.spot, 0.39)).toBe(true);
+      expect(dist(t.spot, aim)).toBeGreaterThan(1.17);
+    }
+  });
+  test('the far end of a log cannot overhang the river', () => {
+    const { w, streets } = town(),
+      worker = carpenter(9.87, Math.PI / 2);
+    worker.spot.z = 10.45;
+    w.terrain[6 * w.width + 6] = 'water';
+    const [bench] = workAreas([worker], streets);
+    expect(bench.x).toBeLessThan(worker.spot.x);
+    expect(streets.open(bench, 0.44)).toBe(true);
+  });
+});
+
+describe('the camera and pointer agree', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  test('the tile at a screen position survives turns, tilt, zoom and an offset viewport', () => {
+    vi.stubGlobal('devicePixelRatio', 2);
+    vi.stubGlobal('document', { body: { toggleAttribute: () => {}, dataset: {} } });
+    const box = { left: 67, top: 23, width: 792, height: 711 };
+    const lens = new Lens({ getBoundingClientRect: () => box } as HTMLCanvasElement, () => {});
+    lens.reset(92, 90);
+    lens.fit(box.width, box.height);
+    lens.visit(at(17, 22), 2, 2);
+    const mark = at(20, 23);
+    for (const angle of [0, 1.18, -3.1, 4.41]) {
+      lens.rotate(angle, 0.13);
+      lens.update(0.1, true);
+      const pt = lens.screen(mark, 0);
+      const projected = new Vector3(mark.x, 0, mark.z).project(lens.camera);
+      expect(pt.x).toBeCloseTo(((1 + projected.x) * box.width) / 2);
+      expect(pt.y).toBeCloseTo(((1 - projected.y) * box.height) / 2);
+      const press = { x: pt.x + box.left, y: pt.y + box.top };
+      expect(dist(lens.ground(press.x, press.y), mark)).toBeLessThan(0.001);
+      lens.step(lens.zoom <= 2, press);
+      lens.update(0.1, true);
+      expect(dist(lens.ground(press.x, press.y), mark)).toBeLessThan(0.001);
+    }
+  });
+});

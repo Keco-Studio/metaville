@@ -1,4 +1,5 @@
 import { HOUSE, ROOMS } from './roomier';
+import { millField, riverside } from './riverside';
 import { JOBS, TICKS_PER_HOUR, type Character, type Id, type Pos, type Terrain, type WorldState } from '@metaville/shared';
 import { release } from './beasts';
 import { defaultRules } from './defaultRules';
@@ -52,7 +53,7 @@ const WORKPLACES: [kind: string, at: Spot, ownerJob: string | null][] = [
 ];
 
 /** `settled` begins with a whole town; `wild` with open land, where each has a hut and a plot and must build the rest. */
-export function createWorld(seed: number, residents: 10 | 11 | 25, start: 'settled' | 'wild' = 'settled'): WorldState {
+export function createWorld(seed: number, residents: 10 | 11 | 25, start: 'settled' | 'wild' = 'settled', layout?: 'riverside'): WorldState {
   const s: WorldState = {
     schema: 1, travel: true, tick: 6 * TICKS_PER_HOUR, rng: { s: seed | 0 }, nextId: 1, width: SIZE, height: SIZE,
     terrain: Array.from({ length: SIZE * SIZE }, (): Terrain => 'grass'),
@@ -62,7 +63,18 @@ export function createWorld(seed: number, residents: 10 | 11 | 25, start: 'settl
   };
   if (start === 'wild') { s.wits = true; s.selves = true; s.sharper = true; s.surer = true; s.roomier = true; if (start === 'wild') s.homesGrow = true; s.eitherSide = true; s.ownParts = true; s.homeFires = true; s.sureTrips = true; s.byDaylight = true; s.roomFirst = true; s.leaveBare = true; s.ownGardens = true; s.dryWait = true; s.dryHomes = true; s.bedsClear = true; s.music = true; s.lingers = true; s.minds = true; s.games = true; s.attends = true; s.quarries = true; s.lanes = true; s.smallLots = true; s.forLater = true; s.trueCounts = true; s.logByLog = true; s.offBeds = true; s.soundPlans = true; s.clearDoors = true; s.elbowRoom = true; s.trueTerms = true; s.posies = true; s.trueLots = true; s.outings = true; s.clearOut = true; s.snowmen = true; s.fullCost = true; s.findFriends = true; s.fairGames = true; openLand(s, seed, residents); } else shapeLand(s, seed);
   const all = [...JOBS.filter(j => j !== 'hunter'), ...MORE_JOBS], who = residents === 11 ? [...all.slice(0, 10).keys(), HUNTER] : [...all.slice(0, residents).keys()], jobs = who.map(i => all[i]!);
-  if (start === 'wild') { homestead(s, jobs, who, seed); founders(s, seed); return s; }
+  if (start === 'wild') {
+    homestead(s, jobs, who, seed);
+    if (layout === 'riverside') {
+      // Newcomers arrive on the first path until an inn or healer opens.
+      // Give a local player a doorstep in the clearing, away from the cliffs.
+      const first = footprint(s.rules, Object.values(s.buildings)[0]!);
+      const x = first.x + Math.floor(first.w / 2), y = first.y + first.h;
+      for (const row of [y, y + 1]) if (at(s, x, row) === 'grass' && isWalkable(s, { x, y: row })) set(s, x, row, 'path');
+    }
+    founders(s, seed);
+    return s;
+  }
   // Families pick from different plots near the place where they work.
   const plots = new Map<string, Spot[]>(), rng = { s: seed ^ 0x725 };
   const homes = jobs.map(job => {
@@ -73,9 +85,11 @@ export function createWorld(seed: number, residents: 10 | 11 | 25, start: 'settl
   const people = jobs.map((job, i) => settle(s, job, who[i]!, homes[i]!));
   const has = (job: string | null): Id | null => people.find(p => p.job === job)?.id ?? null;
   for (const [kind, spot, job] of WORKPLACES) s.buildings[build(s, kind, spot)]!.ownerId = has(job);
+  const byWater = layout === 'riverside' && residents === 11;
+  if (byWater) riverside(s);
   founders(s, seed);
   lanes(s);
-  plant(s, people.filter(p => p.job === 'farmer').map(p => p.id));
+  plant(s, people.filter(p => p.job === 'farmer').map(p => p.id), byWater);
   // Placed last, so nobody starts inside something that was built later.
   for (const p of people) p.pos = beside(s, footprint(s.rules, s.buildings[p.homeId!]!))!;
   for (const species of Object.keys(s.rules.species)) for (let i = 0; i < 4; i++) release(s, species);
@@ -218,11 +232,11 @@ export const chance = (s: WorldState, odds: [string, number][]) => (): string | 
   return null;
 };
 
-function plant(s: WorldState, farmers: Id[]): void {
+function plant(s: WorldState, farmers: Id[], byWater: boolean): void {
   wilds(s);
   // Five strips of six fields, three on each side of the road; strips without a farmer are common land.
   for (let i = 0; i < 5; i++) for (let k = 0; k < 6; k++)
-    node(s, 'field', { x: k < 3 ? 33 + k * 5 : 39 + k * 5, y: 71 + i * 3 + (k < 3 ? 0 : 1) }, farmers[i] ?? null);
+    node(s, 'field', byWater && i === 0 && k === 0 ? { ...millField } : { x: k < 3 ? 33 + k * 5 : 39 + k * 5, y: 71 + i * 3 + (k < 3 ? 0 : 1) }, farmers[i] ?? null);
   orchard(s, 34);
 }
 /** What grows by itself. */

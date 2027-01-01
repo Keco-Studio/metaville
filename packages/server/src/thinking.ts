@@ -36,13 +36,24 @@ const ALL_AT_ONCE = 100, HOUR_MS = 3_600_000;
 /** The residents' ten and the world mind's one are kept free, so that a full town cannot keep them waiting. */
 const TOWN_AT_ONCE = 11;
 
+/** Keep the residents on their usual routines, including after a rewind. */
+export function startRoutines(loop: WorldLoop): Thinking {
+  const habit = (): void => {
+    for (const c of Object.values(loop.state.characters)) {
+      if (c.driver === 'ai') loop.submit({ kind: 'set_driver', characterId: c.id, driver: 'routine' });
+    }
+  };
+  habit();
+  loop.onLoad(habit);
+  return { players: null, close: async () => {}, reset: () => {}, spending: () => null, setCap: () => {} };
+}
+
 /** Connects the residents to DeepSeek, or puts them on habit if there is no key. Those sent in think with keys of their own. */
 export function startThinking(loop: WorldLoop, store: Store, history: History, o: MindSettings | undefined, say: (line: string) => void, joined?: Joined): Thinking {
   if (!o) {
-    const habit = (): void => { for (const c of Object.values(loop.state.characters)) if (c.driver === 'ai') loop.submit({ kind: 'set_driver', characterId: c.id, driver: 'routine' }); };
-    habit(); loop.onLoad(habit);
+    const routines = startRoutines(loop);
     say('Minds are off: the residents live by habit. To switch them on, put a DeepSeek API key in the file .deepseek-key and start again.');
-    if (!joined) return { players: null, close: async () => {}, reset: () => {}, spending: () => null, setCap: () => {} };
+    if (!joined) return routines;
   }
   // A run was agreed to at a price, so the owner's page can lower its cap but not raise it.
   const { model = 'deepseek-flash', cap = 10, run } = o ?? {}, now = joined?.now ?? Date.now;

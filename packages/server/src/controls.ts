@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { oneLine } from '@metaville/minds';
-import { TICKS_PER_SECOND, type Action, type ActionError, type Character, type ClientMessage, type Direction, type Id, type Pos, type ServerMessage, type WorldEvent } from '@metaville/shared';
+import { TICKS_PER_SECOND, willowId, type Action, type ActionError, type Character, type ClientMessage, type Direction, type Id, type Pos, type ServerMessage, type WorldEvent } from '@metaville/shared';
 import { actionError, explain, explainTo, isWalkable, optionsFor } from '@metaville/sim';
 import type { WorldLoop } from './loop';
 import { clean } from './moderation';
@@ -23,6 +23,17 @@ const cannot = (c: Character | undefined): string | null => !c?.joined ? 'They a
 /** One live connection per body. Only the tick can turn a pending intention into a logged plan. */
 export class Controls {
   private leases = new Map<Id, Lease>();
+  private handedBack = false;
+
+  // Keep a local traveller still between pages, on a dropped connection
+  // and after a restart. Only an explicit release or idle timeout hands
+  // their bag to the routine. Hosted players keep the usual grace period.
+  get waitingForTraveller(): boolean {
+    const s = this.loop.state, guest = s.willow?.visitor;
+    if (guest == null || this.handedBack) return false;
+    const id = willowId(guest), c = s.characters[id], lease = this.leases.get(id);
+    return c?.driver === 'human' && !cannot(c) && (!lease || lease.lostAt !== undefined);
+  }
 
   constructor(private loop: WorldLoop, private character: (session: string) => Id | null,
     private hasMind: (id: Id) => boolean, private now = Date.now, /** Why a session has nobody to drive. */ private why: (session: string) => string = () => 'Sign in to play.') {
@@ -69,6 +80,7 @@ export class Controls {
   }
 
   private end(l: Lease, message: string): void {
+    if (this.loop.state.willow && l.lostAt === undefined) this.handedBack = true;
     this.leases.delete(l.id); this.loop.drop(l.id);
     if (!l.lostAt) l.client.send({ t: 'control', state: 'ended', message });
   }
@@ -99,6 +111,9 @@ export class Controls {
       }
       l.client = client; l.lostAt = undefined; l.lastPanel = undefined; l.nextUpdate = 0;
       client.send({ t: 'control', state: 'yours', id, lease: l.token, idleIn: l.idleAt - now });
+      // No next tick while paused. A reconnected player still needs the
+      // current bag, needs, and action list before the clock starts again.
+      if (this.loop.paused) this.report([], l);
       return;
     }
     if (!l || l.client !== client) return;
@@ -150,6 +165,7 @@ export class Controls {
   beforeTick(): void {
     this.expire();
     const s = this.loop.state;
+    this.handedBack = false;
     for (const c of Object.values(s.characters)) {
       if (!c.joined) continue;
       const id = c.id, l = this.leases.get(id);
@@ -191,9 +207,9 @@ export class Controls {
     }
   }
 
-  private report(events: WorldEvent[]): void {
+  private report(events: WorldEvent[], only?: Lease): void {
     const s = this.loop.state;
-    for (const l of this.leases.values()) {
+    for (const l of only ? [only] : this.leases.values()) {
       const c = s.characters[l.id];
       const no = cannot(c);
       if (no || !c) { this.end(l, no ?? ''); continue; }

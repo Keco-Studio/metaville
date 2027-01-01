@@ -1,19 +1,48 @@
 # Player guide
 
-## Watch a story
+## Play a single-player town
 
-The camera opens close to someone in town. It can follow a resident on the way to work, a traveller coming through a pass or a conversation between two neighbours.
+[Start the local game](Getting-Started.md) with `npm run three` and open [Willowbrook](http://127.0.0.1:8810/). Choose a portrait to follow Robin, Bram, Ada, Ivy or Finn. **Take control** lets you play as that villager. **Let go** lets them choose their own work again. Single player uses local routines without an account or an AI key.
+
+- Tap the ground to walk, or use **WASD** or the arrows. Drag to pan. Scroll or pinch to zoom. Right-drag or use **Q** and **E** to turn. The compass resets the view.
+- Open **Actions** with **Space** or choose a workplace. Try harvesting wheat, grinding two grain at the windmill and baking the flour. Open **Market** with **M** to buy or sell. A trade settles when the villager reaches the counter.
+- The clock lets you pause, select 1×, 2× or 4× speed, or skip to evening or morning. The village saves as you play. **H** opens the field guide.
+
+- Select the blue-roofed Willow Inn to see inside. Choose **Upstairs** to visit the guest room and **Taproom** to come down. You can also follow a guest as they head to bed.
+- The brass tags in Willowbrook show each item's fixed price. The green tags at Riverside's stall show the number for sale. Check **Market** for the price from each seller.
+
+## Take a picture
+
+In either town, press **C** or choose **Photo mode** in the guide. The town keeps its current speed, so pause first to catch a particular moment. Drag to frame a scene and pinch or scroll to zoom. On a keyboard, use **Q** and **E** to turn, **[** and **]** to tilt, and **WASD** to pan. Toggle **Perspective** with **F** or the lens button, then lower the camera with **[** for a street-level view. Choose **Views** or press **V** to step between viewpoints. Willowbrook has seven, including the river and the mill. Riverside frames its market, well, inn, mill and bakery as they become available. If you're following someone visible, choose **Portrait** or press **P** inside Photo mode to frame their face. The camera keeps pace as they move. Turn or tilt to choose an angle. Tap the shutter to download a PNG without controls and labels. **Reset** restores the original framing. **Done** returns to play.
+
+Choose **Effects** or press **G** in Photo mode to change the way both towns look. Try the river view with **Planar reflections** switched off, then turn them on to see the bridge and the banks in the water. At sunset, try **Volumetric light** by the lamps. The twelve effects start on. If your device asks for reduced motion, motion blur stays off. Your browser remembers your choices during play and between visits when local storage is available. **Escape** closes the effects panel first, then exits Photo mode.
+
+## Cross the bridge
+
+Tap the Willowbrook crest, press **R** or choose **Visit Riverside** in the field guide. Pick a villager and confirm the trip. Their goods, energy and coins travel with them. The other four keep working at home. In Riverside, select **Bag** or press **B** to see supplies. Tap your villager to reopen their profile or a neighbour nearby to talk, trade or offer a gift. Select the mill, bakery, inn or another workshop to see what you can make there. The field at the mill and the workbenches are shared in this village. Each card shows the materials you'll need. You can also choose work from **Actions** and walk there automatically. **Market** shows the town's live offers when you reach the stall.
+
+The town clock offers 1×, 3× and 10× speed. A task that takes a few seconds at the village stall can take longer in town. **Let go** lets your villager follow their own routine in Riverside. Fold the profile with its close button or **Escape**. Select your portrait to reopen the profile and follow your villager again. **Take control** brings you back.
+
+Choose the **Riverside** crest or press **R** to return to Willowbrook with your purchases and earnings. Tools and other supplies from Riverside stay in the bag for your next visit. Willowbrook's stall trades grain, flour, bread, apples and fish.
+
+You can also [start a standalone settled or wild town](Getting-Started.md) and use **Play** to make your own villager. These towns each have their own save.
+
+## Watch a story in Riverside or a shared town
+
+Choose a portrait to follow a resident on the way to work, a traveller coming through a pass or a conversation between two neighbours.
 
 1. Choose **Whole town** to see the map and the town panel. On a phone the panel sits below the map.
 2. Open **World** and select a name in **People**. Look at what the person is doing and what they plan to do. A name marked **visiting** belongs to a temporary traveller.
 3. Open **Prices** to check the market. Look in **Laws** for rules that may explain the price or a decision. **History** shows what changed over time.
-4. Scroll, press **+** or **−**, or pinch with two fingers to zoom. Drag to look around. After panning away, choose the **Follow** button with the resident's name to find them again. **Hide panel** gives the map more room.
+4. Select a building to lift the roof and see inside. Select the ground to close it. Select **Market** to see what's on sale.
+5. Scroll, press **+** or **−**, or pinch with two fingers to zoom. Drag to look around. After panning away, choose the **Follow** button with the resident's name to find them again. **Hide panel** gives the map more room.
+6. Rotate with **Q** and **E**, the right mouse button or a two-finger twist. The compass restores the starting angle.
 
-A bubble with dots marks a conversation. A coin in the bubble marks a trade. In a wild village, a coin on a **shop sign** means someone is there to sell. A grey sign means the counter is closed.
+A bubble with dots marks a conversation. A gold dot marks a trade. A shop sign shows the seller's wares. A slash across it means the counter is closed.
 
 For a small investigation, follow someone gathering wood. See whether they keep it for heat, take it to a building site, work it into planks or offer it at market. A posted offer can sit unsold.
 
-## Send someone into town
+## Send someone into a hosted town
 
 Watching is free of any account requirement. Joining a town that accepts new players requires an email address and your own DeepSeek key.
 
@@ -26,14 +55,15 @@ One account has one character at a time. Open **Yours** to watch them, edit thei
 
 ## Take control
 
-Choose **Take control** on **Yours** or on the town screen when signed in with a character.
+Choose **Take control** on the town screen. On a hosted town, you can also take control from **Yours** when signed in with a character.
 
 | What you want to do | How |
 | --- | --- |
 | Walk | Use the arrow keys, WASD or the on-screen arrows |
-| Walk to a destination | Click or tap a reachable tile |
+| Walk to a destination | Click or tap the ground, or select a building to walk to its entrance |
+| Check your supplies or trade | Choose **Bag** (**B**) or **Market** (**M**) |
 | Interact, use an item or trade | Open **Actions** with Space, Enter or the on-screen button |
-| Let the character decide again | Choose **Return control** |
+| Let the character decide again | Choose **Let go** while visiting from Willowbrook or **Return control** in a standalone town |
 
 Walking stops when the connection drops. The server returns control after 15 seconds disconnected or five minutes without input. Your character keeps the consequences of the actions you took. AI decisions resume when a working key and budget are available.
 

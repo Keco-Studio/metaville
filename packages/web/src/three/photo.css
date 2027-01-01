@@ -1,0 +1,383 @@
+/* Reclaim the panel's column or row while composing. Leave the panel's
+   contents in place so its tab and scroll position survive the picture. */
+body.with-panel[data-photo] #app {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+body.with-panel[data-photo] #app > #panel {
+  display: none;
+}
+body[data-photo] #hud,
+body[data-photo] #stage > :not(#game),
+body[data-photo] #app > :not(#stage),
+body[data-photo] #game > :not(canvas),
+body[data-photo] #game::after {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+dialog .open-photo,
+#postcard button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 0;
+  gap: 8px;
+  color: var(--cream);
+  border: 0;
+  font: inherit;
+  font-weight: 640;
+  letter-spacing: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform 0.15s,
+    background-color 0.15s,
+    box-shadow 0.15s;
+}
+dialog .open-photo {
+  width: 100%;
+  min-height: 44px;
+  background: #37483d;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 0 1px #16443a,
+    0 2px #0b312c;
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+dialog .open-photo kbd {
+  display: inline-grid;
+  place-items: center;
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: var(--cream);
+  border: 1px solid #f2cf8b80;
+  font: inherit;
+  font-size: 12px;
+}
+#postcard {
+  --margin: clamp(12px, 2vw, 26px);
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  max-width: none;
+  padding: 0 !important;
+  border: 0;
+  background: none;
+  color: #f6eed8;
+  box-shadow: none;
+  overflow: hidden;
+  overscroll-behavior: none;
+  user-select: none;
+}
+#postcard::backdrop {
+  background: none;
+  backdrop-filter: none;
+}
+#postcard .glass {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+  outline: 0;
+}
+#postcard .glass:active {
+  cursor: grabbing;
+}
+#postcard header {
+  display: flex;
+  justify-content: space-between;
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + var(--margin));
+  left: calc(env(safe-area-inset-left) + var(--margin));
+  right: calc(env(safe-area-inset-right) + var(--margin));
+  pointer-events: none;
+}
+#postcard header button,
+#postcard .shutter,
+#postcard [role='status'] {
+  border: 1px solid var(--edge);
+  background: var(--pine);
+  box-shadow: var(--rim);
+  border-radius: 4px;
+  pointer-events: auto;
+  line-height: 1;
+}
+#postcard header button {
+  padding: 8px 16px;
+  font-size: 15px;
+  gap: 7px;
+  font-family: var(--title);
+  min-height: 44px;
+}
+#postcard header svg {
+  width: 20px;
+  height: 20px;
+}
+#postcard .shutter,
+#postcard [role='status'] {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(env(safe-area-inset-bottom) + var(--margin));
+}
+#postcard .shutter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0px, 1.15vw, 9px);
+  padding: 5px 8px;
+  max-width: calc(100% - 16px);
+}
+#postcard .shutter button {
+  padding: 0;
+  margin: 0;
+  background: none;
+  width: clamp(33px, 10vw, 44px);
+  height: 42px;
+  border-radius: 4px;
+  box-shadow: none;
+}
+#postcard .shutter [data-frame='camera'] {
+  width: 56px;
+  height: 56px;
+  margin: -7px 4px;
+  border: 2px solid #27251d;
+  background: var(--brass);
+  color: var(--ink);
+  box-shadow: var(--raised);
+}
+#postcard .shutter [data-frame='camera'] svg {
+  width: 29px;
+  height: 29px;
+}
+#postcard [role='status'] {
+  font-size: 14px;
+  font-weight: 640;
+  bottom: calc(env(safe-area-inset-bottom) + var(--margin) + 74px);
+  text-align: center;
+  padding: 12px 18px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* Keep the live region available between notices so assistive technology
+   can announce the next viewpoint or photo export. */
+#postcard [role='status']:empty {
+  opacity: 0;
+}
+#postcard button:focus-visible,
+dialog .open-photo:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+@media (hover: hover) {
+  #postcard .shutter button:hover:not([data-frame='camera']) {
+    background: #fff3b523;
+  }
+  #postcard button:hover,
+  dialog .open-photo:hover {
+    transform: translateY(-2px);
+    filter: brightness(1.12);
+  }
+}
+#postcard button:active {
+  transform: translateY(1px) scale(0.94);
+}
+#postcard button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+@media (max-width: 358px) {
+  #postcard .shutter {
+    gap: 0;
+  }
+  #postcard .shutter button {
+    width: 31px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #postcard button,
+  dialog .open-photo {
+    transition: none;
+  }
+}
+#postcard header button[hidden] {
+  display: none;
+}
+#postcard header [aria-pressed='true'],
+#postcard header [aria-expanded='true'] {
+  color: #261e15;
+  background: var(--gold);
+  border-color: #463520;
+}
+/* Keep space for the portrait action while following a villager. */
+@media (max-width: 790px) {
+  #postcard header button {
+    padding-inline: 9px;
+    gap: 5px;
+    font-size: 14px;
+  }
+  #postcard header button[data-frame='reset'] span,
+  #postcard header button[data-frame='effects'] span {
+    display: none;
+  }
+}
+@media (max-width: 574px) {
+  #postcard header button[data-frame='perspective'] span {
+    display: none;
+  }
+  #postcard header button {
+    min-width: 44px;
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 416px) {
+  #postcard header svg {
+    width: 17px;
+    height: 17px;
+  }
+  #postcard header button[data-frame='portrait'] span {
+    display: none;
+  }
+}
+
+@media (max-width: 371px) {
+  #postcard header button[data-frame='views'] span {
+    display: none;
+  }
+}
+#photo-effects {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + var(--margin) + 56px);
+  right: calc(env(safe-area-inset-right) + var(--margin));
+  width: 260px;
+  box-sizing: border-box;
+  max-height: calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 132px - 2 * var(--margin));
+  padding: 8px 15px 11px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  background: var(--pine);
+  border: 1px solid var(--edge);
+  box-shadow: var(--rim);
+  border-radius: 4px;
+  font-size: 14px;
+  line-height: 1.25;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) #151d17;
+}
+#photo-effects[hidden] {
+  display: none;
+}
+#photo-effects > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #e6c98c63;
+  margin-bottom: 4px;
+}
+#photo-effects strong {
+  font: 700 20px var(--title);
+}
+#postcard #photo-effects button {
+  font: inherit;
+  color: var(--cream);
+  padding: 3px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  height: auto;
+  min-height: 38px;
+  text-align: left;
+  white-space: normal;
+  transform: none;
+}
+#postcard #photo-effects .all-effects {
+  font-weight: 700;
+  color: var(--gold);
+}
+#photo-effects .switches {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+#postcard #photo-effects [role='switch'] {
+  gap: 5px;
+  justify-content: space-between;
+  border-bottom: 1px solid #e6c98c1c;
+}
+#postcard #photo-effects [role='switch']:disabled {
+  cursor: default;
+}
+#postcard #photo-effects button:focus-visible {
+  outline-offset: 0;
+}
+#postcard #photo-effects button:enabled:hover {
+  background-color: #fbf3d00f;
+}
+#postcard #photo-effects [role='switch']::after {
+  content: '';
+  flex: none;
+  display: block;
+  border-radius: 2px;
+  width: 16px;
+  height: 16px;
+  border: 1px solid #cfb9948c;
+  box-shadow: inset 0 1px 2px #100c08bb;
+  background-color: #171b19;
+}
+#postcard #photo-effects [aria-checked='true']::after {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8l3.4 3.3L13 4.8' fill='none' stroke='%2326231c' stroke-width='2.2'/%3E%3C/svg%3E")
+    var(--gold);
+  border-color: #edcf8e;
+  box-shadow: inset 0 0 0 1px #b59755;
+}
+#photo-effects small {
+  display: block;
+  color: #ddca9f;
+  text-align: center;
+  padding-top: 9px;
+  font-size: 12px;
+}
+@media (max-width: 680px) {
+  #photo-effects {
+    top: auto;
+    bottom: calc(env(safe-area-inset-bottom) + var(--margin) + 70px);
+    left: calc(env(safe-area-inset-left) + var(--margin));
+    width: auto;
+    padding: 5px 12px 9px;
+    font-size: 13px;
+  }
+  #photo-effects .switches {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+  }
+  #postcard #photo-effects [role='switch'] {
+    min-height: 42px;
+  }
+  #postcard:has(#photo-effects:not([hidden])) [role='status'] {
+    top: calc(env(safe-area-inset-top) + var(--margin) + 56px);
+    bottom: auto;
+  }
+}
+@media (max-height: 540px) {
+  #photo-effects {
+    top: calc(env(safe-area-inset-top) + var(--margin) + 54px);
+    bottom: auto;
+    left: auto;
+    width: min(250px, 48vw);
+    font-size: 13px;
+  }
+  #photo-effects .switches {
+    grid-template-columns: 1fr;
+  }
+  #photo-effects strong {
+    font-size: 16px;
+  }
+  #postcard:has(#photo-effects:not([hidden])) [role='status'] {
+    opacity: 0;
+  }
+}

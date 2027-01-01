@@ -1,0 +1,166 @@
+import type { Pos } from '@metaville/shared';
+import { roundAbout } from '../climb';
+import { at, cell, dist, tile, TILE, within, xyz, type Lot, type Point, type Position, type World } from './space';
+import { Plan, STEP_COUNT, UP, type Stop } from './plan';
+
+/** Use the game's existing visibility search on horizontal sections. A frame
+ * of a stair flight, the landing and the final sit/lie transition are separate. */
+function horizontal(a: Point, b: Point, clear: (point: Point) => boolean, spacing: number, margin: number) {
+  const unit = 40;
+  const path = roundAbout(
+    [a.x * unit, a.z * unit],
+    [b.x * unit, b.z * unit],
+    (x, z) => clear(at(x / unit, z / unit)),
+    unit * spacing,
+    margin
+  );
+  return path?.map(([x, z]) => at(x / unit, z / unit));
+}
+function floor(plan: Plan, from: Point, to: Point, occupied: readonly Lot[], ignoreSeat?: Stop) {
+  const pieces: Lot[] = plan.fittings.filter(
+    (p) => !p.y && !(ignoreSeat && p.kind === 'chair' && dist(p, ignoreSeat) < 0.1)
+  );
+  pieces.push(...occupied);
+  for (const tol of [0.356, 0.285, 0.18]) {
+    const open = (p: Point) =>
+      Math.abs(p.x) < plan.right - tol &&
+      Math.abs(p.z) < plan.front - 0.201 &&
+      !pieces.some((f) => within(p, f, tol));
+    if (!open(to)) continue;
+    const spacing = Math.max(0.152, dist(from, to) / 70);
+    const path = horizontal(from, to, open, spacing, Math.min(31, Math.ceil(Math.min(plan.d, plan.w) / 0.307)));
+    if (path) return path.map((p) => xyz(p));
+    if (Math.abs(to.x - from.x) > 8) {
+      const corner = at(to.x, from.z);
+      const first = horizontal(from, corner, open, 0.24, 14),
+        last = horizontal(corner, to, open, 0.154, 17);
+      if (first && last && open(corner)) return [...first, ...last].map((p) => xyz(p));
+    }
+  }
+  return null;
+}
+export function insidePath(plan: Plan, goal: Stop, mats: readonly Lot[] = []): Position[] | null {
+  const occupied = mats.filter((m) => m !== goal.mat);
+  const start = xyz(plan.threshold),
+    end = goal.via;
+  const route = [xyz(at(0, plan.front + 0.57), -0.165), xyz(at(0, plan.front + 0.118)), start];
+  if (end.y >= UP && plan.stairs) {
+    const { x, top, bottom } = plan.stairs;
+    const foot = at(x, Math.min(plan.front - 0.227, bottom + 0.396));
+    const way = floor(plan, start, foot, occupied);
+    if (!way) return null;
+    route.push(...way);
+    for (let i = 0; i <= STEP_COUNT; i++) {
+      const t = i / STEP_COUNT;
+      route.push({ x, z: bottom + (top - bottom) * t, y: UP * t });
+    }
+    // Turn along the clear aisle on the landing, past the feet of the
+    // sleepers. Stay on that side of the railing while changing direction.
+    route.push({ x, y: UP, z: end.z }, end);
+  } else {
+    // Enter a stool from the nearest free side. A chair itself is the
+    // destination of a sitting motion, never a shortcut to the next stop.
+    const seat = goal.pose === 'chair';
+    const path =
+      floor(plan, start, end, occupied, seat ? goal : undefined) ??
+      (seat ? floor(plan, start, goal, occupied, goal) : null);
+    if (!path) return null;
+    route.push(...path);
+  }
+  if (dist(route.at(-1)!, goal) > 0.02 || Math.abs(route.at(-1)!.y - goal.y) > 0.01) route.push(goal);
+  return route.map((p) => plan.toWorld(p));
+}
+
+/** A short walk through the town stays on its own side of a river or wall.
+ * The simulation owns travel between tiles. This handles the extra distances
+ * from those tiles to doors, work sites and the back of the counter. */
+export class Streets {
+  private solids = new Map<number, Lot[]>();
+  private buildings: Plan[] = [];
+  workAreas: Lot[] = [];
+  version = 0;
+  constructor(private world: World) {}
+  update(plans: Plan[], extras: Lot[] = []) {
+    this.buildings = plans;
+    this.solids.clear();
+    this.version++;
+    for (const extra of extras) this.insert(extra);
+    for (const plan of plans) {
+      if (plan.stall && plan.counter) {
+        const pos = plan.toWorld(xyz(plan.counter));
+        this.insert({ ...pos, w: plan.counter.w * plan.scale, d: plan.counter.d * plan.scale });
+        continue;
+      }
+      this.insert(plan.shell);
+      if (plan.stoveOutside) this.insert({ ...plan.stoveOutside, w: 0.71 * plan.scale, d: 0.71 * plan.scale });
+    }
+  }
+  private insert(box: Lot) {
+    const from = cell(at(box.x - box.w / 2 - 0.6, box.z - box.d / 2 - 0.6)),
+      to = cell(at(box.x + box.w / 2 + 0.6, box.z + box.d / 2 + 0.6));
+    for (let y = from.y; y <= to.y; y++)
+      for (let x = from.x; x <= to.x; x++) {
+        const k = x + y * this.world.width;
+        if (!this.solids.has(k)) this.solids.set(k, []);
+        this.solids.get(k)!.push(box);
+      }
+  }
+  dry(x: number, y: number) {
+    const { width, height, terrain } = this.world;
+    if (x < 0 || y < 0 || x >= width || y >= height) return false;
+    const k = terrain[y * width + x];
+    return k !== 'water' && k !== 'wall';
+  }
+  open(p: Point, gap = 0.35) {
+    const c = cell(p);
+    if (!this.dry(c.x, c.y)) return false;
+    if (this.solids.get(c.y * this.world.width + c.x)?.some((b) => within(p, b, gap))) return false;
+    for (const u of [-1, 1])
+      for (const v of [-1, 1]) {
+        if (!this.dry(Math.floor((p.x + u * gap) / TILE), Math.floor((p.z + v * gap) / TILE))) return false;
+      }
+    return true;
+  }
+  /** Tapping a roof means walking up to the door. Check full saved lots
+   * here: a stall's side aisles are visual shortcuts for its keeper only.
+   * The server still decides whether movement and the route are legal. */
+  destination(press: Point, from: Point, building?: Plan): Pos | null {
+    const usable = (p: Pos) => {
+      const q = tile(p);
+      return this.open(q, 0.115) && !this.buildings.some((b) => within(q, b.lot));
+    };
+    const target = cell(press);
+    const selected = building ?? this.buildings.find((b) => within(press, b.lot));
+    if (!selected && usable(target)) return target;
+    if (!selected && !this.dry(target.x, target.y)) return null;
+    const middle = selected?.lot ?? { ...tile(target), w: TILE, d: TILE };
+    const x0 = Math.round((middle.x - middle.w / 2) / TILE),
+      x1 = x0 + Math.round(middle.w / TILE);
+    const y0 = Math.round((middle.z - middle.d / 2) / TILE),
+      y1 = y0 + Math.round(middle.d / TILE);
+    const options: Pos[] = [];
+    for (let x = x0; x < x1; x++) options.push({ x, y: y0 - 1 }, { x, y: y1 });
+    for (let y = y0; y < y1; y++) options.push({ x: x0 - 1, y }, { x: x1, y });
+    const aim = selected?.door ?? press;
+    const score = (p: Pos) => dist(aim, tile(p)) + 0.12 * dist(from, tile(p));
+    return options.filter(usable).sort((a, b) => score(a) - score(b))[0] ?? null;
+  }
+  path(from: Point, to: Point): Position[] | null {
+    if (dist(from, to) < 0.08) return [xyz(to)];
+    for (const radius of [0.344, 0.232, 0.118]) {
+      const ok = (p: Point) => this.open(p, radius) && !this.workAreas.some((b) => within(p, b, radius));
+      const nodes = horizontal(from, to, ok, 0.344, 16);
+      if (nodes) return nodes.map((p) => xyz(p));
+    }
+    return null;
+  }
+  /** Closest reachable place around an obstacle. */
+  beside(p: Point, target: Point, length = 1.18) {
+    const face = Math.atan2(p.x - target.x, p.z - target.z);
+    for (const d of [0, 0.37, -0.37, 0.72, -0.72, 1.15, -1.15, 1.57, -1.57, 2.32, -2.32, Math.PI]) {
+      const q = at(target.x + Math.sin(face + d) * length, target.z + Math.cos(face + d) * length);
+      if (this.open(q)) return q;
+    }
+    return p;
+  }
+}

@@ -17,6 +17,8 @@ import { travel, visitPlan } from './travel';
 import { townShops } from './town';
 import { ageABit, collapse, onTheHour, runUpkeep } from './upkeep';
 
+import { atHome, runSquare, travelBetween } from './willow';
+
 const ROUTINE_EVERY = 25;
 
 /** Moves the world on by one tick. The only way the world changes. */
@@ -24,6 +26,7 @@ export function applyTick(s: WorldState, inputs: Input[]): WorldEvent[] {
   const events: WorldEvent[] = [];
   s.tick++;
   for (const input of inputs) applyInput(s, events, input);
+  if (s.willow) atHome(s, events);
   if (s.travel) travel(s, events);
   for (const ch of keepLanes(s)) fail(s, events, ch, 'bad_target', ch.current!.action);
   // Arrivals have already joined. Only a visitor walking out can change the roster during this tick.
@@ -59,6 +62,8 @@ export const isTurn = (s: WorldState, ch: Character): boolean =>
   ch.status === 'awake' && ch.current === null && ch.plan.length === 0 && (s.tick + Number(ch.id.slice(1))) % ROUTINE_EVERY === 0;
 
 function applyInput(s: WorldState, events: WorldEvent[], input: Input): void {
+  if (input.kind === 'willow') return runSquare(s, events, input.batch);
+  if (input.kind === 'journey') return travelBetween(s, events, input.trip);
   if (input.kind === 'set_rules') return setRules(s, events, input.rules);
   if (input.kind === 'arrive') return arrive(s, events, input);
   if ('characterId' in input) return applyToCharacter(s, events, input);

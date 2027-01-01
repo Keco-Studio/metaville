@@ -1,0 +1,692 @@
+import { describe, expect, test } from 'vitest';
+import { drawBow, Pose } from '../src/three/pose';
+import type { CharacterView } from '@metaville/shared';
+import { Travel } from '../src/three/travel';
+import type { Stage } from '../src/three/stage';
+import type { Streets } from '../src/three/paths';
+import { toolModel } from '../src/three/implements';
+import { Box3, Group, Mesh, Raycaster, Vector3 } from 'three';
+import { hen, henPose, kitten } from '../src/three/yardpets';
+import { kingfisher } from '../src/three/wings';
+import { Beast } from '../src/three/beasts';
+import { duration, Village } from '../../shared/src/willow/village';
+import { nature } from '../src/willow/nature';
+import { benches, ground, sites } from '../../shared/src/willow/landmarks';
+import { WillowInn } from '../src/willow/inn';
+import { houses } from '../src/willow/houses';
+import { Actors } from '../src/willow/people';
+import { VillageSet } from '../src/willow/set';
+import { millstone, hopper } from '../src/three/stations';
+import { Art, group, tau } from '../src/three/art';
+import { figure, detail, type Model } from '../src/three/figure';
+import { good } from '../src/three/goods';
+import { blink } from '../src/three/visage';
+import { reach, relax } from '../src/three/grip';
+import { eyeLine, upperArm, lowerArm } from '../src/three/anatomy';
+import { step } from '../src/three/limbs';
+
+function guests() {
+  const set = new VillageSet();
+  const sim = new Village(set.paths);
+  const shell = set.place('inn', 0.049);
+  const people = new Actors(set, sim);
+  const inn = new WillowInn(set, people);
+  const pose = (focus = sim.people[0], still = false) => {
+    people.update(1 / 30, sim.seconds, still);
+    inn.update(-0.205, focus, false, still);
+  };
+  return { sim, people, shell, inn, pose };
+}
+
+describe('the inn is a view of the same guests and clock', () => {
+  test('a whole night includes the stairs in both directions and five separate beds', () => {
+    const { sim, people, shell, inn, pose } = guests();
+    sim.skip();
+    const heights: number[] = [];
+    const record = () => {
+      sim.tick(1 / 30);
+      pose();
+      if (inn.open) {
+        const feet = inn.root.worldToLocal(people.actors[0].g.position.clone());
+        heights.push(feet.y);
+      }
+    };
+    for (let i = 0; i < 1350; i++) record();
+    expect(heights.filter((y) => y > 0.25 && y < 2.55).length).toBeGreaterThan(10);
+    expect(shell.visible).toBe(false);
+    expect(inn.upstairs).toBe(true);
+    const beds = people.actors.map((a) => a.g.position.x);
+    for (const [i, a] of people.actors.entries()) {
+      expect(sim.people[i].asleep).toBe(true);
+      expect(a.hat.visible).toBe(false);
+      expect(a.g.visible).toBe(true);
+      expect(a.body.rotation.x).toBeCloseTo(-Math.PI / 2);
+      // In particular, people who brought a basket must release its
+      // grip before lying down. The head should come to rest on a pillow.
+      const head = a.g.worldToLocal(a.face.model.getWorldPosition(new Vector3()));
+      expect(head.z).toBeCloseTo(-0.778, 2);
+      expect(head.y).toBeGreaterThan(0.26);
+      expect(head.y).toBeLessThan(0.31);
+      expect(a.tunic.visible).toBe(true);
+      for (const arm of a.arms) {
+        expect(arm.wrist.visible).toBe(false);
+        const hand = a.g.worldToLocal(arm.palm.getWorldPosition(new Vector3()));
+        expect(hand.y).toBeLessThan(0.34);
+      }
+      if (i > 0) expect(beds[i] - beds[i - 1]).toBeGreaterThan(0.85);
+    }
+    // Inspecting the taproom, turning the camera, then refollowing must
+    // leave the same guests upstairs and the saved model untouched.
+    const save = JSON.stringify(sim.save());
+    inn.floor = false;
+    inn.update(1.4, null, true, false);
+    expect(people.actors.every((a) => !a.g.visible)).toBe(true);
+    pose();
+    expect(people.actors.every((a) => a.g.visible)).toBe(true);
+    expect(JSON.stringify(sim.save())).toEqual(save);
+    heights.length = 0;
+    while (sim.night && (sim.minute > 720 || sim.minute < 331)) sim.tick(1 / 30);
+    for (let j = 0; j < 262; j++) record();
+    expect(heights.filter((y) => y > 0.25 && y < 2.55).length).toBeGreaterThan(10);
+    expect(shell.visible).toBe(true);
+    expect(inn.open).toBe(false);
+    expect(people.actors.every((a) => a.hat.visible && a.g.visible && a.sh.visible)).toBe(true);
+  });
+  test('a visitor can reach the seat by the hearth and return past an occupied stool', () => {
+    const { sim, people, inn, pose } = guests();
+    const ivy = sim.people[3],
+      finn = sim.people[4];
+    for (const c of [ivy, finn])
+      Object.assign(c, { at: { ...sites.inn.goal }, order: { site: 'inn' }, walk: [], moving: false, left: 6 });
+    pose(ivy);
+    // Seat Finn first and check all positions on Ivy's route both ways.
+    const other = people.actors[finn.id],
+      visitor = people.actors[ivy.id];
+    other.arrival = -4;
+    visitor.arrival = 0;
+    const minimum = [Infinity, Infinity];
+    for (let i = 0; i < 179; i++) {
+      sim.seconds = i / 30;
+      ivy.left = 6 - sim.seconds;
+      pose(ivy);
+      const phase = Number(i > 90);
+      minimum[phase] = Math.min(minimum[phase], other.g.position.distanceTo(visitor.g.position));
+      if (i === 80) {
+        expect(inn.motion.has(ivy)).toBe(false);
+        expect(visitor.legs[0].rotation.x).toBeLessThan(-1);
+      }
+    }
+    expect(Math.min(...minimum)).toBeGreaterThan(0.88);
+    expect(inn.motion.get(ivy)).toBe('Leaving the inn');
+  });
+  test('a loaded sleeper, a reduced-motion guest and a cancelled rest have stable poses', () => {
+    const { sim, people, inn, pose } = guests();
+    const c = sim.people[1],
+      actor = people.actors[c.id];
+    Object.assign(c, { asleep: true, at: { ...sites.inn.goal }, walk: [], moving: false, order: null });
+    pose(c);
+    const inBed = actor.g.position.clone();
+    expect(inn.upstairs).toBe(true);
+    pose(c, true);
+    expect(actor.g.position.distanceTo(inBed)).toBeLessThan(0.001);
+    sim.take(c);
+    pose(c, true);
+    expect(actor.body.position.toArray()).toEqual([0, 0, 0]);
+    expect(actor.g.scale.x).toBe(1);
+    expect(actor.tunic.visible).toBe(true);
+    expect(inn.open).toBe(false);
+    Object.assign(c, { order: { site: 'inn' }, left: 5 });
+    pose(c, true);
+    expect(inn.open).toBe(true);
+    expect(inn.upstairs).toBe(false);
+    expect(actor.legs[0].rotation.x).toBeLessThan(-1);
+    sim.take(null);
+    pose(c, true);
+    expect(actor.g.rotation.x).toBe(0);
+    expect(actor.legs[0].rotation.x).toBeCloseTo(0);
+    expect(inn.open).toBe(false);
+  });
+});
+
+test('the hand stays on the moving mill handle and the grain only appears while working', () => {
+  const set = new VillageSet();
+  const { x, z } = benches.mill;
+  const mill = (set.quern = millstone(group(set.root, x, ground(x, z), z, -0.145), [0.51, -0.177]));
+  const sim = new Village(set.paths),
+    c = sim.people[0],
+    actors = new Actors(set, sim);
+  const actor = actors.actors[c.id];
+  actors.update(0, 0, true);
+  expect(mill.kernels.visible).toBe(false);
+  for (const at of [sites.mill.goal, { x: -8.99, z: -2.11 }]) {
+    c.at = { ...at };
+    c.walk = [];
+    c.order = { site: 'mill' };
+    c.moving = false;
+    c.heading = Math.atan2(x - c.at.x, z - c.at.z);
+    const side = Number(c.at.x < x);
+    for (let i = 0; i < 50; i++) {
+      actors.update(1, i * 0.051, i === 0);
+      const hand = actor.arms[1 - side].wrist.getWorldPosition(new Vector3());
+      const knob = mill.knobs[side].getWorldPosition(new Vector3());
+      expect(hand.distanceTo(knob)).toBeLessThan(0.001);
+      expect(mill.kernels.visible).toBe(true);
+    }
+  }
+  const mount = new Group(),
+    feed = hopper(mount),
+    stream = mount.children.at(-1)!;
+  feed(false, 11);
+  expect(stream.visible).toBe(false);
+  feed(true, 12);
+  expect(stream.visible).toBe(true);
+});
+
+describe('sculpted models', () => {
+  const resident = (job: string): Model => ({
+    id: 'u5',
+    name: 'Alba',
+    job,
+    look: { hair: '#713529', shirt: '#158166' },
+  });
+
+  test('adult proportions and fixed arm lengths hold throughout a reachable work cycle', () => {
+    // Measure Bram, whose cap and trim beard fit within the head
+    // silhouette. Another miller can have a waist-length plait.
+    const rig = figure(new Group(), new Village(new VillageSet().paths).people[1]);
+    const withCap = new Box3().setFromObject(rig.head);
+    expect(rig.head.position.y).toBe(eyeLine);
+    expect(rig.head.position.y / withCap.getSize(new Vector3()).y).toBeGreaterThan(4.5);
+    expect(rig.arms[0].position.y).toBeGreaterThan(1.4);
+    for (const arm of rig.arms)
+      for (let k = 0; k <= 32; k++) {
+        const t = (k * tau) / 32;
+        const target = new Vector3(
+          arm.handSide * (0.137 + 0.071 * Math.sin(t)),
+          1.336 + 0.298 * Math.cos(t),
+          0.351 + 0.096 * Math.sin(2 * t)
+        );
+        reach(arm, target.x, target.y, target.z);
+        const at = arm.getWorldPosition(new Vector3());
+        const elbow = arm.elbow.getWorldPosition(new Vector3());
+        const hand = arm.wrist.getWorldPosition(new Vector3());
+        expect(at.distanceTo(elbow)).toBeCloseTo(upperArm, 6);
+        expect(hand.distanceTo(elbow)).toBeCloseTo(lowerArm, 6);
+        expect(hand.distanceTo(target)).toBeLessThan(0.00001);
+        relax(arm);
+      }
+  });
+
+  test('a round surface closes across the seam, a flat patch keeps both edges and the next mesh starts clean', () => {
+    const a = new Art(),
+      root = new Group(),
+      slices = 12;
+    a.grid(slices, 2, (u, v) => [Math.sin(u * tau), v, Math.cos(u * tau), '#322113']);
+    a.grid(3, 1, (u, v) => [u, v, 2, '#efc671'], false, [1, 2]);
+    const g = a.mesh(root).geometry,
+      { normal, position, uv } = g.attributes;
+    expect(position.count).toBe(3 * slices + 8);
+    expect(uv.count).toBe(position.count);
+    expect(normal.getZ(0)).toBeCloseTo(1);
+    expect(normal.getX(0)).toBeCloseTo(0);
+    expect([...g.index!.array.slice(66, 72)]).toEqual([11, 0, 23, 0, 12, 23]);
+    expect(uv.getX(36)).toBeLessThan(uv.getX(39));
+    a.box('#444444', 2, 3, 4, 2, 1, 3);
+    const beam = a.mesh(root).geometry;
+    beam.computeBoundingBox();
+    expect(beam.boundingBox!.min.toArray()).toEqual([1, 2.5, 2.5]);
+    expect(beam.boundingBox!.max.toArray()).toEqual([3, 3.5, 5.5]);
+    expect(beam.attributes.uv).toBeUndefined();
+  });
+
+  test('every trade keeps its held object and eyelids at the same joint when the camera changes detail', () => {
+    for (const job of [
+      'farmer',
+      'miller',
+      'baker',
+      'fisher',
+      'woodcutter',
+      'miner',
+      'carpenter',
+      'cook',
+      'healer',
+      'forager',
+      'hunter',
+      'visitor',
+    ]) {
+      const c = resident(job);
+      if (job === 'hunter') c.hurt = true;
+      const rig = figure(new Group(), c, false);
+      const tool = group(rig.arms[0].wrist, 0, 0, 0);
+      rig.arms[0].rotation.x = -1.2;
+      const hand = tool.getWorldPosition(new Vector3());
+      let faces = 0;
+      blink(rig.eyes, 0.08);
+      for (const fine of [false, true]) {
+        detail(rig, c, fine);
+        expect(tool.getWorldPosition(new Vector3())).toEqual(hand);
+        expect(rig.eyes.rest.visible).toBe(true);
+        expect(rig.eyes.visible).toBe(false);
+        let total = 0;
+        for (const { geometry: g } of rig.parts) {
+          const n = g.attributes.position.count;
+          expect(n).toBeGreaterThan(0);
+          expect(g.index!.array.every((i) => i < n)).toBe(true);
+          total += g.index!.count;
+          for (const key of ['normal', 'color', 'position', 'finish']) {
+            const a = g.attributes[key];
+            expect(a.count).toBe(n);
+            expect(a.array.every(Number.isFinite)).toBe(true);
+          }
+        }
+        expect(total).toBeGreaterThan(faces);
+        faces = total;
+      }
+      blink(rig.eyes, 1);
+      detail(rig, c, false);
+      expect(rig.eyes.rest.visible).toBe(false);
+      expect(rig.eyes.visible).toBe(true);
+    }
+  });
+
+  test('an arrow sits on the string clear of the hat, with both hands holding the shot', () => {
+    const rig = figure(new Group(), resident('hunter'));
+    const { g, cord, shaft } = toolModel(rig.body, 'bow');
+    for (const distance of [1.27, 1.8, 2.54, 3, 5.34, 12.36]) {
+      for (const height of [0.2, 0.61, 0.806, 1.73, 2.15]) {
+        drawBow(rig, g, shaft!, distance, height);
+        rig.root.updateMatrixWorld(true);
+        const nock = shaft!.getWorldPosition(new Vector3());
+        const tip = shaft!.localToWorld(new Vector3(0, 0, 1.104));
+        const target = new Vector3(0, height, distance).sub(nock).normalize();
+        expect(tip.clone().sub(nock).normalize().distanceTo(target)).toBeLessThan(1e-5);
+        const grip = g.localToWorld(new Vector3(0, -0.091, 0.097));
+        expect(rig.arms[0].wrist.getWorldPosition(new Vector3()).distanceTo(grip)).toBeLessThan(0.003);
+        expect(rig.arms[1].wrist.getWorldPosition(new Vector3()).distanceTo(nock)).toBeLessThan(0.003);
+        expect(cord!.localToWorld(new Vector3(0.066, 0, -0.46)).distanceTo(nock)).toBeLessThan(0.001);
+        // Trace both halves of the string and the shaft through the meshes.
+        for (const end of [
+          tip,
+          cord!.localToWorld(new Vector3(0, 0.746, 0)),
+          cord!.localToWorld(new Vector3(0, -0.746, 0)),
+        ]) {
+          const ray = new Raycaster(nock, end.clone().sub(nock).normalize(), 0, nock.distanceTo(end));
+          expect(ray.intersectObject(rig.head, true)).toHaveLength(0);
+          expect(ray.intersectObject(rig.tunic, true)).toHaveLength(0);
+        }
+      }
+    }
+  });
+
+  test('a worker leans into the tool without sliding or lifting either boot', () => {
+    const { body, legs } = figure(new Group(), resident('farmer'));
+    step(legs, 2.24, body);
+    for (const pitch of [0.23, -0.082, 0]) {
+      body.rotation.x = pitch;
+      body.position.set(0, -0.09, 0.161);
+      step(legs, null, body);
+      for (const [i, leg] of legs.entries()) {
+        const point = leg.ankle.getWorldPosition(new Vector3());
+        expect(point.x).toBeCloseTo(i ? 0.104 : -0.104);
+        expect(point.y).toBeCloseTo(0.112);
+        expect(point.z).toBeCloseTo(0);
+        expect(leg.ankle.getWorldDirection(new Vector3()).z).toBeCloseTo(1);
+      }
+    }
+  });
+
+  test('each standing boot rests on its own patch of pitched ground', () => {
+    const { body, legs } = figure(new Group(), resident('farmer'));
+    for (const [rise, cross] of [
+      [0.31, 0.044],
+      [-0.288, -0.116],
+      [0, 0.16],
+    ]) {
+      const slope = (x: number, z: number) => rise * z + cross * x - 0.024;
+      body.position.y = -0.092;
+      body.rotation.set(0.072, 0, -0.037);
+      step(legs, null, body, 5.86, -0.191, slope);
+      for (const leg of legs)
+        for (const x of [-0.047, 0.047])
+          for (const z of [-0.059, 0.117]) {
+            const sole = leg.ankle.localToWorld(new Vector3(x, -0.112, z));
+            expect(sole.y).toBeCloseTo(slope(sole.x, sole.z), 5);
+          }
+    }
+    step(legs, null, body);
+    for (const leg of legs) expect(leg.ankle.rotation.z).toBe(0);
+  });
+
+  test('a full swing keeps the handle rigid, boots down and the working edge on the material at impact', () => {
+    const jobs = [
+      ['axe', 0.858, 1.255, [0, -0.169 * 0.715, 0.885], 0],
+      ['pick', 0.526, 1.087, [0, -0.367 * 0.715, 1.089], 0],
+      ['hammer', 0.975, 1.048, [0, -0.187 * 0.57, 0.922], 0.111],
+      ['saw', 0.842, 1.048, [0, -0.193 * 0.883, 0.895], 0.279],
+      ['hoe', 0.093, 1.105, [0, -0.193 * 0.715, 0.905], 0],
+      ['spade', 0.093, 1.105, [0, -0.018 * 0.715, 1.022], 0],
+      ['spoon', 0.714, 1.136, [0, 0, 0.954], 0.334],
+      ['can', 0.36, 1.42, null, 0],
+    ] as const;
+    const scene = new Group(),
+      rig = figure(scene, resident('carpenter'));
+    const spot = { x: 3, y: 0, z: 4 };
+    for (const [tool, h, d, edge, offset] of jobs)
+      for (const yaw of [0, Math.PI / 2]) {
+        const who = {
+          ...resident('carpenter'),
+          doing: 'working',
+          status: 'awake',
+          making: tool === 'hammer' ? { item: 'tool', part: 0 } : undefined,
+        } as CharacterView;
+        const travel = new Travel(spot);
+        const aim = { x: spot.x + d * Math.sin(yaw), y: h, z: spot.z + d * Math.cos(yaw) };
+        travel.send({ task: { spot, yaw, scale: 1, tool, aim } }, {} as Streets, 0, true);
+        const pose = new Pose(scene, rig, who.id);
+        const n = rig.body.children.length;
+        const feet: Vector3[] = [];
+        let length = 0,
+          stretch = 0,
+          slip = 0;
+        for (let k = 0; k <= 48; k++) {
+          const time = (tau * (k / 48 + 3) - Math.PI * 0.5) / 6.75 - pose.seed;
+          pose.draw(who, travel, { still: false, time } as Stage, 1, 0.016);
+          const object = rig.body.children[n];
+          if (k === 0) {
+            length = object.scale.z;
+            if (edge) {
+              const tip = object.localToWorld(new Vector3(...edge));
+              expect(tip.y, tool).toBeCloseTo(h + offset, 4);
+              const radius = Math.hypot(tip.x - aim.x, tip.z - aim.z);
+              expect(radius, tool).toBeLessThan(tool === 'spoon' ? 0.141 : 0.002);
+            }
+          }
+          expect(object.scale.z).toBe(length);
+          for (const a of rig.arms) stretch = Math.max(stretch, a.upper.scale.y);
+          for (const [i, l] of rig.legs.entries()) {
+            const p = l.ankle.getWorldPosition(new Vector3());
+            if (!k) feet.push(p);
+            slip = Math.max(slip, p.distanceTo(feet[i]), Math.abs(p.y - 0.112));
+          }
+        }
+        expect(slip, tool).toBeLessThan(0.00001);
+        expect(stretch, tool).toBeLessThan(1.008);
+        pose.clear();
+      }
+  });
+
+  test('counter goods share a valid, finite mesh after switching between painted and plain surfaces', () => {
+    const items = [
+      'bread',
+      'flour',
+      'grain',
+      'wood',
+      'plank',
+      'medicine',
+      'fish',
+      'apple',
+      'meal',
+      'berries',
+      'meat',
+      'ore',
+      'herbs',
+      'flowers',
+      'pie',
+      'coin',
+    ];
+    const a = new Art();
+    for (const [x, item] of items.entries()) good(a, item, x, 0, 0);
+    const g = a.mesh(new Group()).geometry;
+    for (const k of Object.values(g.attributes)) {
+      expect(k.array.every(Number.isFinite)).toBe(true);
+      expect(k.count).toEqual(g.attributes.position.count);
+    }
+    g.computeBoundingBox();
+    expect(g.boundingBox!.max.x).toBeGreaterThan(items.length - 1);
+  });
+});
+
+test('two neighbours can reach their own apples without the fruit intersecting a face or brim', () => {
+  const set = new VillageSet(),
+    sim = new Village(set.paths),
+    cast = new Actors(set, sim);
+  nature(set);
+  const heads = sim.people.slice(0, 2);
+  const fruit = set.boughs.flatMap((b) => b.apples.map((g) => g.getWorldPosition(new Vector3())));
+  expect(fruit).toHaveLength(4);
+  for (const [i, at] of fruit.entries()) {
+    for (const other of fruit.slice(i + 1)) expect(at.distanceTo(other)).toBeGreaterThan(0.28);
+  }
+  for (const [i, c] of heads.entries()) {
+    const at = i === 0 ? sites.orchard.goal : { x: 16.12, z: -2.46 };
+    Object.assign(c, {
+      at: { ...at },
+      walk: [],
+      moving: false,
+      order: { site: 'orchard' },
+      heading: Math.atan2(sites.orchard.x - at.x, sites.orchard.z - at.z),
+    });
+  }
+  const point = new Vector3();
+  for (const hand of [0, 1]) {
+    for (const c of heads) c.left = duration.orchard * (1 - (0.14 + 0.5 * hand));
+    cast.update(1, 2.415 * hand, false);
+    for (const c of heads) {
+      const actor = cast.actors[c.id],
+        apple = set.boughs[c.id].apples[hand];
+      const target = apple.getWorldPosition(new Vector3());
+      expect(apple.visible).toBe(true);
+      const palm = actor.arms[hand].wrist.getWorldPosition(new Vector3());
+      expect(palm.distanceTo(target)).toBeLessThan(0.069);
+      actor.face.model.traverseVisible((o) => {
+        if (!(o instanceof Mesh)) return;
+        const centre = o.worldToLocal(target.clone()),
+          p = o.geometry.attributes.position;
+        let gap = Infinity;
+        for (let i = 0; i < p.count; i++) gap = Math.min(gap, point.fromBufferAttribute(p, i).distanceTo(centre));
+        expect(gap).toBeGreaterThan(0.14);
+      });
+    }
+  }
+});
+
+describe('paws on the ground', () => {
+  for (const species of ['cragcat', 'tusker', 'mossling', 'pebblit', 'reedfin']) {
+    test(species + ' rests, feeds and strides with its supporting feet planted', () => {
+      const beast = new Beast(
+        new Group(),
+        { species, id: 'track', pos: { x: 0, y: 0 }, ownerId: null },
+        { looks: { species: {}, nodes: {} } }
+      );
+      const { root, body, legs } = beast.model;
+      const floor = (part: Group | Mesh) => new Box3().setFromObject(part, true).min.y;
+      root.rotation.y = 0;
+      for (const mood of ['asleep', 'stalking', 'feeding', undefined] as const) {
+        beast.c.mood = mood;
+        beast.update({ time: 0.53, still: true }, 0, 0);
+        root.updateMatrixWorld(true);
+        expect(Math.abs(floor(body))).toBeLessThan(0.003);
+        if (mood === 'asleep') {
+          const torso = body.children.find((part) => part instanceof Mesh)!;
+          expect(Math.abs(floor(torso))).toBeLessThan(0.007);
+        }
+      }
+      beast.sync({ ...beast.c, pos: { x: 0, y: 1 } }, 10);
+      const foot = new Vector3();
+      let planted = 0;
+      for (let i = 0; i <= 32; i++) {
+        beast.update({ time: i / 90, still: false }, 10 + (357 * i) / 32, 1 / 90);
+        root.updateMatrixWorld(true);
+        expect(Math.abs(Math.min(...legs.map(floor)))).toBeLessThan(0.003);
+        if (!i) planted = legs[0].children.at(-1)!.getWorldPosition(foot).z;
+        // Halfway through the first stance, the body has advanced
+        // while this heel remains at its point of contact.
+        if (i === 1) expect(legs[0].children.at(-1)!.getWorldPosition(foot).z).toBeCloseTo(planted, 4);
+      }
+      beast.dispose();
+    });
+  }
+});
+
+test('the first drinker holds the cup under a spout, with every wrist clear of the rim', () => {
+  const set = new VillageSet(),
+    sim = new Village(set.paths),
+    cast = new Actors(set, sim);
+  const well = set.place('well');
+  for (const c of sim.people) {
+    const order = { site: 'well' } as const;
+    const at = sim.destination(c, order);
+    Object.assign(c, { at, moving: false, order, walk: [], left: duration.well });
+    sim.step(c, 0.02);
+  }
+  for (let i = 0; i < 24; i++) {
+    for (const c of sim.people) c.left = duration.well * (1 - i / 24);
+    cast.update(1, i / 10, false);
+    for (const actor of cast.actors) {
+      const palms = actor.arms.map((arm) => well.worldToLocal(arm.wrist.getWorldPosition(new Vector3())));
+      for (const palm of palms) expect(palm.y).toBeGreaterThan(0.93);
+      if (actor === cast.actors[0] && i < 3) {
+        const middle = palms[0].lerp(palms[1], 0.5);
+        expect(set.filling.value).toBe(1);
+        expect(Math.abs(middle.x)).toBeLessThan(0.017);
+        expect(Math.abs(middle.z - 0.696)).toBeLessThan(0.033);
+        expect(Math.abs(middle.y - 1.018)).toBeLessThan(0.024);
+      }
+    }
+    if (i > 12) expect(set.filling.value).toBe(0);
+  }
+});
+
+test('a kingfisher clears the handrail, tucks its feet and lands on both post caps', () => {
+  const scene = new Group(),
+    bounds = new Box3();
+  const reach = 1.28,
+    height = 0.9775;
+  const fly = kingfisher(scene, [0, height, 0], [reach, height, 0], 1);
+  const perch = scene.children[0];
+  const airTime = 1.22 + reach * 0.223;
+  for (const end of [9.5, 19]) {
+    const at = end === 9.5 ? reach : 0;
+    let width = 0;
+    for (let i = -8; i <= 48; i++) {
+      fly(end - airTime * (1 - i / 48), 0);
+      scene.updateMatrixWorld();
+      bounds.setFromObject(perch, true);
+      expect(bounds.min.y).toBeGreaterThan(height - 0.003);
+      if (i === 24) expect(bounds.min.y).toBeGreaterThan(perch.position.y + 0.016);
+      width = Math.max(width, bounds.max.z - bounds.min.z);
+    }
+    expect(width).toBeGreaterThan(0.73);
+    expect(perch.position.x).toBeCloseTo(at, 6);
+    expect(bounds.min.y).toBeCloseTo(height, 2);
+    expect(bounds.max.z - bounds.min.z).toBeLessThan(0.56);
+  }
+  fly(1, 1);
+  expect(perch.visible).toBe(false);
+});
+
+test('a hen reaches the soil without lifting a foot, then settles on its breast', () => {
+  const body = new Group(),
+    head = group(body, 0, 0.518, 0.219);
+  const feet = hen(body, head, 0);
+  const floor = (part: Group | Mesh) => new Box3().setFromObject(part, true).min.y;
+  const breast = body.children.find((o) => o instanceof Mesh)!;
+  for (let i = 0; i <= 16; i++) {
+    henPose(body, head, feet, i / 16, false, false, 0);
+    body.updateMatrixWorld(true);
+    for (const foot of feet) expect(Math.abs(floor(foot))).toBeLessThan(0.003);
+    expect(floor(body)).toBeGreaterThan(-0.003);
+  }
+  expect(Math.abs(floor(head))).toBeLessThan(0.003);
+  henPose(body, head, feet, 0, true, false, 0);
+  body.updateMatrixWorld(true);
+  expect(Math.abs(floor(breast))).toBeLessThan(0.004);
+});
+
+test('the sleeping cat rests its chin on its paws', () => {
+  const body = new Group(),
+    head = group(body);
+  kitten(body, head);
+  for (const breath of [-1, 0, 1]) {
+    head.rotation.x = 0.31 + 0.048 * breath;
+    body.scale.y = 0.986 + 0.043 * breath;
+    body.updateMatrixWorld(true);
+    const y = new Box3().setFromObject(head, true).min.y;
+    expect(y).toBeGreaterThan(0.009);
+    expect(y).toBeLessThan(0.044);
+    expect(Math.abs(new Box3().setFromObject(body, true).min.y)).toBeLessThan(0.004);
+  }
+});
+test('the two porch lights track real fittings through the cutaway, both floors and closing time', () => {
+  const set = new VillageSet();
+  houses(set);
+  const sim = new Village(set.paths);
+  const people = new Actors(set, sim),
+    inn = new WillowInn(set, people);
+  expect(set.porch).toHaveLength(2);
+  const porch = set.porch.map((o) => o.position.clone());
+  const sites = set.fires.length;
+  function inspect(floor: boolean | null, yaw: number) {
+    inn.floor = floor;
+    inn.update(yaw, null, floor !== null, true);
+    for (const animate of set.animate) animate(1, 1);
+    expect(set.fires).toHaveLength(sites);
+    const fixtures = set.lamps.map((sprite) => sprite.getWorldPosition(new Vector3()));
+    for (const light of set.porch) {
+      const i = fixtures.findIndex((p) => p.distanceTo(light.position) < 0.0001);
+      expect(i).toBeGreaterThanOrEqual(0);
+      let hidden = false;
+      set.lamps[i].traverseAncestors((o) => {
+        if (!o.visible) hidden = true;
+      });
+      expect(light.userData.concealed).toBe(hidden);
+    }
+  }
+  inspect(null, 0);
+  for (const yaw of [-0.63, 1.249, 2.63, -2.44]) {
+    inspect(false, yaw);
+    const tap = set.porch.map((o) => o.position.y);
+    inspect(true, yaw);
+    set.porch.forEach((o, i) => expect(o.position.y - tap[i]).toBeGreaterThan(1.8));
+  }
+  inspect(null, 0.61);
+  set.porch.forEach((o, i) => expect(o.position.distanceTo(porch[i])).toBeLessThan(0.001));
+});
+test('turning down the quilt is reversible and a cancelled tuck leaves no compressed tunic', () => {
+  const { sim, people, inn, pose } = guests(),
+    c = sim.people[2],
+    person = people.actors[2];
+  Object.assign(c, { at: { ...sites.inn.goal }, moving: false, walk: [], order: { site: 'sleep' }, left: 6 });
+  const weights = () => {
+    const quilts: Mesh[] = [];
+    inn.root.traverse((o) => {
+      if (o instanceof Mesh && o.name === 'Inn quilt') quilts.push(o);
+    });
+    return [...quilts[2].morphTargetInfluences!];
+  };
+  pose(c);
+  const approach: number[][] = [];
+  let maxStretch = 0;
+  for (let k = 0; k <= 128; k++) {
+    sim.seconds = k / 30;
+    pose(c);
+    approach.push(weights());
+    for (const arm of person.arms) maxStretch = Math.max(maxStretch, arm.upper.scale.y);
+  }
+  expect(Math.max(...approach.map((a) => a[0]))).toBeGreaterThan(0.93);
+  expect(Math.max(...approach.map((a) => a[1]))).toBeGreaterThan(0.64);
+  expect(approach.at(-1)![2]).toBeGreaterThan(0.97);
+  expect(person.tunic.scale.z).toBeLessThan(0.85);
+  expect(maxStretch).toBeLessThan(1.015);
+  for (let k = 128; k >= 0; k -= 4) {
+    sim.seconds = k / 30;
+    pose(c);
+    expect(weights()).toEqual(approach[k]);
+  }
+  sim.seconds = 5;
+  pose(c, true);
+  expect(weights()).toEqual([0, 0, 1]);
+  Object.assign(c, { at: { ...sites.well.goal }, order: null });
+  pose(c, true);
+  expect(person.tunic.scale.z).toBe(1);
+});
