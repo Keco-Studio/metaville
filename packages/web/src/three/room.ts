@@ -222,7 +222,7 @@ function bedColor(p: Plan, x: number) {
   return p.kind === 'healer' ? '#6cbbaf' : p.kind === 'inn' && x < 0 ? '#b34638' : dye(p);
 }
 
-function furniture(g: T.Group, p: Plan, f: Piece, r: () => number, racks: Rack[]) {
+function furniture(g: T.Group, p: Plan, f: Piece, r: () => number, racks: Rack[], covers: Map<string, T.Object3D>) {
   const a = new Art(),
     { kind: k, w, d } = f;
   switch (k) {
@@ -264,7 +264,10 @@ function furniture(g: T.Group, p: Plan, f: Piece, r: () => number, racks: Rack[]
     case 'couch': {
       const long = k === 'couch' ? 2.61 : 2.219;
       bedstead(a, long);
-      quilt(a, bedColor(p, f.x), long, k === 'couch');
+      // The flat cover is its own mesh so a sleeper's draped quilt can replace it.
+      const cover = new Art();
+      quilt(cover, bedColor(p, f.x), long, k === 'couch');
+      covers.set(`${f.x}/${f.z}`, cover.mesh(g));
       break;
     }
     case 'drawers':
@@ -322,7 +325,9 @@ export class Room {
   private racks: Rack[] = [];
   private goods?: T.Group;
   private jobs = new Map<string, { root: T.Group; key: string }>();
-  private blankets = new Map<string, T.Group>();
+  private blankets = new Map<string, { g: T.Group; cover?: T.Object3D }>();
+  // Flat covers built into each cot and couch, keyed by the bed's x/z.
+  private covers = new Map<string, T.Object3D>();
   private stockKey = '';
   shown = '';
   constructor(
@@ -365,7 +370,7 @@ export class Room {
       } else if (f.kind === 'clock') this.clock = longcase(piece, f.w, f.d);
       else if (f.kind === 'oven') this.flue = oven(piece);
       else if (f.kind === 'stove' || f.kind === 'kiln') this.flue = stove(piece, f.kind === 'kiln');
-      else furniture(piece, p, f, r, this.racks);
+      else furniture(piece, p, f, r, this.racks, this.covers);
     }
     if (p.home) {
       const panel = new Art();
@@ -392,7 +397,8 @@ export class Room {
     this.shown = held.map((h) => h.item).join(',');
   }
   lay(id: string, target: Stop, roll: boolean) {
-    if (this.blankets.has(id)) return;
+    // Drop whatever this guest held before, such as a stale bed or bedroll.
+    this.clear(id);
     const g = group(this.root, target.x, target.y, target.z, target.face);
     const a = new Art();
     if (roll) {
@@ -401,15 +407,20 @@ export class Room {
     }
     const fabric = roll ? '#51888e' : bedColor(this.p, target.x);
     const medical = !roll && this.p.kind === 'healer';
-    quilt(a, fabric, medical ? 2.61 : 2.219, medical, 1.086, roll ? 0.006 : 0.029);
+    quilt(a, fabric, medical ? 2.61 : 2.219, medical, 1.086, roll ? 0.006 : 0.029, 0, 0, 1);
     a.mesh(g);
-    this.blankets.set(id, g);
+    // Hide the flat quilt while this guest is in bed.
+    const cover = roll ? undefined : this.covers.get(`${target.x}/${target.z}`);
+    if (cover) cover.visible = false;
+    this.blankets.set(id, { g, cover });
   }
   clear(id: string) {
     const blanket = this.blankets.get(id);
     if (blanket) {
-      release(blanket);
+      release(blanket.g);
       this.blankets.delete(id);
+      const { cover } = blanket;
+      if (cover && ![...this.blankets.values()].some((b) => b.cover === cover)) cover.visible = true;
     }
     const craft = this.jobs.get(id);
     if (craft) {

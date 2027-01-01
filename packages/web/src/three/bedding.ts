@@ -109,7 +109,8 @@ export function quilt(
   lift = 0,
   base = 0.482,
   fold = 0,
-  sweep = 0
+  sweep = 0,
+  belly = 0
 ) {
   const depth = length - 0.868,
     back = -length * 0.5 + 0.747,
@@ -125,8 +126,11 @@ export function quilt(
     // the seams. A lateral fold gathers in pleats next to the mattress.
     const feet = Math.exp(-sq((v - 0.846) / 0.114)) * Math.exp(-sq((l - 0.276) / 0.39));
     const body = 0.409 - 0.125 * v + 0.014 * sin(13 * v) - 0.244 * v ** 5;
+    // A sleeper's belly and ribs lift the cloth by a few centimetres, centred
+    // on the torso and fading before the shoulders and hips.
+    const torso = belly * 0.04 * Math.exp(-sq((v - 0.5) / 0.16)) * Math.exp(-sq(r / 0.62));
     const rise =
-      lift * (body * shoulder + 0.102 * feet + 0.031 * cos(11 * r + 2 * v) * sq(l) + 0.018 * cos(v * 21) * r);
+      lift * (body * shoulder + 0.102 * feet + 0.031 * cos(11 * r + 2 * v) * sq(l) + 0.018 * cos(v * 21) * r) + torso;
     return [
       width * (r - fold * (1 + r) * 0.897) * (1 - 0.082 * v ** 9 + 0.01 * cos(v * 16)),
       base +
