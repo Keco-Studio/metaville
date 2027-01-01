@@ -1,11 +1,28 @@
 import { expect, test } from 'vitest';
-import { Box3, Group, InstancedMesh, Matrix4, Mesh, Vector3 } from 'three';
-import type { CharacterView } from '@metaville/shared';
+import { Box3, Group, InstancedMesh, Matrix4, Mesh, Raycaster, Vector3 } from 'three';
+import type { CharacterView, ResourceNode } from '@metaville/shared';
+import { heel } from '../src/three/anatomy';
 import { figure } from '../src/three/figure';
 import { Pose } from '../src/three/pose';
 import { Travel } from '../src/three/travel';
 import type { Stage } from '../src/three/stage';
 import type { Streets } from '../src/three/paths';
+import { Resources } from '../src/three/nature';
+import type { World } from '../src/three/space';
+
+function soil(scene: Group) {
+  const resources = new Resources({ scene } as unknown as Stage, { looks: { nodes: {} } } as World);
+  const field: ResourceNode = {
+    id: 'n3',
+    kind: 'field',
+    pos: { x: 30, y: 47 },
+    amount: 0,
+    ownerId: 'c2',
+    tilled: 'dug',
+  };
+  resources.sync([field], []);
+  return { resources, field };
+}
 
 function farm(facing: 'up' | 'left' | 'right' | 'down') {
   const scene = new Group();
@@ -23,7 +40,8 @@ function farm(facing: 'up' | 'left' | 'right' | 'down') {
   } as CharacterView;
   const rig = figure(scene, who);
   const body = new Set(rig.body.children);
-  const pose = new Pose(scene, rig, who.id);
+  const { resources, field } = soil(scene);
+  const pose = new Pose(scene, rig, who.id, resources.furrows);
   const yaw = { up: Math.PI, left: -Math.PI / 2, right: Math.PI / 2, down: 0 }[facing];
   const spot = { x: 54.9, y: 0, z: 84.714 };
   const aim = { x: spot.x + 0.786 * Math.sin(yaw), y: 0.093, z: spot.z + 0.786 * Math.cos(yaw) };
@@ -42,10 +60,10 @@ function farm(facing: 'up' | 'left' | 'right' | 'down') {
         });
     return meshes;
   };
-  return { rig, pose, m, draw, tools, aim, who };
+  return { rig, pose, m, draw, tools, aim, who, resources, field };
 }
 test('sowing puts a seed pouch in hand even with reduced motion, and switching tasks puts it away', () => {
-  const { pose, m, draw, tools, who } = farm('down');
+  const { pose, m, draw, tools, who, resources } = farm('down');
   draw(0, true);
   const held = tools();
   expect(held.length).toBeGreaterThan(0);
@@ -57,10 +75,11 @@ test('sowing puts a seed pouch in hand even with reduced motion, and switching t
   m.destination!.task.plot = false;
   draw(43);
   expect(tools()).toHaveLength(0);
+  resources.dispose();
   pose.clear();
 });
 test('a paused first frame already shows a full seed pouch, and grain stays still', () => {
-  const { draw, tools, pose } = farm('right');
+  const { draw, tools, pose, resources } = farm('right');
   draw(0.54, false, 0);
   const pouch = tools().find((o) => !(o instanceof InstancedMesh));
   expect(pouch).toBeDefined();
@@ -74,6 +93,7 @@ test('a paused first frame already shows a full seed pouch, and grain stays stil
   spray.addEventListener('dispose', () => {
     freed = true;
   });
+  resources.dispose();
   pose.clear();
   expect(freed).toBe(true);
   expect(tools()).toHaveLength(0);
@@ -81,11 +101,11 @@ test('a paused first frame already shows a full seed pouch, and grain stays stil
 
 for (const facing of ['down', 'right', 'left', 'up'] as const)
   test('grain leaves the hand and lands at the worked furrow facing ' + facing, () => {
-    const { rig, pose, draw, tools, aim } = farm(facing);
+    const { rig, pose, draw, tools, aim, resources } = farm(facing);
     const hand = new Vector3(),
       point = new Vector3(),
       matrix = new Matrix4(),
-      destination = new Vector3(aim.x, 0.079, aim.z);
+      destination = new Vector3(aim.x, resources.furrows.groundAt(aim.x, aim.z), aim.z);
     let saw = false,
       release = Infinity,
       landing = Infinity,
@@ -100,7 +120,8 @@ for (const facing of ['down', 'right', 'left', 'up'] as const)
         scatter.getMatrixAt(j, matrix);
         if (matrix.determinant() === 0) continue;
         point.setFromMatrixPosition(matrix).applyMatrix4(scatter.matrixWorld);
-        if (point.y < 0.073) throw new Error('Grain falls through soil');
+        if (point.y < resources.furrows.groundAt(point.x, point.z) - 0.002)
+          throw new Error('Grain falls through soil');
         if (point.y < 0.23) landing = Math.min(landing, point.distanceTo(destination));
         if (!saw) {
           for (const arm of rig.arms) release = Math.min(release, point.distanceTo(arm.palm.getWorldPosition(hand)));
@@ -112,5 +133,60 @@ for (const facing of ['down', 'right', 'left', 'up'] as const)
     expect(release).toBeLessThan(0.05);
     expect(landing).toBeLessThan(0.115);
     expect(stretch).toBeLessThan(1.01);
+    resources.dispose();
     pose.clear();
   });
+
+test('both a farmer and a bystander plant each foot on the rendered dirt, then leave it on grass', () => {
+  const { rig, pose, who, m, draw, resources, field } = farm('down');
+  const soil = resources.models.get(field.id)!.root;
+  const feet = (onEarth: boolean) => {
+    draw(0, true);
+    for (const leg of rig.legs) {
+      // Compare both surfaces at the same point, including when a tilted
+      // boot has its lowest vertex on the downhill side of the furrow.
+      for (const z of [0, 0.033]) {
+        const { x, z: depth } = leg.ankle.localToWorld(new Vector3(0, -heel, z));
+        const hit = new Raycaster(new Vector3(x, 0.25, depth), new Vector3(0, -1, 0), 0, 0.25).intersectObject(
+          soil,
+          true
+        )[0];
+        expect(Boolean(hit)).toBe(onEarth);
+        const boot = new Raycaster(new Vector3(x, -0.12, depth), new Vector3(0, 1, 0), 0, 0.42).intersectObject(
+          leg.ankle,
+          true
+        )[0];
+        expect(boot).toBeDefined();
+        expect(Math.abs(boot.point.y - (hit?.point.y ?? 0))).toBeLessThan(0.02);
+      }
+    }
+  };
+  feet(true);
+  who.doing = 'watching';
+  delete who.works;
+  for (const z of [85.76, 83.35]) {
+    m.send({ task: { spot: { x: 56.71, z, y: 0 }, yaw: -0.6, scale: 1 } }, {} as Streets, 0, true);
+    feet(z === 85.76);
+  }
+  pose.clear();
+  resources.dispose();
+});
+
+test('field heights follow changes in a town without leaking between towns', () => {
+  const a = soil(new Group()),
+    b = soil(new Group());
+  const level = () => a.resources.furrows.groundAt(54.9, 85.5);
+  expect(level()).toBeGreaterThan(0.03);
+  b.resources.dispose();
+  expect(level()).toBeGreaterThan(0.03);
+  a.resources.sync([{ ...a.field, tilled: 'grass' }], []);
+  expect(level()).toBe(0);
+  a.resources.sync([{ ...a.field, tilled: undefined, amount: 5 }], []);
+  expect(level()).toBeGreaterThan(0.03);
+  a.resources.sync([{ ...a.field, pos: { x: 15, y: 15 } }], []);
+  expect(level()).toBe(0);
+  a.resources.sync([a.field], []);
+  a.resources.sync([], []);
+  expect(level()).toBe(0);
+  a.resources.dispose();
+});

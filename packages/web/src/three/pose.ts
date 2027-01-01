@@ -1,6 +1,6 @@
 import { placeTool } from './toolPose';
 import { Sculpt } from './sculpt';
-import { eyeLine, lips, hip } from './anatomy';
+import { eyeLine, hipWidth, lips, hip } from './anatomy';
 import { step, seated } from './limbs';
 import { blink, eyelids } from './visage';
 import * as T from 'three';
@@ -16,11 +16,16 @@ import { Pastime } from './pastimes';
 import type { Task } from './tasks';
 
 import { ripple, reach, align, float, relax, grasp, take, turnHandle } from './grip';
-import { Sower, furrowTop, isSowing } from './sowing';
+import { Sower, isSowing } from './sowing';
+import type { Furrows } from './furrows';
 const axis = new T.Vector3(1, 0, 0),
   up = new T.Vector3(0, 1, 0),
   hand = new T.Vector3(),
   end = new T.Vector3();
+/** Rig-space points under the feet: the hip spread at rest, and the stride when walking. */
+const SIDES = [-hipWidth, hipWidth],
+  STANCE = [0],
+  GAIT = [-0.39, -0.195, 0, 0.195, 0.39];
 export function drawBow(rig: Figure, obj: T.Group, shaft: T.Group, z: number, height: number) {
   const {
     head,
@@ -62,11 +67,22 @@ export class Pose {
   private nextShot = 0;
   private cant = -0.178;
   private chipsOn = false;
+  /** Root transform for the footing callback. Written once per draw, so nothing is allocated per frame. */
+  private pin = { x: 0, z: 0, c: 1, s: 0, scale: 1, base: 0, off: true };
+  /** Absolute soil height under a rig-space point. */
+  private underfoot(x: number, z: number) {
+    const { x: ox, z: oz, c, s, scale } = this.pin;
+    return this.furrows?.groundAt(ox + scale * (x * c + z * s), oz + scale * (z * c - x * s)) ?? 0;
+  }
+  /** Soil height in rig units above the root, for step(). Exactly zero off the beds and indoors. */
+  private readonly floor = (x: number, z: number) =>
+    this.pin.off ? 0 : (this.underfoot(x, z) - this.pin.base) / this.pin.scale;
   readonly seed: number;
   constructor(
     private parent: T.Group,
     public rig: Figure,
-    id: string
+    id: string,
+    private readonly furrows?: Furrows
   ) {
     this.seed = (hash(id) % 8376) * 0.16;
   }
@@ -246,6 +262,20 @@ export class Pose {
       turn(g.rotation.y, goal) *
       (stage.still || sleep || sits || tool === 'bow' || m.idle < dt * 1.1 ? 1 : 1 - Math.exp(-dt * 15));
     const walking = !settled && !stage.still;
+    // Stand on the highest soil under the feet, so no boot sinks into a furrow. A walker also
+    // samples the stride, so the root never drops below a planted foot. Off the beds this is pos.y.
+    const pin = this.pin;
+    pin.x = pos.x;
+    pin.z = pos.z;
+    pin.c = Math.cos(g.rotation.y);
+    pin.s = Math.sin(g.rotation.y);
+    pin.scale = m.scale;
+    pin.off = !!indoor || !this.furrows;
+    let base = pos.y;
+    if (!pin.off)
+      for (const x of SIDES) for (const z of walking ? GAIT : STANCE) base = Math.max(base, this.underfoot(x, z));
+    pin.base = base;
+    g.position.y = base;
     const swing = walking ? Math.sin(m.stride) : 0;
     const breath = Math.cos(t * 2.43) * 0.017;
     const walk = -0.052 * swing * swing;
@@ -259,7 +289,7 @@ export class Pose {
     hat.visible = !sleep;
     blink(eyes, sleep ? 0.082 : dt > 0 && !stage.still ? eyelids(t) : 1);
     shadow.visible = !indoor && !sleep;
-    step(legs, walking ? m.stride : null, body, 4.06);
+    step(legs, walking ? m.stride : null, body, 4.06, 0, pin.off ? undefined : this.floor);
     if (sits) seated(legs, !!seat);
     for (let i = 0; i < 2; i++) {
       const side = i === 0 ? -1 : 1;
@@ -324,7 +354,7 @@ export class Pose {
       right = arms[1];
     const target = aim ?? task.aim;
     const z = target ? dist(pos, target) / m.scale : 0.816;
-    const height = target ? (target.y - pos.y) / m.scale : 1.083;
+    const height = target ? (target.y - pin.base) / m.scale : 1.083;
     if (tool === 'bow') {
       this.cant = drawBow(this.rig, obj, shaft!, z, height);
       shaft!.visible = now >= this.nextShot;
@@ -411,7 +441,7 @@ export class Pose {
     body.rotation.x = lean * 0.754;
     body.position.z = lean * 0.274 - hip * Math.sin(body.rotation.x);
     body.position.y = -0.388 * lean - 0.025 + hip * (1 - Math.cos(body.rotation.x));
-    if (!sits) step(legs, null, body, 4.06, -handSide * lead);
+    if (!sits) step(legs, null, body, 4.06, -handSide * lead, this.floor);
     head.rotation.x = (spoon || tool === 'hammer' ? -0.089 : 0.113) - lean * 0.204;
     const twoHanded = tool === 'axe' || tool === 'pick' || tool === 'spade' || tool === 'hoe' || tool === 'peel';
     const smith = tool === 'hammer' && v.making?.item === 'tool';
@@ -464,8 +494,8 @@ export class Pose {
     if (tool === 'hands') {
       const hz = Math.min(0.543, end.z);
       if (this.sower) {
-        // Sowing: the soil point is the plot aim at furrow-top height, in rig units.
-        this.sower.work(this.rig, handSide, z, (furrowTop - pos.y) / m.scale, t, stage.still);
+        // Sowing: seed lands on the soil under each kernel, read through the same footing callback.
+        this.sower.work(this.rig, handSide, z, this.floor, t, stage.still);
       } else {
         reach(left, -0.158, 1.021 + wave * 0.093, hz);
         reach(right, 0.165, 1.021 - wave * 0.093, hz);

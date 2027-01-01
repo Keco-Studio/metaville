@@ -65,7 +65,13 @@ export class Cast {
         a.style = key;
       } else {
         const travel = new Travel(xyz(tile(c.pos)));
-        this.residents.set(c.id, { id: c.id, style: key, rig, travel, pose: new Pose(this.root, rig, c.id) });
+        this.residents.set(c.id, {
+          id: c.id,
+          style: key,
+          rig,
+          travel,
+          pose: new Pose(this.root, rig, c.id, this.resources.furrows),
+        });
       }
     }
     for (const c of beasts) {

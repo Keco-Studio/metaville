@@ -3,8 +3,6 @@ import { Art, group, mat, pi, tau, type Vec } from './art';
 import { grasp, reach } from './grip';
 import type { Figure } from './figure';
 
-/** Height of the furrow tops on a sown plot, in metres. The plot aim sits a little above it. */
-export const furrowTop = 0.079;
 /** Only a bare-handed plot task whose activity is sowing carries seed. */
 export const isSowing = (doing: string) => /^sowing\b/.test(doing);
 
@@ -172,9 +170,17 @@ export class Sower {
   }
   /**
    * Pose both arms, the bag and any kernels in the air for one frame.
-   * `distance` and `ground` are in rig units, with the aim at `distance` ahead.
+   * `distance` is the aim ahead, in rig units. `floor` gives the soil height under a
+   * rig-space point, also in rig units, so each kernel lands on the soil it meets.
    */
-  work(rig: Figure, side: number, distance: number, ground: number, t: number, still: boolean) {
+  work(
+    rig: Figure,
+    side: number,
+    distance: number,
+    floor: (x: number, z: number) => number,
+    t: number,
+    still: boolean
+  ) {
     const { body, arms } = rig;
     const castIdx = side > 0 ? 1 : 0,
       bagIdx = 1 - castIdx;
@@ -201,8 +207,9 @@ export class Sower {
       const f = (((p - RELEASE - (i % 4) * 0.011) % 1) + 1) % 1;
       if (f < FLIGHT) {
         const s = f / FLIGHT;
-        // A block of ground 0.5 m wide and 0.2 m deep around the aim, at furrow-top height.
-        land.set((((i * 0.618) % 1) - 0.5) * 0.5, ground + 0.004, distance + (((i * 0.381) % 1) - 0.5) * 0.2);
+        // A block of ground 0.5 m wide and 0.2 m deep around the aim. Each kernel lands on the soil under it.
+        land.set((((i * 0.618) % 1) - 0.5) * 0.5, 0, distance + (((i * 0.381) % 1) - 0.5) * 0.2);
+        land.y = floor(land.x, land.z) + 0.004;
         flight.lerpVectors(launch, land, s);
         // A fan at release that closes as the kernel falls, and a low arc.
         const fall = 1 - s;

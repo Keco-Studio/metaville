@@ -29,6 +29,7 @@ import { good } from './goods';
 import type { Stage } from './stage';
 import type { Cast } from './cast';
 import { leaves, trunk, branch, fir, green, cool, amber, lime, rustle } from './leaves';
+import { Furrows, soilLevel, soilMesh } from './furrows';
 
 /** Shared by the rendered model and the walkers' obstacle map. */
 export function nodeOrigin(n: ResourceNode) {
@@ -232,13 +233,10 @@ function grain() {
   return { material, count, collect, clock };
 }
 
-function field(g: T.Group, n: ResourceNode, r: () => number, part: number, material: T.Material) {
+function field(g: T.Group, n: ResourceNode, r: () => number, part: number, material: T.Material, variant: number) {
   const a = new Art();
-  if (n.tilled !== 'grass') {
-    a.box('#91522a', 0, 0.011, 0.9, 8.97, 0.048, 3.55);
-    for (let j = 0; j < 9; j++)
-      a.box(j % 2 ? '#ac6733' : '#ab6334', 0, 0.046, 0.9 + (j - 4) * 0.39, 8.87, 0.066, 0.329);
-  }
+  // Grass stays flat. Dug and sown beds get sculpted soil, built once per template.
+  if (n.tilled !== 'grass') soilMesh(a, variant);
   for (const x of [-4.38, 4.38])
     for (const z of [-0.76, 2.56]) {
       a.box(wood, x, 0.317, z, 0.127, 0.691, 0.129);
@@ -255,13 +253,15 @@ function field(g: T.Group, n: ResourceNode, r: () => number, part: number, mater
       const s = (0.71 + r() * 0.39) * (part === 2 ? 1.03 : part ? 0.59 : 0.21),
         v = r() * 0.147;
       const c = part === 2 ? pick(['#f5b32b', '#ffc637', '#ffcc59', '#d28c27'], r) : '#86ab46';
-      const p: Vec = [x + v, s, z + 0.056];
-      straw(corn, x, 0.046, z, p, c, i * 2.412 + j * 1.12, !!part);
+      // Stems root a little below the soil they grow in, so each one rises from the furrow under it.
+      const ground = Math.max(0, soilLevel(variant, x, z));
+      const p: Vec = [x + v, s + ground, z + 0.056];
+      straw(corn, x, ground - 0.02, z, p, c, i * 2.412 + j * 1.12, !!part);
       if (part) {
         wheatEar(corn, ...p, v, 0.056, i + j, c, part === 2 ? 1 : 0.642);
         if (part === 2 && (i + j) % 2 === 0) {
-          const head: Vec = [x + v + 0.107, s - 0.127, z - 0.076];
-          straw(corn, x + 0.071, 0.041, z - 0.064, head, '#e8a72b', j * 1.31, false);
+          const head: Vec = [x + v + 0.107, s - 0.127 + ground, z - 0.076];
+          straw(corn, x + 0.071, ground - 0.025, z - 0.064, head, '#e8a72b', j * 1.31, false);
           wheatEar(corn, ...head, v, -0.016, j, '#ffcd48', 0.81, false);
         }
       }
@@ -293,6 +293,7 @@ type NodeModel = {
   lod?: T.Object3D;
 };
 export class Resources {
+  readonly furrows = new Furrows();
   root: T.Group;
   models = new Map<string, NodeModel>();
   private piles = new Map<string, { key: string; root: T.Group }>();
@@ -312,7 +313,7 @@ export class Resources {
     const g = new T.Group(),
       r = seeded(variant * 42179 + 23490);
     const look = own(this.world.looks.nodes, n.kind);
-    if (n.kind === 'field') field(g, n, r, part, this.grain.material);
+    if (n.kind === 'field') field(g, n, r, part, this.grain.material, variant);
     else if (n.kind === 'fishing_spot') pool(g, part, this.shoal.material);
     else if (!look && n.kind === 'tree' && part) oak(g, r, this.foliage.material, part);
     else {
@@ -337,6 +338,7 @@ export class Resources {
       if (!ids.has(id)) {
         release(m.root);
         this.models.delete(id);
+        this.furrows.drop(id);
       }
     for (const n of nodes) {
       const seed = hash(n.id),
@@ -354,6 +356,9 @@ export class Resources {
       this.root.add(g);
       g.position.set(p.x, 0, p.z);
       g.rotation.y = p.yaw;
+      // Footing reads the live set of beds. Grass and removed fields drop out here.
+      if (n.kind === 'field' && n.tilled !== 'grass') this.furrows.set(n.id, n.pos, variant);
+      else if (was?.node.kind === 'field') this.furrows.drop(n.id);
       const animated = g.getObjectByName('canopy') ?? g.getObjectByName('fish') ?? g.getObjectByName('wheat');
       this.models.set(n.id, { node: n, key, root: g, animated, seed });
     }
@@ -409,6 +414,7 @@ export class Resources {
   }
   dispose() {
     release(this.root);
+    this.furrows.clear();
     for (const g of this.templates.values()) freeTemplate(g);
     this.foliage.material.dispose();
     this.grain.material.dispose();
