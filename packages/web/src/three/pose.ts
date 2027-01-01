@@ -16,6 +16,7 @@ import { Pastime } from './pastimes';
 import type { Task } from './tasks';
 
 import { ripple, reach, align, float, relax, grasp, take, turnHandle } from './grip';
+import { Sower, furrowTop, isSowing } from './sowing';
 const axis = new T.Vector3(1, 0, 0),
   up = new T.Vector3(0, 1, 0),
   hand = new T.Vector3(),
@@ -55,6 +56,7 @@ export class Pose {
   private line?: T.Line;
   private float?: T.Group;
   private wake?: ReturnType<typeof ripple>;
+  private sower?: Sower;
   private resting = false;
   private game?: Pastime;
   private nextShot = 0;
@@ -90,6 +92,8 @@ export class Pose {
     return this.rig.root.localToWorld(point.set(0.197, lips - 0.031, 0.033));
   }
   clear() {
+    this.sower?.dispose();
+    this.sower = undefined;
     if (this.model) release(this.model.g);
     if (this.surface) release(this.surface);
     if (this.sparks) release(this.sparks);
@@ -119,6 +123,8 @@ export class Pose {
       : v.posy
         ? 'posy'
         : undefined;
+    // Seed is only carried while a plot is actively being sown by hand.
+    const sowing = active && !!task.plot && tool === 'hands' && isSowing(v.doing);
     const key = [
       tool,
       snack,
@@ -126,11 +132,13 @@ export class Pose {
       active && task.fire,
       v.making?.part,
       active && task.felling,
+      sowing && 'sowing',
     ].join('-');
     if (this.key === key) return tool;
     this.clear();
     this.key = key;
     if (tool) this.model = toolModel(this.rig.body, tool, snack ?? '');
+    if (sowing && this.model) this.sower = new Sower(this.model.g);
     if (active && task.object && task.aim) this.surface = workSurface(this.parent, task, v.making?.part ?? 0);
     if (active && task.aim && ['axe', 'pick', 'hammer', 'saw'].includes(tool ?? '')) {
       const g = (this.sparks = group(this.parent)),
@@ -375,27 +383,31 @@ export class Pose {
       other = handSide === 1 ? left : right;
     const low = height < 0.473;
     const spoon = tool === 'spoon';
+    // Sowing stands nearly upright: the plot is at ground level, which would otherwise read as a deep crouch.
+    const sowing = !!this.sower;
     const lean =
-      (tool === 'can'
-        ? 0.125
-        : low
-          ? 0.484
-          : tool === 'hands'
-            ? 0.189
-            : spoon
-              ? z > 1
-                ? 0.162
-                : 0.011
-              : tool === 'sickle'
-                ? 0.337
-                : tool === 'saw'
-                  ? 0.119
-                  : 0.054) *
+      (sowing
+        ? 0.1
+        : tool === 'can'
+          ? 0.125
+          : low
+            ? 0.484
+            : tool === 'hands'
+              ? 0.189
+              : spoon
+                ? z > 1
+                  ? 0.162
+                  : 0.011
+                : tool === 'sickle'
+                  ? 0.337
+                  : tool === 'saw'
+                    ? 0.119
+                    : 0.054) *
       (1 - lift);
     // Bend at the hips, flex the knees and keep the weight over a
     // staggered stance. Rotating around both ankles pitches the worker
     // bodily off the ground when planting or repairing a foundation.
-    const lead = low || tool === 'sickle' ? 0.221 : smash || tool === 'saw' ? 0.158 : 0.088;
+    const lead = sowing ? 0.05 : low || tool === 'sickle' ? 0.221 : smash || tool === 'saw' ? 0.158 : 0.088;
     body.rotation.x = lean * 0.754;
     body.position.z = lean * 0.274 - hip * Math.sin(body.rotation.x);
     body.position.y = -0.388 * lean - 0.025 + hip * (1 - Math.cos(body.rotation.x));
@@ -451,8 +463,13 @@ export class Pose {
     }
     if (tool === 'hands') {
       const hz = Math.min(0.543, end.z);
-      reach(left, -0.158, 1.021 + wave * 0.093, hz);
-      reach(right, 0.165, 1.021 - wave * 0.093, hz);
+      if (this.sower) {
+        // Sowing: the soil point is the plot aim at furrow-top height, in rig units.
+        this.sower.work(this.rig, handSide, z, (furrowTop - pos.y) / m.scale, t, stage.still);
+      } else {
+        reach(left, -0.158, 1.021 + wave * 0.093, hz);
+        reach(right, 0.165, 1.021 - wave * 0.093, hz);
+      }
     } else if (tool === 'can') {
       take(other, obj, 0, 0.262, 0.089);
     }
