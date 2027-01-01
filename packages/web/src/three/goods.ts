@@ -5,7 +5,7 @@ import { stone } from './riverbank';
 import { sin, cos, stroke, Sculpt } from './sculpt';
 import { apple, sheaf, loaf, sack, trout } from './props';
 import { hash } from './space';
-import { laidOut } from '../art/rooms';
+import { laidOut } from './shelves';
 
 /** All goods fit in a 0.65 unit space, with the origin on the surface they
  * rest on. One design follows an item from workbench to counter to buyer. */

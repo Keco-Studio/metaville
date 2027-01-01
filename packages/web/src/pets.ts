@@ -1,13 +1,3 @@
-type Pet = { at: { x: number; y: number }; to: { x: number; y: number }; home: { x: number; y: number }; wait: number };
-const LIT = 0.65, SIDE_BY_SIDE = 0.6;
-
-/** By lamplight and in the wet a chicken goes to its own place by the house. True once it sits there. */
-export function roost(p: Pet, lamps: number, place: number, wet = false): boolean {
-  if (lamps <= LIT && !wet) return false;
-  p.to = { x: p.home.x + place * SIDE_BY_SIDE, y: p.home.y };
-  return Math.hypot(p.to.x - p.at.x, p.to.y - p.at.y) <= 0.06;
-}
-
 export const LEAP_MS = 1100;
 /** A beast striking, `ms` after it began: how much of the way it has leapt, how far the other is knocked aside, and whether they are red with the blow. Null when it is over. */
 export function leap(ms: number, still = false): { toward: number; flinch: number; red: boolean } | null {

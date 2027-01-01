@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { PEBBLE, REACH, pebbleAt } from '../src/art/pebbles';
+import { PEBBLE, REACH, pebbleAt } from '../src/three/gameTiming';
 
 const all = Array.from({ length: PEBBLE }, (_, t) => pebbleAt(t));
 test('a pebble goes out over the water in hops, ever lower, and sinks before the next is thrown', () => {

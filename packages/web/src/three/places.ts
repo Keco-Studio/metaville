@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { own, piecesOf, type CharacterView, type Place } from '@metaville/shared';
 import { keepPlaces } from '../crowd';
-import { clumpsAt } from '../art/flowerbeds';
+import { clumpsAt } from './flowerbeds';
 import { hoursOf, unlit } from '../light';
 import { Art, group, mat, pi, release, seeded, timber, wood } from './art';
 import { exterior, snowRoof, type Outside } from './exterior';

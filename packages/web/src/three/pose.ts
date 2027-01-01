@@ -5,7 +5,7 @@ import { step, seated } from './limbs';
 import { blink, eyelids } from './visage';
 import * as T from 'three';
 import type { CharacterView } from '@metaville/shared';
-import { eaten, sitsDown } from '../art/people';
+import { eaten, sitsDown } from './activity';
 import { Art, group, mat, pi, tau, release } from './art';
 import type { Stage } from './stage';
 import type { Figure } from './figure';

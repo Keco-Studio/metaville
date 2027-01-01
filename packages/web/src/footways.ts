@@ -1,5 +1,5 @@
 import type { Building, ResourceNode, Terrain } from '@metaville/shared';
-import { cl, fl, hash, noise } from './pixels';
+import { cl, fl, hash, noise } from './noise';
 
 type Village = { buildings: Building[]; nodes: ResourceNode[]; sizes: Record<string, { w: number; h: number }> };
 const SCALE = 8;

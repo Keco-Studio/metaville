@@ -1,6 +1,38 @@
 import { own, piecesOf, type Place, type Look } from '@metaville/shared';
-import { hasUpstairs } from '../art/buildings';
 import { at, dist, lot, within, xyz, type Point, type Lot, type Position, type World } from './space';
+
+// For unowned homes keep the order and frequency of the original house variants.
+// This determines which houses in an older town have stairs, even before anyone moves in.
+const HOUSE_TRADES = [
+  'farmer',
+  'farmer',
+  'farmer',
+  'fisher',
+  'fisher',
+  'fisher',
+  'woodcutter',
+  'woodcutter',
+  'hunter',
+  'miner',
+  'miner',
+  'forager',
+  'forager',
+  'miller',
+  'baker',
+  'carpenter',
+  'cook',
+  'healer',
+];
+const TWO_STOREYS = new Set(['miller', 'baker', 'carpenter', 'cook']);
+
+export function hasUpstairs(kind: string, seed: number, trade?: string, custom = false, floors?: 1 | 2): boolean {
+  if (kind === 'inn') return true;
+  if (custom) return floors === 2;
+  if (['bakery', 'workshop', 'healer', 'mill'].includes(kind)) return false;
+  if (floors !== undefined) return floors === 2;
+  const owner = trade && HOUSE_TRADES.includes(trade) ? trade : HOUSE_TRADES[seed % HOUSE_TRADES.length]!;
+  return TWO_STOREYS.has(owner);
+}
 
 export const SLAB = 0.165,
   UP = 2.51,

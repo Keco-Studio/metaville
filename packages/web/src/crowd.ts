@@ -20,14 +20,6 @@ export function keepPlaces(had: ReadonlyMap<Id, number>, here: Id[], most = Infi
   return out;
 }
 
-/** Who stands where: each at the place of their own number if it is free, or else at the next that is. Places in `shut` are not free. Where none is left they stand close beside each other, `aside` places over. */
-export function standing(numbers: readonly number[], places: number, shut: ReadonlySet<number>): { at: number; aside: number }[] {
-  const open = Array.from({ length: places }, (_, i) => i).filter(i => !shut.has(i)), use = open.length ? open : [0], got = new Map<number, number>(), out: { at: number; aside: number }[] = [];
-  numbers.forEach((n, k) => { if (use.includes(n) && !got.has(n)) { got.set(n, 1); out[k] = { at: n, aside: 0 }; } });
-  numbers.forEach((_, k) => { if (out[k]) return; const at = use.reduce((a, b) => ((got.get(b) ?? 0) < (got.get(a) ?? 0) ? b : a)), aside = got.get(at) ?? 0; got.set(at, aside + 1); out[k] = { at, aside }; });
-  return out;
-}
-
 type Name = { id: Id; /** Its middle. */ x: number; /** Its lower edge. */ y: number; w: number; h: number; walks?: boolean };
 /** How far each name goes up so that none lies over another. Those who stand keep theirs in place before those who walk by, and whoever is in front before those behind.
  * They keep clear of the faces of others too, unless that would take a name further up than `most`: then nobody could tell whose it is. */
@@ -44,16 +36,14 @@ export function stackNames(names: Name[], faces: Name[] = [], most = Infinity): 
 }
 
 export type ByTree = { tree: Id; side: 'left' | 'right'; /** Which place on that side, the nearest first. */ n: number };
-/** The places on one side of a trunk, in pixels from it: all within reach of an axe. */
-const PLACES = [[24, 3], [44, 20], [44, -16], [22, 30]] as const;
-export const placeByTree = (p: ByTree): { x: number; y: number } => { const [x, y] = PLACES[p.n % PLACES.length]!; return { x: p.side === 'left' ? -x : x, y }; };
+const PER_SIDE = 4;
 /** Where each of those who cut a tree is drawn beside it. Whoever has a place keeps it as long as they cut, whoever else comes, goes or passes by. Those who stand at a side come before those from right behind it, who go where there is most room. When all are taken, places are shared. */
 export function besideTrees(had: ReadonlyMap<Id, ByTree>, here: { id: Id; tree: Id; side?: 'left' | 'right' }[]): Map<Id, ByTree> {
   const out = new Map<Id, ByTree>(), at = (tree: Id, side: string): number[] => [...out.values()].flatMap(p => (p.tree === tree && p.side === side ? [p.n] : []));
   for (const c of here) { const p = had.get(c.id); if (p?.tree === c.tree) out.set(c.id, p); }
   for (const c of [...here].sort((a, b) => Number(!a.side) - Number(!b.side))) {
     if (out.has(c.id)) continue;
-    const left = at(c.tree, 'left'), right = at(c.tree, 'right'), full = (c.side === 'left' ? left : right).length >= PLACES.length && (c.side === 'left' ? right : left).length < PLACES.length;
+    const left = at(c.tree, 'left'), right = at(c.tree, 'right'), full = (c.side === 'left' ? left : right).length >= PER_SIDE && (c.side === 'left' ? right : left).length < PER_SIDE;
     const side = c.side && !full ? c.side : left.length < right.length ? 'left' : 'right', taken = side === 'left' ? left : right, n = [...taken, 0].findIndex((_, i) => !taken.includes(i));
     out.set(c.id, { tree: c.tree, side, n });
   }

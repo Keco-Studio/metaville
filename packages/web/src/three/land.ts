@@ -11,7 +11,7 @@ import { current } from './stream';
 import { Pilings, piling } from './pilings';
 import * as T from 'three';
 import type { RoadView, Terrain } from '@metaville/shared';
-import { Footways } from '../art/footways';
+import { Footways } from '../footways';
 import { Art, group, sightline, mat, pick, pi, release, split, timber, tint, wood, type Vec } from './art';
 import { TILE, seeded, type Point, type Position, type World } from './space';
 import type { Stage } from './stage';

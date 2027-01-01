@@ -1,5 +1,5 @@
 import { Quaternion, Vector3, type Group } from 'three';
-import type { Tool } from '../art/people';
+import type { Tool } from './activity';
 import { clamp } from './space';
 import { palmCentre } from './anatomy';
 

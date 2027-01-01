@@ -1,6 +1,6 @@
-import { rim } from './art/footways';
+import { rim } from './footways';
 import type { Building, ResourceNode, Terrain } from '@metaville/shared';
-import { hash, noise } from './art/pixels';
+import { hash, noise } from './noise';
 
 export type Decor = { kind: string; v: number; /** Which sides are open: up, right, down, left. */ sides?: boolean[]; x: number; y: number; flat?: boolean };
 type Map_ = { width: number; height: number; terrain: Terrain[]; buildings: Building[]; nodes: ResourceNode[]; sizes: Record<string, { w: number; h: number }> };

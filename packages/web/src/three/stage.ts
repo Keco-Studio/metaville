@@ -310,7 +310,7 @@ export class Stage {
     if (!still) this.time += dt;
     const h = (this.hour = hoursOf(tick)),
       cloud = cloudOf(this.weather);
-    const { sun, lamps } = lightAt(h, undefined, cloud);
+    const { sun, lamps } = lightAt(h, cloud);
     this.lamps = lamps;
     const night = (this.night = 1 - smooth(4.82, 6.12, h) + smooth(18.15, 20.61, h));
     const dusk = (this.dusk = (1 - night) * (1 - smooth(5.57, 8.41, h) + smooth(16.02, 18.9, h)) * cloud.shadows);

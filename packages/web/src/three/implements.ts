@@ -2,7 +2,7 @@ import { Sculpt, sin, cos } from './sculpt';
 import { axe, rivet, haft, sickle, bakerPeel, spade, handsaw, wateringCan, edge, iron, steel } from './handtools';
 import { flyRod } from './grip';
 import * as T from 'three';
-import type { Tool } from '../art/people';
+import type { Tool } from './activity';
 import { Art, dark, gold, group, linen, pi, split, timber, wood, type Vec } from './art';
 import { anvil } from './hearth';
 import { inProgress } from './room';

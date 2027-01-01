@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { Vector3 } from 'three';
 import type { CharacterView, Place } from '@metaville/shared';
 import { Lens } from '../src/three/lens';
-import { Plan, UP, STEP_COUNT } from '../src/three/plan';
+import { Plan, UP, STEP_COUNT, hasUpstairs } from '../src/three/plan';
 import { insidePath, Streets } from '../src/three/paths';
 import { at, dist, tile, within, xyz, type Lot, type Point, type Position, type World } from '../src/three/space';
 import { Travel } from '../src/three/travel';
@@ -40,6 +40,16 @@ function checkWalk(start: Point, steps: Point[], ok: (p: Point) => boolean) {
 }
 
 describe('a 3D room comes from the actual saved footprint', () => {
+  test('older homes keep their seeded or trade floors and a renovation overrides them', () => {
+    const lots = Array.from({ length: 18 }, (_, i) => i);
+    expect(lots.filter((i) => hasUpstairs('house', i))).toEqual([13, 14, 15, 16]);
+    expect(hasUpstairs('house', 13, 'farmer')).toBe(false);
+    expect(hasUpstairs('house', 0, 'cook')).toBe(true);
+    expect(hasUpstairs('house', 0, 'cook', false, 1)).toBe(false);
+    expect(hasUpstairs('house', 0, 'farmer', true, 2)).toBe(true);
+    expect(hasUpstairs('inn', 0, undefined, true, 1)).toBe(true);
+    expect(hasUpstairs('mill', 0, 'miller')).toBe(false);
+  });
   test('the rooms and their furniture work in old, new and custom sizes', () => {
     for (const kind of ['house', 'hut', 'inn', 'workshop', 'mill', 'bakery', 'healer']) {
       for (const [w, h] of [

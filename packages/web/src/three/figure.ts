@@ -6,7 +6,7 @@ import * as T from 'three';
 import { tailoring } from './wardrobe';
 import { willowId, type CharacterView } from '@metaville/shared';
 import { cast, type Resident } from '../../../shared/src/willow/village';
-import { outfit } from '../art/people';
+import { outfit } from './traits';
 import { contact, group } from './art';
 import { leg, sleeve, type Arm } from './limbs';
 import { shoulder } from './anatomy';
@@ -87,7 +87,7 @@ function style(c: Model | Neighbour): Outfit {
   const visitor = cast[willowPortrait(c)];
   if (visitor) return fromWillowbrook(visitor, o.hurt);
   return {
-    skin: '#' + o.skin[2].map((v) => Math.round(v).toString(16).padStart(2, '0')).join(''),
+    skin: o.skin,
     hair: dye(clean.look.hair, 0.74, 0.94),
     cloth: dye(clean.look.shirt, 0.633, 0.803),
     job,
@@ -97,7 +97,7 @@ function style(c: Model | Neighbour): Outfit {
     beard: o.beard,
     braids: o.style === 'braid' || c.job === 'farmer',
     curl: o.curl,
-    eye: '#' + o.eye.map((v) => Math.round(v).toString(16).padStart(2, '0')).join(''),
+    eye: o.eye,
     cut: o.style,
     part: o.part,
     hurt: o.hurt,

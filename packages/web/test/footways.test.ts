@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Building, Terrain } from '@metaville/shared';
-import { Footways, rim } from '../src/art/footways';
+import { Footways, rim } from '../src/footways';
 import { decorate } from '../src/decor';
 
 test('a soft trail bends to a crossing without granting free roads', () => {

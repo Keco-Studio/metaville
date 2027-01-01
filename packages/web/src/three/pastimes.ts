@@ -1,7 +1,6 @@
 import * as T from 'three';
 import type { CharacterView } from '@metaville/shared';
-import { throwAt } from '../art/games';
-import { PEBBLE, pebbleAt } from '../art/pebbles';
+import { PEBBLE, pebbleAt, throwAt } from './gameTiming';
 import { Art, contact, group, mat, pi, release, split, timber, wood } from './art';
 import type { Figure } from './figure';
 import { direction, smooth, TILE } from './space';

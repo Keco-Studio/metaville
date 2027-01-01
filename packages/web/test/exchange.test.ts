@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest';
 import type { WorldEvent } from '@metaville/shared';
-import { parcel } from '../src/art/rooms';
 import { along, passings } from '../src/exchange';
 
 const e = (type: string, data: object, targetId: string | undefined = 'b') => ({ tick: 1, type, actorId: 'a', ...(targetId ? { targetId } : {}), data }) as WorldEvent;
@@ -32,8 +31,4 @@ test('it flies in an arc between two who are near, and between two who are far a
   expect(along(0.95, from, undefined)!.x).toBeGreaterThan(40); expect(along(0.95, from, undefined)!.alpha).toBeLessThan(0.5);
   expect(along(0.5, undefined, to)!.x).toBe(100);
   expect(along(0.5, undefined, undefined)).toBeNull(); expect(along(1.1, from, to)).toBeNull();
-});
-test('everything that is bought and sold has a picture of its own, and so has a coin', () => {
-  const all = ['coin', 'grain', 'flour', 'bread', 'fish', 'berries', 'herbs', 'wood', 'ore', 'stone', 'plank', 'tool', 'medicine', 'meat', 'meal', 'moon_cake'];
-  expect(new Set(all.map(i => parcel(i).d.join())).size).toBe(all.length);
 });

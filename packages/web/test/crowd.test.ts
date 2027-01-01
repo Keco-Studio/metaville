@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { besideTrees, placeByTree, keepPlaces, spread, stackNames } from '../src/crowd';
+import { besideTrees, keepPlaces, spread, stackNames } from '../src/crowd';
 
 const at = (id: string, x: number, y = 0) => ({ id, x, y });
 test('whoever has a spot to themselves stands in the middle of it', () => { expect([...spread([at('a', 1), at('b', 2)]).values()]).toEqual([0, 0]); });
@@ -47,12 +47,15 @@ test('those who cut one tree each have a place of their own beside it, and keep 
   // Whoever came from behind goes where there is most room.
   expect(besideTrees(new Map(), [{ id: 'd', tree: 't', side: 'right' }, { id: 'z', tree: 't' }]).get('z')!.side).toBe('left'); expect(besideTrees(new Map(), [{ id: 'a', tree: 't' }, { id: 'd', tree: 't', side: 'right' }]).get('a')!.side).toBe('left');
 });
-test('nobody cuts a tree from further off than an axe reaches, and nobody shares a place', () => {
-  const five = 'abcde'.split('').map(id => ({ id, tree: 't', side: 'right' as const })), all = besideTrees(new Map(), five), spots = [...all.values()].map(placeByTree);
-  for (const p of spots) expect(Math.hypot(p.x, p.y)).toBeLessThanOrEqual(50); expect(new Set(spots.map(p => `${p.x} ${p.y}`)).size).toBe(5);
+test('cutters fill both sides of the tree and keep their places as the group changes', () => {
+  const five = 'abcde'.split('').map(id => ({ id, tree: 't', side: 'right' as const }));
+  const all = besideTrees(new Map(), five);
+  expect(all.get('e')).toEqual({tree:'t',side:'left',n:0});
   // Nobody moves when those between leave, and whoever comes next takes the nearest place.
   const fewer = besideTrees(all, five.slice(2)); for (const c of five.slice(2)) expect(fewer.get(c.id)).toEqual(all.get(c.id)); expect(besideTrees(fewer, [...five.slice(2), { id: 'x', tree: 't', side: 'right' }]).get('x')).toEqual({ tree: 't', side: 'right', n: 0 });
-  // However many there are, each is seen at it, within reach.
-  const seven = [...five, { id: 'f', tree: 't' }, { id: 'g', tree: 't' }], full = besideTrees(new Map(), seven), near = [...full.values()].map(placeByTree); expect(new Set(near.map(p => `${p.x} ${p.y}`)).size).toBe(7); for (const p of near) expect(Math.hypot(p.x, p.y)).toBeLessThanOrEqual(50);
-  const ten = besideTrees(full, [...seven, { id: 'h', tree: 't' }, { id: 'i', tree: 't' }, { id: 'j', tree: 't' }]); expect(ten.size).toBe(10); for (const p of ten.values()) expect(() => placeByTree(p)).not.toThrow(); for (const c of seven) expect(ten.get(c.id)).toEqual(full.get(c.id));
+  const seven = [...five, { id: 'f', tree: 't' }, { id: 'g', tree: 't' }], full = besideTrees(new Map(), seven);
+  expect(new Set([...full.values()].map(p => p.side + p.n)).size).toBe(7);
+  const ten = besideTrees(full, [...seven, { id: 'h', tree: 't' }, { id: 'i', tree: 't' }, { id: 'j', tree: 't' }]);
+  expect(ten.size).toBe(10);
+  for (const c of seven) expect(ten.get(c.id)).toEqual(full.get(c.id));
 });

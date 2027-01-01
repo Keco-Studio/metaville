@@ -1,6 +1,6 @@
 import { own, type CharacterView } from '@metaville/shared';
-import { busyWith, eaten, toolFor, type Tool } from '../art/people';
-import { clumpsAt } from '../art/flowerbeds';
+import { busyWith, eaten, toolFor, type Tool } from './activity';
+import { clumpsAt } from './flowerbeds';
 import {
   along,
   at,
