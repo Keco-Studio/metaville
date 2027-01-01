@@ -1,4 +1,5 @@
 import { own, piecesOf, type Place, type Look } from '@metaville/shared';
+import { Bedrolls } from './bedrolls';
 import { at, dist, lot, within, xyz, type Point, type Lot, type Position, type World } from './space';
 
 // For unowned homes keep the order and frequency of the original house variants.
@@ -265,13 +266,26 @@ export class Plan {
   }
   private freeSpaces() {
     const clear = (p: Point, r = 0.41) => this.fittings.every((f) => f.y > 0 || !within(p, f, r));
+    for (let z = this.front - 0.741; z > this.back + 0.526; z -= 1.056) {
+      for (let x = this.left + 0.668; x < this.right - 0.49; x += 1.082) {
+        const p = at(x, z);
+        if (
+          !clear(p) ||
+          (Math.abs(x) < 0.72 && z > this.front - 1) ||
+          (this.work && dist(p, this.work) < 1.05) ||
+          (this.oven && dist(p, this.oven) < 0.972)
+        )
+          continue;
+        this.visitors.push(waypoint(p, 0, Math.atan2(-x, -z)));
+      }
+    }
     if (this.kind === 'inn') {
       // Put overflow sleepers on real, full-length mats. Try both directions
       // against furniture edges before giving up on a narrow room.
       const avoid: Lot[] = this.fittings.filter((f) => f.y === 0);
       avoid.push({ ...this.threshold, w: 1.15, d: 1.232 });
       if (this.stairs) avoid.push({ x: this.right * 0.5, z: this.front - 0.412, w: this.right, d: 0.695 });
-      if (this.work) avoid.push({ ...this.work, w: 0.81, d: 0.81 });
+      for (const post of [this.work, this.oven]) if (post) avoid.push({ ...post, w: 0.81, d: 0.81 });
       const options: { mat: Lot; face: number }[] = [];
       for (const across of [false, true]) {
         const w = across ? 2.08 : 1.07,
@@ -301,31 +315,43 @@ export class Plan {
             options.push({ mat: { x, z, w, d }, face: across ? (x > 0 ? 0.5 : -0.5) * Math.PI : Math.PI });
           }
       }
+      const goals: Point[] = this.seats.map((s) => s.via);
+      for (const post of [this.work, this.oven]) if (post) goals.push(post);
+      if (this.stairs) goals.push(at(this.stairs.x, Math.min(this.front - 0.227, this.stairs.bottom + 0.396)));
+      const solids = this.fittings.filter((f) => f.y === 0);
       const score = (f: Lot) => f.z + Math.abs(f.x) * 0.108;
-      for (const { mat: m, face } of options.sort((a, b) => score(a.mat) - score(b.mat))) {
-        if (
-          this.rolls.some(
+      const lay = (order: typeof options, squeeze = false) => {
+        const floor = new Bedrolls(at(this.right, this.front), this.threshold, solids, goals, this.visitors, squeeze);
+        const laid: typeof options = [];
+        for (const option of order) {
+          const m = option.mat;
+          const close = laid.some(
             ({ mat: t }) =>
-              t && Math.abs(m.x - t.x) < (m.w + t.w) * 0.5 + 0.1 && Math.abs(m.z - t.z) < (m.d + t.d) * 0.5 + 0.1
-          )
-        )
-          continue;
-        this.rolls.push({ ...waypoint(m, 0.163, face, 'roll'), mat: m });
-        if (this.rolls.length >= 24) break;
+              Math.abs(m.x - t.x) < (m.w + t.w) * 0.5 + 0.1 && Math.abs(m.z - t.z) < (m.d + t.d) * 0.5 + 0.1
+          );
+          if (close || !floor.add(m)) continue;
+          laid.push(option);
+          if (laid.length >= 24) break;
+        }
+        return laid;
+      };
+      options.sort((a, b) => score(a.mat) - score(b.mat));
+      let best = lay(options);
+      // In a small room the first mat can take the place of two others.
+      if (best.length < 5) {
+        const orders = [
+          options,
+          [...options].reverse(),
+          [...options].sort((a, b) => a.mat.w - b.mat.w),
+          [...options].sort((a, b) => b.mat.w - a.mat.w),
+        ];
+        for (const squeeze of [false, true])
+          for (const order of orders) {
+            const other = lay(order, squeeze);
+            if (other.length > best.length) best = other;
+          }
       }
-    }
-    for (let z = this.front - 0.741; z > this.back + 0.526; z -= 1.056) {
-      for (let x = this.left + 0.668; x < this.right - 0.49; x += 1.082) {
-        const p = at(x, z);
-        if (
-          !clear(p) ||
-          (Math.abs(x) < 0.72 && z > this.front - 1) ||
-          (this.work && dist(p, this.work) < 1.05) ||
-          (this.oven && dist(p, this.oven) < 0.972)
-        )
-          continue;
-        this.visitors.push(waypoint(p, 0, Math.atan2(-x, -z)));
-      }
+      for (const { mat, face } of best) this.rolls.push({ ...waypoint(mat, 0.163, face, 'roll'), mat });
     }
   }
 }

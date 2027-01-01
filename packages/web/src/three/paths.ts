@@ -1,6 +1,7 @@
 import type { Pos } from '@metaville/shared';
 import { roundAbout } from '../climb';
-import { at, cell, dist, tile, TILE, within, xyz, type Lot, type Point, type Position, type World } from './space';
+import { roundSleepers } from './bedrolls';
+import { at, cell, dist, mix, tile, TILE, within, xyz, type Lot, type Point, type Position, type World } from './space';
 import { Plan, STEP_COUNT, UP, type Stop } from './plan';
 
 /** Use the game's existing visibility search on horizontal sections. A frame
@@ -37,10 +38,26 @@ function floor(plan: Plan, from: Point, to: Point, occupied: readonly Lot[], ign
       if (first && last && open(corner)) return [...first, ...last].map((p) => xyz(p));
     }
   }
-  return null;
+  // A long way round sleepers, or a narrow one between them.
+  const clear = (a: Point, b: Point) => {
+    const n = Math.ceil(dist(a, b) / 0.05);
+    for (let i = 1; i < n; i++) {
+      const p = at(mix(a.x, b.x, i / n), mix(a.z, b.z, i / n));
+      if (pieces.some((f) => within(p, f, 0.2))) return false;
+    }
+    return true;
+  };
+  return roundSleepers(at(plan.right, plan.front), pieces, from, to, clear)?.map((p) => xyz(p)) ?? null;
 }
 export function insidePath(plan: Plan, goal: Stop, mats: readonly Lot[] = []): Position[] | null {
-  const occupied = mats.filter((m) => m !== goal.mat);
+  const others = (m?: Lot): m is Lot => !!m && m !== goal.mat;
+  // Keep off free places as well. People leave by the way they came, and by
+  // then somebody may lie there. Only a place to stand may be too close to one.
+  const places = plan.rolls.map((r) => r.mat).filter(others);
+  const way = places.some((m) => within(goal.via, m, 0.18)) ? null : enter(plan, goal, places);
+  return way ?? enter(plan, goal, mats.filter(others));
+}
+function enter(plan: Plan, goal: Stop, occupied: readonly Lot[]): Position[] | null {
   const start = xyz(plan.threshold),
     end = goal.via;
   const route = [xyz(at(0, plan.front + 0.57), -0.165), xyz(at(0, plan.front + 0.118)), start];

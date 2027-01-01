@@ -105,6 +105,34 @@ describe('a 3D room comes from the actual saved footprint', () => {
       }
     }
   });
+  test('a full inn leaves paths from the door to every bed, seat, mat and the cook', () => {
+    for (const [w, h] of [
+      [5, 3],
+      [5, 4],
+      [7, 5],
+      [1, 5],
+      [7, 1],
+      [3, 2],
+    ]) {
+      const p = building('inn', w, h);
+      const mats = p.rolls.map((s) => s.mat!);
+      expect(p.beds.length + mats.length).toBeGreaterThanOrEqual(4);
+      const standing = p.visitors.filter((s) => mats.every((m) => !within(s, m, 0.392)));
+      expect(standing.length).toBeGreaterThan(0);
+      for (const stop of [...p.beds, ...p.seats, ...p.rolls, standing[0], standing.at(-1)!, p.work!]) {
+        const route = insidePath(p, stop, mats);
+        expect(route, [w, h, stop.pose].join(' ')).not.toBeNull();
+        expect(dist(route!.at(-1)!, p.toWorld(stop))).toBeLessThan(1e-6);
+        // The same path is used backwards on leaving. If the inn fills up
+        // during the visit, a route taken earlier must still clear the mats.
+        const walk = insidePath(p, stop)!
+          .map((q) => p.interior(q))
+          .filter((q) => q.y < 0.2);
+        const clear = (q: Point) => mats.every((m) => m === stop.mat || !within(q, m, 0.105));
+        checkWalk(walk[0], walk.slice(1), clear);
+      }
+    }
+  });
   test('the climb uses every step, stays off the nearest bed and works in reverse', () => {
     for (const p of [building('house', 4, 3, 1), building('inn', 5, 3), building('inn', 7, 5)]) {
       const goal = p.beds[0],
