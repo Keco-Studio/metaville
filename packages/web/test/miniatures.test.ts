@@ -9,9 +9,9 @@ import { Box3, Group, Mesh, Raycaster, Vector3 } from 'three';
 import { hen, henPose, kitten } from '../src/three/yardpets';
 import { kingfisher } from '../src/three/wings';
 import { Beast } from '../src/three/beasts';
-import { duration, Village } from '../../shared/src/willow/village';
+import { duration, trade, Village } from '../../shared/src/willow/village';
 import { nature } from '../src/willow/nature';
-import { benches, ground, sites } from '../../shared/src/willow/landmarks';
+import { at, benches, dist, ground, sites } from '../../shared/src/willow/landmarks';
 import { WillowInn } from '../src/willow/inn';
 import { houses } from '../src/willow/houses';
 import { Actors } from '../src/willow/people';
@@ -169,6 +169,51 @@ describe('the inn is a view of the same guests and clock', () => {
     expect(actor.legs[0].rotation.x).toBeCloseTo(0);
     expect(inn.open).toBe(false);
   });
+});
+
+test('walkers pass on the bridge and at the stall without moving the customer or leaving the path', () => {
+  const set = new VillageSet();
+  const sim = new Village(set.paths);
+  const cast = new Actors(set, sim);
+  const bram = sim.people[1],
+    ivy = sim.people[3];
+  for (const z of [-2.1, -2.8, -1.46, null]) {
+    for (const c of sim.people) Object.assign(c, { walk: [], moving: false, order: null, rest: 10 });
+    if (z !== null) {
+      bram.at = at(7.62, z);
+      ivy.at = at(12.31, z);
+      expect(sim.assign(bram, { site: 'walk', point: { ...ivy.at } })).toBeNull();
+      expect(sim.assign(ivy, { site: 'walk', point: { ...bram.at } })).toBeNull();
+    } else {
+      // Ivy passes the first customer on her way to the far end of the stall.
+      const buy = trade('buy', 'grain');
+      bram.at = sim.destination(bram, buy);
+      expect(sim.assign(bram, buy)).toBeNull();
+      ivy.at = at(0.32, 1.6);
+      expect(sim.assign(ivy, trade('sell', 'apple'))).toBeNull();
+    }
+    let closest = Infinity,
+      step = 0,
+      drift = 0;
+    const a = cast.actors[bram.id].g.position,
+      b = cast.actors[ivy.id].g.position,
+      fromA = a.clone(),
+      fromB = b.clone();
+    for (let f = 0; f < 62; f++) {
+      sim.tick(1 / 30);
+      cast.update(1 / 30, sim.seconds, z === -1.46);
+      if (f) step = Math.max(step, dist(fromA, a), dist(fromB, b));
+      fromA.copy(a);
+      fromB.copy(b);
+      closest = Math.min(closest, dist(a, b));
+      if (z === null) drift = Math.max(drift, dist(a, bram.at));
+      for (const p of [a, b]) expect(set.paths.clear(p.x, p.z, 0.225)).toBe(true);
+    }
+    expect(z === null ? b.x > a.x : a.x > b.x).toBe(true);
+    expect(closest, z === null ? 'market' : 'bridge at ' + z).toBeGreaterThan(0.48);
+    expect(step).toBeLessThan(0.16);
+    expect(drift).toBeLessThan(0.02);
+  }
 });
 
 test('the hand stays on the moving mill handle and the grain only appears while working', () => {

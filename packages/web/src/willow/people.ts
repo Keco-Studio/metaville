@@ -5,23 +5,14 @@ import { step, type Arm } from '../three/limbs';
 import { blink, eyelids } from '../three/visage';
 import { handwork } from './handwork';
 import { angling } from './angling';
+import { Passing } from './passing';
 import { reach, relax, take } from '../three/grip';
 import { apple as fruit, trout, basket, sheaf } from '../three/props';
 import * as T from 'three';
 import { material } from '../three/surface';
 import { mat, group, pi, tau } from '../three/art';
 import { figure } from '../three/figure';
-import {
-  at,
-  dist,
-  smooth,
-  walkY,
-  sites,
-  ground,
-  onBridge,
-  onJetty,
-  bridgeY,
-} from '../../../shared/src/willow/landmarks';
+import { at, dist, walkY, sites, ground, onBridge, onJetty, bridgeY } from '../../../shared/src/willow/landmarks';
 import { loaf, sack, VillageSet } from './set';
 import { goods, type Good, type Resident, Village } from '../../../shared/src/willow/village';
 
@@ -100,8 +91,13 @@ function model(parent: T.Group, c: Resident) {
     inside: false,
     overnight: false,
     arrival: 0,
-    // How far someone steps aside for a neighbour, eased from frame to frame.
-    aside: at(0, 0),
+    // Waiting behind another guest, a step or two from the inn door.
+    queueing: false,
+    // Where the resident and the figure were, and how much further the figure
+    // has walked than the resident while passing a neighbour.
+    at: at(c.at.x, c.at.z),
+    spot: at(c.at.x, c.at.z),
+    extra: 0,
     legs,
     arms,
     cargo,
@@ -121,9 +117,13 @@ export class Actors {
   actors: ReturnType<typeof model>[];
   private set: VillageSet;
   private sim: Village;
+  private passing: Passing;
+  // When the latest guest walked in.
+  private entered = -Infinity;
   constructor(set: VillageSet, sim: Village) {
     this.set = set;
     this.sim = sim;
+    this.passing = new Passing(set.paths, sim);
     this.actors = sim.people.map((c) => model(set.root, c));
     // The scenery shader cuts a peephole through trees and roofs. People,
     // clothing and carried goods should always remain solid when paths cross.
@@ -134,47 +134,6 @@ export class Actors {
       actor.traverse((o) => {
         if (o instanceof T.Mesh && o.material === mat) o.material = enamel;
       });
-    }
-  }
-  // Give another pedestrian space for their shoulders when passing on a trail.
-  private stepAside(c: Resident, outside: Resident[], dt: number) {
-    const { aside } = this.actors[c.id],
-      { paths } = this.set;
-    let x = 0,
-      z = 0;
-    if (c.moving) {
-      // Be back on the trail by its end, at a workplace or the inn door.
-      const end = c.walk.at(-1);
-      const room = end ? smooth(0, 0.5, dist(c.at, end)) : c.order ? 0 : 1;
-      for (const other of outside) {
-        const d = dist(c.at, other.at);
-        if (other === c || d >= 0.82) continue;
-        const f = (0.82 - d) * (other.moving ? 0.49 : 0.81) * (c.id < other.id ? 1 : -1) * room;
-        const nx = x + f * 0.593,
-          nz = z + f * 0.805;
-        if (paths.clear(c.at.x + nx, c.at.z + nz, 0.232)) {
-          x = nx;
-          z = nz;
-        }
-      }
-    }
-    // Neighbours start, stop and go indoors from one frame to the next.
-    // Take a quick sidestep instead of jumping, at any frame rate.
-    const dx = x - aside.x,
-      dz = z - aside.z,
-      left = Math.hypot(dx, dz);
-    if (left > 0) {
-      const f = Math.min(1 - Math.exp(-dt * 20), (dt * 1.5) / left);
-      aside.x += dx * f;
-      aside.z += dz * f;
-    }
-    // The trail may have turned past a wall or the water in the meantime.
-    const fits = (f: number) => paths.clear(c.at.x + aside.x * f, c.at.z + aside.z * f, 0.232);
-    if ((aside.x || aside.z) && !fits(1)) {
-      let most = 0;
-      for (let f = 0.5; f > 0.01; f /= 2) if (fits(most + f)) most += f;
-      aside.x *= most;
-      aside.z *= most;
     }
   }
   update(dt: number, time: number, still: boolean) {
@@ -206,21 +165,33 @@ export class Actors {
         waking[c.id] ||
         (!c.walk.length && !c.moving && (c.order?.site === 'inn' || c.order?.site === 'sleep'))
     );
-    const outside = sim.people.filter((c) => !within[c.id]);
+    const { aside } = this.passing;
+    // A guest who let another go first still has a step or two to the door.
+    const behind = (c: Resident) =>
+      within[c.id] && !this.actors[c.id].inside && Math.hypot(aside[c.id].x, aside[c.id].z) > 0.03;
+    this.passing.update(
+      dt,
+      time,
+      sim.people.filter((c) => !within[c.id] || behind(c)),
+      this.entered
+    );
     for (const c of sim.people) {
       const { g, body, arms, legs, face, cargo, pole, fishingKit, atWork, pay } = this.actors[c.id];
+      const queueing = behind(c);
       const site = c.order?.site,
-        working = !!c.order && !c.walk.length && !c.moving;
+        working = !!c.order && !c.walk.length && !c.moving && !queueing;
       const fishing = working && site === 'jetty';
       if (working && site) this.set.working.add(site);
       const actor = this.actors[c.id];
-      const indoors = within[c.id];
-      actor.overnight = c.asleep || waking[c.id] || (site === 'sleep' && working);
+      const indoors = within[c.id] && !queueing;
+      actor.overnight = (c.asleep && !queueing) || waking[c.id] || (site === 'sleep' && working);
       if (indoors) this.guests.push(c);
       if (indoors && !actor.inside) {
-        actor.arrival = c.asleep ? -100 : time;
+        const walksIn = !c.asleep || actor.queueing;
+        actor.arrival = walksIn ? time : -100;
+        if (walksIn) this.entered = time;
         // Leave room for a wide hat and a pair of elbows at the entrance.
-        if (!c.asleep)
+        if (walksIn)
           for (const other of this.actors)
             if (other.inside) actor.arrival = Math.max(actor.arrival, other.arrival + 0.268);
       }
@@ -233,11 +204,20 @@ export class Actors {
         for (const limb of [...arms, ...legs]) limb.visible = true;
       }
       actor.inside = indoors;
+      actor.queueing = queueing;
       g.visible = !indoors;
-      if (indoors) actor.aside = at(0, 0);
-      else this.stepAside(c, outside, dt);
-      const x = c.at.x + actor.aside.x,
-        z = c.at.z + actor.aside.z;
+      if (indoors) aside[c.id] = at(0, 0);
+      const x = c.at.x + aside[c.id].x,
+        z = c.at.z + aside[c.id].z;
+      // Step by the ground the figure covers, also when it slows down for
+      // another guest or takes its last steps to a workplace.
+      const covered = Math.hypot(x - actor.spot.x, z - actor.spot.z);
+      const near = covered < 1 && !indoors && !still;
+      if (near) actor.extra += covered - dist(c.at, actor.at);
+      actor.at = at(c.at.x, c.at.z);
+      actor.spot = at(x, z);
+      const walking = c.moving || (near && covered > 0.15 * dt && covered > 1e-4);
+      const pace = (c.stride + actor.extra) * 5.86;
       g.position.set(x, walkY(x, z), z);
       // A brief toss only when the payment actually settles.
       if (c.coins !== pay.balance) {
@@ -256,7 +236,7 @@ export class Actors {
       }
       g.rotation.y += angleDelta(g.rotation.y, c.heading) * (still ? 1 : Math.min(1, dt * 13.4));
       const t = time + c.id * 3.774,
-        swing = c.moving && !still ? Math.sin(c.stride * 5.86) : 0;
+        swing = walking && !still ? Math.sin(pace) : 0;
       const work = working && !still ? Math.sin(t * 5.45) : 0;
       const carrying =
         c.order?.site === 'market' && c.order.side === 'sell'
@@ -304,14 +284,7 @@ export class Actors {
         shadow.rotation.set(-pi * 0.5, 0, 0);
         shadow.position.y = 0.026;
       }
-      step(
-        legs,
-        c.moving && !still ? c.stride * 5.86 : null,
-        body,
-        5.86,
-        brace ? -0.197 : 0,
-        indoors ? undefined : floor
-      );
+      step(legs, walking && !still ? pace : null, body, 5.86, brace ? -0.197 : 0, indoors ? undefined : floor);
       if (fishing) fishingKit.pose(arms, t, c.left, still);
       if (carriedKey) carry(arms, cargo.get(carriedKey)!, carriedKey);
     }
