@@ -1,17 +1,20 @@
+@import '@fontsource/fraunces/latin-800.css';
+@import '@fontsource-variable/nunito/wght.css';
+
 :root {
   color-scheme: light;
   --paper: #f9f3e6;
   --surface: #fffcf5;
-  --ink: #302531;
+  --ink: #173d35;
   --soft: #5e5058;
   --rule: #d7c9b7;
   --rust: #9b412e;
   --moss: #466047;
   --clay: #855425;
-  --plum: #674875;
-  --plum-dark: #352638;
-  --serif: Georgia, 'Times New Roman', serif;
-  --sans: ui-sans-serif, system-ui, sans-serif;
+  --plum: #296653;
+  --plum-dark: #183f36;
+  --serif: Fraunces, Georgia, 'Times New Roman', serif;
+  --sans: "Nunito Variable", ui-sans-serif, system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
@@ -29,7 +32,7 @@ p { overflow-wrap: break-word; }
 .masthead-inner, .footer { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
 .masthead-inner { min-height: 73px; }
 .brand { display: inline-flex; gap: 10px; align-items: center; font: bold 1.25rem var(--serif); text-decoration: none; }
-.brand span { display: grid; place-items: center; width: 30px; aspect-ratio: 1; background: var(--plum-dark); color: var(--paper); border: 2px solid var(--plum); outline: 1px solid var(--plum-dark); font-size: 1rem; }
+.brand span { display: grid; place-items: center; width: 38px; aspect-ratio: 1; border-radius: 50%; background: var(--plum-dark) url('/crest.svg') center/cover; color: transparent; outline: 1px solid var(--plum-dark); }
 .masthead nav { display: flex; align-items: center; gap: clamp(15px,3vw,33px); font-size: .92rem; }
 .masthead a { text-decoration: none; }
 .section-link:hover, .town-link:hover { text-decoration: underline; }
@@ -37,7 +40,7 @@ p { overflow-wrap: break-word; }
 .town-link span { margin-left: 4px; }
 .hero { display: grid; grid-template-columns: 1fr 1.32fr; align-items: center; gap: clamp(28px,5.5vw,72px); padding-block: clamp(44px,6.8vw,90px); }
 .eyebrow { color: var(--rust); font-size: .72rem; letter-spacing: .14em; font-weight: 750; text-transform: uppercase; }
-.hero h1 { font: 500 clamp(3.2rem,6.4vw,5.9rem)/.98 var(--serif); letter-spacing: -.065em; margin-top: 13px; max-width: 7.7ch; }
+.hero h1 { font: 500 clamp(3.2rem,6.4vw,5.9rem)/.98 var(--serif); letter-spacing: -.048em; margin-top: 13px; max-width: 7.7ch; }
 .hero h1 span { color: var(--rust); }
 .intro { color: var(--soft); max-width: 34ch; margin: 23px 0 24px; font-size: 1.03rem; }
 .button { display: inline-flex; align-items: center; gap: 14px; min-height: 46px; padding: 10px 17px; background: var(--plum-dark); color: #fff8eb; text-decoration: none; font-weight: 650; font-size: .9rem; border-radius: 6px; }

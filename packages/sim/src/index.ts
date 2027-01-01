@@ -10,6 +10,8 @@ export * from './step';
 export * from './options';
 export { REPAIR, actionError, mayGo, feeFor, pursesThere, interrupt, mostOf, yields } from './actions';
 export * from './market';
+export { makingTicks } from './costs';
+export { foundWillowbrook, squareTick } from './willow';
 export * from './changes';
 export * from './laws';
 export * from './nature';

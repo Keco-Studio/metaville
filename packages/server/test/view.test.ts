@@ -1,4 +1,4 @@
-import { createItem, createWorld, footprint } from '@metaville/sim';
+import { createItem, createWorld, footprint, makingTicks } from '@metaville/sim';
 import { expect, test } from 'vitest';
 import { doing, placesOf, characterView, seen } from '../src/view';
 
@@ -7,6 +7,16 @@ test('the page is told who sleeps indoors, and who has a cold', () => {
   c.pos = { x: r.x, y: r.y + r.h }; expect(characterView(s, c)).not.toHaveProperty('indoors'); expect(characterView(s, c)).not.toHaveProperty('ill');
   c.status = 'asleep'; c.illUntil = s.tick + 10; expect(characterView(s, c)).toMatchObject({ indoors: home.id, ill: true });
   c.pos = { x: r.x, y: r.y + r.h + 5 }; expect(characterView(s, c)).not.toHaveProperty('indoors');
+});
+
+test('the outdoor saw and stack of boards follow the duration of handwork in a wild town', () => {
+  const s = createWorld(1, 11, 'wild'), c = Object.values(s.characters).find(x => x.job === 'woodcutter')!;
+  const recipe = 'plank_by_hand', duration = makingTicks(s, c, recipe);
+  expect(duration).toBeGreaterThan(s.rules.recipes[recipe]!.ticks);
+  for (const [remaining, part] of [[.91, 0], [.5, 1], [.25, 2]] as const) {
+    c.current = { action: { type: 'craft', recipe, targetId: null }, path: [], phase: 'doing', ticksLeft: Math.ceil(duration * remaining), repaths: 0 };
+    expect(characterView(s, c).making).toEqual({ item: 'plank', part });
+  }
 });
 
 test('the page is told who works indoors, on what, and how far along it is', () => {

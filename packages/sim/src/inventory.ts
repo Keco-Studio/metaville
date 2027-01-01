@@ -3,8 +3,8 @@ import { dayOf, own, type Id, type Stack, type WorldState } from '@metaville/sha
 // The only code that moves, creates or destroys goods and coins. The ledger holds the totals that
 // should exist; only createItem, destroyItem, wearTool, mintCoins and burnCoins change it.
 
-export type Holder = { kind: 'character' | 'pile' | 'offer' | 'proposal'; id: Id };
-export type Purse = { kind: 'character' | 'offer' | 'proposal'; id: Id } | { kind: 'treasury' };
+export type Holder = { kind: 'character' | 'pile' | 'offer' | 'proposal' | 'counter'; id: Id };
+export type Purse = { kind: 'character' | 'offer' | 'proposal' | 'counter'; id: Id } | { kind: 'treasury' };
 
 /** No amount of printing takes the world past this, so totals always stay exact. */
 const MOST = 1e12;
@@ -16,6 +16,7 @@ function stacksOf(s: WorldState, h: Holder): Stack[] | undefined {
     case 'pile': return own(s.piles, h.id)?.items;
     case 'offer': return own(s.offers, h.id)?.items;
     case 'proposal': return own(s.proposals, h.id)?.items;
+    case 'counter': return s.willow?.counter.id === h.id ? s.willow.counter.items : undefined;
   }
 }
 
@@ -72,7 +73,7 @@ export function moveItem(s: WorldState, from: Holder, to: Holder, item: string, 
 
 function purse(s: WorldState, p: Purse): { get(): number; add(n: number): void } | undefined {
   if (p.kind === 'treasury') return { get: () => s.treasury, add: n => { s.treasury += n; } };
-  const o = p.kind === 'character' ? own(s.characters, p.id) : p.kind === 'offer' ? own(s.offers, p.id) : own(s.proposals, p.id);
+  const o = p.kind === 'counter' ? (s.willow?.counter.id === p.id ? s.willow.counter : undefined) : p.kind === 'character' ? own(s.characters, p.id) : p.kind === 'offer' ? own(s.offers, p.id) : own(s.proposals, p.id);
   return o && { get: () => o.coins, add: n => { o.coins += n; } };
 }
 

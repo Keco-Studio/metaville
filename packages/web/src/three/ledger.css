@@ -1,0 +1,35 @@
+/* The same type, metal trim and paper follow the player across the river. */
+@font-face {
+  font-family: Mill;
+  src: url(@fontsource/fraunces/files/fraunces-latin-600-normal.woff2) format('woff2');
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: Village;
+  src: url(@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2) format('woff2');
+  font-weight: 200 1000;
+  font-display: swap;
+}
+:root {
+  --title: Mill, Georgia, serif;
+  --ink: #282b24;
+  --leaf: #36493e;
+  --muted: #695b47;
+  --cream: #f6eed8;
+  --gold: #dcc18d;
+  --edge: #b29664;
+  --paper: #eae0c9;
+  --accent: #7a422b;
+  --tooth: url(./tooth.svg);
+  --pine: var(--tooth), linear-gradient(155deg, #313932f7, #202825fa 56%, #161c1afc);
+  --rim: inset 0 0 0 2px #171b19, inset 0 0 0 3px #dfc68d30, 0 0 0 2px #1c1a15dd, 0 5px 12px #0f15137a;
+  --brass: var(--tooth), linear-gradient(161deg, #e3c78e, #c5a16a 66%, #bb905b);
+  --raised: inset 0 0 0 1px #eed5a1d6, inset 0 0 0 2px #9a743d73, 0 2px 3px #1d140f52;
+  --page: var(--tooth), linear-gradient(104deg, #e8ddc6, #f1ead7 57%, #e4d9c4);
+  --binding:
+    inset 0 0 0 2px #f9efd7, inset 0 0 0 3px #b99d6bb5, inset 0 0 24px #7947211e, 0 0 0 2px #322e25,
+    0 9px 24px #15161057;
+  --portrait: 0 0 0 1px #18140f, 0 0 0 2px #957d56, 0 0 0 4px #1e201c, 0 4px 9px #110f0b80;
+  --selected: 0 0 0 1px #43331e, 0 0 0 3px #f5dd9f, 0 0 0 5px #191912, 0 6px 12px #15130faf;
+}

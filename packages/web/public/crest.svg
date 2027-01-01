@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" fill="none">
+ <defs>
+   <linearGradient id="metal" x2=".37" y2="1">
+     <stop stop-color="#f1dda5"/><stop offset=".48" stop-color="#d7b476"/>
+     <stop offset="1" stop-color="#ab8555"/>
+   </linearGradient>
+   <path id="sail" fill="url(#metal)" stroke="#202421" stroke-width="1.5" d="M39 33V10l-8-2 2 20h5v5Z"/>
+   <g id="fir" fill="#bd9a61"><path d="M0 0l-3 9 2-1-4 8 3-1-5 8h14l-5-8 3 1-4-8 2 1Z"/></g>
+ </defs>
+ <!-- Gilded field mark of the corn mill, with the river below. -->
+ <path fill="#1c231f" stroke="#1c231f" stroke-width="3" d="m40 2 33 13v31L62 62 40 78 18 62 7 46V15Z"/>
+ <path stroke="url(#metal)" stroke-width="1.5" d="m40 3 32 13v30L61 61 40 77 19 61 8 46V16Z"/>
+ <path stroke="#96784d" d="M11 41V18l14-6m44 29V18l-14-6"/>
+ <circle fill="#d5ad66" cx="56" cy="23" r="6.5"/>
+ <path fill="#7d7255" d="M12 42 23 25 33 39 48 27 56 31 62 24 68 39v8l-46 5Z"/>
+ <use href="#fir" x="19" y="27"/><use href="#fir" x="61" y="27"/>
+ <path fill="#1c231f" d="M10 43h60l-6 12-24 17-23-16Z"/>
+ <path fill="url(#metal)" d="M26 53 30 29l9-8 9 8 4 24h-5l-3-22-4-4-7 4-3 20Z"/>
+ <path fill="url(#metal)" d="M33 31h9l3 21h-4v-8h-5v8h-6Z"/>
+ <path fill="#1c231f" d="M37 35h3v5h-3Z"/>
+ <g transform="rotate(32 39 31)">
+    <use href="#sail"/><use href="#sail" transform="rotate(90 39 31)"/>
+    <use href="#sail" transform="rotate(180 39 31)"/><use href="#sail" transform="rotate(270 39 31)"/>
+    <path stroke="#f1d696" stroke-width="1.75" d="M39 53V9M17 31h44"/>
+    <circle fill="#202421" stroke="#f7d89c" stroke-width="2" cx="39" cy="31" r="3"/>
+ </g>
+ <path fill="url(#metal)" d="M13 48q17 0 29 4l-23 4Zm54 0Q45 52 31 57h11l-8 4h8l-6 5h7l13-7H45l10-4H43l20-3Z"/>
+ <path stroke="#b89867" d="m23 59 14 10m21-10L44 69"/>
+</svg>

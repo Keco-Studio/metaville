@@ -66,6 +66,7 @@ const MOVING = new Set<Action['type']>(['talk', 'trade', 'give', 'hunt', 'befrie
 export function optionsFor(s: WorldState, id: Id): Option[] {
   const c = own(s.characters, id), out: Option[] = [];
   if (!c || c.lodged || c.status === 'collapsed') return out;
+  const visiting = !!s.willow && !!c.joined;
   const steps = s.rules.actions.move.coins;
   /** What the laws take for it, and for the way there, as it will be charged. */
   const lawful = (a: Action, needs?: Option['needs']): string => {
@@ -86,7 +87,24 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
   };
   const add = (group: Option['group'], label: string, action: Action, needs?: Option['needs']) => {
     const no = actionError(s, id, action);
-    out.push({ group, label: label + lawful(action, needs), action, needs, ...(no ? { why: explainTo(s, c, no, action) } : {}) });
+    let product: string | undefined;
+    if (visiting) {
+      if (action.type === 'craft') product = s.rules.recipes[action.recipe]?.out;
+      else if (action.type === 'take_offer') product = s.offers[action.offerId]?.item;
+      else if (action.type === 'gather') {
+        const node = s.nodes[action.targetId];
+        product = node ? action.stone ? 'stone' : s.rules.nodes[node.kind]?.item : s.piles[action.targetId]?.items[0]?.item;
+      } else if ('item' in action && typeof action.item === 'string') product = action.item;
+    }
+    let why = no ? explainTo(s, c, no, action) : undefined;
+    if (visiting && no === 'no_item' && action.type === 'craft') {
+      const missing = Object.entries(s.rules.recipes[action.recipe]!.in).flatMap(([item, qty]) => {
+        const need = qty - c.items.reduce((n, k) => n + (k.item === item ? k.qty : 0), 0);
+        return need > 0 ? [some(need, item)] : [];
+      });
+      if (missing.length) why = 'Need ' + missing.join(' and ');
+    }
+    out.push({ group, label: label + lawful(action, needs), action, needs, ...(product ? { product } : {}), ...(why ? { why } : {}) });
   };
   const far = (p: Pos) => distance(c.pos, tile(p));
   const nearby = <T extends { pos: Pos }>(xs: Record<Id, T>) => Object.values(xs).filter(x => far(x.pos) <= 6).sort((a, b) => far(a.pos) - far(b.pos));
@@ -95,7 +113,20 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
   const takes = (all: Record<string, number>) => { const list = Object.entries(all).map(([i, n]) => some(n, i)); return list.length ? ' · takes ' + list.join(' and ') : ''; };
   const buildings = Object.values(s.buildings).filter(b => distance(c.pos, footprint(s.rules, b)) <= 6);
   const bag = [...new Set(c.items.map(k => k.item))];
-  for (const n of nearby(s.nodes)) {
+  const resources = nearby(s.nodes);
+  if (visiting) {
+    // The square's action cards work from anywhere. Keep all nearby choices
+    // and add the closest stocked public source of each missing resource.
+    const shown = new Set(resources.filter(n => n.amount && (!n.ownerId || n.ownerId === id)).map(n => n.kind));
+    const nearest = new Map<string, typeof resources[number]>();
+    for (const n of Object.values(s.nodes)) {
+      if (shown.has(n.kind) || !n.amount || (n.ownerId && n.ownerId !== id)) continue;
+      const was = nearest.get(n.kind);
+      if (!was || far(n.pos) < far(was.pos)) nearest.set(n.kind, n);
+    }
+    resources.push(...nearest.values());
+  }
+  for (const n of resources) {
     const i = s.rules.nodes[n.kind]!.item;
     if (n.tilled) add('here', n.tilled === 'grass' ? `Dig over the ground for a field · ${far(n.pos)} tiles` : `Sow ${itemName(i)} · uses 1 · ${far(n.pos)} tiles`, { type: 'gather', targetId: n.id });
     else add('here', 'Gather ' + itemName(i) + ' · ' + n.amount + ' left · ' + far(n.pos) + ' tiles', { type: 'gather', targetId: n.id });
@@ -103,8 +134,9 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
   }
   for (const p of nearby(s.piles)) add('here', 'Pick up ' + p.items.map(k => k.qty + ' ' + itemName(k.item)).join(', '), { type: 'gather', targetId: p.id });
   for (const a of nearby(s.creatures)) if (!a.ownerId) { const k = s.rules.species[a.species]!; add('here', (k.fierce ? 'Hunt the ' : 'Befriend ') + k.name, { type: k.fierce ? 'hunt' : 'befriend', targetId: a.id }); }
+  const workshops = visiting ? Object.values(s.buildings) : buildings;
   for (const [recipe, r] of Object.entries(s.rules.recipes)) {
-    for (const b of r.building ? buildings.filter(b => b.kind === r.building) : [null])
+    for (const b of r.building ? workshops.filter(b => b.kind === r.building) : [null])
       add('here', 'Make ' + r.qty + ' ' + itemName(r.out) + takes(r.in) + (b ? '' : overFire(s, c, recipe).replace(/^./, ' · $&')), { type: 'craft', recipe, targetId: b?.id ?? null });
   }
   for (const b of buildings) if (b.site && (b.ownerId === id || forAll(b) || b.site.builder === id)) {
@@ -141,7 +173,7 @@ export function optionsFor(s: WorldState, id: Id): Option[] {
   }
   const job = hired(s, id);
   if (job) add('people', 'Finish hired work', { type: 'work_for', employerId: job.to, wage: job.coins });
-  for (const p of nearby(s.characters)) if (p !== c) {
+  for (const p of nearby(s.characters)) if (p !== c && !(visiting && p.lodged)) {
     const targetId = p.id;
     for (const b of Object.values(s.buildings)) if (b.ownerId === p.id && isIdle(s, b)) add('people', `Offer ${p.name} ${coins(worthOf(s, b))} for the ${roomName(s, b)} they no longer use`, { type: 'trade', buildingId: b.id, coins: worthOf(s, b) });
     add('people', 'Talk to ' + p.name, { type: 'talk', targetId, text: 'Hello' }, 'text');

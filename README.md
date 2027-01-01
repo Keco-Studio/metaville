@@ -1,6 +1,6 @@
 # Metaville
 
-A small pixel town that keeps living whether or not anyone is watching. Its residents gather, make, trade,
+A living 3D village built with Three.js. Its residents gather, make, trade,
 eat and sleep under rules stored as data, so the rules themselves can change while the world runs.
 
 The residents think with DeepSeek if you give it a key, and live by habit if you do not. The design is in
@@ -8,12 +8,68 @@ The residents think with DeepSeek if you give it a key, and live by habit if you
 
 [Wiki](https://github.com/Keco-Studio/metaville/wiki) · [Player guide](docs/wiki/Player-Guide.md) · [Release history](docs/wiki/Release-History.md)
 
-## Run it
+![Villagers by the market, mill and river](packages/web/public/metaville-town.png)
 
-You need Node 22.12 or newer.
+## Play on this computer
 
+Use Node.js 22.12 or newer and a browser with WebGL 2. From the project root, run
+
+```sh
+npm ci
+npm run three
 ```
-npm install
+
+Open [Willowbrook](http://127.0.0.1:8810/). Choose a portrait, then **Take control**.
+Tap a workplace or open **Actions**. Robin starts with two grain. Grind them at
+the windmill, bake the flour, then open **Market** to sell a loaf. **Let go**
+returns the villager to their routine.
+
+Drag to pan, scroll or pinch to zoom, and use **Q** and **E** or right-drag
+to turn. Tap open ground or use **WASD** or the arrow keys to
+walk. **Space** opens actions. **M** opens the market.
+
+Select the village crest or press **R** to take any of the five neighbours to
+Riverside. Visit homes and workshops, use **B** for your bag and trade at the
+town's live market. Select the Riverside crest to bring your goods and coins home.
+
+Select the blue-roofed **Willow Inn** to see the taproom or look upstairs.
+Following a guest shows their walk to bed at night and back down in the morning.
+Willowbrook's market tags show fixed prices in coins. At Riverside's stall,
+the numbers marked **×** show quantities. Open **Market** for each seller's price.
+
+Press **C** or choose **Photo mode** in the guide to frame a picture in either
+town. Drag to pan, right-drag to turn and tilt, and pinch or scroll to zoom.
+Choose **Perspective** or press **F** for a lens that can drop to street level.
+Press **F** again to return to the original projection.
+Choose **Views** or press **V** to cycle through viewpoints at the current
+time of day. Try the square at sunset or watch the river from the bank.
+To freeze a moment, press **P** before opening the camera. While following
+a visible resident, use **Portrait** or **P** inside Photo mode to bring
+their face into view. The camera follows them as they walk. Turn or tilt to
+choose your own angle. **Reset** returns to the original framing.
+The shutter saves a PNG of up to 4.1 megapixels without controls or labels.
+Choose **Effects** or press **G** to change lighting, materials and motion
+blur. Try switching planar reflections off and on at the river. These
+preferences stay in your browser and apply during play in both towns.
+**Esc** closes the effects panel. **Done** or **Esc** with the panel
+closed returns to play.
+
+Single player runs on this computer without an account, model calls or API keys.
+
+- **Ctrl+C** saves and stops the game. Run the same command to return.
+- `npm run three` uses `data/three/willowbrook/` for both sides of the bridge.
+- `npm run three -- --riverside` opens the standalone settled town and its
+  existing save in `data/three/settled/`. Choose **Play** to create a villager.
+- `npm run three -- --wild` starts with huts and plots in `data/three/wild/`.
+- Set `METAVILLE_THREE_SAVES` to a different directory to start fresh.
+  `METAVILLE_SEED` chooses the town seed (default 1). `METAVILLE_PORT` changes port 8810.
+
+## Run the development server
+
+The development server uses the same Three.js client with the usual town configuration,
+including any hosted accounts, saves and optional AI settings. After installing the dependencies, run
+
+```sh
 npm run dev
 ```
 

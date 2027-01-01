@@ -12,6 +12,9 @@ import type { Store } from './store';
 import { MemoryBook } from './mindStore';
 import { characterView, detailOf, placesOf } from './view';
 
+// Willowbrook residents only appear in Riverside while visiting it.
+const peopleHere = (s: WorldState) => Object.values(s.characters).filter(c => !s.willow || !c.joined || !c.lodged);
+
 const MAX_MESSAGE = 1024;
 const MAX_BEHIND = 1024 * 1024;
 const NEWS_ON_ARRIVAL = 50;
@@ -154,7 +157,14 @@ export function serveViewers(http: Server, loop: WorldLoop, store: Store, whence
 
   const alive = new Set<Id>(Object.keys(s.creatures));
   const off = loop.onTick((_, events) => {
-    const characters = changed(Object.values(s.characters).map(c => characterView(s, c)));
+    if (s.willow?.visitor === null) {
+      // A new journey begins with a fresh picture. Avoid encoding a frame
+      // for every tick of a time jump while nobody is in Riverside.
+      picture = null;
+      if (following.size) for (const ws of following.keys()) ws.close(1000, 'Back in Willowbrook');
+      return;
+    }
+    const characters = changed(peopleHere(s).map(c => characterView(s, c)));
     const creatures = changed(Object.values(s.creatures));
     // Whoever has just added a floor may go in at once, and has to find it there.
     if (events.some(e => e.type === 'built_on')) tellThings();
@@ -202,7 +212,7 @@ function wholeWorld(s: WorldState, store: Store): ServerMessage {
     t: 'world', world: store.worldId(), tick: s.tick, width: s.width, height: s.height, terrain: s.terrain, sizes, looks: { nodes: looksOf(s.rules.nodes), species: looksOf(s.rules.species) },
     season: s.season, scars: store.since(s.tick - TICKS_PER_DAY, ['disaster_struck']).map(e => ({ kind: e.data.disaster as Disaster['kind'], tick: e.tick })),
     buildings: placesOf(s), nodes: Object.values(s.nodes), piles: Object.values(s.piles), ...roadOf(s),
-    characters: Object.values(s.characters).map(c => characterView(s, c)), creatures: Object.values(s.creatures),
+    characters: peopleHere(s).map(c => characterView(s, c)), creatures: Object.values(s.creatures),
     events: store.recentEvents(NEWS_ON_ARRIVAL),
   };
 }

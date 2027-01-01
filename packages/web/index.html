@@ -2,102 +2,118 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#183e36">
+<link rel="icon" type="image/svg+xml" href="/crest.svg">
 <title>Metaville</title>
-<style>
-  :root { --paper: #fff3d6; --ink: #3b2436; --edge: #6b3f35; --inner: #dba965; --accent: #a8392f; --panel: 330px; }
-  * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; overflow: hidden; background: #2b1f33; color: var(--ink); font: 14px/1.45 ui-monospace, Menlo, Consolas, monospace; }
-  #app { display: grid; height: 100%; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
-  body.with-panel #app { grid-template-columns: minmax(0, 1fr) var(--panel); }
-  #control-bar { position: absolute; top: 86px; inset-inline: 10px; width: fit-content; max-width: calc(100% - 20px); z-index: 1; padding: 6px 10px; }
-  #control-bar p, #control-bar small { margin: 0; display: block; overflow-wrap: anywhere; }
-  #control-bar button { min-height: 44px; }
-  #control-status { position: absolute; z-index: 1; inset: auto 10px 182px; width: fit-content; max-width: calc(100% - 20px); overflow-wrap: anywhere; }
-  #pad { position: absolute; z-index: 1; left: 10px; bottom: 82px; display: grid; grid-template-columns: repeat(3, 44px); gap: 2px; touch-action: none; }
-  #pad button { min-height: 44px; padding: 2px; }
-  #pad button:first-child { grid-column: 2; } #pad button:nth-child(2) { grid-column: 1; }
-  #control-menu { width: min(480px, calc(100% - 20px)); max-height: 80dvh; overflow: auto; color: var(--ink); }
-  #control-menu::backdrop { background: #2b1f3380; }
-  #control-menu header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-  #control-menu button, #control-menu select, #control-menu input { min-height: 44px; font: inherit; }
-  #control-menu li { padding: 4px 0; } #control-menu li button { width: 100%; text-align: start; }
-  #control-menu li small { display: block; padding: 0 4px; }
-  #control-menu form label { display: grid; margin: 8px 0; }
-  #control-menu textarea { min-height: 60px; font: inherit; }
-  #stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
-  #game { position: absolute; inset: 0; }
-  #game { touch-action: none; }
-  #game canvas { display: block; }
-  .box { background: var(--paper); border: 4px solid var(--edge); border-radius: 8px; box-shadow: inset 0 0 0 2px var(--inner), 0 3px 0 #2b1f3355; padding: 9px 12px; }
-  #top { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; gap: 8px; justify-content: space-between; align-items: flex-start; pointer-events: none; }
-  #top > * { pointer-events: auto; }
-  #guide { display: block; color: var(--accent); font-size: 12px; padding-top: 1px; }
-  body[data-controlling] #guide { display: none; }
-  #caption { position: absolute; left: 10px; right: 10px; bottom: 10px; max-width: 640px; margin: auto; min-height: 48px; }
-  #caption p { margin: 2px 0 0; overflow-wrap: anywhere; }
-  #plate { position: absolute; left: 12px; bottom: calc(100% - 8px); padding: 1px 12px; font-size: 15px; }
-  #line { font-size: 15px; cursor: pointer; }
-  #report { position: absolute; right: 8px; bottom: calc(100% - 4px); min-height: 44px; padding: 4px 12px; font: inherit; font-size: 13px; color: var(--ink, #3b2436); background: #fff3d6; border: 3px solid #6b3f35; border-radius: 8px; cursor: pointer; } #report.sure { background: #a8392f; color: #fff; }
-  #line.thought { font-style: italic; }
-  #line .rest { visibility: hidden; }
-  .unseen { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
-  #caption b, h2 { color: var(--accent); }
-  #lost { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); }
-  #away { position: absolute; z-index: 2; inset: 0 10px; margin: auto; height: fit-content; max-height: calc(100% - 20px); max-width: 480px; overflow-y: auto; }
-  #away p { margin: 0 0 4px; } #away li { padding: 4px 0; overflow-wrap: anywhere; } #away li + li { border-top: 1px dashed #dba965; } #away button { margin-top: 8px; }
-  [hidden] { display: none !important; }
-  button { font: inherit; color: inherit; cursor: pointer; }
-  #doors { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; } a.box { color: inherit; text-decoration: none; padding: 6px 12px; min-height: 40px; display: flex; align-items: center; } a.box:hover { background: #ffe3a1; } a.box:focus-visible { outline: 3px solid #e09a2c; outline-offset: 2px; }
-  #zoom { display: flex; align-items: center; padding: 0 2px; } #zoom button { min-width: 34px; min-height: 36px; padding: 0; background: none; border: 0; border-radius: 4px; font-weight: bold; font-size: 20px; } #zoom button:hover:enabled { background: #ffe3a1; } #zoom button:disabled { opacity: 0.35; cursor: default; } #size { min-width: 5ch; text-align: center; }
-  /* Two fingers do it there. */
-  @media (max-width: 699px) { #zoom { display: none; } }
-  button.box { padding: 6px 12px; min-height: 40px; }
-  button.box:hover { background: #ffe3a1; }
-  button:focus-visible { outline: 3px solid #e09a2c; outline-offset: 2px; }
-  #panel { display: none; flex-direction: column; gap: 8px; padding: 8px; overflow-y: auto; min-width: 0; }
-  body.with-panel #panel { display: flex; }
-  h2 { font-size: 14px; margin: 0 0 4px; }
-  ol, ul { list-style: none; margin: 0; padding: 0; }
-  #tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; position: sticky; top: -8px; z-index: 1; background: #2b1f33; padding: 4px 0; }
-  #tabs button, #spans button { min-height: 40px; min-width: 0; padding: 4px; background: #e8cf9f; border: 2px solid var(--edge); border-radius: 6px; }
-  #tabs button[aria-selected="true"], #spans button[aria-pressed="true"] { background: var(--edge); color: var(--paper); }
-  #spans { display: flex; gap: 4px; margin-bottom: 6px; } #spans button { padding: 4px 10px; }
-  .sheet { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-  .fill p { margin: 2px 0; } .fill li { padding: 6px 0; overflow-wrap: anywhere; } .fill li + li { border-top: 1px dashed #dba965; } .fill .title { font-weight: bold; }
-  .chart { display: block; width: 100%; height: auto; } .chart polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; } .chart circle { fill: var(--accent); } .chart text { font-size: 9px; fill: var(--ink); } .chart .grid { stroke: #dba965; stroke-dasharray: 3 3; }
-  #coming li { padding: 4px 0; overflow-wrap: anywhere; }
-  #coming li + li { border-top: 1px dashed #dba965; }
-  #coming p { margin: 2px 0 0; }
-  #coming .title { font-weight: bold; }
-  #news li { padding: 3px 0; border-bottom: 1px dashed #dba965; overflow-wrap: anywhere; }
-  #people { display: flex; flex-wrap: wrap; gap: 4px; }
-  #people button { background: none; border: 1px solid var(--inner); border-radius: 4px; padding: 4px 8px; }
-  #people button[aria-pressed="true"] { background: var(--edge); color: var(--paper); }
-  meter { width: 100%; height: 12px; }
-  .need { display: grid; grid-template-columns: 70px 1fr; align-items: center; }
-  #card p { margin: 4px 0; overflow-wrap: anywhere; }
-  #card summary { cursor: pointer; min-height: 32px; padding: 6px 0; color: var(--accent); }
-  @media (max-width: 699px) {
-    body.with-panel #app { grid-template: minmax(0, 1fr) minmax(0, 46%) / minmax(0, 1fr); }
-    #line { font-size: 14px; }
-    #doing:has(+ #line:not([hidden])) { display: none; }
-  }
-  /* While someone is driving, the town has all the room. Last, so that nothing above undoes it. */
-  body[data-controlling] #app { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
-  body[data-controlling] #panel, body[data-controlling] #join { display: none; }
-  body[data-controlling] #game { touch-action: none; }
-</style>
 </head>
 <body data-status="reconnecting" data-view="close" data-tick="0" data-following="">
 <div id="app">
-  <main id="stage" tabindex="-1">
+  <main id="stage" tabindex="-1" aria-label="Metaville">
     <div id="game"></div>
+    <div id="loading"><img src="/crest.svg" width="94" height="94" alt=""><strong>Metaville</strong><span>Opening the town…</span></div>
     <div id="top">
-      <div class="box"><div id="clock">Metaville</div><div id="climate"></div><a id="guide" href="/system.html">How it works</a></div>
-      <div id="doors"><a id="join" class="box" href="/join.html" hidden>Join in</a><button id="take" class="box" type="button" hidden>Take control</button><button id="back" class="box" type="button" hidden></button><div id="zoom" class="box" role="group" aria-label="Size of the picture"><button id="farther" type="button" aria-label="Zoom out">−</button><span id="size"></span><button id="nearer" type="button" aria-label="Zoom in">+</button></div><button id="view" class="box" type="button">Whole town</button></div>
+      <button id="almanac" type="button" class="enamel" title="Town square" aria-label="Town square">
+        <img src="/crest.svg" width="76" height="76" alt="">
+        <div><strong>Metaville</strong><div id="sun-clock"><i data-icon="sun"></i><span id="clock"></span></div></div>
+        <span id="climate"></span>
+      </button>
+      <div id="doors">
+        <div id="time" role="group" aria-label="Local time controls" class="enamel" hidden>
+          <button id="pause" type="button" class="coin" aria-label="Pause" title="Pause"><i data-icon="pause"></i></button>
+          <button id="speed" type="button" title="Change speed"><i data-icon="fast"></i><span>1×</span></button>
+        </div>
+        <a id="join" class="enamel" href="/join.html" hidden>Join in</a>
+        <button id="create" class="coin" hidden><i data-icon="play"></i>Play</button>
+        <button id="take" class="coin" type="button" hidden>Take control</button>
+        <button id="view" class="enamel" type="button"><i data-icon="eye"></i><span>Whole town</span></button>
+        <button id="tips" class="enamel" title="How to play" aria-label="How to play"><i data-icon="guide"></i></button>
+      </div>
     </div>
-    <section id="control-bar" class="box" aria-label="Your character" hidden><p></p><small></small><button class="box" id="actions" type="button" disabled>Actions</button> <span id="control-idle"></span></section>
+
+    <div id="tools">
+      <button id="back" class="enamel" type="button" hidden><i data-icon="follow"></i><span></span></button>
+      <button id="market" class="enamel" type="button"><i data-icon="market"></i><span>Market</span></button>
+    </div>
+    <div id="camera">
+      <button id="north" class="enamel" type="button" aria-label="Reset camera angle" title="Reset camera angle"><i data-icon="compass"></i></button>
+      <div id="zoom" class="enamel" role="group" aria-label="Size of the picture">
+        <button id="nearer" type="button" aria-label="Zoom in" title="Zoom in"><i data-icon="plus"></i></button>
+        <span id="size"></span>
+        <button id="farther" type="button" aria-label="Zoom out" title="Zoom out"><i data-icon="minus"></i></button>
+      </div>
+    </div>
+    <div id="bottom">
+      <section id="inspector" class="box" aria-labelledby="place-title" hidden>
+        <button id="leave" type="button" class="icon" aria-label="Close building"><i data-icon="close"></i></button>
+        <h2 id="place-title"></h2><div id="place-info"></div><ul id="stock"></ul>
+        <button id="prices" type="button" class="box">See prices</button>
+      </section>
+      <div id="caption" class="box">
+        <b id="plate" class="box" aria-hidden="true" hidden></b><p id="doing"></p>
+        <p id="line" aria-hidden="true" hidden><span></span><span class="rest"></span></p>
+        <button id="report" type="button" hidden>Report</button>
+      </div>
+      <nav id="roster" class="enamel" aria-label="Follow a villager" hidden>
+        <button class="cycle" id="previous" aria-label="Previous villagers"><i data-icon="back"></i></button>
+        <div id="faces"></div>
+        <button class="cycle" id="next" aria-label="Next villagers"><i data-icon="next"></i></button>
+      </nav>
+    </div>
+    <dialog id="welcome" class="box" aria-labelledby="welcome-title">
+      <button class="icon dismiss" aria-label="Close character creator"><i data-icon="close"></i></button>
+      <h2 id="welcome-title">Meet your villager</h2>
+      <form id="newcomer">
+        <div class="person">
+          <img id="preview" alt="Your villager" width="120" height="120">
+          <div class="fields">
+            <label>Name<input id="new-name" value="Robin" minlength="2" maxlength="20" required autocomplete="off"></label>
+            <label>Trade<select id="new-job"></select></label>
+          </div>
+        </div>
+        <fieldset id="hair"><legend>Hair</legend></fieldset>
+        <fieldset id="shirt"><legend>Shirt</legend></fieldset>
+        <p id="intro">You can walk, work, trade and make a home here. Your villager will keep living in town when you give back control.</p>
+        <p id="welcome-note" role="status" hidden></p>
+        <button id="move-in" type="submit" class="coin">Move in<i data-icon="next"></i></button>
+      </form>
+    </dialog>
+    <dialog id="guidebook" class="box" aria-labelledby="guide-title">
+      <button class="icon dismiss" aria-label="Close guide"><i data-icon="close"></i></button>
+      <h2 id="guide-title">Life in Metaville</h2>
+      <p>Choose a portrait to follow a villager and read their story. Select a building to look inside. The market shows what people have for sale.</p>
+      <dl>
+        <dt>Look around</dt><dd>Drag to move. Scroll, pinch or use + and − to zoom.</dd>
+        <dt>Turn</dt><dd>Twist with two fingers, right-drag or press Q and E. Tap the compass to straighten the view.</dd>
+        <dt>Explore town</dt><dd>Open the eye for the map, news, prices, laws and history.</dd>
+        <dt>Play</dt><dd id="ways">If you have a villager, choose Take control.</dd>
+        <dt>Walk</dt><dd>Tap the ground, tap a building to walk to its door, or use the arrows or WASD.</dd>
+        <dt>Act</dt><dd>Open Actions or press Space. Find work nearby, use your bag, talk to people and trade. B opens your bag. M opens the market.</dd>
+      </dl>
+      <a id="guide" href="/system.html">How the town works</a>
+    </dialog>
+    <section id="control-bar" class="enamel" aria-label="Your character" hidden>
+      <header id="traveller-header" hidden>
+        <button type="button" id="traveller" aria-expanded="true">
+          <img width="58" height="58" alt="" draggable="false">
+          <span><strong></strong><span></span></span>
+        </button>
+        <button type="button" id="fold-profile" class="icon" aria-label="Fold profile"><i data-icon="close"></i></button>
+      </header>
+      <p class="vitals">
+        <span data-stat="fed"><i data-icon="bread"></i><b><span>Food </span><em></em></b></span>
+        <span data-stat="energy"><i data-icon="bolt"></i><b><span>Energy </span><em></em></b></span>
+        <span data-stat="health"><i data-icon="heart"></i><b><span>Health </span><em></em></b></span>
+        <span data-stat="coins"><i data-icon="coin"></i><b><em></em><span> coins</span></b></span>
+      </p>
+      <small><i id="working-hand" data-icon="hand" hidden></i><span id="activity"></span><span id="inventory"></span></small>
+      <nav aria-label="Play">
+        <button class="coin" id="actions" type="button" disabled><i data-icon="actions"></i>Actions</button>
+        <button id="open-bag" type="button" aria-keyshortcuts="B" aria-label="Bag"><i data-icon="bag"></i>Bag</button>
+        <button id="open-market" type="button" aria-keyshortcuts="M"><i data-icon="market"></i>Market</button>
+      </nav>
+      <span id="control-idle"></span>
+    </section>
     <div id="pad" aria-label="Movement" hidden>
       <button class="box" data-dir="up" aria-label="Walk north" type="button">↑</button>
       <button class="box" data-dir="left" aria-label="Walk west" type="button">←</button>
@@ -107,10 +123,9 @@
     <p id="control-status" class="box" role="status" hidden></p>
     <dialog id="control-menu" class="box" aria-label="Actions"><header><label>Actions <select>
       <option value="here">Nearby</option><option value="bag">Bag</option><option value="people">People</option><option value="market">Market</option><option value="town">Town</option>
-    </select></label><button class="box" type="button">Close</button></header><ul></ul><form hidden></form></dialog>
+    </select></label><button class="box" type="button">Close</button></header><div class="supplies" aria-label="In your bag" hidden></div><ul></ul><form hidden></form></dialog>
     <div id="lost" class="box" role="status" hidden>Reconnecting</div>
     <section id="away" class="box" role="dialog" aria-labelledby="away-title" hidden><h2 id="away-title">While you were away</h2><p id="away-time"></p><ul></ul><button class="box" type="button">Close</button></section>
-    <div id="caption" class="box"><b id="plate" class="box" aria-hidden="true" hidden></b><p id="doing"></p><p id="line" aria-hidden="true" hidden><span></span><span class="rest"></span></p><button id="report" type="button" hidden>Report</button></div>
     <p id="heard" class="unseen" aria-live="polite"></p>
   </main>
   <aside id="panel">
@@ -118,7 +133,7 @@
     <div id="tabs" role="tablist" aria-label="The town"><button id="tab-world" type="button" role="tab" aria-controls="sheet-world" aria-selected="true">World</button><button id="tab-prices" type="button" role="tab" aria-controls="sheet-prices" aria-selected="false" tabindex="-1">Prices</button><button id="tab-laws" type="button" role="tab" aria-controls="sheet-laws" aria-selected="false" tabindex="-1">Laws</button><button id="tab-history" type="button" role="tab" aria-controls="sheet-history" aria-selected="false" tabindex="-1">History</button></div>
     <div id="sheet-world" class="sheet" role="tabpanel" aria-labelledby="tab-world">
     <section id="coming" class="box" aria-labelledby="coming-title" hidden><h2 id="coming-title">Coming changes</h2><ul></ul></section>
-    <section class="box"><h2 id="news-title">News</h2><ol id="news" aria-labelledby="news-title"></ol></section>
+    <section class="box"><h2 id="news-title">News</h2><p id="news-hour"></p><ol id="news" aria-labelledby="news-title"></ol></section>
     <section class="box"><h2>People</h2><ul id="people"></ul></section>
     </div>
     <div id="sheet-prices" class="sheet box" role="tabpanel" aria-labelledby="tab-prices" hidden><div id="spans"></div><div class="fill"></div></div>

@@ -1,0 +1,242 @@
+import { own, type CharacterView } from '@metaville/shared';
+import { busyWith, eaten, toolFor, type Tool } from '../art/people';
+import { clumpsAt } from '../art/flowerbeds';
+import {
+  along,
+  at,
+  clamp,
+  direction,
+  dist,
+  facing,
+  tile,
+  TILE,
+  xyz,
+  type Lot,
+  type Point,
+  type Position,
+  within,
+} from './space';
+import { Streets } from './paths';
+import type { Places } from './places';
+import type { Resources } from './nature';
+
+export type Task = {
+  spot: Position;
+  yaw: number;
+  scale: number;
+  aim?: Position;
+  tool?: Tool;
+  animal?: string;
+  fire?: boolean;
+  felling?: boolean;
+  object?: string;
+  eat?: string;
+  site?: string;
+  counter?: string;
+};
+const tools: Record<string, Tool> = {
+  wood: 'axe',
+  stone: 'pick',
+  ore: 'pick',
+  fish: 'rod',
+  grain: 'sickle',
+  plank: 'hammer',
+  tool: 'hammer',
+  planks: 'hammer',
+  tools: 'hammer',
+};
+export function implement(v: CharacterView): Tool | undefined {
+  if (v.bare) return 'hands';
+  if (v.making) {
+    const { item, part } = v.making,
+      t = toolFor(item, part);
+    return t === 'peel' && !v.indoors ? 'hands' : t;
+  }
+  const [verb, what] = v.doing.split(' ');
+  const ground = busyWith(v.doing);
+  if (ground) return ground;
+  if (verb === 'hunting') return 'bow';
+  if (['repairing', 'building', 'laying', 'working', 'mending', 'extending'].includes(verb)) return 'hammer';
+  if (verb === 'making' || verb === 'gathering') return own(tools, what) ?? 'hands';
+  if (v.works || v.felling) return 'hands';
+}
+export function fieldTask(
+  v: CharacterView,
+  streets: Streets,
+  places: Places,
+  resources: Resources,
+  offset: number,
+  side: number
+): Task {
+  const pos = tile(v.pos),
+    spot = at(pos.x + offset, pos.z);
+  const t: Task = { spot: xyz(streets.open(spot) ? spot : pos), yaw: direction[v.facing] ?? 0, scale: 1 };
+  if (v.status !== 'awake') return t;
+  if (v.bowls) {
+    t.yaw = Math.PI * 0.5;
+    return t;
+  }
+  const use = (target: Point, h: number, reach: number, radius = 0, approach = pos) => {
+    const q = streets.beside(approach, target, reach + radius);
+    t.spot = xyz(q);
+    t.yaw = facing(q, target);
+    t.aim = xyz(along(target, t.yaw, -radius), h);
+  };
+  const house = places.all.get(v.serves ?? '');
+  if (house?.plan.counter) {
+    const p = house.plan,
+      c = p.counter!;
+    const idx = house.keepers.get(v.id) ?? 0,
+      count = Math.max(1, house.keepers.size);
+    const width = Math.min(c.w - 0.911, 1.25 * (count - 1));
+    t.spot = p.toWorld(xyz(at(count === 1 ? 0 : (idx / (count - 1) - 0.5) * width, c.z - 1.229), -0.165));
+    t.scale = p.scale;
+    t.yaw = 0;
+    t.counter = house.b.id;
+    return t;
+  }
+  const fire = places.all.get(v.atFire ?? '')?.plan.stoveOutside;
+  if (fire) {
+    // Leave a clear view of the pot and room for the cook beside it.
+    use(fire, 0.714, 1.136, 0, at(fire.x + 1, fire.z + 0.355));
+    t.fire = true;
+    t.object = v.making?.item ?? 'meal';
+    t.tool = v.making?.item === 'bread' ? 'hands' : 'spoon';
+    return t;
+  }
+  const tool = (t.tool = implement(v));
+  // A carried-over gathering spot is not the bench for a new craft.
+  const target = v.making ? undefined : v.works;
+  if (!v.making && v.felling) {
+    const obj = resources.models.get(v.felling.tree);
+    if (obj) {
+      const rock = v.felling.rock,
+        trunk = obj.root.position;
+      const gap = rock ? 1.658 : 1.431;
+      const q = at(trunk.x + gap * Math.sin(side), trunk.z + gap * Math.cos(side));
+      t.spot = xyz(streets.open(q) ? q : streets.beside(pos, trunk, gap));
+      t.yaw = facing(t.spot, trunk);
+      t.aim = xyz(along(trunk, t.yaw, rock ? -0.571 : -0.176), rock ? 0.526 : 0.858);
+      t.felling = true;
+      return t;
+    }
+  }
+  if (target && 'creature' in target) {
+    t.animal = target.creature;
+    t.tool = 'bow';
+    return t;
+  }
+  if (target && 'building' in target) {
+    const h = places.all.get(target.building);
+    if (h) {
+      const { plan: p, b } = h,
+        { shell: s } = p;
+      t.site = b.id;
+      const q = at(clamp(pos.x, s.x - s.w / 2, s.x + s.w / 2), clamp(pos.z, s.z - s.d / 2, s.z + s.d / 2));
+      if (target.flowers) {
+        const clumps = clumpsAt(p.w / TILE, p.w / (2 * TILE), b.flowers?.n ?? 1);
+        const flowers = clumps.map((v) => p.toWorld(xyz(at(p.left + v * TILE, p.front + 0.381))));
+        const chosen = flowers.sort((a, b) => dist(a, pos) - dist(b, pos))[0] ?? q;
+        use(chosen, 0.36, 1.42, 0, at(chosen.x + Math.sign(chosen.x - s.x || 1), chosen.z + 0.319));
+      } else {
+        const step = b.site?.step;
+        if (step === 0) {
+          q.x = s.x + ((pos.x < s.x ? -1 : 1) * s.w) / 2;
+          q.z = s.z + ((pos.z < s.z ? -1 : 1) * s.d) / 2;
+        }
+        const from = at(q.x, q.z);
+        if (pos.z >= s.z + s.d / 2 || pos.z <= s.z - s.d / 2) {
+          from.x += Math.sign(q.x - s.x || 1);
+          from.z += Math.sign(pos.z - s.z) * 0.846;
+        } else {
+          from.x += Math.sign(pos.x - s.x);
+          from.z += 0.342;
+        }
+        use(q, step === 0 ? 0.749 : step === 1 ? 0.384 : 1.073, 1.132, 0, from);
+      }
+      return t;
+    }
+  }
+  if (target && 'x' in target) {
+    const n = resources.models.get(target.node ?? '');
+    const q = n?.root.position ?? tile(target);
+    if (tool === 'rod') {
+      t.yaw = facing(t.spot, q);
+      t.aim = xyz(q, -0.146);
+    } else if (n?.node.kind === 'berry_bush') use(q, 0.753, 0.685, 0.57);
+    else if (n?.node.kind === 'herb_patch') use(q, 0.386, 0.701, 0.256);
+    else use(q, tool === 'sickle' ? 0.464 : 0.093, tool === 'hands' ? 0.786 : 1.105);
+    return t;
+  }
+  if (v.making) t.object = v.making.item;
+  const eating = eaten(v.doing);
+  if (eating) t.eat = eating;
+  return t;
+}
+
+/** Reserve the whole width of a log, including its ends. Put work on a
+ * clear side of the worker and keep it there through changes of stage. */
+export function benches(outside: Task[], streets: Streets): Lot[] {
+  const workers = outside.filter((t) => !!t.object && !t.fire);
+  const stops: Lot[] = [],
+    tables: Lot[] = [];
+  if (!workers.length) return tables;
+  const bodies = new Map<Task, Lot>();
+  for (const t of outside) {
+    if (t.tool || t.object || t.counter) bodies.set(t, { ...t.spot, w: 0.82, d: 0.82 });
+  }
+  stops.push(...bodies.values());
+  const clear = (p: Point, gap: number, skip?: Lot) =>
+    streets.open(p, gap) && !stops.some((b) => b !== skip && within(p, b, gap));
+  for (const t of workers) {
+    const across = t.object === 'plank',
+      body = bodies.get(t)!;
+    const side = t.yaw < 0 ? -Math.PI / 2 : Math.PI / 2;
+    // Keep the bench visible beside the worker. In a narrow space a
+    // half-step to one side can keep the end of a log out of a tree.
+    const options = [t.spot];
+    for (const distance of [0.54, 0.83])
+      for (const dir of [side, -side, 0, Math.PI]) {
+        const q = along(t.spot, dir, distance);
+        if (clear(q, 0.371, body)) options.push(xyz(q));
+      }
+    const test = (p: Point, yaw: number) => {
+      const q = along(p, yaw, 1.048);
+      return across
+        ? [-0.453, 0, 0.453].every((d) => clear(along(q, yaw + Math.PI / 2, d), 0.407, body))
+        : clear(q, 0.554, body);
+    };
+    find: for (const turns of [
+      [side, -side],
+      [0, Math.PI],
+    ])
+      for (const p of options) {
+        const yaw = turns.find((u) => test(p, u));
+        if (yaw === undefined) continue;
+        t.spot = p;
+        t.yaw = yaw;
+        body.x = p.x;
+        body.z = p.z;
+        break find;
+      }
+    t.aim = xyz(along(t.spot, t.yaw, 1.048), t.object === 'tool' ? 0.975 : 0.842);
+    const tall = across && Math.abs(Math.sin(t.yaw)) > 0.5;
+    const lot = { ...t.aim, w: across ? (tall ? 0.812 : 1.72) : 1.108, d: across ? (tall ? 1.72 : 0.812) : 1.108 };
+    tables.push(lot);
+    stops.push(lot);
+  }
+  // A passer-by yields to a laid-out bench, not the other way around.
+  for (const t of outside) {
+    if (t.tool || t.object || t.counter || clear(t.spot, 0.36)) continue;
+    for (const d of [0.66, 1.09, 1.42]) {
+      const empty = [0, 1, 2, 3, 4, 5, 6, 7]
+        .map((i) => along(t.spot, (Math.PI * i) / 4, d))
+        .find((q) => clear(q, 0.36));
+      if (empty) {
+        t.spot = xyz(empty);
+        break;
+      }
+    }
+  }
+  return tables;
+}

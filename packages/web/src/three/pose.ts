@@ -1,0 +1,473 @@
+import { placeTool } from './toolPose';
+import { Sculpt } from './sculpt';
+import { eyeLine, lips, hip } from './anatomy';
+import { step, seated } from './limbs';
+import { blink, eyelids } from './visage';
+import * as T from 'three';
+import type { CharacterView } from '@metaville/shared';
+import { eaten, sitsDown } from '../art/people';
+import { Art, group, mat, pi, tau, release } from './art';
+import type { Stage } from './stage';
+import type { Figure } from './figure';
+import { toolModel, workSurface } from './implements';
+import { clamp, dist, facing, hash, mix, turn, type Position } from './space';
+import { Travel } from './travel';
+import { Pastime } from './pastimes';
+import type { Task } from './tasks';
+
+import { ripple, reach, align, float, relax, grasp, take, turnHandle } from './grip';
+const axis = new T.Vector3(1, 0, 0),
+  up = new T.Vector3(0, 1, 0),
+  hand = new T.Vector3(),
+  end = new T.Vector3();
+export function drawBow(rig: Figure, obj: T.Group, shaft: T.Group, z: number, height: number) {
+  const {
+    head,
+    body,
+    arms: [left, right],
+  } = rig;
+  // Stand side-on, drawing to the hand beside the cheek. Aim from
+  // the nock, not the centre of the body. The upper limb leans
+  // away from the hat and the string stays clear of the brim.
+  const turn = 1.353;
+  const nock = shaft.position;
+  hand.set(0.197, lips - 0.031, 0.033);
+  const bearing = Math.atan2(-hand.x, z - hand.z);
+  const pitch = Math.atan2(hand.y - height, Math.hypot(hand.x, z - hand.z));
+  body.rotation.y = turn;
+  head.rotation.set(pitch * 0.53 - 0.027, -turn + 0.217, 0.049, 'YXZ');
+  const cant = clamp(0.097 + pitch * 0.232, -0.017, 0.277);
+  obj.rotation.set(pitch, bearing - turn, cant, 'YXZ');
+  obj.position.copy(hand).applyAxisAngle(up, -turn).sub(end.copy(nock).applyQuaternion(obj.quaternion));
+  grasp(left, obj, -0.091, 'y', 0.097);
+  hand.copy(nock).applyQuaternion(obj.quaternion).add(obj.position);
+  reach(right, hand.x, hand.y, hand.z, true);
+  return cant;
+}
+
+export class Pose {
+  private key = '';
+  private model?: ReturnType<typeof toolModel>;
+  private surface?: T.Group;
+  private sparks?: T.Group;
+  private drops?: T.Group;
+  private soil?: T.Group;
+  private line?: T.Line;
+  private float?: T.Group;
+  private wake?: ReturnType<typeof ripple>;
+  private resting = false;
+  private game?: Pastime;
+  private nextShot = 0;
+  private cant = -0.178;
+  private chipsOn = false;
+  readonly seed: number;
+  constructor(
+    private parent: T.Group,
+    public rig: Figure,
+    id: string
+  ) {
+    this.seed = (hash(id) % 8376) * 0.16;
+  }
+  change(rig: Figure) {
+    this.clear();
+    this.rig = rig;
+  }
+  get chips() {
+    return this.chipsOn;
+  }
+  get working() {
+    return !!this.surface;
+  }
+  release(now: number) {
+    this.nextShot = now + 650;
+    const point = new T.Vector3();
+    const bow = this.model?.shaft;
+    if (bow) {
+      bow.visible = false;
+      this.model!.cord!.scale.x = this.model!.cord!.scale.z = 0.028;
+      return bow.getWorldPosition(point);
+    }
+    return this.rig.root.localToWorld(point.set(0.197, lips - 0.031, 0.033));
+  }
+  clear() {
+    if (this.model) release(this.model.g);
+    if (this.surface) release(this.surface);
+    if (this.sparks) release(this.sparks);
+    if (this.float) release(this.float);
+    if (this.drops) release(this.drops);
+    if (this.soil) release(this.soil);
+    this.drops = this.soil = undefined;
+    if (this.line) {
+      this.line.removeFromParent();
+      this.line.geometry.dispose();
+      (this.line.material as T.Material).dispose();
+    }
+    this.model = this.surface = this.sparks = this.float = this.line = undefined;
+    this.game?.clear();
+    this.game = undefined;
+    this.key = '';
+    this.chipsOn = false;
+  }
+  private equipment(v: CharacterView, task: Task, active: boolean) {
+    const snack = task.eat ?? eaten(v.doing);
+    const tool = active
+      ? v.plays
+        ? 'flute'
+        : snack
+          ? 'food'
+          : (task.tool ?? (v.posy ? 'posy' : undefined))
+      : v.posy
+        ? 'posy'
+        : undefined;
+    const key = [
+      tool,
+      snack,
+      active && task.object,
+      active && task.fire,
+      v.making?.part,
+      active && task.felling,
+    ].join('-');
+    if (this.key === key) return tool;
+    this.clear();
+    this.key = key;
+    if (tool) this.model = toolModel(this.rig.body, tool, snack ?? '');
+    if (active && task.object && task.aim) this.surface = workSurface(this.parent, task, v.making?.part ?? 0);
+    if (active && task.aim && ['axe', 'pick', 'hammer', 'saw'].includes(tool ?? '')) {
+      const g = (this.sparks = group(this.parent)),
+        a = new Art();
+      for (let i = 0; i < 6; i++) {
+        a.lump(
+          tool === 'pick' || v.making?.item === 'tool'
+            ? i % 2
+              ? '#ffc936'
+              : '#ff8b34'
+            : i % 2
+              ? '#e09c50'
+              : '#ffe5a6',
+          0,
+          0,
+          0,
+          0.071,
+          0.037,
+          0.146,
+          0,
+          0
+        );
+        a.mesh(g, mat, false);
+      }
+    }
+    if (active && tool === 'can') {
+      const a = new Art(),
+        g = (this.drops = group(this.parent));
+      for (let i = 0; i < 11; i++) {
+        a.orb(i % 3 ? '#6ec9f1' : '#b1ecf8', 0, 0, 0, 0.048, 0.081, 0.05);
+        a.mesh(g, mat, false);
+      }
+    }
+    if (active && tool === 'spade') {
+      const a = new Art(),
+        g = (this.soil = group(this.parent));
+      a.lump('#78431f', 0, 0.04, 0, 0.86, 0.118, 0.69, 0.286, 1);
+      for (let i = 0; i < 7; i++)
+        a.lump(
+          i % 2 ? '#904721' : '#aa662e',
+          Math.sin(i * 2) * 0.326,
+          0.082,
+          Math.cos(i * 2) * 0.357,
+          0.235,
+          0.185,
+          0.17,
+          i,
+          0
+        );
+      a.mesh(g);
+    }
+    if (tool === 'rod') {
+      const a = new Sculpt(),
+        g = (this.float = group(this.parent));
+      this.wake = ripple(g);
+      float(a, 0.026);
+      a.mesh(g);
+      const geo = new T.BufferGeometry();
+      geo.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(9), 3));
+      this.line = new T.Line(geo, new T.LineBasicMaterial({ color: '#faedc8' }));
+      this.line.frustumCulled = false;
+      this.parent.add(this.line);
+    }
+    return tool;
+  }
+  draw(v: CharacterView, m: Travel, stage: Stage, now: number, dt: number, aim?: Position) {
+    const { root: g, body, arms, legs, eyes, head, hat, shadow } = this.rig;
+    const { pos, settled } = m,
+      t = stage.still ? 0.185 : this.seed + stage.time;
+    const dst = m.destination!;
+    const task = dst.task;
+    const indoor = m.visit;
+    const seat = settled && dst.visit?.goal;
+    const sleep = settled && v.status !== 'awake';
+    // On the last shot the simulation can issue its next activity before
+    // the arrow is halfway there. Finish the release before putting away the bow.
+    if (this.model?.shaft && now < this.nextShot - 35 && settled && !sleep && !indoor && !stage.still) {
+      const t = clamp(1 - (this.nextShot - now) / 615, 0, 1);
+      this.model.cord!.scale.x = this.model.cord!.scale.z = 0.03 + Math.max(0, (t - 0.72) * 3.3);
+      this.model.g.rotation.z = this.cant + 0.035 * t;
+      grasp(arms[0], this.model.g, -0.091, 'y', 0.097);
+      hand.copy(this.model.shaft.position).applyQuaternion(this.model.g.quaternion).add(this.model.g.position);
+      reach(arms[1], hand.x + 0.032 * t, hand.y + 0.075 * t, hand.z + 0.082 * t, true);
+      return;
+    }
+    this.resting =
+      settled &&
+      !seat &&
+      !v.making &&
+      !v.serves &&
+      !v.works &&
+      !v.felling &&
+      sitsDown(v, m.idle * 1000, stage.weather, this.resting, stage.season);
+    const sits = !!(seat && seat.pose === 'chair') || this.resting;
+    const tool = this.equipment(v, task, settled && !sleep);
+    if (this.surface && task.aim) {
+      this.surface.position.set(task.aim.x, task.aim.y, task.aim.z);
+      this.surface.rotation.y = task.yaw;
+    }
+    g.visible = !indoor || indoor.open;
+    g.position.set(pos.x, pos.y, pos.z);
+    g.scale.setScalar(m.scale);
+    const goal = aim && settled ? facing(pos, aim) : m.yaw;
+    g.rotation.y +=
+      turn(g.rotation.y, goal) *
+      (stage.still || sleep || sits || tool === 'bow' || m.idle < dt * 1.1 ? 1 : 1 - Math.exp(-dt * 15));
+    const walking = !settled && !stage.still;
+    const swing = walking ? Math.sin(m.stride) : 0;
+    const breath = Math.cos(t * 2.43) * 0.017;
+    const walk = -0.052 * swing * swing;
+    body.rotation.set(0, 0, 0);
+    body.position.set(0, walk, 0);
+    head.rotation.set((v.serves ? -0.227 : -0.091) + breath, tool ? 0 : Math.cos(t) * 0.097, 0, 'XYZ');
+    head.position.y = eyeLine + breath;
+    const underCovers = sleep && !!(seat && (seat.pose === 'bed' || seat.pose === 'roll'));
+    head.rest(underCovers ? 1 : 0);
+    this.rig.tunic.visible = true;
+    hat.visible = !sleep;
+    blink(eyes, sleep ? 0.082 : dt > 0 && !stage.still ? eyelids(t) : 1);
+    shadow.visible = !indoor && !sleep;
+    step(legs, walking ? m.stride : null, body, 4.06);
+    if (sits) seated(legs, !!seat);
+    for (let i = 0; i < 2; i++) {
+      const side = i === 0 ? -1 : 1;
+      legs[i].visible = !underCovers;
+      arms[i].visible = true;
+
+      relax(arms[i]);
+      arms[i].scale.setScalar(1);
+      arms[i].rotation.set(
+        side * swing * 0.376 - breath + (sleep ? 0.112 : 0.038),
+        0,
+        side * (sleep ? 0.021 : 0.112)
+      );
+    }
+    this.chipsOn = false;
+    const game =
+      settled && !indoor && !sleep && !tool ? (v.bowls ? 'bowls' : v.skips && !stage.still ? 'skips' : null) : null;
+    if (this.game && this.game.mode !== game) {
+      this.game.clear();
+      this.game = undefined;
+    }
+    if (game) {
+      this.game ??= new Pastime(this.parent, game);
+      this.game.play(v, this.rig, m.idle * 1000, stage.still);
+      return;
+    }
+    if (sleep && seat && !underCovers) {
+      if (sits) body.position.y = 0.114 - hip;
+      head.rotation.set(0.438, 0.11, 0.17);
+      body.rotation.x = 0.087;
+      return;
+    }
+    if (sleep) {
+      body.rotation.x = -pi / 2;
+      const roll = seat && seat.pose === 'roll';
+      const medical = indoor?.room?.p.kind === 'healer';
+      body.position.set(
+        0,
+        underCovers ? (roll ? 0.267 : 0.295) : 0.153,
+        underCovers ? eyeLine - (roll ? 0.706 : medical ? 0.833 : 0.692) : hip
+      );
+      head.rotation.set(0.084, 0.148, 0.033);
+      return;
+    }
+    if (sits) body.position.y = (seat && seat.pose === 'chair' ? 0.114 : 0.152) - hip;
+    const grinder = indoor?.room?.quern;
+    if (grinder && v.making && seat && seat.pose === 'work') {
+      body.rotation.x = 0.194;
+      body.position.z = 0.054;
+      step(legs, null, body);
+      for (const [i, knob] of grinder.knobs.entries()) {
+        body.worldToLocal(knob.getWorldPosition(hand));
+        turnHandle(arms[i], hand, body.rotation.x);
+      }
+      return;
+    }
+    if (!tool || !this.model) return;
+    const { g: obj, shaft } = this.model;
+    const wave = Math.sin(t * 6.75),
+      beat = stage.still ? 0 : (1 + wave) * 0.5;
+    const left = arms[0],
+      right = arms[1];
+    const target = aim ?? task.aim;
+    const z = target ? dist(pos, target) / m.scale : 0.816;
+    const height = target ? (target.y - pos.y) / m.scale : 1.083;
+    if (tool === 'bow') {
+      this.cant = drawBow(this.rig, obj, shaft!, z, height);
+      shaft!.visible = now >= this.nextShot;
+      this.model.cord!.scale.x = this.model.cord!.scale.z = shaft!.visible ? 1 : 0.923;
+      return;
+    }
+    if (tool === 'food' || tool === 'flute' || tool === 'posy') {
+      const h = tool === 'flute' ? lips - 0.012 : tool === 'food' ? lips - 0.024 - 0.421 * beat : 0.962;
+      obj.position.set(
+        tool === 'posy' ? 0.283 : 0,
+        h,
+        tool === 'posy' ? 0.219 : tool === 'flute' ? 0.14 : 0.19 + 0.152 * beat
+      );
+      obj.rotation.z = tool === 'flute' ? -0.078 + breath : 0;
+      if (tool === 'flute') {
+        grasp(left, obj, -0.186, 'x');
+        grasp(right, obj, 0.203, 'x');
+        return;
+      }
+      if (tool === 'posy') {
+        reach(right, 0.277, h + 0.021, 0.188);
+      } else {
+        const fruit = task.eat === 'apple' || eaten(v.doing) === 'apple';
+        const width = fruit ? 0.073 : 0.137;
+        reach(left, -width, h - 0.026, obj.position.z - 0.018);
+        reach(right, width, h - 0.013, obj.position.z - 0.014);
+      }
+      return;
+    }
+    if (tool === 'rod' && target && this.line && this.float) {
+      hand.set(0.087, 1.118, 0.345);
+      end.set(0.019, 1.979 + breath, z);
+      align(obj, hand, end);
+      grasp(right, obj, -0.077);
+      grasp(left, obj, 0.096);
+      const high = obj.localToWorld(new T.Vector3(0, 0, 1));
+      const { x, y, z: depth } = target;
+      this.float.position.set(x, y + breath, depth);
+      if (this.wake) {
+        this.wake.position.y = 0.008 - breath;
+        this.wake.scale.setScalar(0.231 + 0.093 * Math.sin(stage.time * 3.1));
+      }
+      const p = this.line.geometry.getAttribute('position');
+      p.setXYZ(0, high.x, high.y, high.z);
+      p.setXYZ(1, mix(high.x, x, 0.5), mix(high.y, y, 0.5) - 0.074, mix(high.z, depth, 0.5));
+      p.setXYZ(2, x, y + breath + 0.134, depth);
+      p.needsUpdate = true;
+      return;
+    }
+
+    const smash = tool === 'axe' || tool === 'pick' || tool === 'hammer';
+    const press = tool === 'spoon' || tool === 'saw' || tool === 'peel' || tool === 'hands';
+    const lift = smash ? beat ** 1.49 : press || tool === 'can' ? 0 : beat * 0.68;
+    const handSide = Math.sin(task.yaw) > 0.17 ? -1 : 1;
+    const grip = handSide === 1 ? right : left,
+      other = handSide === 1 ? left : right;
+    const low = height < 0.473;
+    const spoon = tool === 'spoon';
+    const lean =
+      (tool === 'can'
+        ? 0.125
+        : low
+          ? 0.484
+          : tool === 'hands'
+            ? 0.189
+            : spoon
+              ? z > 1
+                ? 0.162
+                : 0.011
+              : tool === 'sickle'
+                ? 0.337
+                : tool === 'saw'
+                  ? 0.119
+                  : 0.054) *
+      (1 - lift);
+    // Bend at the hips, flex the knees and keep the weight over a
+    // staggered stance. Rotating around both ankles pitches the worker
+    // bodily off the ground when planting or repairing a foundation.
+    const lead = low || tool === 'sickle' ? 0.221 : smash || tool === 'saw' ? 0.158 : 0.088;
+    body.rotation.x = lean * 0.754;
+    body.position.z = lean * 0.274 - hip * Math.sin(body.rotation.x);
+    body.position.y = -0.388 * lean - 0.025 + hip * (1 - Math.cos(body.rotation.x));
+    if (!sits) step(legs, null, body, 4.06, -handSide * lead);
+    head.rotation.x = (spoon || tool === 'hammer' ? -0.089 : 0.113) - lean * 0.204;
+    const twoHanded = tool === 'axe' || tool === 'pick' || tool === 'spade' || tool === 'hoe' || tool === 'peel';
+    const smith = tool === 'hammer' && v.making?.item === 'tool';
+    const h = clamp(height + 0.171, 0.967, smith ? 1.592 : 1.237);
+    hand.set(twoHanded ? 0.038 : 0.191, twoHanded ? Math.max(h, 1.115) : h, twoHanded ? 0.323 : 0.458);
+    let contactHeight = height;
+    if (smith) contactHeight += v.indoors ? 0.092 : 0.111;
+    else if (tool === 'saw') contactHeight += 0.279;
+    else if (spoon) contactHeight += 0.334;
+    else if (tool === 'peel') contactHeight += 0.042;
+    end.set(0, contactHeight, z);
+    if (spoon) {
+      const angle = t * 4.62;
+      end.x = Math.cos(angle) * 0.136;
+      end.z += Math.sin(angle) * 0.119;
+      hand.set(0.357 + Math.cos(angle) * 0.11, 1.754 + 0.13 * height, 0.446 + 0.054 * Math.sin(angle));
+      reach(other, -handSide * 0.298, 1.009, 0.137);
+    }
+    if (tool === 'sickle') end.x = wave * 0.327;
+    if (tool === 'peel') end.z += wave * 0.086;
+    if (tool === 'can') {
+      hand.set(0.14, 1.036, 0.404);
+      end.set(0.02, height + 0.374 + 0.065 * wave, z - 0.055);
+    }
+    if (this.soil && target) this.soil.position.set(target.x, 0, target.z);
+    hand.x *= handSide;
+    end.x *= handSide;
+    end.sub(body.position).applyAxisAngle(axis, -body.rotation.x);
+    if (tool === 'can') {
+      align(obj, hand, end);
+    } else if (tool !== 'hands') placeTool(obj, tool, hand, end, grip.position, lift, wave, smith, twoHanded);
+    if (twoHanded) {
+      // Slide the forward hand towards the rear grip on the upswing.
+      grasp(other, obj, -0.012);
+      grasp(grip, obj, 0.151 - 0.028 * lift);
+    } else if (tool === 'can') grasp(grip, obj, 0, 'y', -0.092 * obj.scale.z);
+    else if (tool !== 'hands')
+      grasp(grip, obj, 0, tool === 'saw' ? 'y' : 'z', tool === 'saw' ? -0.04 * obj.scale.z : 0);
+    if (this.drops && target) {
+      const spout = obj.localToWorld(new T.Vector3(0, 0.098, 0.915));
+      this.drops.children.forEach((drop, i) => {
+        const k = (t * 2.19 + i * 0.169) % 1;
+        drop.position.set(
+          mix(spout.x, target.x, k) + k * Math.sin(i * 5) * 0.138,
+          mix(spout.y, target.y, k * k),
+          mix(spout.z, target.z, k) + k * Math.cos(i * 3) * 0.131
+        );
+      });
+    }
+    if (tool === 'hands') {
+      const hz = Math.min(0.543, end.z);
+      reach(left, -0.158, 1.021 + wave * 0.093, hz);
+      reach(right, 0.165, 1.021 - wave * 0.093, hz);
+    } else if (tool === 'can') {
+      take(other, obj, 0, 0.262, 0.089);
+    }
+    if (this.sparks && target) {
+      this.sparks.position.set(target.x, target.y + (contactHeight - height) * m.scale, target.z);
+      this.chipsOn = this.sparks.visible = !stage.still && beat < 0.43;
+      const f = ((t * 6.75 + pi / 2) % tau) / tau;
+      for (let i = 0; i < this.sparks.children.length; i++) {
+        const a = i * 2.399,
+          k = f * 3.786;
+        const chip = this.sparks.children[i];
+        chip.position.set(k * 0.556 * Math.sin(a), 0.07 + Math.sin(k * pi) * 0.478, k * 0.52 * Math.cos(a));
+        chip.rotation.set(k * 11, a, k * 5);
+        chip.scale.setScalar(Math.min(1, Math.max(0, 1.34 - k)));
+      }
+    }
+  }
+}

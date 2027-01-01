@@ -1,6 +1,6 @@
 import { Inbox } from '@metaville/minds';
 import { TICKS_PER_SECOND, type Id, type Input, type WorldEvent, type WorldState } from '@metaville/shared';
-import { applyTick, audit } from '@metaville/sim';
+import { applyTick, audit, squareTick } from '@metaville/sim';
 import type { Controls } from './controls';
 import type { LawKeeper } from './lawKeeper';
 import { clean } from './moderation';
@@ -46,7 +46,7 @@ export class WorldLoop {
   private loadListeners = new Set<() => void>();
 
   /** `speed` is how many times faster than usual the days go by, for a quick test. */
-  constructor(readonly state: WorldState, private readonly store: Store, readonly speed = 1) {
+  constructor(readonly state: WorldState, private readonly store: Store, public speed = 1) {
     store.saveSnapshot(state); this.paused = store.paused(); this.waiting = store.waiting();
     for (const x of this.waiting) this.inbox.submit(x);
   }
@@ -147,11 +147,28 @@ export class WorldLoop {
     for (const fn of this.listeners) fn(s, events);
   }
 
+  /** Run the regular simulation through the same time as the square.
+   * A skip advances the rest of the valley too, with all its usual checks. */
+  catchUpSquare(): void {
+    if (!this.state.willow || this.state.willow.visitor !== null) return;
+    const through = squareTick(this.state);
+    while (this.state.tick < through && !this.failed && !this.paused) this.step();
+    if (this.failed) throw new Error('The town stopped.');
+    this.store.setLastTick(this.state.tick);
+  }
+
+  get waitingForTraveller(): boolean {
+    return this.controls?.waitingForTraveller ?? false;
+  }
+
   start(): void {
     this.movedAt = performance.now();
     let due = performance.now() + TICK_MS;
     this.timer = setInterval(() => {
-      if (this.paused) { this.controls?.expire(); due = performance.now() + TICK_MS; this.behindMs = 0; return; }
+      // The square advances from validated input batches. No second timer
+      // moves the clock under it while the page is paused or closed.
+      if (this.state.willow?.visitor === null) { due = performance.now()+TICK_MS; this.behindMs=0; return; }
+      if (this.paused || this.waitingForTraveller) { this.controls?.expire(); due = performance.now() + TICK_MS; this.behindMs = 0; return; }
       this.behindMs = Math.max(0, performance.now() - due);
       for (let n = 0; n < MAX_CATCH_UP && performance.now() >= due && !this.failed; n++) { this.step(); due += TICK_MS / speedOf(this.state, this.speed); }
       if (performance.now() >= due + MAX_CATCH_UP * TICK_MS) due = performance.now() + TICK_MS;

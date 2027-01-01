@@ -6,7 +6,7 @@ import { dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import type { Input, WorldState } from '@metaville/shared';
-import { bringUpToDate, createWorld, residentCount } from '@metaville/sim';
+import { bringUpToDate, createWorld, foundWillowbrook, residentCount } from '@metaville/sim';
 import { Admissions } from './accounts/admissions';
 import { consoleMailer } from './accounts/mail';
 import { Mine } from './accounts/me';
@@ -25,8 +25,9 @@ import type { AccountSettings, MindSettings } from './settings';
 import { Moderation, useWords } from './moderation';
 import { addressOf, behindProxy, serveViewers } from './sockets';
 import { Store, WrongWorld, lockWorld } from './store';
-import { startThinking, type Thinking } from './thinking';
+import { startRoutines, startThinking, type Thinking } from './thinking';
 import { Auditor } from './auditor';
+import { Solo, openMarket } from './solo';
 import { runProbe, runTrial, stopTrials } from './trial';
 
 export type ServerOptions = {
@@ -43,6 +44,10 @@ export type ServerOptions = {
   addressOf?: (req: IncomingMessage) => string;
   /** For people who send in characters. Without it nobody new can come in. */
   accounts?: AccountSettings;
+  /** Only the separate, local single-player launcher enables this. */
+  solo?: true;
+  /** The local village square and the road to Riverside. */
+  willow?: true;
   /** Where the built page is, if not in its usual place. */
   site?: string;
   /** The town is behind a proxy of its own, which says where visitors come from. */
@@ -57,6 +62,10 @@ export type Beat = { tick: number; people: number; behindMs: number; memoryMb: n
 
 /** Brings back the saved world, or makes a new one, and starts running it. */
 export async function startServer(o: ServerOptions): Promise<RunningServer> {
+  if (o.willow && (!o.solo || o.land==='wild' || o.residents!==11)) throw new Error('Willowbrook needs the local settled map.');
+  if (o.solo && (o.accounts || o.minds || o.expect || o.trustProxy || (o.host !== undefined && o.host !== '127.0.0.1'))) {
+    throw new Error('Single player requires its own local town without accounts, a proxy or AI.');
+  }
   const lock = lockWorld(o.dbPath);
   const store = new Store(o.dbPath), history = new History(store);
   let thinking: Thinking | undefined;
@@ -64,11 +73,16 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   try {
     // Asked first, because even waking a world up can change it.
     if (o.expect) store.belongsTo(o.expect);
+    if (o.solo) store.belongsTo({ run: 'three-single-player', phase: o.willow ? 'willowbrook' : o.land ?? 'settled' });
     const saved = resume(store, history);
     if (!saved) o.say?.(`New ${o.land ?? 'settled'} village with seed ${o.seed}`);
-    world = saved ?? createWorld(o.seed, o.residents, o.land);
+    world = saved ?? createWorld(o.seed, o.residents, o.land, o.solo ? 'riverside' : undefined);
     // Upgrade after replay. WorldLoop snapshots this state before it advances.
     bringUpToDate(world, store.sizedByLaw(world));
+    if (!saved && o.solo && o.land !== 'wild') {
+      openMarket(world, o.willow ? 9 + 1/6 : 9.5);
+      if (o.willow) foundWillowbrook(world);
+    }
     const people = residentCount(world);
     if (o.expect && people !== o.expect.residents) throw new WrongWorld(`This world has ${people} people instead of ${o.expect.residents}`);
   } catch (e) { store.close(); lock.release(); throw e; }
@@ -81,15 +95,18 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   if (o.accounts?.master) store.keepPrivate();
   const master = o.accounts?.master ?? randomBytes(32);
   const door = new Admissions({ store, state: loop.state, secret: createHmac('sha256', master).update('digests').digest(), now: Date.now });
-  loop.welcome(door); loop.onLoad(() => door.reconcile());
+  const solo = o.solo ? new Solo(door, loop) : undefined;
+  // The five local players are part of this map. Admission has no accounts for them.
+  if (!o.willow) { loop.welcome(door); loop.onLoad(() => door.reconcile()); }
   if (o.onFail) loop.onFail(o.onFail);
   const password = o.admin?.password ?? randomBytes(9).toString('base64url'), admin = new Admin(password, o.admin?.origin, { loop, store, history, keeper, moderation: () => moderation, thinking: () => thinking, path: o.dbPath, whence });
   const say = (line: string): void => { admin.heard(line); o.say?.(line); };
-  const facts = new Facts(loop, store, history), http = createServer((req, res) => { guard(res, o.accounts?.mode === 'public'); if (!healthy(loop, req, res) && !admin.handle(req, res) && !routes?.handle(req, res) && !facts.handle(req, res)) serveFiles(req, res, o.site ?? SITE); });
+  const facts = new Facts(loop, store, history), http = createServer((req, res) => { guard(res, o.accounts?.mode === 'public'); if (!healthy(loop, req, res) && !admin.handle(req, res) && !solo?.handle(req, res) && !routes?.handle(req, res) && !facts.handle(req, res)) serveFiles(req, res, o.site ?? SITE, world.willow?.visitor === null); });
   useWords(join(dirname(o.dbPath), 'filter.txt'));
   let moderation: Moderation | undefined, routes: Routes | undefined, sessions: Sessions | undefined;
   let controls: Controls | undefined;
   const viewers = serveViewers(http, loop, store, whence, (req, send) => {
+    if (solo && controls && fromHere(req) && fromOurPage(req)) return controls.connect(solo.session, send);
     if (!o.accounts || !controls || !sessions) return;
     if (o.accounts.mode === 'local' ? !fromHere(req) || !fromOurPage(req) : !o.accounts.publicUrl || !fromOurPage(req, o.accounts.publicUrl)) return;
     const session = sessions.sessionFor(req.headers.cookie);
@@ -102,10 +119,11 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     sessions = new Sessions(store.db, { mailer, publicUrl, open, now: Date.now });
     moderation = new Moderation({ store, loop, sessions, door, players: () => thinking?.players ?? null, mailer, now: Date.now, hidden: m => { facts.refresh(); viewers.hide(m); } });
     // Last, so that nothing is spent by a server that could not start.
-    thinking = startThinking(loop, store, history, o.minds, say, o.accounts?.master && { door, sessions, vault: new Vault(store.db, o.accounts.master), mailer, publicUrl, ...(o.accounts.billing ? { billing: o.accounts.billing } : {}), ...(o.accounts.url ? { url: o.accounts.url } : {}) });
+    thinking = solo ? startRoutines(loop) : startThinking(loop, store, history, o.minds, say, o.accounts?.master && { door, sessions, vault: new Vault(store.db, o.accounts.master), mailer, publicUrl, ...(o.accounts.billing ? { billing: o.accounts.billing } : {}), ...(o.accounts.url ? { url: o.accounts.url } : {}) });
     const { players } = thinking, mine = players && new Mine({ store, loop, sessions, door, players, mailer, publicUrl, now: Date.now, addressOf: whence });
     const auth = sessions;
     controls = new Controls(loop, session => {
+      if (solo && session === solo.session) return solo.character();
       const who = auth.activeAccount(session);
       return who && players ? players.controlledCharacter(who.id) : null;
     }, id => !!players?.mindOf(id), Date.now, session => {
@@ -117,6 +135,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     const page = `http://127.0.0.1:${(http.address() as AddressInfo).port}/admin.html`;
     o.say?.(o.admin?.password ? `The owner's page: ${page}` : `The owner's page: ${page}, password for this run: ${password}`);
   } catch (e) { sessions?.close(); viewers.close(); http.close(); store.close(); lock.release(); throw e; }
+  loop.catchUpSquare();
   loop.start();
   return {
     inside: { loop, state: loop.state, sessions, door, players: thinking.players },
@@ -135,7 +154,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
 
 const STILL_MS = 10_000;
 /** For whoever keeps the program running. A world that the owner stopped is well, since starting the program again would not help. */
-export const health = (loop: WorldLoop, now: number): { ok: boolean; tick: number; paused: boolean } => ({ ok: loop.paused || now - loop.movedAt < STILL_MS, tick: loop.state.tick, paused: loop.paused });
+export const health = (loop: WorldLoop, now: number): { ok: boolean; tick: number; paused: boolean } => ({ ok: loop.paused || loop.state.willow?.visitor === null || loop.waitingForTraveller || now - loop.movedAt < STILL_MS, tick: loop.state.tick, paused: loop.paused });
 function healthy(loop: WorldLoop, req: IncomingMessage, res: ServerResponse): boolean {
   if (req.url?.split('?')[0] !== '/health') return false;
   const h = health(loop, performance.now());
@@ -145,14 +164,15 @@ function healthy(loop: WorldLoop, req: IncomingMessage, res: ServerResponse): bo
 
 const SITE = fileURLToPath(new URL('../../web/dist', import.meta.url));
 const TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json',
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json',
 };
 
-function serveFiles(req: IncomingMessage, res: ServerResponse, folder: string): void {
+function serveFiles(req: IncomingMessage, res: ServerResponse, folder: string, square: boolean): void {
   const missing = (): void => { res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found'); };
   let path: string;
   try { path = decodeURIComponent(new URL(req.url ?? '/', 'http://localhost').pathname); } catch { return missing(); }
-  const file = normalize(join(folder, path === '/' ? 'index.html' : path)), found = file.startsWith(folder + sep) ? siteFile(file) : null;
+  if (path === '/' || path === '/index.html' || path === '/willow.html') path = square ? 'willow.html' : 'index.html';
+  const file = normalize(join(folder, path)), found = file.startsWith(folder + sep) ? siteFile(file) : null;
   if (!found) return missing();
   // Names under assets change with what is in them, so those can be kept for good. All else is asked about each time.
   const headers = { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'x-content-type-options': 'nosniff', etag: found.tag, vary: 'accept-encoding', 'cache-control': file.startsWith(join(folder, 'assets') + sep) ? 'public, max-age=31536000, immutable' : 'no-cache' };
