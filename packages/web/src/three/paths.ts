@@ -107,22 +107,32 @@ function enter(plan: Plan, goal: Stop, occupied: readonly Lot[], people: readonl
   return route.map((p) => plan.toWorld(p));
 }
 
+/** What stands about in the town. People can push through what is `soft`, but go round it where they can. */
+export type Obstacle = Lot & { soft?: boolean };
+/** How far the leaves of a berry bush reach. */
+export const BUSH = 0.6;
+/** How much further somebody goes to keep out of the bushes. */
+const DETOUR = 2.5;
+const walk = (from: Point, way: readonly Point[]) => way.reduce((sum, p, i) => sum + dist(way[i - 1] ?? from, p), 0);
+
 /** A short walk through the town stays on its own side of a river or wall.
  * The simulation owns travel between tiles. This handles the extra distances
  * from those tiles to doors, work sites and the back of the counter. */
 export class Streets {
   private solids = new Map<number, Lot[]>();
+  private bushes = new Map<number, Lot[]>();
   private buildings: Plan[] = [];
   workAreas: Lot[] = [];
   /** Who stands in line at a counter. People go round them where they can. */
   waiting: Lot[] = [];
   version = 0;
   constructor(private world: World) {}
-  update(plans: Plan[], extras: Lot[] = []) {
+  update(plans: Plan[], extras: Obstacle[] = []) {
     this.buildings = plans;
     this.solids.clear();
+    this.bushes.clear();
     this.version++;
-    for (const extra of extras) this.insert(extra);
+    for (const extra of extras) this.insert(extra, extra.soft ? this.bushes : this.solids);
     for (const plan of plans) {
       if (plan.stall && plan.counter) {
         const pos = plan.toWorld(xyz(plan.counter));
@@ -134,14 +144,14 @@ export class Streets {
       if (plan.stoveOutside) this.insert({ ...plan.stoveOutside, w: 0.71 * plan.scale, d: 0.71 * plan.scale });
     }
   }
-  insert(box: Lot) {
+  insert(box: Lot, into = this.solids) {
     const from = cell(at(box.x - box.w / 2 - 0.6, box.z - box.d / 2 - 0.6)),
       to = cell(at(box.x + box.w / 2 + 0.6, box.z + box.d / 2 + 0.6));
     for (let y = from.y; y <= to.y; y++)
       for (let x = from.x; x <= to.x; x++) {
         const k = x + y * this.world.width;
-        if (!this.solids.has(k)) this.solids.set(k, []);
-        this.solids.get(k)!.push(box);
+        if (!into.has(k)) into.set(k, []);
+        into.get(k)!.push(box);
       }
   }
   dry(x: number, y: number) {
@@ -159,6 +169,11 @@ export class Streets {
         if (!this.dry(Math.floor((p.x + u * gap) / TILE), Math.floor((p.z + v * gap) / TILE))) return false;
       }
     return true;
+  }
+  /** The bush somebody would stand in there, or closer to than this. */
+  bush(p: Point, gap = 0): Point | undefined {
+    const c = cell(p);
+    return this.bushes.get(c.y * this.world.width + c.x)?.find((b) => dist(p, b) < BUSH + gap);
   }
   /** Tapping a roof means walking up to the door. Check full saved lots
    * here: a stall's side aisles are visual shortcuts for its keeper only.
@@ -186,6 +201,31 @@ export class Streets {
   }
   path(from: Point, to: Point): Position[] | null {
     if (dist(from, to) < 0.08) return [xyz(to)];
+    const way = this.search(from, to);
+    if (!way || !this.bushes.size) return way;
+    // If one end is among the leaves, as before a door, they get there by the shortest way through them.
+    const ends = [from, to].map((p) => ({ p, b: this.bush(p, 0.2) })),
+      clear = (p: Point, gap: number) => {
+        const b = this.bush(p, gap);
+        return (
+          !b ||
+          ends.some((e) => {
+            const deep = e.b === b ? dist(e.p, b) : Infinity;
+            return dist(p, b) > deep - 0.02 && dist(p, e.p) < BUSH + 0.32 - deep;
+          })
+        );
+      };
+    const through = way.some((q, i) => {
+      const p = way[i - 1] ?? from,
+        n = Math.ceil(dist(p, q) / 0.1);
+      for (let j = 0; j <= n; j++) if (!clear(at(mix(p.x, q.x, j / n), mix(p.z, q.z, j / n)), 0.12)) return true;
+      return false;
+    });
+    if (!through) return way;
+    const round = this.search(from, to, (p) => clear(p, 0.2));
+    return round && walk(from, round) < walk(from, way) + DETOUR ? round : way;
+  }
+  private search(from: Point, to: Point, free?: (p: Point) => boolean): Position[] | null {
     // Look further to the side only if need be, as from behind a wide building.
     const people = this.waiting.filter((b) => !within(from, b, 0.12) && !within(to, b, 0.12));
     for (const [radius, margin, polite] of [
@@ -195,8 +235,10 @@ export class Streets {
       [0.118, 16],
       [0.232, 30],
     ]) {
+      if (free && margin > 16) break;
       const ok = (p: Point) =>
         this.open(p, radius) &&
+        (!free || free(p)) &&
         !this.workAreas.some((b) => within(p, b, radius)) &&
         !(polite && people.some((b) => within(p, b, radius)));
       const nodes = horizontal(from, to, ok, 0.344, margin);

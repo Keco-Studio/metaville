@@ -8,6 +8,7 @@ import {
   direction,
   dist,
   facing,
+  mix,
   tile,
   TILE,
   xyz,
@@ -341,4 +342,47 @@ export function workAreas(outside: Task[], streets: Streets): Lot[] {
     }
   }
   return areas;
+}
+
+/** Somebody out of doors with nothing in hand. */
+export type Guest = {
+  task: Task;
+  /** Where they are now. */
+  from: Point;
+  /** They may sit down there, with their legs out. */
+  sits: boolean;
+  /** Where they stood on this tile until now. */
+  had?: Point;
+};
+/** The town lets people stop on a tile with a berry bush. They stand, or sit, beside it where there is room. */
+export function besideBushes(guests: Guest[], outside: Task[], streets: Streets) {
+  const legs = [0.45, 0.9];
+  for (const { task: t, from, sits, had } of guests) {
+    const { spot, yaw } = t;
+    const leaves = (q: Point) => legs.map((d) => streets.bush(along(q, yaw, d), 0.05)).find(Boolean);
+    const bush = streets.bush(spot, 0.28) ?? (sits ? leaves(spot) : undefined);
+    if (!bush) continue;
+    const ok = (q: Point) =>
+      streets.open(q, 0.25) &&
+      !streets.bush(q, 0.28) &&
+      !streets.workAreas.some((b) => within(q, b, 0.3)) &&
+      !outside.some((o) => o !== t && dist(o.spot, q) < 0.65) &&
+      // On the same side of a wall, a counter or the water.
+      [0.2, 0.4, 0.6, 0.8].every((k) => streets.open(at(mix(spot.x, q.x, k), mix(spot.z, q.z, k)), 0.1));
+    const room = (q: Point) => !leaves(q) && legs.every((d) => streets.open(along(q, yaw, d), 0.05));
+    if (had && ok(had) && (!sits || room(had))) {
+      t.spot = xyz(had);
+      continue;
+    }
+    let best = Infinity;
+    for (const far of [0.95, 1.25])
+      for (let i = 0; i < 16; i++) {
+        const q = along(bush, (i * Math.PI) / 8, far),
+          cost = dist(spot, q) + 0.35 * dist(from, q) + (room(q) ? 0 : sits ? 2 : 0.4);
+        if (cost < best && ok(q)) {
+          best = cost;
+          t.spot = xyz(q);
+        }
+      }
+  }
 }

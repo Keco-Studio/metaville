@@ -4,17 +4,18 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { heel } from '../src/three/anatomy';
 import { Cast } from '../src/three/cast';
 import { Landscape } from '../src/three/land';
-import type { Resources } from '../src/three/nature';
+import { Gardens } from '../src/three/gardens';
+import { Resources } from '../src/three/nature';
 import { Places } from '../src/three/places';
 import type { Stage } from '../src/three/stage';
 import { Travel } from '../src/three/travel';
-import { cell, dist, TILE, type Position, type World } from '../src/three/space';
+import { cell, dist, tile, TILE, type Position, type World } from '../src/three/space';
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function shore(kind: 'bank' | 'bridge' | 'stones' | 'earth' | 'river' | 'paving' | 'quay') {
+function shore(kind: 'bank' | 'bridge' | 'stones' | 'earth' | 'river' | 'paving' | 'quay' | 'berries') {
   vi.stubGlobal('document', { body: { dataset: {} } });
   const stage = {
     scene: new Scene(),
@@ -66,7 +67,8 @@ function shore(kind: 'bank' | 'bridge' | 'stones' | 'earth' | 'river' | 'paving'
     height: width,
     terrain,
     buildings,
-    nodes: [],
+    nodes:
+      kind === 'berries' ? [{ id: 'n160', pos: { x: 4, y: 7 }, kind: 'berry_bush', amount: 12, ownerId: null }] : [],
     piles: [],
     looks: { nodes: {}, species: {} },
     sizes: { market: { name: 'Market', w: 8, h: 4 } },
@@ -74,7 +76,11 @@ function shore(kind: 'bank' | 'bridge' | 'stones' | 'earth' | 'river' | 'paving'
   } as unknown as World;
   const land = new Landscape(stage, world);
   const places = new Places(stage, world);
-  const cast = new Cast(stage, world, places, { models: new Map() } as Resources);
+  const gardens = kind === 'berries' ? new Gardens(stage, world) : undefined;
+  const resources = kind === 'berries' ? new Resources(stage, world) : undefined;
+  gardens?.sync(world);
+  resources?.sync(world.nodes, []);
+  const cast = new Cast(stage, world, places, resources ?? ({ models: new Map() } as Resources));
   const c: CharacterView = {
     id: 'c26',
     name: 'Zuri',
@@ -88,9 +94,12 @@ function shore(kind: 'bank' | 'bridge' | 'stones' | 'earth' | 'river' | 'paving'
     doing: kind === 'bank' ? 'repairing the market' : 'pausing',
     ...(kind === 'bank' ? { works: { building: 'stall' } } : {}),
   };
-  if (kind !== 'river') cast.sync([c], []);
+  if (kind !== 'river' && kind !== 'berries') cast.sync([c], []);
   places.sync(buildings, cast.views);
-  cast.streets.update([...places.all.values()].map((h) => h.plan));
+  cast.streets.update(
+    [...places.all.values()].map((h) => h.plan),
+    gardens?.solids
+  );
   for (const h of places.all.values()) h.settle(cast.streets, []);
   cast.dirty = true;
   let frame = 0;
@@ -105,12 +114,15 @@ function shore(kind: 'bank' | 'bridge' | 'stones' | 'earth' | 'river' | 'paving'
   };
   return {
     stage,
+    resources,
     cast,
     draw,
     land,
     dispose: () => {
       cast.dispose();
       places.dispose();
+      gardens?.dispose();
+      resources?.dispose();
       land.dispose();
     },
   };
@@ -225,6 +237,62 @@ test.each([false, true])('waiting at a raised road edge (reduced motion %s)', (s
     const stopped = check();
     cast.draw(1000 + (frames * 1000) / 30, 0);
     expect(check()).toEqual(stopped);
+  } finally {
+    dispose();
+  }
+});
+
+// The simulation allows people to use this tile. In the picture there is
+// room to sit beside the bush and a path past it without trampling it.
+test.each(['rest', 'pass', 'pick'] as const)('berry bushes leave room to %s', (why) => {
+  const { cast: people, draw, resources, dispose } = shore('berries');
+  const visitor: CharacterView = {
+    id: 'Aya',
+    name: 'Aya',
+    pos: { x: 2, y: 7 },
+    doing: 'walking',
+    job: 'carpenter',
+    look: { hair: '#704528', shirt: '#3a6e76' },
+    facing: 'down',
+    driver: 'routine',
+    status: 'awake',
+    thought: '',
+  };
+  const { node: n, root } = resources!.models.get('n160')!;
+  try {
+    people.sync([visitor], []);
+    const bush = root.position;
+    const a = people.residents.get(visitor.id)!;
+    let nearest = Infinity,
+      step = 0;
+    for (let frame = 0; frame < 150; frame++) {
+      if (frame === 1)
+        people.sync(
+          [
+            {
+              ...visitor,
+              pos: why === 'pass' ? { x: 6, y: 7 } : n.pos,
+              doing: why === 'rest' ? 'resting by the inn' : why === 'pass' ? 'walking' : 'gathering berries',
+              works: why === 'pick' ? { ...n.pos, node: n.id } : undefined,
+            },
+          ],
+          []
+        );
+      const from = { ...a.travel.pos };
+      draw(1);
+      nearest = Math.min(nearest, dist(a.travel.pos, bush));
+      if (frame) step = Math.max(step, dist(a.travel.pos, from));
+    }
+    expect(a.travel.settled).toBe(true);
+    expect(nearest).toBeGreaterThan(0.48);
+    expect(step).toBeLessThan(0.5);
+    if (why === 'rest') {
+      expect(a.pose.seated).toBe(true);
+      expect(dist(a.travel.pos, bush)).toBeGreaterThan(0.8);
+      expect(dist(a.travel.pos, bush)).toBeLessThan(1.6);
+      for (const leg of a.rig.legs) expect(dist(leg.ankle.getWorldPosition(new Vector3()), bush)).toBeGreaterThan(0.48);
+    } else if (why === 'pass') expect(dist(a.travel.pos, tile({ x: 6, y: 7 }))).toBeLessThan(0.01);
+    else expect(dist(a.travel.destination!.task.aim!, bush)).toBeLessThan(0.75);
   } finally {
     dispose();
   }

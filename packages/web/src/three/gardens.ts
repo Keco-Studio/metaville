@@ -1,3 +1,4 @@
+import { BUSH, type Obstacle } from './paths';
 import { stroke, lathe } from './sculpt';
 import * as T from 'three';
 import { sizeOf, type Terrain } from '@metaville/shared';
@@ -274,7 +275,7 @@ export class Gardens {
   private rotation = new T.Quaternion();
   private size = new T.Vector3();
   private up = new T.Vector3(0, 1, 0);
-  solids: Lot[] = [];
+  solids: Obstacle[] = [];
   occupied = new Uint8Array();
   constructor(
     private stage: Stage,
@@ -322,8 +323,7 @@ export class Gardens {
     const wells = s.buildings
       .filter((b) => b.kind === 'well' && !b.site && b.condition > 0)
       .map((b) => lot(w.sizes, b));
-    for (const well of wells)
-      if (t[cell(well).y * width + cell(well).x] === 'path') circle(stones, well.x, well.z, r);
+    for (const well of wells) if (t[cell(well).y * width + cell(well).x] === 'path') circle(stones, well.x, well.z, r);
     const beds = decorate({ ...w, nodes: s.nodes, buildings: s.buildings });
     for (const b of beds) {
       const x = b.x * TILE,
@@ -350,6 +350,9 @@ export class Gardens {
       lots,
       lots.filter((_, i) => s.buildings[i].kind === 'market')
     );
+    // The town lets people through them, so they only keep clear where there is room. Nothing grows differently for it.
+    for (const n of s.nodes)
+      if (n.kind === 'berry_bush') this.solids.push({ ...nodeOrigin(n), w: 2 * BUSH, d: 2 * BUSH, soft: true });
     return true;
   }
   private grow(terrain: Terrain[], width: number, height: number, taken: Uint8Array, lots: Lot[], stalls: Lot[]) {
@@ -459,8 +462,7 @@ export class Gardens {
           if (best && dist(p, heart) > dist(best, heart)) continue;
           if (this.butterflies.every(({ bed }) => dist(p, bed) > 6)) best = p;
         }
-        if (best)
-          this.butterflies.push({ bed: best, flutter: butterfly(g, [best.x, center * best.size, best.z], n) });
+        if (best) this.butterflies.push({ bed: best, flutter: butterfly(g, [best.x, center * best.size, best.z], n) });
       }
       const geo = a.mesh(new T.Group()).geometry;
       const mesh = new T.InstancedMesh(geo, mat, tiles.length);

@@ -6,7 +6,7 @@ import { group, pi, release } from './art';
 import { Beast } from './beasts';
 import { figure, detail, appearance, type Figure } from './figure';
 import { Pose } from './pose';
-import { workAreas, fieldTask, fishes, implement, type Task } from './tasks';
+import { besideBushes, workAreas, fieldTask, fishes, implement, type Task } from './tasks';
 import { Shore } from './shore';
 import { note, Places, type House } from './places';
 import { Streets } from './paths';
@@ -43,6 +43,8 @@ type Actor = {
   stays?: { shop: string; until: number };
   /** What they hand over or take just now. */
   gesture?: Gesture;
+  /** Where they stand on their tile. */
+  aside?: { x: number; y: number; spot: Point };
   id: string;
   style: string;
   rig: Figure;
@@ -485,6 +487,26 @@ export class Cast {
       goals.set(a, { task });
     }
     this.streets.workAreas = workAreas(outside, this.streets);
+    const guests = [...goals].flatMap(([a, { task, visit }]) => {
+      const v = views.get(a.id)!,
+        { x, y } = v.pos;
+      if (
+        visit ||
+        a.errand ||
+        task.aim ||
+        task.tool ||
+        task.object ||
+        task.counter ||
+        task.animal ||
+        v.bowls ||
+        v.skips
+      )
+        return [];
+      const had = a.aside?.x === x && a.aside.y === y ? a.aside.spot : undefined;
+      return [{ a, x, y, task, from: a.travel.pos, sits: /^(resting|keeping|listening)\b/.test(v.doing), had }];
+    });
+    besideBushes(guests, outside, this.streets);
+    for (const { a, x, y, task } of guests) a.aside = { x, y, spot: task.spot };
     // Everybody keeps clear of the people in line, of those who sell or fish, and of those who stand near a counter.
     const counters = [...goals.keys()].flatMap((a) => (a.errand ? [a.errand.counter] : []));
     this.streets.waiting = [...goals].flatMap(([a, { task, visit }]) =>
