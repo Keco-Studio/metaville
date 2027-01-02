@@ -568,6 +568,91 @@ test('a third keeper can lean over a stocked 4×2 counter without putting an arm
   expect(blocked).toBe(0);
 });
 
+test.each([
+  { w: 3, h: 2, onDuty: 1, arriving: 1, pond: false },
+  { w: 2, h: 1, onDuty: 1, arriving: 1, pond: false },
+  { w: 3, h: 2, onDuty: 2, arriving: 1, pond: false },
+  { w: 3, h: 2, onDuty: 1, arriving: 2, pond: true },
+  { w: 8, h: 4, onDuty: 1, arriving: 2, pond: false },
+])(
+  'at a $w×$h stall $arriving more keepers join $onDuty without crossing each other or interrupting a sale',
+  ({ w, h, onDuty, arriving, pond }) => {
+    const { clock, stage, world, places, people } = town();
+    const effects = new Effects(stage, people, world);
+    const market: Place = {
+      id: 'stall',
+      kind: 'market',
+      pos: { x: 11, y: 11 },
+      size: { w, h },
+      condition: 100,
+      ownerId: null,
+      stock: [
+        { item: 'ore', qty: 8 },
+        { item: 'grain', qty: 20 },
+      ],
+    };
+    const front = market.pos.y + h;
+    if (pond) {
+      for (let x = 10; x < 12 + w; x++) world.terrain[front * world.width + x] = 'water';
+    }
+    const row = pond ? 10 : front;
+    const sellers = Array.from({ length: onDuty + arriving }, (_, i) => ({
+      ...resident('keeper' + i, 11 + i, row),
+      serves: market.id,
+    }));
+    const late = sellers.slice(onDuty);
+    const buyer = resident('Quinn', 11, row);
+    people.sync(
+      [
+        ...sellers.slice(0, onDuty),
+        ...late.map((v, i) => resident(v.id, 11 + i, pond ? 8 : front + 2)),
+        { ...buyer, buys: market.id },
+      ],
+      []
+    );
+    places.sync([market], people.views);
+    const house = places.all.get(market.id)!;
+    people.streets.update([house.plan]);
+    house.settle(people.streets, []);
+    const keepers = sellers.map(({ id }) => people.residents.get(id)!);
+    const jo = keepers[0];
+    const guest = people.residents.get(buyer.id)!;
+    let gap = Infinity,
+      drift = 0,
+      together = 0;
+    let start = { x: 0, z: 0 };
+    for (let f = 1; f <= 240; f++) {
+      clock.now = (f * 1000) / 30;
+      clock.time = f / 30;
+      if (f === 78) {
+        start = { ...jo.travel.pos };
+        people.sync([buyer], []);
+        effects.pass([
+          { from: jo.id, to: buyer.id, what: 'ore' },
+          { from: buyer.id, to: jo.id, what: 'coin' },
+        ]);
+        people.deal('owner', buyer.id, market.id, jo.id);
+      }
+      if (f === 96) people.sync(late, []);
+      people.advance(clock.now, 1 / 30, null);
+      people.draw(clock.now, 1 / 30);
+      effects.update(clock.now, f);
+      if (f < 96) continue;
+      if (guest.pose.held && jo.pose.held) {
+        together++;
+        drift = Math.max(drift, dist(start, jo.travel.pos));
+      }
+      for (const [j, a] of keepers.entries()) {
+        for (const b of keepers.slice(j + 1)) gap = Math.min(gap, dist(a.travel.pos, b.travel.pos));
+      }
+    }
+    expect(together).toBeGreaterThan(20);
+    expect(drift).toBeLessThan(0.02);
+    expect(keepers.every((a) => a.travel.settled)).toBe(true);
+    expect(gap).toBeGreaterThan(0.45);
+  }
+);
+
 test.each(['one keeper', 'two keepers', 'water in front'])(
   'three customers take turns at the actual seller with %s',
   (layout) => {

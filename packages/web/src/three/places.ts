@@ -79,6 +79,30 @@ const ghost = new T.MeshLambertMaterial({
   opacity: 0.095,
   depthWrite: false,
 });
+type Where = (id: string) => Point | undefined;
+/** Who takes which of as many spots, so that nobody has to walk past another. Side by
+ * side they all move up. In rows those who have a place keep it when others come. */
+function share(ids: string[], spots: Point[], where: Where, settled: (id: string) => boolean) {
+  const keep = ids.some((id) => !settled(id)) && spots.some((p) => Math.abs(p.z - spots[0].z) > 0.1);
+  const far = (id: string, n: number) => {
+    const from = where(id);
+    if (!from) return 0;
+    const leaves = keep && settled(id) && dist(from, spots[n]) > 0.1 && spots.some((p) => dist(from, p) < 0.1);
+    return dist(from, spots[n]) ** 2 + (leaves ? 1000 : 0);
+  };
+  const out = ids.map((_, n) => n);
+  for (let again = true; again;) {
+    again = false;
+    for (let i = 0; i < ids.length; i++)
+      for (let j = i + 1; j < ids.length; j++) {
+        const now = far(ids[i], out[i]) + far(ids[j], out[j]);
+        if (far(ids[i], out[j]) + far(ids[j], out[i]) > now - 0.01) continue;
+        [out[i], out[j]] = [out[j], out[i]];
+        again = true;
+      }
+  }
+  return new Map(ids.map((id, i) => [id, out[i]]));
+}
 export class House {
   root: T.Group;
   outside: T.Group;
@@ -107,6 +131,9 @@ export class House {
   private surveyed = -1;
   /** Which of these places each of them has. */
   private placed = new Map<string, number>();
+  /** The same for those who have come while another sells, and stand beside them until then. */
+  private late = new Map<string, number>();
+  private where: Where = () => undefined;
   /** Somebody is being served, so nobody behind the counter moves up now. */
   busy = false;
   /** What grows or lies around it. */
@@ -185,21 +212,25 @@ export class House {
     return !!this.streets && this.surveyed !== this.streets.version;
   }
   /** Put the goods of a stall on its counter, beside those who sell there. */
-  arrange(streets = this.streets) {
+  arrange(streets = this.streets, where = this.where) {
     const { b, plan: p } = this;
     this.streets = streets;
+    this.where = where;
     if (!p.stall || b.site || b.condition <= 0) return;
     // With nobody there for a moment everything stays where it is.
     if (!this.busy && (this.changing || this.outdated || !this.posts.length)) {
-      if (this.keepers.size) {
-        const ids = [...this.keepers].sort((x, y) => x[1] - y[1]).map(([id]) => id);
-        this.placed = new Map(ids.map((id, n) => [id, n]));
-      }
-      const count = Math.max(1, this.placed.size);
+      const ids = [...this.keepers].sort((x, y) => x[1] - y[1]).map(([id]) => id),
+        count = ids.length || Math.max(1, this.placed.size);
       this.posts = streets
         ? keeperPitches(p, count, streets)
         : Array.from({ length: count }, (_, n) => behind(p, n, count));
       this.surveyed = streets?.version ?? -1;
+      if (ids.length) {
+        const { placed } = this,
+          spots = this.posts.map((k) => k.spot);
+        this.placed = share(ids, spots, where, (id) => placed.has(id));
+        this.late.clear();
+      }
     }
     const wares = b.goods ?? b.stock ?? [],
       room = gaps(p, this.posts),
@@ -270,6 +301,26 @@ export class House {
     const near = all.sort((a, b) => dist(a, from) - dist(b, from))[0];
     return near && dist(near, from) < 1.15 ? near : undefined;
   }
+  /** Where the next ones stand who come while others sell. */
+  private beside(late: number, pitch: Pitch, streets: Streets): Pitch {
+    const { plan: p, posts } = this,
+      c = p.counter!,
+      last = posts.at(-1) ?? pitch,
+      all = posts.length + late + 1;
+    if (p.small) return addKeepers(p, posts, all, streets)[all - 1];
+    // Along the counter, away from the end at which the others stand, and then on their other side.
+    const way = last.out ? -Math.sign(last.out) : 1,
+      most = (c.w / 2 - 0.3) * p.scale,
+      far = Math.min(1.25, c.w * 0.3) * p.scale,
+      from = [last.spot.x - p.shell.x, (posts[0] ?? pitch).spot.x - p.shell.x],
+      free = [way, -way].flatMap((side, k) =>
+        [1, 2, 3, 4]
+          .map((n) => Math.max(-most, Math.min(most, from[k] + side * n * far)))
+          .filter((x, n, all) => Math.abs(x - (all[n - 1] ?? from[k])) > 0.6)
+      ),
+      x = free[late] ?? way * most;
+    return { ...pitch, spot: { ...pitch.spot, x: p.shell.x + x } };
+  }
   /** Where this person sells. Without anybody, where a customer would go. */
   pitch(streets: Streets, id?: string, from?: Point): Pitch | undefined {
     const { plan: p } = this;
@@ -278,15 +329,22 @@ export class House {
       const pitch = { ...(this.posts[n ?? 0] ?? behind(p, 0, 1)) };
       // Whoever comes while another sells stands next to them until then.
       if (n === undefined && id && this.keepers.has(id)) {
-        const late = [...this.keepers.keys()].filter((k) => !this.placed.has(k)).indexOf(id) + 1,
-          last = this.posts.at(-1) ?? pitch,
-          all = this.posts.length + late;
-        if (p.small) return addKeepers(p, this.posts, all, streets)[all - 1];
-        const // Along the counter, away from the end at which the others stand.
-          way = last.out ? -Math.sign(last.out) : 1,
-          most = (p.counter.w / 2 - 0.3) * p.scale,
-          x = last.spot.x + way * late * Math.min(1.25, p.counter.w * 0.3) * p.scale;
-        pitch.spot = { ...pitch.spot, x: Math.max(p.shell.x - most, Math.min(p.shell.x + most, x)) };
+        const ids = [...this.keepers.keys()].filter((k) => !this.placed.has(k));
+        if (ids.some((k) => !this.late.has(k))) {
+          // Those who stand there already stay. The others share what is left.
+          for (const k of this.late.keys()) if (!ids.includes(k)) this.late.delete(k);
+          const taken = [...this.late.values()],
+            fresh = ids.filter((k) => !this.late.has(k)),
+            free = ids.map((_, i) => i).filter((i) => !taken.includes(i));
+          const shared = share(
+            fresh,
+            free.map((i) => this.beside(i, pitch, streets).spot),
+            this.where,
+            () => false
+          );
+          for (const [k, i] of shared) this.late.set(k, free[i]);
+        }
+        return this.beside(this.late.get(id)!, pitch, streets);
       }
       return pitch;
     }
@@ -474,7 +532,7 @@ export class Places {
     for (const [id, h] of this.all) h.dark = dark.has(id);
     note('dark', [...dark].join(' '));
   }
-  assign(people: Map<string, CharacterView>, streets: Streets) {
+  assign(people: Map<string, CharacterView>, streets: Streets, where?: Where) {
     const guests = new Map<string, CharacterView[]>(),
       sales = new Map<string, string[]>();
     for (const c of people.values()) {
@@ -492,7 +550,7 @@ export class Places {
     for (const [id, h] of this.all) {
       const who = guests.get(id) ?? [];
       h.keepers = keepPlaces(h.keepers, sales.get(id) ?? []);
-      h.arrange(streets);
+      h.arrange(streets, where);
       const p = h.plan,
         capacity = p.beds.length + p.rolls.length;
       const sleeping = who.filter((v) => v.status !== 'awake').sort((a, b) => Number(!!b.ill) - Number(!!a.ill));

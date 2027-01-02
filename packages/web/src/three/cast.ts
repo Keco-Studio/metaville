@@ -49,6 +49,8 @@ type Actor = {
   travel: Travel;
   pose: Pose;
   sign?: Sign;
+  /** Where they sell, or have just sold. */
+  stall?: string;
   held?: House;
   shown?: string;
   knock?: { at: number; dx: number; dz: number };
@@ -444,7 +446,7 @@ export class Cast {
       const h = e?.turn !== undefined ? this.places.all.get(e.shop) : undefined;
       if (h) h.busy = true;
     }
-    this.places.assign(views, this.streets);
+    this.places.assign(views, this.streets, (id) => this.residents.get(id)?.travel.pos);
     this.follow();
     for (const [id, a] of this.residents) {
       const v = views.get(id)!;
@@ -483,16 +485,13 @@ export class Cast {
       goals.set(a, { task });
     }
     this.streets.workAreas = workAreas(outside, this.streets);
-    // Everybody keeps clear of the people in line, and of those who stand near a counter.
+    // Everybody keeps clear of the people in line, of those who sell or fish, and of those who stand near a counter.
     const counters = [...goals.keys()].flatMap((a) => (a.errand ? [a.errand.counter] : []));
-    this.streets.waiting =
-      !counters.length && !fishers.size
-        ? []
-        : [...goals].flatMap(([a, { task, visit }]) =>
-            !visit && (a.errand || fishers.has(a.id) || counters.some((c) => dist(c, task.spot) < 6))
-              ? [{ ...task.spot, w: 0.5, d: 0.5 }]
-              : []
-          );
+    this.streets.waiting = [...goals].flatMap(([a, { task, visit }]) =>
+      !visit && (a.errand || task.counter || fishers.has(a.id) || counters.some((c) => dist(c, task.spot) < 6))
+        ? [{ ...task.spot, w: 0.5, d: 0.5 }]
+        : []
+    );
     for (const [a, destination] of goals) a.travel.send(destination, this.streets, ms, this.stage.still);
     this.dirty = false;
     note('sides', marks.sort().join(' '));
@@ -520,6 +519,24 @@ export class Cast {
     const actor = promote ?? retire;
     if (actor) detail(actor.rig, this.views.get(actor.id)!, !!promote);
   }
+  /** Two who go to the same counter do not walk through each other: the one behind slows down. */
+  private pace(a: Actor) {
+    // Also while they go away from it.
+    a.stall = this.views.get(a.id)?.serves ?? (a.travel.moving ? a.stall : undefined);
+    const shop = a.stall;
+    if (!shop || !a.travel.moving) return 1;
+    // How far ahead of them the other is.
+    const ahead = ({ travel: m }: Actor, { travel: o }: Actor) =>
+      (o.pos.x - m.pos.x) * Math.sin(m.yaw) + (o.pos.z - m.pos.z) * Math.cos(m.yaw);
+    let pace = 1;
+    for (const o of this.residents.values()) {
+      if (o === a || !o.travel.moving || o.stall !== shop) continue;
+      const gap = dist(a.travel.pos, o.travel.pos);
+      if (gap > 1.1 || ahead(a, o) < -0.05 || (ahead(o, a) > -0.05 && a.id < o.id)) continue;
+      pace = Math.min(pace, Math.max(0.1, (gap - 0.5) / 0.6));
+    }
+    return pace;
+  }
   advance(ms: number, dt: number, followed: string | null) {
     this.errands(ms);
     for (const { until } of this.fished.values()) if (ms >= until) this.dirty = true;
@@ -528,7 +545,7 @@ export class Cast {
     this.detail(followed);
     for (const a of this.residents.values()) {
       const tr = a.travel;
-      tr.step(dt, this.stage.still, a.pose.down);
+      tr.step(dt * this.pace(a), this.stage.still, a.pose.down);
       const home = tr.visit ?? tr.destination?.visit?.home;
       if (home) {
         const id = home.b.id;
