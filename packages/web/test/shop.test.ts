@@ -1,15 +1,17 @@
 import type { CharacterView, Place } from '@metaville/shared';
-import { Box3, Mesh, Raycaster, Scene, Triangle, Vector3 } from 'three';
+import { Box3, Group, Mesh, Raycaster, Scene, Triangle, Vector3 } from 'three';
 import { afterEach, expect, test, vi } from 'vitest';
+import * as canopy from '../src/three/canopy';
 import { Cast } from '../src/three/cast';
 import { Effects } from '../src/three/effects';
 import { handy } from '../src/three/handover';
+import { HOME_ANGLE } from '../src/three/lens';
 import type { Resources } from '../src/three/nature';
 import { Streets } from '../src/three/paths';
 import { Places } from '../src/three/places';
 import { Plan } from '../src/three/plan';
 import { customerSpot, gaps, keeperPitches, pitches } from '../src/three/shopfront';
-import { counterLayout } from '../src/three/sites';
+import { counterLayout, display } from '../src/three/sites';
 import { cell, dist, tile, type World } from '../src/three/space';
 import type { Stage } from '../src/three/stage';
 import { fieldTask } from '../src/three/tasks';
@@ -456,6 +458,114 @@ test('the pies wait for the buyer to walk round the bakery and change hands befo
   expect(dist(buyer.pos, seller.pos)).toBeLessThan(1.65);
   for (let i = 0; i < 300; i++) frame();
   expect(dist(buyer.pos, tile(customer.pos))).toBeLessThan(0.1);
+});
+
+test('stock counts stay in view between three keepers at a narrow market', () => {
+  const { world, people } = town();
+  // Ten totals from a saved town, in the order the market receives them.
+  const names = ['ore', 'grain', 'wood', 'herbs', 'fish', 'berries', 'plank', 'stone', 'meat', 'tool'];
+  const stock = [62, 57, 54, 48, 46, 40, 10, 3, 2, 2].map((qty, i) => ({ item: names[i], qty }));
+  const plan = new Plan(world.sizes, {
+    id: 'k',
+    pos: { x: 7, y: 7 },
+    size: { w: 4, h: 2 },
+    kind: 'market',
+    condition: 100,
+    ownerId: null,
+    stock,
+  });
+  people.streets.update([plan]);
+  const openings = gaps(plan, keeperPitches(plan, 3, people.streets)),
+    counter = plan.counter!;
+  const displayGroup = new Group();
+  const tags = vi.spyOn(canopy, 'stockTag');
+  try {
+    display(displayGroup, counter, stock, openings, plan.small);
+    expect(tags.mock.calls.map((call) => call[4])).toEqual(stock.map((o) => o.qty));
+    displayGroup.updateMatrixWorld(true);
+    // Sight lines to the centre and either side of each number in the default view.
+    // Stop just before the label so that only the produce and trays in front count.
+    const pitch = 0.717,
+      dir = new Vector3(
+        Math.sin(HOME_ANGLE) * Math.cos(pitch),
+        Math.sin(pitch),
+        Math.cos(HOME_ANGLE) * Math.cos(pitch)
+      );
+    const ray = new Raycaster();
+    ray.far = 3 - 0.058;
+    for (const [i, [, x, y, z, , width, depth]] of tags.mock.calls.entries()) {
+      const dx = 0.075 * Math.min(1, width / 0.485, depth / 0.495);
+      const clear = [-dx, 0, dx].filter((u) => {
+        ray.set(new Vector3(x + u, y, z).addScaledVector(dir, 3), dir.clone().negate());
+        return ray.intersectObject(displayGroup).length === 0;
+      });
+      expect.soft(clear.length, stock[i].item).toBeGreaterThanOrEqual(2);
+    }
+  } finally {
+    tags.mockRestore();
+  }
+});
+
+test('a third keeper can lean over a stocked 4×2 counter without putting an arm through it', () => {
+  const { clock, stage, world, places, people } = town();
+  const market: Place = {
+    id: 'stall',
+    kind: 'market',
+    pos: { x: 7, y: 7 },
+    size: { w: 4, h: 2 },
+    ownerId: null,
+    condition: 100,
+    stock: ['ore', 'berries', 'fish', 'pie', 'wood', 'bread', 'stone'].map((item, i) => ({ item, qty: 1 + 5 * i })),
+  };
+  const effects = new Effects(stage, people, world);
+  const sellers = ['Jo', 'Lin', 'Uma'].map((id, i) => ({ ...resident(id, 7 + i, 9), serves: market.id }));
+  const buyer = resident('Pax', 7, 9);
+  const seller = sellers[2];
+  people.sync([...sellers, { ...buyer, buys: market.id }], []);
+  places.sync([market], people.views);
+  const house = places.all.get(market.id)!;
+  people.streets.update([house.plan]);
+  const arm = new Raycaster();
+  const solid: Mesh[] = [];
+  const sellerFigure = people.residents.get(seller.id)!;
+  const buyerFigure = people.residents.get(buyer.id)!;
+  let reaching = 0,
+    blocked = 0;
+  for (let f = 0; f < 200; f++) {
+    clock.now = (f * 1000) / 30;
+    clock.time = f / 30;
+    if (f === 78) {
+      people.sync([buyer], []);
+      effects.pass([
+        { from: seller.id, to: buyer.id, what: 'ore' },
+        { from: buyer.id, to: seller.id, what: 'coin' },
+      ]);
+      people.deal('owner', buyer.id, market.id, seller.id);
+    }
+    people.advance(clock.now, 1 / 30, null);
+    people.draw(clock.now, 1 / 30);
+    effects.update(clock.now, f);
+    if (f % 6 || !sellerFigure.pose.held || !buyerFigure.pose.held) continue;
+    if (!solid.length) {
+      house.root.updateWorldMatrix(true, true);
+      house.root.traverseVisible((o) => {
+        if (o instanceof Mesh) solid.push(o);
+      });
+    }
+    for (const a of [sellerFigure, buyerFigure]) {
+      reaching++;
+      // Trace the forearm through the actual display while handing over ore and payment.
+      for (const { elbow, palm } of a.rig.arms) {
+        const start = elbow.getWorldPosition(new Vector3()),
+          toward = palm.getWorldPosition(new Vector3()).sub(start);
+        arm.far = toward.length();
+        arm.set(start, toward.normalize());
+        if (arm.intersectObjects(solid, false).length) blocked++;
+      }
+    }
+  }
+  expect(reaching).toBeGreaterThan(10);
+  expect(blocked).toBe(0);
 });
 
 test.each(['one keeper', 'two keepers', 'water in front'])(

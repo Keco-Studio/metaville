@@ -221,7 +221,7 @@ export class House {
     table.key = key;
     if (table.shown) release(table.shown);
     table.shown = wares.length ? group(table.goods) : undefined;
-    if (table.shown) display(table.shown, table.counter, wares, table.gaps);
+    if (table.shown) display(table.shown, table.counter, wares, table.gaps, false, 0.587);
   }
   /** Find out where people can sell, now that it is known what stands around. */
   settle(streets: Streets, nodes: World['nodes']) {

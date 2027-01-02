@@ -96,16 +96,24 @@ function keeperAt(plan: Plan, n: number, count: number) {
   const c = plan.counter!;
   // On a very short counter one keeper stands at the end, and the goods beside them.
   if (count === 1) return c.w < 2 ? outermost(plan) : 0;
-  const width = Math.min(plan.small ? 2 * outermost(plan) : c.w - 0.911, 1.25 * (count - 1));
-  return (n / (count - 1) - 0.5) * width;
+  if (plan.small) return (n / (count - 1) - 0.5) * Math.min(2 * outermost(plan), 1.25 * (count - 1));
+  // Near enough to each other to leave as much for the goods at the ends as between them.
+  const even = (c.w - EDGE + gapWidth(plan, count)) / (count + 1),
+    apart = Math.min((c.w - 0.911) / (count - 1), 1.25, Math.max(1.1, even));
+  return (n - (count - 1) / 2) * apart;
 }
 /** As far along a small counter as both arms still reach over it. */
 const outermost = (plan: Plan) => plan.counter!.w / 2 - 0.3;
 /** A stretch of the counter, in the measure of the stall. */
 export type Gap = { x: number; w: number };
-/** At a small stall there is always room for the elbows of both. */
-const gapWidth = (plan: Plan, count: number) =>
-  Math.min(0.72, Math.max(plan.small ? 0.66 : 0, (0.3 * plan.counter!.w) / count));
+/** What the goods leave free of the length of a counter. */
+const EDGE = 0.413;
+/** There is always room for the elbows of both, unless so many sell there that nothing could be displayed. */
+const gapWidth = (plan: Plan, count: number) => {
+  const { w } = plan.counter!,
+    wide = Math.min(0.72, Math.max(0.66, (0.3 * w) / count));
+  return plan.small ? wide : Math.min(wide, (w - EDGE - 1.2) / count);
+};
 /** Nothing is displayed right before a keeper, so that there is room for
  * the hands of both and for what they pass to each other. */
 export function gaps(plan: Plan, keepers: Pitch[]): Gap[] {
@@ -138,7 +146,7 @@ function behindAt(plan: Plan, x: number): Pitch {
 function atEnd(plan: Plan, side: number, row: number, count: number): Pitch {
   const c = plan.counter!,
     { z } = plan.interior(xyz(behind(plan, 0, 1).spot)),
-    gap = side * Math.max(0.32, (c.w - 0.413 - gapWidth(plan, count)) / 2);
+    gap = side * Math.max(0.32, (c.w - EDGE - gapWidth(plan, count)) / 2);
   return {
     spot: plan.toWorld(xyz(at(gap, z - row * 1.1), -0.165)),
     out: (side * Math.PI) / 2,
@@ -211,7 +219,7 @@ export function addKeepers(plan: Plan, there: Pitch[], count: number, streets: S
         plan,
         row0(n).map((x) => behindAt(plan, x))
       );
-      const end = (c.w - 0.413) / 2;
+      const end = (c.w - EDGE) / 2;
       const taken = all.reduce((sum, { x, w }) => sum + Math.min(end, x + w / 2) - Math.max(-end, x - w / 2), 0);
       return all.length === n && 2 * end - taken > 0.55;
     };

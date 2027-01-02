@@ -202,10 +202,13 @@ function stallRuin(g: T.Group, p: Plan) {
   }
   a.mesh(g);
 }
+/** How far the crates come forward from the middle of a counter: not beyond its
+ * edge, or those who walk along it would brush them with their arms. */
+const FLUSH = 0.47;
 /** Keep the stock in front of the canvas. Unlike a flat stack of shelves,
  * a stepped display lets you see the lower row from above. The inspector
  * shows exact counts. Each model represents a real unit in that offer. */
-export function counterLayout(w: number, stock: Stock, gaps: Gap[] = [], small = false) {
+export function counterLayout(w: number, stock: Stock, gaps: Gap[] = [], small = false, front = FLUSH) {
   const stacks = stock.filter((o) => o.qty > 0);
   // The stretches of the counter beside and between the keepers.
   const spans: (Gap & { cells: number })[] = [];
@@ -218,40 +221,73 @@ export function counterLayout(w: number, stock: Stock, gaps: Gap[] = [], small =
   if (!spans.length) spans.push({ x: 0, w, cells: 0 });
   const room = spans.reduce((sum, s) => sum + s.w, 0);
   // The last row of a small display ends with the counter, behind which the keeper stands.
-  const deep = small ? 1.03 : 1.12;
+  const deep = front + (small ? 0.443 : 0.533);
   let rows = Math.max(1, Math.ceil(stacks.length / Math.max(6, Math.floor(room / 0.674)))),
     cols = Math.max(4, Math.ceil(stacks.length / rows));
+  // Share the crates out so that they are all about as wide. Returns how wide the narrowest is.
+  const share = (cols: number) => {
+    for (const s of spans) s.cells = 0;
+    for (let i = 0; i < cols; i++) spans.reduce((a, b) => (b.w / (b.cells + 1) > a.w / (a.cells + 1) ? b : a)).cells++;
+    return Math.min(...spans.map((s) => (s.cells ? s.w / s.cells : Infinity)));
+  };
+  const sizeOf = (n: number, across: number) => Math.min(share(across) / 0.675, Math.min(0.781, deep / n) / 0.493);
   if (small) {
     // On a short counter the goods climb up as many steps as let them be largest.
     const fit = (n: number) => {
       const across = Math.max(spans.length, 2, Math.ceil(stacks.length / n));
-      return { n, across, size: Math.min(room / across / 0.675, Math.min(0.781, deep / n) / 0.493) };
+      return { n, across, size: sizeOf(n, across) };
     };
     const best = [1, 2, 3, 4].map(fit).reduce((a, b) => (b.size > a.size + 0.01 ? b : a));
     rows = best.n;
     cols = best.across;
   }
+  if (!small && gaps.length > 1) {
+    // Rather another step up than goods too small to see between several keepers.
+    let most = sizeOf(rows, cols);
+    if (most < 0.7)
+      for (const n of [1, 2, 3, 4]) {
+        const across = Math.max(spans.length, Math.ceil(stacks.length / n)),
+          now = sizeOf(n, across);
+        if (now > most * 1.1) [most, rows, cols] = [now, n, across];
+      }
+  }
+  share(cols);
   const depth = Math.min(0.781, deep / rows),
-    rise = Math.min(0.192, 0.92 / rows);
-  // Share the crates out so that they are all about as wide.
-  for (let i = 0; i < cols; i++) spans.reduce((a, b) => (b.w / (b.cells + 1) > a.w / (a.cells + 1) ? b : a)).cells++;
+    // Steeper from the third row on, or the goods in front would hide the labels of those behind.
+    steep = rows > 2 && front === FLUSH,
+    rise = steep ? Math.min(0.28, 1.12 / rows) : Math.min(0.192, 0.92 / rows);
   const cells = spans.flatMap(({ x, w, cells }) =>
     Array.from({ length: cells }, (_, i) => ({ x: x + ((i + 0.5) / cells - 0.5) * w, w: w / cells }))
   );
   const size = Math.min(1.228, Math.min(...cells.map((c) => c.w)) / 0.675, depth / 0.493);
   return { cols, rows, depth, rise, size, stacks, spans, cells };
 }
+const heights = new Map<string, number>();
+/** How high this stands at its full size. */
+function heightOf(item: string) {
+  let h = heights.get(item);
+  if (h === undefined) {
+    const a = new Art();
+    good(a, item, 0, 0, 0, 1);
+    const { geometry } = a.mesh(new T.Group());
+    geometry.computeBoundingBox();
+    heights.set(item, (h = geometry.boundingBox!.max.y));
+    geometry.dispose();
+  }
+  return h;
+}
 /** In the gap before a keeper the goods lie on a cloth, and coins go into a box beside them. */
 export const tray = (gap: Gap) => ({ goods: gap.x - gap.w * 0.16, coin: gap.x + gap.w * 0.24 });
-export function display(g: T.Group, c: Lot, items: Stock, gaps: Gap[] = [], small = false) {
+export function display(g: T.Group, c: Lot, items: Stock, gaps: Gap[] = [], small = false, front = FLUSH) {
   const a = new Art(),
     w = c.w - 0.413;
-  const { cols, rows, depth, rise, size, stacks, spans, cells } = counterLayout(w, items, gaps, small);
-  // A strip of cloth where things change hands.
+  const { cols, rows, depth, rise, size, stacks, spans, cells } = counterLayout(w, items, gaps, small, front);
+  // A strip of cloth where things change hands, no longer than the crates come forward.
+  const long = Math.min(1.045, front * 2);
   for (const gap of gaps) {
     const cloth = gap.w * 0.72;
-    a.surface('canvas', '#337575', gap.x, 1.029, c.z, cloth, 0.014, 1.045);
-    for (const s of [-1, 1]) a.box(linen, gap.x + s * cloth * 0.41, 1.033, c.z, 0.022, 0.014, 1.046);
+    a.surface('canvas', '#337575', gap.x, 1.029, c.z, cloth, 0.014, long);
+    for (const s of [-1, 1]) a.box(linen, gap.x + s * cloth * 0.41, 1.033, c.z, 0.022, 0.014, long + 0.001);
     const { coin } = tray(gap),
       wide = gap.w * 0.25;
     a.plank(dark, coin, 1.046, c.z, wide, 0.02, wide * 1.3);
@@ -261,7 +297,7 @@ export function display(g: T.Group, c: Lot, items: Stock, gaps: Gap[] = [], smal
     }
   }
   for (let row = 0; row < rows; row++) {
-    const z = c.z + 0.587 - depth * (row + 0.5),
+    const z = c.z + front - depth * (row + 0.5),
       y = 1.021 + rise * row;
     for (const { x, w } of row ? spans : []) {
       a.plank(wood, x, y - 0.057, z, w + 0.041, 0.114, depth + 0.032);
@@ -274,17 +310,22 @@ export function display(g: T.Group, c: Lot, items: Stock, gaps: Gap[] = [], smal
       const { x, w: width } = cells[j];
       crate(a, x, y, z, width - 0.021, Math.max(0.15, depth - 0.024), Math.min(0.147, size * 0.165));
       if (!stack) continue;
-      const many = stack.qty > 1 && width > 1.012;
+      const many = stack.qty > 1 && width > 1.012,
+        middle = row > 0 && row < rows - 1,
+        lift = front === FLUSH && middle ? 0.06 : 0; // Clear of what stands before it.
+      // What stands before another label stays low enough to be looked over.
+      const over = rise + 0.015 + depth * 0.436,
+        s = front === FLUSH && row < rows - 2 ? Math.min(size, over / heightOf(stack.item)) : size;
       if (many) {
-        for (const k of [-1, 1]) good(a, stack.item, x + k * width * 0.222, y + 0.101, z, size * 0.723);
-      } else good(a, stack.item, x, y + 0.098, z, size);
+        for (const k of [-1, 1]) good(a, stack.item, x + k * width * 0.222, y + 0.101, z, s * 0.723);
+      } else good(a, stack.item, x, y + 0.098, z, s);
       if (row === rows - 1 && row > 0) {
         // Lift the rear labels above the produce in front of them.
         const high = Math.min(0.831, 0.17 + size * 0.57),
           back = z - depth * 0.47;
         a.plank(timber, x, y + high * 0.5, back, 0.047 * size, high, 0.046 * size);
         stockTag(a, x, y + high, back + 0.024, stack.qty, width, depth);
-      } else stockTag(a, x, y + 0.063, z + depth * 0.5 + 0.006, stack.qty, width, depth);
+      } else stockTag(a, x, y + 0.063 + lift, z + depth * 0.5 + 0.006, stack.qty, width, depth);
     }
   }
   a.mesh(g);
