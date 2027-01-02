@@ -11,6 +11,7 @@ import { note, Places, type House } from './places';
 import { Streets } from './paths';
 import { PASS_MS } from '../exchange';
 import type { Gesture } from './handover';
+import { Ground } from './ground';
 import { clutter, customerSpot, waitingSpot, type Pitch } from './shopfront';
 import { dist, facing, tile, xyz, within, TILE, type Point, type Position, type World } from './space';
 import { Travel, type Destination } from './travel';
@@ -59,6 +60,8 @@ export class Cast {
   creatures = new Map<string, Beast>();
   indoors = new Map<string, Set<string>>();
   streets: Streets;
+  /** What they walk on outdoors. */
+  ground: Ground;
   dirty = true;
   constructor(
     readonly stage: Stage,
@@ -68,6 +71,7 @@ export class Cast {
   ) {
     this.root = group(stage.scene);
     this.streets = new Streets(w);
+    this.ground = new Ground(w);
   }
   sync(characters: CharacterView[], beasts: Creature[]) {
     const now = this.stage.now;
@@ -95,7 +99,7 @@ export class Cast {
           style: key,
           rig,
           travel,
-          pose: new Pose(this.root, rig, c.id, this.resources.furrows),
+          pose: new Pose(this.root, rig, c.id, this.resources.furrows, this.ground),
         });
       }
     }

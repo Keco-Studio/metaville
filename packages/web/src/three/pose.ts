@@ -19,6 +19,7 @@ import { palms, type Gesture } from './handover';
 import { ripple, reach, align, float, relax, grasp, take, turnHandle } from './grip';
 import { Sower, isSowing } from './sowing';
 import type { Furrows } from './furrows';
+import type { Ground } from './ground';
 const axis = new T.Vector3(1, 0, 0),
   up = new T.Vector3(0, 1, 0),
   hand = new T.Vector3(),
@@ -72,12 +73,18 @@ export class Pose {
   held?: T.Vector3;
   /** Root transform for the footing callback. Written once per draw, so nothing is allocated per frame. */
   private pin = { x: 0, z: 0, c: 1, s: 0, scale: 1, base: 0, off: true };
-  /** Absolute soil height under a rig-space point. */
-  private underfoot(x: number, z: number) {
-    const { x: ox, z: oz, c, s, scale } = this.pin;
-    return this.furrows?.groundAt(ox + scale * (x * c + z * s), oz + scale * (z * c - x * s)) ?? 0;
+  /** Absolute height of the soil, or else of the ground or a deck, under a rig-space point. */
+  private underfoot(x: number, z: number, only?: 'soil' | 'even') {
+    const { x: ox, z: oz, c, s, scale } = this.pin,
+      u = ox + scale * (x * c + z * s),
+      v = oz + scale * (z * c - x * s);
+    return this.furrows?.groundAt(u, v) || (only === 'soil' ? 0 : (this.ground?.at(u, v, only === 'even') ?? 0));
   }
-  /** Soil height in rig units above the root, for step(). Exactly zero off the beds and indoors. */
+  /** How far a bank, a deck or paving lifts or lowers them, in rig units. */
+  private rise = 0;
+  /** Where the root was, to ease it over the edge of a deck. */
+  private last?: Position;
+  /** Its height in rig units above the root, for step(). Exactly zero on level ground and indoors. */
   private readonly floor = (x: number, z: number) =>
     this.pin.off ? 0 : (this.underfoot(x, z) - this.pin.base) / this.pin.scale;
   readonly seed: number;
@@ -85,7 +92,8 @@ export class Pose {
     private parent: T.Group,
     public rig: Figure,
     id: string,
-    private readonly furrows?: Furrows
+    private readonly furrows?: Furrows,
+    private readonly ground?: Ground
   ) {
     this.seed = (hash(id) % 8376) * 0.16;
   }
@@ -229,7 +237,9 @@ export class Pose {
   /** Hold something out with a slight bow, or reach for it. */
   private offer(gesture: Gesture) {
     const { root, body, arms, legs, head } = this.rig;
-    const { x, y, z } = palms(gesture);
+    const { x, z, y: level } = palms(gesture);
+    // A counter and what lies on it do not follow the ground under their feet.
+    const y = level - this.rise;
     body.rotation.x = gesture.lean * gesture.out;
     body.position.z = -hip * Math.sin(body.rotation.x);
     body.position.y = hip * (1 - Math.cos(body.rotation.x));
@@ -305,10 +315,29 @@ export class Pose {
     pin.c = Math.cos(g.rotation.y);
     pin.s = Math.sin(g.rotation.y);
     pin.scale = m.scale;
-    pin.off = !!indoor || !this.furrows;
+    pin.off = !!indoor || (!this.furrows && !this.ground);
     let base = pos.y;
-    if (!pin.off)
-      for (const x of SIDES) for (const z of walking ? GAIT : STANCE) base = Math.max(base, this.underfoot(x, z));
+    this.rise = 0;
+    if (!pin.off) {
+      for (const x of SIDES)
+        for (const z of walking ? GAIT : STANCE) base = Math.max(base, this.underfoot(x, z, 'soil'));
+      if (base === 0) {
+        // On a bank or a deck the lower foot carries them, and the other knee bends.
+        const far = walking ? 0.39 * Math.abs(Math.sin(m.stride)) : 0,
+          kind = walking ? 'even' : undefined;
+        base = Math.min(...SIDES.flatMap((x) => [this.underfoot(x, far, kind), this.underfoot(x, -far, kind)]));
+        // Whoever serves has to clear the goods with both arms, so only their legs reach down.
+        if (v.serves && settled) base = Math.max(base, pos.y);
+        const was = this.last,
+          moved = was && Math.hypot(pos.x - was.x, pos.z - was.z);
+        if (was && moved! < 1 && !stage.still) {
+          const most = 0.25 * moved! + 0.2 * dt;
+          base = clamp(base, was.y - most, was.y + most);
+        }
+        this.rise = base / m.scale;
+      }
+    }
+    this.last = pin.off ? undefined : { x: pos.x, y: base, z: pos.z };
     pin.base = base;
     g.position.y = base;
     const swing = walking ? Math.sin(m.stride) : 0;
@@ -333,11 +362,7 @@ export class Pose {
 
       relax(arms[i]);
       arms[i].scale.setScalar(1);
-      arms[i].rotation.set(
-        side * swing * 0.376 - breath + (sleep ? 0.112 : 0.038),
-        0,
-        side * (sleep ? 0.021 : 0.112)
-      );
+      arms[i].rotation.set(side * swing * 0.376 - breath + (sleep ? 0.112 : 0.038), 0, side * (sleep ? 0.021 : 0.112));
     }
     this.chipsOn = false;
     if (passes) return this.offer(passes);

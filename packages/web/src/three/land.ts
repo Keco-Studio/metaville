@@ -1,3 +1,4 @@
+import { Ground, paving, STONE } from './ground';
 import { material as natural, surface } from './surface';
 import { vegetation } from './art';
 import { forestFir, green, cool } from './leaves';
@@ -119,7 +120,7 @@ export class Landscape {
   private roadKey = '';
   private road?: T.Group;
   private posts = new Pilings();
-  private bridge = new Set<number>();
+  private ground: Ground;
   private visitors: { x: number; z: number; fly: ReturnType<typeof kingfisher> }[] = [];
   private occupied: T.DataTexture;
   private visitor = new T.Vector3();
@@ -129,6 +130,7 @@ export class Landscape {
   ) {
     this.root = group(stage.scene);
     const { width, height, terrain } = world;
+    this.ground = new Ground(world);
     this.occupied = new T.DataTexture(new Uint8Array(width * height), width, height, T.RedFormat);
     const paths = new Footways(terrain, width, height, world);
     this.zones = raster(world, paths);
@@ -176,8 +178,7 @@ export class Landscape {
     this.roads(world.road);
   }
   private kind(x: number, y: number): Terrain | undefined {
-    const w = this.world;
-    return x < 0 || x >= w.width || y < 0 || y >= w.height ? undefined : w.terrain[y * w.width + x];
+    return this.ground.kind(x, y);
   }
   private paint(stream: boolean) {
     const m = natural(stream ? 'stream' : 'earth');
@@ -213,16 +214,7 @@ export class Landscape {
     a.rotateX(-pi / 2);
     a.translate((width * TILE) / 2, 0, (height * TILE) / 2);
     const p = a.getAttribute('position');
-    for (let j = 0; j < p.count; j++) {
-      const x = p.getX(j) / TILE,
-        z = p.getZ(j) / TILE;
-      let wet = 0;
-      for (const dx of [-0.245, 0.245])
-        for (const dz of [-0.245, 0.245]) {
-          if (this.kind(Math.floor(x + dx), Math.floor(z + dz)) === 'water') wet++;
-        }
-      p.setY(j, -[0, 0.018, 0.186, 0.32, 0.44][wet]);
-    }
+    for (let j = 0; j < p.count; j++) p.setY(j, this.ground.corner(p.getX(j) / TILE, p.getZ(j) / TILE));
     a.computeVertexNormals();
     const meadow = new T.Mesh(a, this.paint(false));
     meadow.receiveShadow = true;
@@ -245,7 +237,7 @@ export class Landscape {
       const near = this.kind(x + u, y + v);
       if (!near || near === 'water') continue;
       if (near === 'path') {
-        if (!this.bridge.has((y + v) * this.world.width + x + u)) quay(a, x, y, u, v);
+        if (!this.ground.bridged(x + u, y + v)) quay(a, x, y, u, v);
         continue;
       }
       for (let j = 0; j < 4; j++) {
@@ -289,22 +281,9 @@ export class Landscape {
       }
   }
   private crossing(a: Art, x: number, y: number) {
-    // A band of path across a stream can be several tiles wide.
-    for (const [u, v] of [
-      [1, 0],
-      [0, 1],
-    ]) {
-      const edge = (s: number) => {
-        for (let n = 1; n <= 4; n++) {
-          const k = this.kind(x + s * n * u, y + s * n * v);
-          if (k !== 'path') return k === 'water' ? n : 0;
-        }
-        return 0;
-      };
-      const l = edge(-1),
-        r = edge(1);
-      if (!l || !r || l + r > 5) continue;
-      this.bridge.add(y * this.world.width + x);
+    const way = this.ground.across(x, y);
+    if (way) {
+      const { u, v, l, r } = way;
       const px = (x + 0.5) * TILE,
         pz = (y + 0.5) * TILE;
       for (let j = -2; j <= 2; j++) {
@@ -349,15 +328,7 @@ export class Landscape {
         a.plank(timber, ox, 0.34, oz, 0.071, 0.082, TILE, (v * pi) / 2);
         for (const j of [-1, 1]) {
           for (let k = 0; k < 2; k++)
-            a.ring(
-              k ? '#eaba74' : '#cd8e48',
-              ox + v * j * 0.64,
-              0.524 + k * 0.044,
-              oz + u * j * 0.64,
-              0.108,
-              0.041,
-              8
-            );
+            a.ring(k ? '#eaba74' : '#cd8e48', ox + v * j * 0.64, 0.524 + k * 0.044, oz + u * j * 0.64, 0.108, 0.041, 8);
           a.box('#3e5151', ox + v * j * 0.64, 0.161, oz + u * j * 0.64, 0.171, 0.122, 0.17);
           a.cyl('#e1a451', ox + v * j * 0.64, 0.939, oz + u * j * 0.64, 0.105, 0.134, 0.077, 4, pi * 0.25);
           const footX = ox + v * j * 0.64,
@@ -367,7 +338,6 @@ export class Landscape {
           a.plank(split, ox + v * j * 0.64, 0.86, oz + u * j * 0.64, 0.19, 0.09, 0.19);
         }
       }
-      break;
     }
   }
   // Gardens tracks every lot, field and road, including new construction.
@@ -403,7 +373,7 @@ export class Landscape {
           const x = col + (i % CHUNK),
             y = row + Math.floor(i / CHUNK),
             k = this.kind(x, y);
-          if (!k || k === 'wall' || k === 'water' || k === 'soil' || this.bridge.has(y * width + x)) continue;
+          if (!k || k === 'wall' || k === 'water' || k === 'soil' || this.ground.bridged(x, y)) continue;
           any = true;
           tufts(a, x, y, k, paths, r);
         }
@@ -426,8 +396,7 @@ export class Landscape {
     const paved = new Set(road.laid);
     for (const i of new Set([...road.laid, ...road.coming])) {
       const x = ((i % this.world.width) + 0.5) * TILE,
-        z = (Math.floor(i / this.world.width) + 0.5) * TILE,
-        r = seeded(8172 + i);
+        z = (Math.floor(i / this.world.width) + 0.5) * TILE;
       a.box(paved.has(i) && !worn.has(i) ? '#78716b' : '#aa6233', x, 0.013, z, TILE, 0.03, TILE);
       if (!paved.has(i)) {
         if (i % 2 === 0) {
@@ -436,20 +405,8 @@ export class Landscape {
         }
         continue;
       }
-      for (let j = 0; j < 4; j++)
-        for (let k = 0; k < 3; k++) {
-          if (worn.has(i) && r() > 0.45) continue;
-          a.box(
-            tint('#adaaa5', r() * 0.44 + 0.77),
-            x + (k - 1) * 0.6,
-            0.045,
-            z + (j - 1.5) * 0.45,
-            0.573,
-            0.059 + r() * 0.024,
-            0.42,
-            r() * 0.051
-          );
-        }
+      for (const o of paving(i, worn.has(i)))
+        a.box(tint('#adaaa5', o.shade), x + o.x, STONE, z + o.z, 0.573, o.h, 0.42, o.turn);
     }
     if (road.laid.length || road.coming.length) a.mesh(g, mat, false);
   }
@@ -514,8 +471,7 @@ function quay(a: Art, x: number, y: number, u: number, v: number) {
       const size = 0.082 + r() * 0.081;
       a.lump('#819637', xx - u * 0.083, -0.04, zz - v * 0.083, size, 0.106, size * 1.44, r() * pi, 0);
     }
-    if (r() < 0.66)
-      a.lump('#cfb287', xx + 0.45 * u, -0.047, zz + 0.451 * v, 0.149, 0.027, 0.081, angle + 0.2 * r(), 0);
+    if (r() < 0.66) a.lump('#cfb287', xx + 0.45 * u, -0.047, zz + 0.451 * v, 0.149, 0.027, 0.081, angle + 0.2 * r(), 0);
   }
   if ((x + y) % 2) return;
   const xx = px - 0.101 * u,

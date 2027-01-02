@@ -219,6 +219,7 @@ export class TownScene {
     town.things = things;
     this.syncHouses(town);
     town.ground.roads(things.road);
+    town.people.ground.roads(things.road);
     town.nature.sync(things.nodes, things.piles);
     town.effects.marks(this.tick, things);
     town.people.dirty = true;
