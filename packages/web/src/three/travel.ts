@@ -153,6 +153,15 @@ export class Travel {
   hurry() {
     if (this.queue.length) this.speed = Math.max(this.speed, 12);
   }
+  /** Out in the street everybody is as tall as the others. In the doorway
+   * of a very small house they take on the measure of its rooms. */
+  private size({ house }: Way) {
+    if (!house) return this.target!.visit ? 1 : this.target!.task.scale;
+    const { plan: p } = house,
+      q = p.interior(this.pos);
+    if (p.scale === 1 || Math.abs(q.x) > 0.3) return p.scale;
+    return mix(p.scale, 1, Math.max(0, Math.min(1, (q.z - p.threshold.z) / (p.front + 0.118 - p.threshold.z))));
+  }
   step(dt: number, still: boolean) {
     if (!this.target) return;
     if (still && this.queue.length) this.finish(this.target, this.going?.path);
@@ -164,7 +173,7 @@ export class Travel {
       const speed = this.home || next.house ? Math.min(this.inside, Math.max(INDOORS, this.speed)) : this.speed;
       const budget = speed * left;
       if (dist(this.pos, next) > 0.043) this.yaw = facing(this.pos, next);
-      this.scale = next.house?.plan.scale ?? this.target.task.scale;
+      this.scale = this.size(next);
       if (d <= budget) {
         this.mark(next);
         this.queue.shift();

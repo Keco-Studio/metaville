@@ -137,6 +137,24 @@ export function fieldTask(
         const flowers = clumps.map((v) => p.toWorld(xyz(at(p.left + v * TILE, p.front + 0.381))));
         const chosen = flowers.sort((a, b) => dist(a, pos) - dist(b, pos))[0] ?? q;
         use(chosen, 0.36, 1.42, 0, at(chosen.x + Math.sign(chosen.x - s.x || 1), chosen.z + 0.319));
+      } else if (p.stall && (b.site || b.condition <= 0)) {
+        // A stall takes up less than its plot: they work at a peg, and then at the counter.
+        const step = b.site?.step ?? 5,
+          part = step === 0 ? p.frame : { ...p.toWorld(xyz(p.counter!)), w: p.counter!.w, d: 0.81 };
+        const aim = at(
+          clamp(pos.x, part.x - part.w / 2, part.x + part.w / 2),
+          clamp(pos.z, part.z - part.d / 2, part.z + part.d / 2)
+        );
+        if (step === 0) {
+          aim.x = part.x + (Math.sign(pos.x - part.x || 1) * part.w) / 2;
+          aim.z = part.z + (Math.sign(pos.z - part.z || 1) * part.d) / 2;
+        }
+        // From their own side, or from outside if their tile is under the stall.
+        const from = within(pos, part, 0.3)
+          ? at(aim.x + (step === 0 ? Math.sign(aim.x - part.x) : 0), aim.z + Math.sign(pos.z - part.z || 1))
+          : pos;
+        if (step !== 0 && within(pos, part)) aim.z = part.z + (Math.sign(pos.z - part.z || 1) * part.d) / 2;
+        use(aim, [0.749, 0.24, 0.89, 1.04, 1.04, 0.62][step] ?? 1.04, 1.132, 0, from);
       } else {
         const step = b.site?.step;
         if (step === 0) {

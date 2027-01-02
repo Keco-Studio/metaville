@@ -13,34 +13,57 @@ import { crate, keystone } from './props';
 import type { Gap } from './shopfront';
 import type { Lot } from './space';
 
-export function stall(g: T.Group, p: Plan): Outside {
+/** The measures and colours of a stall, the same while it is built, in use and broken. */
+function parts(p: Plan) {
   const c = p.counter!,
-    a = new Art(),
-    w = c.w + 0.66;
-  const r = seeded(p.seed);
-  const posts = c.w / 2 - 0.106,
+    // Without room for posts behind the keeper, the awning rests on the counter.
+    slim = p.small,
     front = c.z - 1.444,
     back = Math.max(p.back + 0.16, front - 2.41);
-  const mid = (front + back) / 2,
-    run = (front - back) * 0.5 + 0.32;
-  const cloth = p.look?.colour ?? '#843c2b',
-    light = p.look?.accent ?? '#c5b296';
-  const stripes = 2 * Math.ceil(w / 1.04) + 1;
-  contact(g, 0, 0.06, c.z - 0.28, w * 1.61, 3.87, 0.76);
+  const w = Math.min(c.w + 0.66, p.w + 0.2);
+  return {
+    c,
+    slim,
+    front,
+    back,
+    w,
+    posts: slim ? c.w / 2 + 0.02 : c.w / 2 - 0.106,
+    /** In the middle of a small counter they are in nobody's way, neither on this side nor on the other. */
+    rows: slim ? [c.z + 0.02] : [c.z - 0.26, back],
+    mid: slim ? c.z - 0.68 : (front + back) / 2,
+    run: slim ? 0.5 : (front - back) * 0.5 + 0.32,
+    cloth: p.look?.colour ?? '#843c2b',
+    light: p.look?.accent ?? '#c5b296',
+    stripes: 2 * Math.ceil(w / 1.04) + 1,
+  };
+}
+type Parts = ReturnType<typeof parts>;
+/** The posts, and what carries the canvas. */
+function frame(a: Art, { c, slim, posts, rows, back, mid, run }: Parts) {
   for (const sign of [-1, 1]) {
-    for (const dz of [c.z - 0.26, back]) {
-      a.plank(wood, posts * sign, 1.37, dz, 0.169, 2.803, 0.17);
-      a.plank(dark, posts * sign, 0.196, dz, 0.221, 0.462, 0.203);
-      a.box(gold, posts * sign, 2.741, dz, 0.216, 0.085, 0.206);
-      a.beam(timber, [posts * sign, 2.17, dz], [posts * sign, 2.648, dz + (dz === back ? 0.49 : -0.49)], 0.108);
+    const x = posts * sign;
+    if (slim) {
+      // Two posts at the ends of the counter, and arms that carry the canvas back over the keeper.
+      const post = rows[0];
+      a.plank(wood, x, 1.25, post, 0.119, 2.5, 0.14);
+      a.plank(wood, x, 2.49, (c.z + 0.33 + mid - run) / 2, 0.117, 0.113, 1.51);
+      a.beam(timber, [x, 1.98, post - 0.04], [x, 2.47, post - 0.66], 0.083);
+      a.plank(wood, x, 2.86, mid, 0.118, 0.68, 0.12);
+      a.box(gold, x, 2.49, c.z + 0.345, 0.131, 0.127, 0.03);
+      continue;
+    }
+    for (const dz of rows) {
+      a.plank(wood, x, 1.37, dz, 0.169, 2.803, 0.17);
+      a.plank(dark, x, 0.196, dz, 0.221, 0.462, 0.203);
+      a.box(gold, x, 2.741, dz, 0.216, 0.085, 0.206);
+      a.beam(timber, [x, 2.17, dz], [x, 2.648, dz + (dz === back ? 0.49 : -0.49)], 0.108);
     }
     a.plank(wood, sign * posts, 2.68, (c.z - 0.26 + back) * 0.5, 0.141, 0.153, c.z - back + 0.041);
     a.plank(wood, sign * posts, 2.982, mid, 0.14, 0.71, 0.142);
     a.box(gold, sign * posts, 3.215, mid, 0.169, 0.058, 0.167);
   }
-  canopy(a, w, mid, mid + run, mid - run, cloth, light, stripes);
-  counterTrim(a, c.w, c.z + 0.458);
-  a.plank(timber, 0, 2.49, front - 0.043, posts * 2 + 0.27, 0.129, 0.166);
+}
+function bench(a: Art, c: Lot, r: () => number) {
   a.plank(wood, 0, 0.476, c.z, c.w, 0.909, 0.811);
   const boards = Math.round(c.w / 0.223);
   for (let i = 0; i < boards; i++)
@@ -55,7 +78,23 @@ export function stall(g: T.Group, p: Plan): Outside {
     );
   a.plank(dark, 0, 0.135, c.z, c.w + 0.072, 0.149, 0.995);
   a.plank(split, 0, 0.954, c.z, c.w + 0.197, 0.137, 1.033);
+}
+export function stall(g: T.Group, p: Plan): Outside {
+  const a = new Art(),
+    s = parts(p),
+    { c, slim, front, w, posts, mid, run } = s;
+  const r = seeded(p.seed);
+  contact(g, 0, 0.06, c.z - 0.28, w * 1.61, slim ? 2.3 : 3.87, 0.76);
+  frame(a, s);
+  canopy(a, w, mid, mid + run, mid - run, s.cloth, s.light, s.stripes);
+  counterTrim(a, c.w, c.z + 0.458);
+  if (!slim) a.plank(timber, 0, 2.49, front - 0.043, posts * 2 + 0.27, 0.129, 0.166);
+  bench(a, c, r);
   const lights = [-1, 1].map((i) => {
+    if (slim) {
+      a.ring(gold, i * posts, 2.4, c.z + 0.27, 0.033, 0.171, 6);
+      return lantern(g, a, i * posts, 2.06, c.z + 0.27, 0.818);
+    }
     const x = i * (posts + 0.316),
       z = c.z - 0.261;
     a.plank(timber, x - 0.168 * i, 2.696, z, 0.417, 0.085, 0.099);
@@ -66,10 +105,107 @@ export function stall(g: T.Group, p: Plan): Outside {
   a.mesh(g);
   return { lights, window: [] };
 }
+/** What has been brought for a new stall lies behind its counter, lower than that. */
+export function supplies(p: Plan, has: Record<string, number>) {
+  const c = p.counter!,
+    names = Object.keys(has).filter((name) => has[name] > 0),
+    each = Math.min(0.95, c.w / Math.max(1, names.length)),
+    size = Math.min(0.78, each * 1.5),
+    z = c.z - 0.87;
+  const across = each > 0.9 ? 2 : 1;
+  return {
+    size,
+    lot: names.length ? { x: 0, z, w: each * names.length, d: 0.44 } : undefined,
+    goods: names.flatMap((name, n) =>
+      Array.from({ length: Math.min(5, has[name]) }, (_, i) => ({
+        name,
+        x: (n - (names.length - 1) / 2) * each + (across > 1 ? ((i % 2) - 0.5) * 0.46 : 0),
+        y: 0.03 + Math.floor(i / across) * size * 0.222,
+        z,
+      }))
+    ),
+  };
+}
+/** A stall goes up piece by piece: pegs and string, a base, the frame, the counter and the canvas.
+ * The ironwork, the lanterns and the goods come last. */
+function stallSite(g: T.Group, p: Plan, { step, has }: NonNullable<Place['site']>) {
+  const a = new Art(),
+    s = parts(p),
+    { c, rows, posts } = s;
+  const from = Math.min(c.z - 0.5, ...rows),
+    to = c.z + 0.5,
+    x = Math.max(posts, c.w / 2);
+  if (step === 0) {
+    a.box('#a36737', 0, 0.022, (from + to) / 2, x * 2, 0.04, to - from);
+    for (const u of [-1, 1]) {
+      for (const z of [from, to]) {
+        a.plank(timber, u * x, 0.386, z, 0.12, 0.772, 0.12);
+        a.box('#d13418', u * x, 0.761, z, 0.126, 0.151, 0.126);
+      }
+      a.box(linen, u * x, 0.618, (from + to) / 2, 0.03, 0.032, to - from);
+    }
+    for (const z of [from, to]) a.box(linen, 0, 0.617, z, x * 2, 0.032, 0.03);
+  } else {
+    for (const u of [-1, 1]) for (const z of rows) a.box('#827062', u * posts, 0.055, z, 0.3, 0.11, 0.32);
+    a.plank(dark, 0, 0.135, c.z, c.w + 0.072, 0.149, 0.995);
+    if (step >= 2) frame(a, s);
+    if (step === 2)
+      for (const z of [c.z - 0.36, c.z + 0.36]) {
+        const n = Math.max(1, Math.round(c.w / 1.5));
+        for (let i = 0; i <= n; i++) a.plank(wood, (i / n - 0.5) * (c.w - 0.26), 0.52, z, 0.09, 0.66, 0.09);
+        a.plank(wood, 0, 0.87, z, c.w - 0.17, 0.09, 0.09);
+      }
+    if (step >= 3) bench(a, c, seeded(p.seed));
+    if (step >= 4) canopy(a, s.w, s.mid, s.mid + s.run, s.mid - s.run, s.cloth, s.light, s.stripes);
+  }
+  const { goods, size } = supplies(p, has);
+  for (const o of goods) good(a, o.name, o.x, o.y, o.z, size);
+  a.mesh(g);
+}
+/** The counter has given way in the middle, and the canvas lies over it. */
+function stallRuin(g: T.Group, p: Plan) {
+  const a = new Art(),
+    { c, rows, posts, cloth, light } = parts(p),
+    r = seeded(p.seed * 7985);
+  const half = c.w / 2;
+  a.plank(dark, 0, 0.1, c.z, c.w + 0.04, 0.13, 0.94);
+  for (const u of [-1, 1]) {
+    for (const [i, z] of rows.entries()) {
+      const high = 0.55 + r() * 0.75 + (i ? 0 : 0.35);
+      a.plank(wood, u * posts, high / 2, z, 0.13, high, 0.14, [0, 0, -u * 0.05]);
+      a.plank(dark, u * posts, 0.16, z, 0.17, 0.32, 0.17);
+    }
+    a.plank(wood, u * half * 0.68, 0.37, c.z - 0.04, half * 0.6, 0.5, 0.72, [0, 0, u * 0.07]);
+    // Each half of the top slopes down to the break.
+    a.plank(split, u * half * 0.5, 0.55, c.z, half * 1.02, 0.1, 0.9, [0, u * 0.03, u * Math.min(0.33, 0.24 / half)]);
+  }
+  for (let i = 0; i < Math.round(c.w * 2.4); i++)
+    a.plank(
+      tint('#9d5d31', 0.75 + r() * 0.35),
+      (r() - 0.5) * (c.w - 0.6),
+      0.2 + r() * 0.34,
+      c.z + 0.16 + r() * 0.2,
+      0.11,
+      0.05,
+      0.58,
+      [0.5 + r() * 0.4, (r() - 0.5) * 0.9, 0]
+    );
+  const n = Math.max(3, Math.round(c.w / 0.46)),
+    wide = (c.w * 0.8) / n;
+  for (let i = 0; i < n; i++) {
+    const x = (i - (n - 1) / 2) * wide + half * 0.1,
+      sag = 0.63 + Math.abs(x / half) * 0.13 + (i % 2) * 0.012,
+      co = tint(i % 2 ? light : cloth, 0.72 + r() * 0.1);
+    a.box(co, x, sag, c.z - 0.1, wide + 0.01, 0.022, 0.5, [0.05, 0, 0]);
+    const drop = 0.2 + r() * 0.24;
+    a.box(co, x, sag - 0.04 - drop / 2, c.z + 0.3, wide + 0.01, drop + 0.1, 0.022, [-0.62, 0, 0]);
+  }
+  a.mesh(g);
+}
 /** Keep the stock in front of the canvas. Unlike a flat stack of shelves,
  * a stepped display lets you see the lower row from above. The inspector
  * shows exact counts. Each model represents a real unit in that offer. */
-export function counterLayout(w: number, stock: Stock, gaps: Gap[] = []) {
+export function counterLayout(w: number, stock: Stock, gaps: Gap[] = [], small = false) {
   const stacks = stock.filter((o) => o.qty > 0);
   // The stretches of the counter beside and between the keepers.
   const spans: (Gap & { cells: number })[] = [];
@@ -79,10 +215,23 @@ export function counterLayout(w: number, stock: Stock, gaps: Gap[] = []) {
     if (right - left > 0.2) spans.push({ x: (left + right) / 2, w: right - left, cells: 0 });
     left = gap.x + gap.w / 2;
   }
+  if (!spans.length) spans.push({ x: 0, w, cells: 0 });
   const room = spans.reduce((sum, s) => sum + s.w, 0);
-  const rows = Math.max(1, Math.ceil(stacks.length / Math.max(6, Math.floor(room / 0.674))));
-  const cols = Math.max(4, Math.ceil(stacks.length / rows));
-  const depth = Math.min(0.781, 1.12 / rows),
+  // The last row of a small display ends with the counter, behind which the keeper stands.
+  const deep = small ? 1.03 : 1.12;
+  let rows = Math.max(1, Math.ceil(stacks.length / Math.max(6, Math.floor(room / 0.674)))),
+    cols = Math.max(4, Math.ceil(stacks.length / rows));
+  if (small) {
+    // On a short counter the goods climb up as many steps as let them be largest.
+    const fit = (n: number) => {
+      const across = Math.max(spans.length, 2, Math.ceil(stacks.length / n));
+      return { n, across, size: Math.min(room / across / 0.675, Math.min(0.781, deep / n) / 0.493) };
+    };
+    const best = [1, 2, 3, 4].map(fit).reduce((a, b) => (b.size > a.size + 0.01 ? b : a));
+    rows = best.n;
+    cols = best.across;
+  }
+  const depth = Math.min(0.781, deep / rows),
     rise = Math.min(0.192, 0.92 / rows);
   // Share the crates out so that they are all about as wide.
   for (let i = 0; i < cols; i++) spans.reduce((a, b) => (b.w / (b.cells + 1) > a.w / (a.cells + 1) ? b : a)).cells++;
@@ -94,10 +243,10 @@ export function counterLayout(w: number, stock: Stock, gaps: Gap[] = []) {
 }
 /** In the gap before a keeper the goods lie on a cloth, and coins go into a box beside them. */
 export const tray = (gap: Gap) => ({ goods: gap.x - gap.w * 0.16, coin: gap.x + gap.w * 0.24 });
-export function display(g: T.Group, c: Lot, items: Stock, gaps: Gap[] = []) {
+export function display(g: T.Group, c: Lot, items: Stock, gaps: Gap[] = [], small = false) {
   const a = new Art(),
     w = c.w - 0.413;
-  const { cols, rows, depth, rise, size, stacks, spans, cells } = counterLayout(w, items, gaps);
+  const { cols, rows, depth, rise, size, stacks, spans, cells } = counterLayout(w, items, gaps, small);
   // A strip of cloth where things change hands.
   for (const gap of gaps) {
     const cloth = gap.w * 0.72;
@@ -294,6 +443,7 @@ export function camp(g: T.Group, p: Plan) {
 }
 
 export function construction(g: T.Group, p: Plan, site: NonNullable<Place['site']>) {
+  if (p.stall) return stallSite(g, p, site);
   const a = new Art(),
     { w, d, front: z, right: x, wall: h } = p;
   const r = seeded(3771 + p.seed),
@@ -382,6 +532,7 @@ export function scaffold(g: T.Group, p: Plan, step: number) {
   a.mesh(g);
 }
 export function ruin(g: T.Group, p: Plan) {
+  if (p.stall) return stallRuin(g, p);
   const a = new Art(),
     r = seeded(p.seed * 7985);
   a.box('#89725a', 0, 0.032, 0, p.w, 0.12, p.d);

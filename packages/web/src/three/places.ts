@@ -9,8 +9,8 @@ import { good } from './goods';
 import { Plan, waypoint, type Stop } from './plan';
 import { blooms } from './props';
 import { Room } from './room';
-import { behind, gaps, keeperPitches, pitches, type Gap, type Pitch } from './shopfront';
-import { camp, construction, display, ruin, scaffold, shopTable, stall, tray, well } from './sites';
+import { addKeepers, behind, gaps, keeperPitches, pitches, type Gap, type Pitch } from './shopfront';
+import { camp, construction, display, ruin, scaffold, shopTable, stall, supplies, tray, well } from './sites';
 import type { Streets } from './paths';
 import { TILE, at, dist, tile, within, xyz, type Point, type Position, type World, type Lot } from './space';
 import type { Stage, Hearth } from './stage';
@@ -38,8 +38,7 @@ function decor(g: T.Group, p: Plan, b: Place) {
         const dx = x + ((j + 0.5) / 9 - 0.5) * w;
         const s = 0.16 * (step - 1);
         a.lump(j % 2 ? '#6a992a' : '#508539', dx, 0.128 + s * 0.31, dz, s, s * 0.91, s, 0, 1);
-        if (step === 4)
-          a.lump(j % 3 ? '#df5725' : '#f4b330', dx + 0.081, 0.417, dz + 0.073, 0.235, 0.182, 0.22, 0, 1);
+        if (step === 4) a.lump(j % 3 ? '#df5725' : '#f4b330', dx + 0.081, 0.417, dz + 0.073, 0.235, 0.182, 0.22, 0, 1);
       }
     }
   }
@@ -58,13 +57,18 @@ function decor(g: T.Group, p: Plan, b: Place) {
     }
   }
   if (b.sale) {
-    const x = p.right - 0.15,
-      z = p.front + 0.425;
-    a.box(timber, x, 0.66, z, 0.105, 1.422, 0.126);
-    a.box(wood, x, 1.22, z, 0.87, 0.849, 0.173);
-    a.box(b.sale.open ? '#247b54' : '#7c5142', x, 1.22, z + 0.097, 0.73, 0.712, 0.052);
-    good(a, b.sale.wares, x, 1.007, z + 0.225, 0.971);
-    if (!b.sale.open) a.box('#f67545', x, 1.272, z + 0.476, 0.884, 0.101, 0.069, [0, 0, 0.78]);
+    // Nobody has room beside a board before a small stall, so there it stands on the ridge of the awning.
+    const whole = !b.site && b.condition > 0,
+      s = p.small ? 0.8 : 1,
+      x = p.small ? 0 : p.right - 0.15,
+      y = p.small ? (whole ? 3.84 : 1.25) : 1.22,
+      z = p.small ? p.counter!.z - (whole ? 0.68 : 0.1) : p.front + 0.425;
+    if (p.small) for (const u of [-1, 1]) a.plank(timber, u * 0.26, y - 0.42, z, 0.07, 0.56, 0.07);
+    else a.box(timber, x, 0.66, z, 0.105, 1.422, 0.126);
+    a.box(wood, x, y, z, 0.87 * s, 0.849 * s, 0.173 * s);
+    a.box(b.sale.open ? '#247b54' : '#7c5142', x, y, z + 0.097 * s, 0.73 * s, 0.712 * s, 0.052 * s);
+    good(a, b.sale.wares, x, y - 0.213 * s, z + 0.225 * s, 0.971 * s);
+    if (!b.sale.open) a.box('#f67545', x, y + 0.052 * s, z + 0.476 * s, 0.884 * s, 0.101 * s, 0.069 * s, [0, 0, 0.78]);
   }
   if (b.flowers || b.garden || b.snowman || b.sale) a.mesh(g);
 }
@@ -203,7 +207,7 @@ export class House {
     if (key === this.stockKey) return;
     this.stockKey = key;
     if (this.stand) release(this.stand);
-    display((this.stand = group(this.root)), p.counter!, wares, room);
+    display((this.stand = group(this.root)), p.counter!, wares, room, p.w < 6.28);
   }
   /** Only what can really be bought lies on the table, while somebody is
    * there to sell it. Between two shifts it stays out for a moment. */
@@ -223,6 +227,11 @@ export class House {
   settle(streets: Streets, nodes: World['nodes']) {
     const { plan: p, b } = this;
     this.nodes = nodes;
+    if (p.stall && b.site) {
+      // What has been brought for it lies behind the counter.
+      const { lot } = supplies(p, b.site.has);
+      if (lot) streets.insert({ ...p.toWorld(xyz(lot)), w: lot.w, d: lot.d });
+    }
     if (p.stall || p.home || b.kind === 'inn' || !this.available) return;
     this.sellers.clear();
     this.pitches = pitches(p, streets, nodes, !!b.goods);
@@ -271,7 +280,9 @@ export class House {
       if (n === undefined && id && this.keepers.has(id)) {
         const late = [...this.keepers.keys()].filter((k) => !this.placed.has(k)).indexOf(id) + 1,
           last = this.posts.at(-1) ?? pitch,
-          // Along the counter, away from the end at which the others stand.
+          all = this.posts.length + late;
+        if (p.small) return addKeepers(p, this.posts, all, streets)[all - 1];
+        const // Along the counter, away from the end at which the others stand.
           way = last.out ? -Math.sign(last.out) : 1,
           most = (p.counter.w / 2 - 0.3) * p.scale,
           x = last.spot.x + way * late * Math.min(1.25, p.counter.w * 0.3) * p.scale;
@@ -350,6 +361,8 @@ export class House {
     }
     this.fade(obscures, stage.season === 'winter');
     if (this.stand) this.stand.visible = !obscures;
+    // The board on its awning goes with a small stall.
+    if (this.plot && p.small) this.plot.visible = !obscures;
     if (this.shell && !this.open) {
       const { turn, lights, window, smoke } = this.shell;
       if (turn) turn.rotation.z = 0.458 - stage.time * 0.297;

@@ -1,5 +1,5 @@
 import type { CharacterView, Place } from '@metaville/shared';
-import { Scene } from 'three';
+import { Box3, Raycaster, Scene, Vector3 } from 'three';
 import { afterEach, expect, test, vi } from 'vitest';
 import { Cast } from '../src/three/cast';
 import { Effects } from '../src/three/effects';
@@ -144,6 +144,103 @@ test.each(['front', 'front and sides'])('a market with water along the %s has a 
     expect(streets.dry(x, y)).toBe(true);
     expect(handy(dist(pitch.spot, to!), pitch.scale, 1)).toBe(true);
     expect(streets.path(from, pitch.spot)).not.toBeNull();
+  }
+});
+
+test('an outdoor keeper stays the same height as the customer at a narrow or shallow counter', () => {
+  for (const [w, h] of [
+    [1, 1],
+    [1, 4],
+    [2, 1],
+    [4, 1],
+    [3, 2],
+    [4, 2],
+    [8, 4],
+  ]) {
+    const { clock, world, places, people } = town();
+    const market: Place = {
+      id: 'stall',
+      kind: 'market',
+      ownerId: null,
+      condition: 100,
+      pos: { x: 7, y: 7 },
+      size: { w, h },
+      sale: { wares: 'meat', open: true },
+      stock: [{ item: 'ore', qty: 8 }],
+    };
+    world.sizes.market = { name: 'Market', w, h };
+    const keeper = { ...resident('Jo', 7, 7 + h), serves: market.id };
+    const customer = { ...resident('Quinn', 7, 7 + h), buys: market.id };
+    people.sync([keeper, customer], []);
+    places.sync([market], people.views);
+    const shop = places.all.get(market.id)!;
+    people.streets.update([shop.plan]);
+    for (let i = 0; i < 75; i++) {
+      clock.now += 1000 / 30;
+      people.advance(clock.now, 1 / 30, null);
+      people.draw(clock.now, 1 / 30);
+    }
+    const a = people.residents.get(keeper.id)!,
+      b = people.residents.get(customer.id)!;
+    const label = w + ' × ' + h;
+    expect.soft(a.rig.root.scale.y, label).toBeCloseTo(1, 2);
+    expect.soft(b.rig.root.scale.y, label).toBeCloseTo(1, 2);
+    const apart = dist(a.travel.pos, b.travel.pos);
+    expect.soft(apart, label).toBeGreaterThan(0.6);
+    expect.soft(handy(apart, a.travel.scale, b.travel.scale), label).toBe(true);
+    // Where the coin can be left if the keeper steps away.
+    const till = shop.till(b.travel.pos, true);
+    expect.soft(till?.y ?? 0, label).toBeGreaterThan(0.79);
+    expect.soft(till?.y ?? Infinity, label).toBeLessThan(1.34);
+    // The market has a projecting sign as well as a counter. At the smallest
+    // stalls its board used to cut right through the customer's back.
+    shop.root.updateWorldMatrix(true, true);
+    const furniture = shop.root.getObjectsByProperty('isMesh', true);
+    for (const person of [a, b]) {
+      const { x, z } = person.travel.pos;
+      const chest = new Vector3(x, 1.21, z);
+      const hits = [1, -1].some((side) => {
+        const ray = new Raycaster(chest, new Vector3(0, 0, side), 0, 0.16);
+        return ray.intersectObjects(furniture, false).length > 0;
+      });
+      expect.soft(hits, label + ' ' + person.id).toBe(false);
+    }
+    people.dispose();
+    places.dispose();
+  }
+});
+
+test('the frame of a market fits its finished awning even on a long narrow plot', () => {
+  for (const [w, h] of [
+    [1, 4],
+    [4, 2],
+    [6, 3],
+  ]) {
+    const { places, people } = town();
+    const market: Place = {
+      id: 'stall',
+      kind: 'market',
+      ownerId: null,
+      condition: 100,
+      pos: { x: 7, y: 7 },
+      size: { w, h },
+    };
+    const shape = (b: Place) => {
+      places.sync([b], people.views);
+      const { root, outside } = places.all.get(b.id)!;
+      root.updateWorldMatrix(true, true);
+      return new Box3().setFromObject(outside, true);
+    };
+    const finished = shape(market);
+    // A carpenter should not put up a cottage roof which disappears on opening day.
+    for (const step of [2, 4]) {
+      const frame = shape({ ...market, site: { step, has: { plank: 10, stone: 4 } } });
+      const label = w + ' × ' + h + ' step ' + step;
+      expect.soft(frame.max.y, label).toBeGreaterThan(1);
+      expect.soft(frame.max.y, label).toBeLessThan(finished.max.y + 0.25);
+    }
+    people.dispose();
+    places.dispose();
   }
 });
 

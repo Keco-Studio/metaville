@@ -146,11 +146,10 @@ export class Plan {
       w: l.w - Math.min(l.w * 0.19, this.stall ? 0.2 : this.hut ? 1.09 : 0.658),
       d: l.d - yard - Math.min(l.d * 0.16, this.stall ? 0.21 : 0.693),
     };
-    const scale = (this.scale = Math.min(
-      1,
-      this.shell.w / (b.kind === 'inn' ? 8 : 6.28),
-      this.shell.d / (this.stall ? 3.3 : 4.64)
-    ));
+    // People stand outdoors at a stall, so it is never a model. A small one has less to it instead.
+    const scale = (this.scale = this.stall
+      ? 1
+      : Math.min(1, this.shell.w / (b.kind === 'inn' ? 8 : 6.28), this.shell.d / 4.64));
     this.w = this.shell.w / scale;
     this.d = this.shell.d / scale;
     this.right = this.w * 0.5;
@@ -160,8 +159,22 @@ export class Plan {
     this.threshold = at(0, this.front - 0.46);
     this.door = this.toWorld(xyz(at(0, this.front + 0.62)));
     if (this.hut) this.stoveOutside = this.toWorld(xyz(at(this.left + 1.04, this.front + 1.04)));
-    if (this.stall) this.counter = { x: 0, z: this.front - 0.518, w: this.w - 2.67, d: 0.926 };
-    else if (b.kind !== 'well') this.furnish(!b.site && b.condition > 0);
+    if (this.stall) {
+      const w = Math.max(this.w - 2.67, Math.min(this.w - 0.1, 0.75 + this.w * 0.44));
+      this.counter = { x: 0, z: this.front - 0.518, w, d: 0.926 };
+    }
+    if (!this.stall && b.kind !== 'well') this.furnish(!b.site && b.condition > 0);
+  }
+  /** Where a stall itself stands on its plot, posts included. */
+  get frame(): Lot {
+    const c = this.counter!,
+      front = c.z + 0.5,
+      back = this.small ? c.z - 0.5 : Math.max(this.back + 0.16, c.z - 3.854);
+    return { ...this.toWorld(xyz(at(c.x, (front + back) / 2))), w: c.w + (this.small ? 0.04 : 0), d: front - back };
+  }
+  /** A stall on a plot too narrow or too shallow for a whole one. */
+  get small() {
+    return this.stall && (this.w < 6.28 || this.d < 3.3);
   }
   toWorld(p: Position): Position {
     return { x: this.shell.x + p.x * this.scale, z: this.shell.z + p.z * this.scale, y: (p.y + SLAB) * this.scale };
@@ -205,8 +218,7 @@ export class Plan {
       this.piece('stairs', x, (top + bottom) * 0.5, 1.14, bottom - top);
       const span = r - 1.45 - this.loftLeft;
       const count = inn ? Math.max(1, Math.floor(span / 2.34)) : 1;
-      for (let i = 0; i < count; i++)
-        this.sleep(at(this.loftLeft + ((i + 0.5) * span) / count, b + 0.738), true, true);
+      for (let i = 0; i < count; i++) this.sleep(at(this.loftLeft + ((i + 0.5) * span) / count, b + 0.738), true, true);
     }
     if (!this.hut && !mill && k !== 'well' && (home || inn || baker || workshop)) {
       const px = l + 0.973,

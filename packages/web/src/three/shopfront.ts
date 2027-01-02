@@ -92,26 +92,37 @@ function beside(wall: Point, out: number, aside: number, half: number, streets: 
 }
 
 /** Where along the counter each of the keepers stands. */
-function keeperAt(c: Lot, n: number, count: number) {
-  const width = Math.min(c.w - 0.911, 1.25 * (count - 1));
-  return count === 1 ? 0 : (n / (count - 1) - 0.5) * width;
+function keeperAt(plan: Plan, n: number, count: number) {
+  const c = plan.counter!;
+  // On a very short counter one keeper stands at the end, and the goods beside them.
+  if (count === 1) return c.w < 2 ? outermost(plan) : 0;
+  const width = Math.min(plan.small ? 2 * outermost(plan) : c.w - 0.911, 1.25 * (count - 1));
+  return (n / (count - 1) - 0.5) * width;
 }
+/** As far along a small counter as both arms still reach over it. */
+const outermost = (plan: Plan) => plan.counter!.w / 2 - 0.3;
 /** A stretch of the counter, in the measure of the stall. */
 export type Gap = { x: number; w: number };
-const gapWidth = (plan: Plan, count: number) => Math.min(0.72 / plan.scale, (0.3 * plan.counter!.w) / count);
+/** At a small stall there is always room for the elbows of both. */
+const gapWidth = (plan: Plan, count: number) =>
+  Math.min(0.72, Math.max(plan.small ? 0.66 : 0, (0.3 * plan.counter!.w) / count));
 /** Nothing is displayed right before a keeper, so that there is room for
  * the hands of both and for what they pass to each other. */
 export function gaps(plan: Plan, keepers: Pitch[]): Gap[] {
   const w = gapWidth(plan, keepers.length);
-  return [...new Set(keepers.map((k) => k.gap ?? 0))].map((x) => ({ x, w }));
+  const all: Gap[] = [];
+  for (const { gap: x = 0 } of keepers) if (all.every((o) => Math.abs(o.x - x) >= w - 0.001)) all.push({ x, w });
+  return all;
 }
 
 /** Behind the counter of a stall. */
 export function behind(plan: Plan, n: number, count: number, shift = 0): Pitch {
-  const c = plan.counter!,
-    x = keeperAt(c, n, count) + shift;
+  return behindAt(plan, keeperAt(plan, n, count) + shift);
+}
+function behindAt(plan: Plan, x: number): Pitch {
+  const c = plan.counter!;
   // Near enough to reach over the counter, with room to get there.
-  const back = Math.min(1.229, c.d / 2 + Math.max(0.4, 0.26 / plan.scale));
+  const back = c.d / 2 + 0.4;
   const spot = plan.toWorld(xyz(at(x, c.z - back), -0.165));
   // The nearer end first, then further back along the side of the stall.
   const sides = spot.x > plan.toWorld(xyz(at(c.x, c.z))).x + 0.1 ? [1, -1] : [-1, 1];
@@ -121,31 +132,32 @@ export function behind(plan: Plan, n: number, count: number, shift = 0): Pitch {
       return [0.6, 0.9].map((far) => at(p.x + side * far, p.z));
     })
   );
-  return { spot, out: 0, reach: (back + c.d / 2) * plan.scale + 0.42, scale: plan.scale, ends, gap: x };
+  return { spot, out: 0, reach: back + c.d / 2 + 0.42, scale: 1, ends, gap: x };
 }
 /** Behind one end of the counter, looking out past it. The next one stands further back. */
 function atEnd(plan: Plan, side: number, row: number, count: number): Pitch {
   const c = plan.counter!,
     { z } = plan.interior(xyz(behind(plan, 0, 1).spot)),
-    gap = side * ((c.w - 0.413 - gapWidth(plan, count)) / 2);
+    gap = side * Math.max(0.32, (c.w - 0.413 - gapWidth(plan, count)) / 2);
   return {
-    spot: plan.toWorld(xyz(at(gap, z - (row * 1.1) / plan.scale), -0.165)),
+    spot: plan.toWorld(xyz(at(gap, z - row * 1.1), -0.165)),
     out: (side * Math.PI) / 2,
-    reach: (c.w / 2 - Math.abs(gap)) * plan.scale + 0.45,
-    scale: plan.scale,
+    reach: c.w / 2 - Math.abs(gap) + 0.45,
+    scale: 1,
     gap,
   };
 }
 /** Where the keepers of a stall stand so that customers can come up to them: in
  * the middle, or else further along, or at an end if there is water all along the front. */
 export function keeperPitches(plan: Plan, count: number, streets: Streets): Pitch[] {
+  if (plan.small) return addKeepers(plan, [], count, streets);
   const c = plan.counter!,
     all = Array.from({ length: count }, (_, n) => n);
   const reached = (k: Pitch) =>
     !!opposite(k, (p) => streets.open(p, 0.25) && !!streets.path(k.spot, p), 0.85) && streets.open(k.spot, 0.118);
   const middle = all.map((n) => behind(plan, n, count));
   if (middle.every(reached)) return middle;
-  const most = (c.w - 0.911) / 2 - Math.abs(keeperAt(c, 0, count));
+  const most = (c.w - 0.911) / 2 - Math.abs(keeperAt(plan, 0, count));
   for (let far = 0.5; far <= most; far += 0.5)
     for (const shift of [-far, far]) {
       const along = all.map((n) => behind(plan, n, count, shift));
@@ -162,6 +174,100 @@ export function keeperPitches(plan: Plan, count: number, streets: Streets): Pitc
   // With water on three sides they meet behind the stall.
   const back = middle.map((k) => ({ ...k, out: Math.PI, reach: 1.1, ends: undefined }));
   return back.some(reached) ? back : middle;
+}
+
+/** No two people stand nearer to each other than this at a small stall. */
+const ELBOWS = 0.62;
+/** The same at a small stall, for as many as there are places for side by side.
+ * The others stand beside the counter or behind it. Those who are there keep their places. */
+export function addKeepers(plan: Plan, there: Pitch[], count: number, streets: Streets): Pitch[] {
+  const c = plan.counter!,
+    most = outermost(plan),
+    { z } = plan.interior(xyz(behindAt(plan, 0).spot));
+  type Post = { k: Pitch; buyer: Point };
+  const buyerOf = (k: Pitch, posts: Post[]) =>
+    opposite(
+      k,
+      (p) =>
+        posts.every((o) => dist(o.buyer, p) >= ELBOWS && dist(o.k.spot, p) >= ELBOWS) &&
+        streets.open(p, 0.25) &&
+        !!streets.path(k.spot, p),
+      0.85
+    );
+  const add = (posts: Post[], k: Pitch, apart = ELBOWS) => {
+    if (posts.some((o) => dist(o.k.spot, k.spot) < apart || dist(o.buyer, k.spot) < ELBOWS)) return false;
+    const buyer = streets.open(k.spot, 0.118) ? buyerOf(k, posts) : undefined;
+    if (buyer) posts.push({ k, buyer });
+    return !!buyer;
+  };
+  let posts: Post[] = [];
+  for (const k of there) posts.push({ k, buyer: buyerOf(k, posts) ?? ahead(k.spot, k.out, k.reach) });
+  if (!there.length) {
+    // Behind the counter, all in the middle or all a little further along.
+    const row0 = (n: number) => Array.from({ length: n }, (_, i) => keeperAt(plan, i, n));
+    // Most of the counter is for the goods, or they would be too small to see.
+    const fits = (n: number) => {
+      const all = gaps(
+        plan,
+        row0(n).map((x) => behindAt(plan, x))
+      );
+      const end = (c.w - 0.413) / 2;
+      const taken = all.reduce((sum, { x, w }) => sum + Math.min(end, x + w / 2) - Math.max(-end, x - w / 2), 0);
+      return all.length === n && 2 * end - taken > 0.55;
+    };
+    const row = (n: number) => {
+      const from = row0(n),
+        room = most - Math.abs(from[0]);
+      const shifts = [0, -2 * from[0] * Number(n === 1)];
+      for (let far = 0.5; far <= room; far += 0.5) shifts.push(-far, far);
+      for (const shift of shifts) {
+        const all: Post[] = [];
+        if (from.every((x) => add(all, behindAt(plan, Math.max(-most, Math.min(most, x + shift)))))) return all;
+      }
+      return undefined;
+    };
+    for (let n = Math.min(count, 4); n && !posts.length; n--) if (n === 1 || fits(n)) posts = row(n) ?? [];
+  }
+  const place = (x: number, z: number, out: number): Pitch => ({
+    spot: plan.toWorld(xyz(at(x, z), -0.165)),
+    out,
+    reach: 1.1,
+    scale: 1,
+  });
+  const beside = c.w / 2 + 0.52,
+    sides = [-1, 1];
+  // At the end with more room for those who wait comes first.
+  const ends = sides
+    .map((side) => atEnd(plan, side, 0, count))
+    .map((k) => ({ k, room: [1, 2].filter((far) => streets.open(ahead(k.spot, k.out, k.reach + far), 0.25)).length }))
+    .sort((a, b) => b.room - a.room)
+    .map(({ k }) => k);
+  const front = sides.map((s) => place(s * beside, c.z, 0));
+  const others = [
+    // The goods stay where they are for those who join the keepers at the front.
+    ...(posts.length ? [...front, ...ends.map((k) => ({ ...k, gap: undefined }))] : [...ends, ...front]),
+    ...sides.map((s) => place(s * beside, c.z, (s * Math.PI) / 2)),
+    // With water on three sides they meet behind the stall.
+    ...(count > 1 ? [-1, 1, 0] : [0]).map((s) => place(s * Math.min(most, 0.625), z, Math.PI)),
+    ...sides.map((s) => place(s * (beside + 0.1), z - 0.7, Math.PI)),
+    ...[1, 2].flatMap((row) => sides.map((s) => atEnd(plan, s, row, count))),
+  ];
+  for (const k of others) if (posts.length < count) add(posts, k);
+  const all = posts.map(({ k }) => k);
+  // With no room for another customer they still do not stand on each other's feet.
+  for (const clear of [ELBOWS, 0])
+    for (let row = 0; row < 4; row++)
+      for (const x of [0, 0.7, -0.7, 1.4, -1.4]) {
+        const k = place(x, z - row * 0.7, Math.PI);
+        if (all.length >= count || !streets.open(k.spot, 0.118)) continue;
+        if (all.some((o) => dist(o.spot, k.spot) < ELBOWS) || posts.some((o) => dist(o.buyer, k.spot) < clear))
+          continue;
+        all.push(k);
+      }
+  while (all.length < count) all.push(behind(plan, all.length, count));
+  // Whoever does not sell across the counter shares the money box of those who do.
+  const box = all.find((k) => k.gap !== undefined)?.gap ?? (c.w < 2 ? most : 0);
+  return all.map((k) => ({ ...k, gap: k.gap ?? box }));
 }
 
 /** Where a customer can stand before a seller: right in front, or as near to

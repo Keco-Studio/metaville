@@ -187,6 +187,33 @@ test('a long walk at four times speed never skips a stretch of street to catch u
   expect(t.pos).toEqual(walk(81).task.spot);
 });
 
+test('a small house changes a visitor’s scale at the door and leaves street walks full size', () => {
+  const p = building('house', 2, 2, 1);
+  const { streets } = town();
+  streets.update([p]);
+  const home = { plan: p, mats: [] } as unknown as House;
+  const goal = p.beds[0];
+  const outside = { task: { spot: xyz(at(p.door.x, p.door.z + 4)), yaw: 0, scale: 1 } };
+  const inside = { task: { spot: p.toWorld(goal), yaw: goal.face, scale: p.scale }, visit: { home, goal } };
+  const visitor = new Travel(outside.task.spot);
+  visitor.send(outside, streets, 0, false);
+  expect(p.scale).toBeLessThan(1);
+  for (const [i, dest] of [inside, outside].entries()) {
+    visitor.send(dest, streets, 100 + i * 5000, false);
+    let streetSteps = 0;
+    for (let f = 0; f < 150 && !visitor.settled; f++) {
+      visitor.step(1 / 30, false);
+      if (visitor.pos.z > p.door.z + 0.3) {
+        streetSteps++;
+        expect(visitor.scale).toBe(1);
+      }
+    }
+    expect(streetSteps).toBeGreaterThan(8);
+    expect(visitor.pos).toEqual(dest.task.spot);
+    expect(visitor.scale).toBe(dest.task.scale);
+  }
+});
+
 test('the baker keeps walking out when the next street tile arrives before she reaches the door', () => {
   const p = building('bakery', 7, 5);
   const { streets } = town();
@@ -433,10 +460,10 @@ test('departing guests and returning diners walk around the cook and people wait
     plan.seats.forEach((_, i) => visit('seat' + i));
     for (let i = 0; i < 3; i++) visit('standing' + i);
     for (let i = 0; i < Math.max(4, plan.beds.length + 1); i++) visit('sleeper' + i, 'asleep');
-    guests.assign(views);
+    streets.update([plan]);
+    guests.assign(views, streets);
     const stop = (id: string) => guests.stop(home, views.get(id)!);
     const waiting = ['cook', 'standing0', 'standing1', 'standing2'].map(stop);
-    streets.update([plan]);
     const task = (spot: Position) => ({ spot, yaw: 0, scale: plan.scale });
     const out = { task: task(xyz(at(plan.door.x, plan.door.z + 1))) };
     for (const id of views.keys()) {
@@ -458,11 +485,13 @@ test('departing guests and returning diners walk around the cook and people wait
         expect(nearest, [w, h, id, target === out ? 'leaving' : 'returning'].join(' ')).toBeGreaterThan(0.42);
       }
     }
+    guests.dispose();
   }
 });
 
 test('the cook, diners and standing guests all have their own places when the small inn fills up', () => {
-  const world = { sizes: { inn: { name: 'Inn', w: 5, h: 3 } } } as World;
+  const { w: world, streets } = town();
+  world.sizes = { inn: { name: 'Inn', w: 5, h: 3 } };
   const guests = new Places({ scene: new Group() } as unknown as Stage, world);
   const home = new House(guests.root, world, site('inn', 5, 3), 'inn');
   const p = home.plan;
@@ -478,14 +507,15 @@ test('the cook, diners and standing guests all have their own places when the sm
   };
   visit('cook', 'awake');
   for (let i = 0; i < 7; i++) visit('guest' + i, 'awake');
-  guests.assign(views);
+  streets.update([p]);
+  guests.assign(views, streets);
   const stop = (id: string) => guests.stop(home, views.get(id)!);
   const waiting = ['guest4', 'guest5', 'guest6'];
   const before = waiting.map(stop);
   expect(stop('cook')).toBe(p.work);
   for (let n = 0; n < 4; n++) {
     visit('sleep' + n, 'asleep');
-    guests.assign(views);
+    guests.assign(views, streets);
     const standing = waiting.map(stop);
     const others = [...p.seats, p.work!];
     for (const s of standing) {
@@ -500,11 +530,11 @@ test('the cook, diners and standing guests all have their own places when the sm
   expect(home.mats).toHaveLength(2);
   // Keep places even when the guest who took the first one goes home.
   views.delete('guest4');
-  guests.assign(views);
+  guests.assign(views, streets);
   expect(stop('guest5')).toBe(before[1]);
   expect(stop('guest6')).toBe(before[2]);
   visit('newcomer', 'awake');
-  guests.assign(views);
+  guests.assign(views, streets);
   expect(stop('newcomer')).toBe(before[0]);
   guests.dispose();
 });
