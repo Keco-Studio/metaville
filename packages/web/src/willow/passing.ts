@@ -21,7 +21,7 @@ type Walker = {
   waits: boolean;
   /** Where they will be on each beat, or null once they are indoors. */
   route: (Point | null)[];
-  /** How far they may leave the trail. Nobody at work or at rest is moved. */
+  /** How far they may leave the trail. Nobody at work is moved. */
   room: number;
   /** Where their way ends, if they get there within that time. */
   end?: Point;
@@ -57,11 +57,12 @@ export class Passing {
   private sides = new Map<number, Point>();
   constructor(
     private paths: Trails,
-    private sim: Village
+    private sim: Village,
+    stock?: ConstructorParameters<typeof Counter>[1]
   ) {
     this.aside = sim.people.map(() => at(0, 0));
     this.drift = sim.people.map(() => at(0, 0));
-    this.counter = new Counter(sim);
+    this.counter = new Counter(sim, stock, this.drift);
     this.heading = sim.people.map((c) => at(Math.sin(c.heading), Math.cos(c.heading)));
     this.due = sim.people.map(() => 0);
     this.enter = sim.people.map(() => -Infinity);
@@ -113,7 +114,14 @@ export class Passing {
       waits: mine && !walking && (!c.order || stroll || c.order.site === 'eat') && !c.asleep,
       route,
       end: end && next === c.walk.length ? (route[beats] ?? undefined) : undefined,
-      room: !walking ? 0 : end && !stroll ? smooth(0, 0.9, dist(route[0]!, this.counter.goal(c, end))) : 1,
+      // Whoever has been served and stands behind the others can take a step as well.
+      room: !walking
+        ? !mine && this.counter.rests(c)
+          ? 0.7
+          : 0
+        : end && !stroll
+          ? smooth(0, 0.9, dist(route[0]!, this.counter.goal(c, end)))
+          : 1,
       queue: at(0, 0),
       side: at(0, 0),
     };
@@ -344,14 +352,50 @@ export class Passing {
         if (d) this.fit(w.route, w.side, Math.min(1, (0.8 * w.room) / d));
       }
     }
+    for (const w of walkers) this.ease(w, dt, time);
+    this.part(walkers, dt);
     for (const w of walkers) {
-      this.ease(w, dt, time);
       const { x, z } = this.counter.shift[w.c.id],
         { id } = w.c;
       Object.assign(this.aside[id], at(this.drift[id].x + x, this.drift[id].z + z));
     }
     this.lead(walkers, dt);
     this.fresh = false;
+  }
+  /** Their ways can change too late to pass at leisure. Whoever is not at work then makes room at once. */
+  private part(walkers: Walker[], dt: number) {
+    const place = ({ c }: Walker) => {
+      const { x, z } = this.base(c);
+      return at(x + this.drift[c.id].x, z + this.drift[c.id].z);
+    };
+    walkers.forEach((a, i) => {
+      for (const b of walkers.slice(i + 1)) {
+        const share = Number(a.room > 0) + Number(b.room > 0);
+        if (!share) continue;
+        const p = place(a),
+          q = place(b),
+          d = dist(p, q);
+        if (d >= berth) continue;
+        const u = this.heading[a.c.id],
+          v = this.heading[b.c.id],
+          // Past each other rather than back, if they meet head-on.
+          ahead = at((a.walking ? u.x : 0) - (b.walking ? v.x : 0), (a.walking ? u.z : 0) - (b.walking ? v.z : 0)),
+          speed = Math.hypot(ahead.x, ahead.z) || 1,
+          across = at(ahead.z / speed, -ahead.x / speed),
+          sign = dot(at(p.x - q.x, p.z - q.z), across) < 0 ? -1 : 1,
+          n = at((p.x - q.x) / (d || 1) + across.x * sign, (p.z - q.z) / (d || 1) + across.z * sign),
+          step = Math.min(berth - d, 2 * dt) / share / (Math.hypot(n.x, n.z) || 1);
+        for (const [w, s] of [
+          [a, step],
+          [b, -step],
+        ] as const) {
+          const o = this.drift[w.c.id],
+            base = this.base(w.c),
+            to = at(o.x + n.x * s, o.z + n.z * s);
+          if (w.room > 0 && this.paths.clear(base.x + to.x, base.z + to.z, 0.232)) Object.assign(o, to);
+        }
+      }
+    });
   }
   /** The player can steer straight at somebody. The figure then walks round
    * them on the side with room for it, and catches up afterwards, also when
@@ -435,6 +479,18 @@ export class Passing {
     }
     this.led = { id: c.id, p, round };
   }
+  /** Whether somebody would come closer to a neighbour than shoulder to shoulder, this far from their own way. */
+  private against(c: Resident, drift: Point) {
+    const own = this.base(c),
+      now = this.drift[c.id];
+    return this.sim.people.some((o) => {
+      if (o === c || o.asleep) return false;
+      const base = this.base(o),
+        q = at(base.x + this.drift[o.id].x - own.x, base.z + this.drift[o.id].z - own.z),
+        gap = dist(q, drift);
+      return gap < space - 0.04 && gap < dist(q, now);
+    });
+  }
   private ease({ c, walking, waits, queue, side }: Walker, dt: number, time: number) {
     const aside = this.drift[c.id],
       base = this.base(c),
@@ -448,6 +504,8 @@ export class Passing {
       let f = walking ? Math.min(1 - Math.exp(-dt * 14), (dt * 1.3) / left) : Math.min(1, (dt * pace) / left);
       // Nobody has been drawn yet when a save opens.
       if (this.fresh) f = 1;
+      // At the counter they do not step back in against a neighbour. They go along it first.
+      else if (!walking && c.order?.site === 'market' && this.against(c, at(aside.x + dx * f, aside.z + dz * f))) f = 0;
       aside.x += dx * f;
       aside.z += dz * f;
       if (!walking && this.filing.has(c.id) && f === 1)

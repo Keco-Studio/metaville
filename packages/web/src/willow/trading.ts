@@ -110,10 +110,14 @@ export function trading(body: T.Group, arms: Arm[]) {
   /** The trade that the figure is at, and how much time it had left when they stood ready. */
   let deal: Resident['order'] = null,
     ready = 0,
+    /** The cup they pay into, or are paid from. */
+    purse = 0,
     /** The way they faced when it was settled how they reach. */
     faced = 0,
     /** How many pieces lay on the stall then. Others may come and go meanwhile. */
-    lying = 0;
+    lying = 0,
+    /** The pieces that change hands. */
+    picked: T.Object3D[] = [];
   /** An empty basket stays with them until they go to work. */
   let empty: Good | undefined;
   /** What they carry in sight, and how far it has been brought out from behind them. */
@@ -129,6 +133,9 @@ export function trading(body: T.Group, arms: Arm[]) {
       .add(arm.elbow.position)
       .applyQuaternion(arm.quaternion)
       .add(arm.position);
+  /** How long the arm has to be in the last posture that was found, and for these goods. */
+  let strain = 0,
+    stretch = 0;
   /** How far the load has come round from the chest to the hip. */
   let round = 0,
     lift = 0;
@@ -171,9 +178,10 @@ export function trading(body: T.Group, arms: Arm[]) {
     // Whoever turns away from the counter lifts the load over it.
     const stall = set.spots.get('market');
     let over = 0;
-    if (h && stall) {
+    if (stall) {
       const { x, z } = stall.worldToLocal(body.localToWorld(goal.copy(root.position)));
-      if (Math.abs(x) < 2.4) over = 0.37 * ease(1.49, 1.3, z - girth(key));
+      // Round the end of it they still carry it before them.
+      if (Math.abs(x) < 2.45 && (h || Math.abs(x) > 1.9)) over = (0.12 + 0.25 * h) * ease(1.49, 1.3, z - girth(key));
     }
     lift += Math.max(-step, Math.min(step, over - lift));
     root.position.y += lift;
@@ -204,6 +212,8 @@ export function trading(body: T.Group, arms: Arm[]) {
         if (!stall) continue;
         const p = stall.worldToLocal(body.localToWorld(goal.copy(hand)));
         if (Math.abs(p.x) > 2.35 || p.y > 1.15 || p.z > 1.37 || p.z < 0.9) continue;
+        // Round the end of it there is nothing in the way.
+        if (stall.worldToLocal(body.localToWorld(way.set(0, hip, 0))).z < 1.4) continue;
         p.z = 1.37;
         body.worldToLocal(stall.localToWorld(p));
         reach(arm, p.x, p.y, p.z);
@@ -265,6 +275,7 @@ export function trading(body: T.Group, arms: Arm[]) {
     const hung = arm.quaternion.clone(),
       stood = body.rotation.clone();
     let least = Infinity;
+    strain = 0;
     for (let bow = 0; bow < 0.66; bow += 0.05)
       for (let turn = 0; turn < 0.65; turn += 0.1)
         for (let tilt = -0.3; tilt < 0.35; tilt += 0.1) {
@@ -272,9 +283,11 @@ export function trading(body: T.Group, arms: Arm[]) {
           let cost = bow * bow + 0.4 * turn * turn + 0.9 * tilt * tilt;
           if (cost >= least) continue;
           turned.copy(body.quaternion).invert();
+          let far = 0;
           for (const p of from) {
             spot.copy(p).sub(body.position).applyQuaternion(turned);
             reach(arm, spot.x, spot.y, spot.z, true);
+            far = Math.max(far, arm.upper.scale.y);
             cost += 60 * Math.max(0, arm.upper.scale.y - 1.02) ** 2;
             elbow.copy(arm.elbow.position).applyQuaternion(arm.quaternion).add(arm.position);
             let close = 0;
@@ -286,7 +299,11 @@ export function trading(body: T.Group, arms: Arm[]) {
             }
             cost += 60 * close * close;
           }
-          if (cost < least) [least] = [cost, best.copy(tried)];
+          if (cost < least) {
+            least = cost;
+            best.copy(tried);
+            strain = far;
+          }
         }
     body.rotation.copy(stood);
     body.position.set(x, y, z);
@@ -329,32 +346,58 @@ export function trading(body: T.Group, arms: Arm[]) {
     key: Good | undefined,
     {
       place,
+      goes,
+      beside,
       near,
       stock,
       still,
       dt,
-    }: { place: number | null; near: number; stock: number; still: boolean; dt: number },
-    beside: (i: number) => boolean
+      taken,
+    }: {
+      place: number | null;
+      goes: number;
+      beside: number;
+      near: number;
+      stock: number;
+      still: boolean;
+      dt: number;
+      taken: (piece: T.Object3D) => boolean;
+    }
   ) {
     const q = c.order?.site === 'market' ? c.order : null;
     if (c.order && !q && !c.walk.length && !c.moving) empty = undefined;
     if (q?.side === 'buy' && inBasket(q.item) && !key) empty = q.item;
     if (q?.side === 'sell' && inBasket(q.item)) empty = q.item;
-    if (near < 0.03) side = place !== null && beside(place + 1) && !beside(place - 1) ? 1 : -1;
+    // They reach with the hand on the side of the goods, and carry on the other. To change hands takes a moment.
+    const off = q ? goes - (crates.indexOf(q.item) - 2) * 0.821 : 0;
+    let hip = side;
+    if (q && !deal) hip = off < 0 && (q.side === 'sell' || inBasket(q.item)) ? 1 : -1;
+    else if (!q && near < 0.03) hip = beside || -1;
+    if (!held || round < 0.05 || still) side = hip;
     coin.visible = false;
 
     if (q !== deal || place === null) deal = null;
-    const begins = q && place !== null && !deal;
+    // Nobody pays over the shoulder while they turn to the counter.
+    const askew = Math.abs(Math.sin((body.parent!.rotation.y - c.heading) / 2));
+    // They turn round and change hands first, if there is time for it.
+    const begins = q && place !== null && !deal && ((hip === side && askew < 0.4) || c.left < 0.9 || still);
     if (begins) {
       deal = q;
       ready = c.left;
       lying = stock;
+      stretch = 0;
+      hip = side;
+      const x = place + 0.28 * side;
+      for (let i = 0; i < crates.length; i++) if (Math.abs(cup.x(i) - x) < Math.abs(cup.x(purse) - x)) purse = i;
     }
     // Without a stall in the scene there is nothing to reach for.
     const stall = set.spots.get('market'),
       stack = q && set.stock.get(q.item),
-      acting = !!deal && ready > 0.8 && !!stall && !!stack?.length,
-      right = acting && crates[place!] === q!.item,
+      acting = !!deal && ready > 0.35 && !!stall && !!stack?.length,
+      // Whoever comes late only pays.
+      hurried = ready <= 0.7,
+      // Nor does anybody reach for what lies too far away.
+      right = acting && !hurried && Math.abs(off) < 0.46 && stretch < 1.2,
       selling = q?.side === 'sell',
       u = still ? 0.56 : Math.min(1, 1 - c.left / ready);
     const t = selling ? u / 0.76 : (u - 0.25) / 0.75,
@@ -385,10 +428,10 @@ export function trading(body: T.Group, arms: Arm[]) {
       if (held !== want) out = fresh || still || swap || !want ? 1 : landed ? 1 : 0;
       held = want;
     }
-    if (held === want) out = Math.min(1, out + dt * 4);
+    if (held === want && hip === side) out = Math.min(1, out + dt * 4);
     else {
       out = Math.max(0, out - dt * 4);
-      if (!out) held = want;
+      if (!out) [held, side] = [want, hip];
     }
     fresh = false;
     round = still || first ? near : round + T.MathUtils.clamp(near - round, -dt * 4.5, dt * 4.5);
@@ -396,21 +439,31 @@ export function trading(body: T.Group, arms: Arm[]) {
     // How far they bend depends on what they reach for, seen from where they stand upright.
     const spare = arms.find((a) => a.handSide !== side)!,
       busy = q && !inBasket(q.item) ? arms.find((a) => a.handSide === side)! : spare;
-    const paying = selling ? (u - 0.76) / 0.24 : u / 0.25,
-      // Nobody pays over the shoulder while they turn to the counter.
-      askew = Math.abs(Math.sin((body.parent!.rotation.y - c.heading) / 2)),
+    const paying = hurried ? u : selling ? (u - 0.76) / 0.24 : u / 0.25,
       pays =
         acting && paying >= 0 && paying <= 1 && !still
           ? ease(0, 0.42, paying) * ease(1, 0.58, paying) * ease(0.3, 0.08, askew)
           : 0;
-    const pick = (j: number) => stack![Math.max(0, Math.min(stack!.length - 1, selling ? lying + j : lying - 1 - j))];
-    const picks = moves ? Array.from({ length: q!.qty }, (_, j) => pick(j)) : [];
+    if (begins && stack) {
+      const open = stack.filter((o) => !taken(o)),
+        free = open.filter((o) => stack.indexOf(o) < lying !== selling);
+      picked = (selling ? free : free.reverse()).slice(0, q.qty);
+      // Two who sell at a full crate do not put down the same piece either.
+      if (selling && !picked.length) picked = open.slice(-1);
+      // More may be traded than there is room to show.
+      const last = selling ? stack.at(-1) : stack[0];
+      while (last && picked.length < q.qty) picked.push(picked.at(-1) ?? last);
+    }
+    const picks = moves ? picked : [];
     if (acting) {
       if (begins || Math.abs(c.heading - faced) > 0.02) {
         faced = c.heading;
-        const all = Array.from({ length: q!.qty }, (_, j) => grasped(q!.item, pick(j).userData.home, 1).clone());
-        if (right) toGoods.copy(effort(stall, busy, all, faced));
-        toCup.copy(effort(stall, spare, [reached.set(cup.x(place!), cup.y + 0.12, cup.z + 0.06)], faced));
+        const all = picked.map((o) => grasped(q!.item, o.userData.home, 1).clone());
+        if (right) {
+          toGoods.copy(effort(stall, busy, all, faced));
+          stretch = strain;
+        }
+        toCup.copy(effort(stall, spare, [reached.set(cup.x(purse), cup.y + 0.12, cup.z + 0.06)], faced));
       }
       lean.set(0, 0, 0).addScaledVector(toGoods, bend).addScaledVector(toCup, pays);
     } else lean.multiplyScalar(still ? 0 : Math.max(0, 1 - dt * 12));
@@ -432,7 +485,7 @@ export function trading(body: T.Group, arms: Arm[]) {
     }
     if (pays) {
       const act = acts.get(spare)!;
-      stall!.localToWorld(act.at.set(cup.x(place!), cup.y + 0.12, cup.z + 0.06));
+      stall!.localToWorld(act.at.set(cup.x(purse), cup.y + 0.12, cup.z + 0.06));
       body.worldToLocal(act.at);
       act.w = pays;
       act.over = false;
@@ -475,7 +528,9 @@ export function trading(body: T.Group, arms: Arm[]) {
         const lies = selling ? along >= j && k === 1 : along < j || (v < 0.42 && k === 1 && along === j),
           gone = selling ? k === 0 && w < 1 : landed;
         // More may lie on the stall than there is room to show.
-        piece.visible = !gone || (selling ? lying + j >= stack!.length : lying - q!.qty > stack!.indexOf(piece));
+        piece.visible =
+          !gone ||
+          (selling ? stack!.indexOf(piece) < lying : lying > stack!.length && lying - q!.qty > stack!.indexOf(piece));
         if (lies || gone) return;
         // Several at once are held side by side.
         end.copy(above);
@@ -499,6 +554,8 @@ export function trading(body: T.Group, arms: Arm[]) {
     }
     pose(stall, held, round);
   }
+  /** Whether a piece changes hands in this trade, as long as it lasts. */
+  const holds = (piece: T.Object3D, order: Resident['order']) => !!deal && deal === order && picked.includes(piece);
   /** Is there something in this basket? */
   const filled = (key: Good) => loads.get(key)!.pieces.some((o) => o.visible);
   /** Somebody indoors has put everything down. */
@@ -512,5 +569,5 @@ export function trading(body: T.Group, arms: Arm[]) {
     lift = 0;
     lean.set(0, 0, 0);
   }
-  return { update, rest, lean };
+  return { update, rest, lean, holds };
 }

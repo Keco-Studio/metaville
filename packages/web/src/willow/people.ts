@@ -13,6 +13,7 @@ import { at, dist, walkY, sites, ground, onBridge, onJetty, bridgeY } from '../.
 import { VillageSet } from './set';
 import { trading } from './trading';
 import { goods, type Good, type Resident, Village } from '../../../shared/src/willow/village';
+import { FRAME } from '../../../shared/src/willow/orders';
 
 function model(parent: T.Group, c: Resident) {
   const rig = figure(parent, c);
@@ -78,10 +79,12 @@ export class Actors {
   private passing: Passing;
   // When the latest guest walked in.
   private entered = -Infinity;
+  /** Time that the simulation has not caught up with yet. */
+  private lag = 0;
   constructor(set: VillageSet, sim: Village) {
     this.set = set;
     this.sim = sim;
-    this.passing = new Passing(set.paths, sim);
+    this.passing = new Passing(set.paths, sim, set.stock);
     this.actors = sim.people.map((c) => model(set.root, c));
     // The scenery shader cuts a peephole through trees and roofs. People,
     // clothing and carried goods should always remain solid when paths cross.
@@ -93,6 +96,20 @@ export class Actors {
         if (o instanceof T.Mesh && o.material === mat) o.material = enamel;
       });
     }
+  }
+  /** Plays `dt` seconds of the village. However much of it passes between two
+   * pictures, at 4x or on a slow computer, the figures follow every step of the
+   * simulation, so that they see each other coming as they do at 1x. */
+  play(dt: number, still: boolean) {
+    this.lag += dt;
+    while (this.lag >= FRAME) {
+      this.sim.tick(FRAME);
+      this.lag -= FRAME;
+      if (this.lag < FRAME) break;
+      this.update(FRAME, this.sim.seconds, still);
+      dt -= FRAME;
+    }
+    this.update(Math.max(0, dt), this.sim.seconds, still);
   }
   update(dt: number, time: number, still: boolean) {
     const sim = this.sim;
@@ -240,19 +257,17 @@ export class Actors {
       }
       if (indoors) trade.rest();
       else if (!working || site === 'market')
-        trade.update(
-          this.set,
-          c,
-          carriedKey,
-          {
-            place: queueing || this.passing.strays(c) ? null : counter.place(c),
-            near: counter.near({ x, z }),
-            stock: sim.stock[c.order?.site === 'market' ? c.order.item : 'grain'],
-            still,
-            dt,
-          },
-          (i) => counter.occupied(i)
-        );
+        trade.update(this.set, c, carriedKey, {
+          place: queueing || this.passing.strays(c) || !counter.enough(c) ? null : counter.place(c),
+          goes: counter.goes(c),
+          beside: counter.beside(c),
+          near: counter.near({ x, z }),
+          stock: sim.stock[c.order?.site === 'market' ? c.order.item : 'grain'],
+          still,
+          dt,
+          // Two at the same crate each have their own pieces in hand.
+          taken: (piece) => this.actors.some((a, id) => a !== actor && a.trade.holds(piece, sim.people[id].order)),
+        });
       else trade.rest();
       const { lean } = trade;
       if (lean.x || lean.y || lean.z) {

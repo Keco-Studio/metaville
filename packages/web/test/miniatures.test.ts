@@ -9,7 +9,8 @@ import { Box3, Group, Line3, Mesh, Raycaster, Vector3, type Object3D } from 'thr
 import { hen, henPose, kitten } from '../src/three/yardpets';
 import { kingfisher } from '../src/three/wings';
 import { Beast } from '../src/three/beasts';
-import { duration, speed, trade, Village } from '../../shared/src/willow/village';
+import { bag, duration, price, speed, trade, Village } from '../../shared/src/willow/village';
+import { FRAME } from '../../shared/src/willow/orders';
 import { nature } from '../src/willow/nature';
 import { at, benches, dist, ground, sites } from '../../shared/src/willow/landmarks';
 import { WillowInn } from '../src/willow/inn';
@@ -190,13 +191,14 @@ describe('the inn is a view of the same guests and clock', () => {
   });
 });
 
-test('walkers pass on the bridge and at the stall without moving the customer or leaving the path', () => {
+test('walkers stay on the path and pass without displacing someone still buying at the stall', () => {
   const set = new VillageSet();
   const sim = new Village(set.paths);
   const cast = new Actors(set, sim);
   const bram = sim.people[1],
     ivy = sim.people[3];
   for (const z of [-2.1, -2.8, -1.46, null]) {
+    const before = bram.bag.grain;
     for (const c of sim.people) Object.assign(c, { walk: [], moving: false, order: null, rest: 10 });
     if (z !== null) {
       bram.at = at(7.62, z);
@@ -225,14 +227,58 @@ test('walkers pass on the bridge and at the stall without moving the customer or
       fromA.copy(a);
       fromB.copy(b);
       closest = Math.min(closest, dist(a, b));
-      if (z === null) drift = Math.max(drift, dist(a, bram.at));
+      if (z === null) {
+        if (bram.bag.grain === before) drift = Math.max(drift, dist(a, bram.at));
+        else {
+          // After paying, Bram may take a step back to free the counter for Ivy.
+          const dx = a.x - bram.at.x,
+            dz = a.z - bram.at.z;
+          expect(Math.abs(dx * Math.cos(bram.heading) - dz * Math.sin(bram.heading))).toBeLessThan(0.02);
+          const back = -dx * Math.sin(bram.heading) - dz * Math.cos(bram.heading);
+          expect(back).toBeGreaterThan(-0.02);
+          expect(back).toBeLessThan(0.85);
+        }
+      }
       for (const p of [a, b]) expect(set.paths.clear(p.x, p.z, 0.225)).toBe(true);
     }
     expect(z === null ? b.x > a.x : a.x > b.x).toBe(true);
     expect(closest, z === null ? 'market' : 'bridge at ' + z).toBeGreaterThan(0.48);
     expect(step).toBeLessThan(0.16);
     expect(drift).toBeLessThan(0.02);
+    if (z === null) expect(bram.bag.grain).toBe(before + 1);
   }
+});
+
+test('Robin and Bram leave the market together at dusk without crossing through each other', () => {
+  const set = new VillageSet();
+  houses(set);
+  const sim = new Village(set.paths);
+  // Join before the last flour and grain sales. The order in which they leave
+  // their crates differs from the order in which they approach the well.
+  for (let f = 0; f < 8220; f++) sim.tick(1 / 30);
+  const cast = new Actors(set, sim);
+  const pair = sim.people.slice(0, 2);
+  const feet = pair.map((c) => cast.actors[c.id].g.position);
+  const last = feet.map((p) => p.clone());
+  let together = 0,
+    closest = Infinity,
+    step = 0;
+  for (let f = 0; f < 200; f++) {
+    sim.tick(1 / 30);
+    cast.update(1 / 30, sim.seconds, false);
+    if (pair.every((c) => c.moving && c.order?.site === 'sleep')) {
+      together++;
+      closest = Math.min(closest, dist(feet[0], feet[1]));
+      for (const [i, p] of feet.entries()) {
+        expect(set.paths.clear(p.x, p.z, 0.21)).toBe(true);
+        step = Math.max(step, dist(p, last[i]));
+      }
+    }
+    feet.forEach((p, i) => last[i].copy(p));
+  }
+  expect(together).toBeGreaterThan(40);
+  expect(closest).toBeGreaterThan(0.45);
+  expect(step).toBeLessThan(0.18);
 });
 
 test('stopping on a miller keeps the miller at the handle and the player beside them, including after reload', () => {
@@ -411,6 +457,81 @@ test('the first apple and fish sales take place at the matching crate and update
     }
   }
   expect(awaiting.size).toBe(0);
+});
+
+test('at 4× Robin passes the queue and Bram reaches his flour without changing the saved village', () => {
+  const set = new VillageSet();
+  houses(set);
+  const reference = new Village(set.paths);
+  // On the third morning Robin leaves while Ada buys flour beside Bram.
+  for (let i = 0; i < 26280; i++) reference.tick(FRAME);
+  const sim = new Village(set.paths, structuredClone(reference.save()));
+  const cast = new Actors(set, sim);
+  let gap = Infinity,
+    stretch = 1;
+  for (let i = 0; i < 220; i++) {
+    for (let tick = 0; tick < 4; tick++) reference.tick(FRAME);
+    cast.play(4 * FRAME, false);
+    const row = cast.actors.filter((a) => a.g.visible && dist(a.g.position, sites.market) < 4.2);
+    for (const [j, a] of row.entries()) {
+      for (const b of row.slice(j + 1)) gap = Math.min(gap, dist(a.g.position, b.g.position));
+      for (const arm of a.arms) stretch = Math.max(stretch, arm.upper.scale.y);
+    }
+  }
+  expect(sim.save()).toEqual(reference.save());
+  expect(gap).toBeLessThan(1);
+  expect.soft(gap).toBeGreaterThan(0.45);
+  expect.soft(stretch).toBeLessThan(1.25);
+});
+
+test('Ivy and Finn each handle the apples they pay for, even when only one is left', () => {
+  const set = new VillageSet();
+  houses(set);
+  const apples = set.stock.get('apple')!;
+  // Net apples per person, in Ivy and Finn order. On a tie Ivy settles first.
+  for (const [side, stock, delay, cancelIvy, change] of [
+    ['buy', 5, 0, false, [1, 1]],
+    ['sell', 5, 0, false, [-1, -1]],
+    ['buy', 1, 0, false, [1, 0]],
+    ['buy', 1, 5, false, [0, 1]],
+    ['buy', 1, 0, true, [0, 1]],
+  ] as const) {
+    const sim = new Village(set.paths);
+    const cast = new Actors(set, sim);
+    for (const c of sim.people) Object.assign(c, { walk: [], order: null, moving: false, rest: 60 });
+    sim.stock.apple = stock;
+    const pair = [sim.people[3], sim.people[4]];
+    for (const c of pair) {
+      c.coins = 120;
+      c.bag = bag({ apple: side === 'buy' ? 0 : 1 });
+      c.at = sim.destination(c, trade(side, 'apple'));
+    }
+    const held = pair.map(() => new Set<Object3D>());
+    for (let frame = 0; frame < 50 + delay; frame++) {
+      if (frame === 0) expect(sim.assign(pair[1], trade(side, 'apple'))).toBeNull();
+      if (frame === delay) expect(sim.assign(pair[0], trade(side, 'apple'))).toBeNull();
+      if (cancelIvy && frame === 7) sim.take(pair[0]);
+      cast.play(FRAME, false);
+      const palms = pair.map((c) => cast.actors[c.id].arms.map((arm) => arm.palm.getWorldPosition(new Vector3())));
+      for (const apple of apples) {
+        if (!apple.visible || apple.position.distanceTo(apple.userData.home) < 0.06) continue;
+        const p = apple.getWorldPosition(new Vector3());
+        const d = palms.map((hands) => Math.min(...hands.map((hand) => hand.distanceTo(p))));
+        // Only count a piece once it is clearly in one person's hands.
+        for (const i of [0, 1]) if (d[i] < 0.16 && d[1 - i] > 0.22) held[i].add(apple);
+      }
+    }
+    const units = change[0] + change[1];
+    expect(sim.stock.apple).toBe(stock - units);
+    expect(apples.filter((a) => a.visible)).toHaveLength(sim.stock.apple);
+    for (const [i, c] of pair.entries()) {
+      expect(c.coins).toBe(120 - price.apple * change[i]);
+      expect(c.bag.apple).toBe((side === 'sell' ? 1 : 0) + change[i]);
+      const label = [c.look.name, side, stock, cancelIvy ? 'cancel' : delay].join(' ');
+      expect.soft(held[i].size, label).toBe(Math.abs(change[i]));
+    }
+    expect.soft(new Set([...held[0], ...held[1]]).size, side).toBe(Math.abs(units));
+  }
 });
 
 test('goods and hands stay out of the wooden market counter on approach, while trading and on departure', () => {

@@ -9,7 +9,6 @@ import { portraits } from './portraits';
 import { smooth } from '../../../shared/src/willow/landmarks';
 
 import { SaveQueue, openSquare } from './save';
-import { FRAME } from '../../../shared/src/willow/orders';
 
 async function start() {
   const canvas = document.querySelector('canvas')!;
@@ -32,9 +31,7 @@ async function start() {
   hud.travel = (person) => void save.travel(person);
   const input = controls(canvas, view, hud);
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  const step = FRAME;
   let last = 0,
-    lag = 0,
     night = 0,
     orange = 0,
     sunX = -12,
@@ -85,11 +82,7 @@ async function start() {
     stage.finish.still = still;
     input(dt);
     const delta = hud.stopped || save.stopped ? 0 : dt * hud.speed;
-    lag += delta;
-    while (lag >= step) {
-      sim.tick(step);
-      lag -= step;
-    }
+    cast.play(delta, still);
     save.update();
     const hour = sim.minute / 60;
     const light = smooth(5, 7, hour) * smooth(20.7, 18.07, hour);
@@ -100,7 +93,6 @@ async function start() {
     night += (1 - light - night) * t;
     orange += (gold - orange) * t;
     sunX += (targetX - sunX) * t;
-    cast.update(delta, sim.seconds, still);
     if (ms - lastHud > 80 || sim.notices.length) {
       hud.update();
       lastHud = ms;
