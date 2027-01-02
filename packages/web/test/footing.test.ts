@@ -15,7 +15,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function shore(kind: 'bank' | 'bridge' | 'stones' | 'earth' | 'river' | 'paving' | 'quay' | 'berries') {
+function shore(kind: 'bank' | 'bridge' | 'stones' | 'earth' | 'river' | 'paving' | 'quay' | 'berries' | 'herbs') {
   vi.stubGlobal('document', { body: { dataset: {} } });
   const stage = {
     scene: new Scene(),
@@ -62,13 +62,23 @@ function shore(kind: 'bank' | 'bridge' | 'stones' | 'earth' | 'river' | 'paving'
       if (y >= 7 && y <= 9) laid.push(k);
     }
   }
+  const shrubs = kind === 'berries' || kind === 'herbs';
   const world = {
     width,
     height: width,
     terrain,
     buildings,
-    nodes:
-      kind === 'berries' ? [{ id: 'n160', pos: { x: 4, y: 7 }, kind: 'berry_bush', amount: 12, ownerId: null }] : [],
+    nodes: shrubs
+      ? [
+          {
+            id: 'n160',
+            pos: { x: 4, y: 7 },
+            kind: kind === 'berries' ? 'berry_bush' : 'herb_patch',
+            amount: 12,
+            ownerId: null,
+          },
+        ]
+      : [],
     piles: [],
     looks: { nodes: {}, species: {} },
     sizes: { market: { name: 'Market', w: 8, h: 4 } },
@@ -76,8 +86,8 @@ function shore(kind: 'bank' | 'bridge' | 'stones' | 'earth' | 'river' | 'paving'
   } as unknown as World;
   const land = new Landscape(stage, world);
   const places = new Places(stage, world);
-  const gardens = kind === 'berries' ? new Gardens(stage, world) : undefined;
-  const resources = kind === 'berries' ? new Resources(stage, world) : undefined;
+  const gardens = shrubs ? new Gardens(stage, world) : undefined;
+  const resources = shrubs ? new Resources(stage, world) : undefined;
   gardens?.sync(world);
   resources?.sync(world.nodes, []);
   const cast = new Cast(stage, world, places, resources ?? ({ models: new Map() } as Resources));
@@ -94,7 +104,7 @@ function shore(kind: 'bank' | 'bridge' | 'stones' | 'earth' | 'river' | 'paving'
     doing: kind === 'bank' ? 'repairing the market' : 'pausing',
     ...(kind === 'bank' ? { works: { building: 'stall' } } : {}),
   };
-  if (kind !== 'river' && kind !== 'berries') cast.sync([c], []);
+  if (kind !== 'river' && !shrubs) cast.sync([c], []);
   places.sync(buildings, cast.views);
   cast.streets.update(
     [...places.all.values()].map((h) => h.plan),
@@ -293,6 +303,64 @@ test.each(['rest', 'pass', 'pick'] as const)('berry bushes leave room to %s', (w
       for (const leg of a.rig.legs) expect(dist(leg.ankle.getWorldPosition(new Vector3()), bush)).toBeGreaterThan(0.48);
     } else if (why === 'pass') expect(dist(a.travel.pos, tile({ x: 6, y: 7 }))).toBeLessThan(0.01);
     else expect(dist(a.travel.destination!.task.aim!, bush)).toBeLessThan(0.75);
+  } finally {
+    dispose();
+  }
+});
+
+test.each(['berries', 'herbs'] as const)('people picking %s keep their places when others join or leave', (what) => {
+  const { cast, draw, resources, dispose } = shore(what);
+  const { node, root } = resources!.models.get('n160')!;
+  const group = ['Kira', 'Lin', 'Imani'].map((name): CharacterView => ({
+    id: name,
+    name,
+    status: 'awake',
+    driver: 'routine',
+    facing: 'right',
+    job: 'carpenter',
+    look: { hair: '#734629', shirt: '#7d4f4e' },
+    thought: '',
+    pos: { x: 4, y: 8 },
+    doing: 'gathering ' + what,
+    works: { ...node.pos, node: node.id },
+  }));
+  try {
+    cast.sync(group.slice(0, 1), []);
+    draw(2);
+    const a = cast.residents.get('Kira')!;
+    const spot = a.rig.root.position.clone();
+    cast.sync(group.slice(1), []);
+    draw(35);
+    const pickers = group.map((v) => cast.residents.get(v.id)!);
+    const reach = pickers.map(() => Infinity);
+    const tip = new Vector3(),
+      aim = new Vector3();
+    for (let f = 0; f < 54; f++) {
+      draw(1);
+      for (const [i, p] of pickers.entries()) {
+        const task = p.travel.destination!.task;
+        expect(p.travel.settled).toBe(true);
+        const target = task.aim!;
+        expect(dist(target, root.position)).toBeLessThan(0.8);
+        aim.set(target.x, target.y, target.z);
+        for (const { palm } of p.rig.arms) {
+          const verts = palm.geometry.attributes.position;
+          for (let j = 0; j < verts.count; j++) {
+            tip.fromBufferAttribute(verts, j).applyMatrix4(palm.matrixWorld);
+            reach[i] = Math.min(reach[i], tip.distanceTo(aim));
+          }
+        }
+      }
+    }
+    expect(dist(a.rig.root.position, spot)).toBeLessThan(0.01);
+    const positions = pickers.map((p) => p.rig.root.position.clone());
+    for (const [i, p] of positions.entries()) {
+      for (const q of positions.slice(i + 1)) expect(dist(p, q)).toBeGreaterThan(0.55);
+      expect(reach[i]).toBeLessThan(0.26);
+    }
+    cast.remove('Kira');
+    draw(40);
+    for (const i of [1, 2]) expect(dist(pickers[i].rig.root.position, positions[i])).toBeLessThan(0.01);
   } finally {
     dispose();
   }

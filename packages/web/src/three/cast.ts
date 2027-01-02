@@ -8,6 +8,7 @@ import { figure, detail, appearance, type Figure } from './figure';
 import { Pose } from './pose';
 import { besideBushes, makeRoom, workAreas, fieldTask, fishes, implement, type Task } from './tasks';
 import { Shore } from './shore';
+import { Pickers, picks } from './picking';
 import { note, Places, type House } from './places';
 import { Streets } from './paths';
 import { PASS_MS } from '../exchange';
@@ -136,6 +137,7 @@ export class Cast {
   }
   private cutters = new Map<string, ByTree>();
   private shore: Shore;
+  private pickers = new Pickers();
   /** Which of these people are still on their way to a counter for something
    * that has been sold to them already. */
   awaited(...ids: (string | undefined)[]) {
@@ -457,6 +459,18 @@ export class Cast {
       [...this.resources.models.values()].map((m) => m.node)
     );
   }
+  /** Where around a bush or a patch of herbs each of those who pick there stands. */
+  private gatherers(here: CharacterView[]) {
+    const all = here.flatMap((v) => {
+      const node = picks(v);
+      return node ? [{ id: v.id, node, at: tile(v.pos), from: this.residents.get(v.id)!.travel.pos }] : [];
+    });
+    if (!all.length) return this.pickers.assign(all, this.streets, this.resources.models);
+    const standing = [...this.residents.values()]
+      .filter((o) => o.travel.settled && !o.travel.visit && !all.some((v) => v.id === o.id))
+      .map((o) => o.travel.pos);
+    return this.pickers.assign(all, this.streets, this.resources.models, standing);
+  }
   private assign(ms: number) {
     // A shift can end while a customer is still on the way with the money.
     // Then whoever has sold to them stays until they have met.
@@ -476,7 +490,8 @@ export class Cast {
       here.flatMap((c) => (c.felling && !c.making ? [{ id: c.id, ...c.felling }] : []))
     );
     const planted = new Map<Actor, Task>();
-    const fishers = this.fishers(here);
+    const fishers = this.fishers(here),
+      pickers = this.gatherers(here);
     const marks: string[] = [],
       outside: Task[] = [];
     const goals = new Map<Actor, Destination>();
@@ -516,7 +531,16 @@ export class Cast {
         a.planted = undefined;
       // Those who only pass over their tile in the simulation do not push them aside.
       const offset = a.planted ? 0 : (workers.get(id) ?? crowd.get(id) ?? 0);
-      const task = fieldTask(v, this.streets, this.places, this.resources, offset * 0.0287, angle, fishers.get(id));
+      const task = fieldTask(
+        v,
+        this.streets,
+        this.places,
+        this.resources,
+        offset * 0.0287,
+        angle,
+        fishers.get(id),
+        pickers.get(id)
+      );
       if (task.counter) {
         // Turn to whoever stands at the counter.
         const guest = [...this.residents.values()].find(
@@ -554,16 +578,21 @@ export class Cast {
     for (const [a, task] of planted) task.spot = { ...(a.planted!.spot ??= { ...task.spot }) };
     const pairs = [...planted.values()].map((t) => t.spot);
     makeRoom(
-      guests.flatMap(({ a, task, from }) => (planted.has(a) ? [] : [{ task, from }])),
-      pairs,
+      guests.filter(({ a }) => !planted.has(a)),
+      [...pairs, ...[...pickers.values()].map((p) => p.spot)],
       this.streets
     );
     for (const { a, x, y, task } of guests) a.aside = { x, y, spot: task.spot };
-    // Everybody keeps clear of the people in line, of those who sell or fish, and of those who stand near a counter.
+    // Everybody keeps clear of the people in line, of those who sell, fish or pick, and of those who stand near a counter.
     const counters = [...goals.keys()].flatMap((a) => (a.errand ? [a.errand.counter] : []));
     this.streets.waiting = [...goals].flatMap(([a, { task, visit }]) =>
       !visit &&
-      (a.errand || planted.has(a) || task.counter || fishers.has(a.id) || counters.some((c) => dist(c, task.spot) < 6))
+      (a.errand ||
+        planted.has(a) ||
+        task.counter ||
+        fishers.has(a.id) ||
+        pickers.has(a.id) ||
+        counters.some((c) => dist(c, task.spot) < 6))
         ? [{ ...task.spot, w: 0.5, d: 0.5 }]
         : []
     );

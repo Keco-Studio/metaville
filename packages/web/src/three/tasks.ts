@@ -22,6 +22,7 @@ import { customerSpot } from './shopfront';
 import type { Places } from './places';
 import type { Resources } from './nature';
 import type { Place } from './shore';
+import type { Pick as Picking } from './picking';
 
 export type Task = {
   spot: Position;
@@ -88,7 +89,8 @@ export function fieldTask(
   resources: Pick<Resources, 'models'>,
   offset: number,
   side: number,
-  shore?: Place
+  shore?: Place,
+  pick?: Picking
 ): Task {
   const pos = tile(v.pos),
     spot = at(pos.x + offset, pos.z);
@@ -244,9 +246,11 @@ export function fieldTask(
     if (tool === 'rod') {
       t.yaw = facing(t.spot, q);
       t.aim = xyz(q, -0.146);
-    } else if (n?.node.kind === 'berry_bush') use(q, 0.753, 0.685, 0.57);
-    else if (n?.node.kind === 'herb_patch') use(q, 0.386, 0.701, 0.256);
-    else {
+    } else if (pick) {
+      t.spot = xyz(pick.spot);
+      t.yaw = pick.yaw;
+      t.aim = { ...pick.aim };
+    } else {
       use(q, tool === 'sickle' ? 0.464 : 0.093, tool === 'hands' ? 0.786 : 1.105);
       // The server sends a tile within the field or garden, with no node id.
       t.plot = !target.node && (tool === 'spade' || tool === 'hoe' || tool === 'hands' || tool === 'sickle');
@@ -387,22 +391,28 @@ export function besideBushes(guests: Guest[], outside: Task[], streets: Streets)
   }
 }
 
-/** Whoever comes along while two hand something over stops beside them, not on the same spot or between them. */
-export function makeRoom(comers: { task: Task; from: Point }[], pairs: readonly Point[], streets: Streets) {
+/** Whoever comes along while two hand something over, or while others pick, stops beside them, not on the same spot or
+ * between them. */
+export function makeRoom(comers: Pick<Guest, 'task' | 'from' | 'had'>[], pairs: readonly Point[], streets: Streets) {
   // Halfway between two who stand together is taken as well.
   const taken = pairs.flatMap((p, i) => [
     p,
     ...pairs.slice(0, i).flatMap((q) => (dist(p, q) < 2.2 ? [at((p.x + q.x) / 2, (p.z + q.z) / 2)] : [])),
   ]);
-  for (const { task: t, from } of comers) {
+  for (const { task: t, from, had } of comers) {
     const near = pairs.find((p) => dist(p, t.spot) < 0.62);
     if (!near || dist(from, t.spot) < 0.05) continue;
     const { spot } = t;
+    const free = (q: Point) => streets.open(q, 0.25) && !streets.bush(q, 0.28) && taken.every((p) => dist(p, q) > 0.64);
+    if (had && dist(had, spot) < 1.5 && free(had)) {
+      t.spot = xyz(had);
+      continue;
+    }
     let best = Infinity;
     for (let i = 0; i < 16; i++) {
       const q = along(near, (i * Math.PI) / 8, 0.85),
         cost = dist(spot, q) + 0.35 * dist(from, q);
-      if (cost < best && streets.open(q, 0.25) && !streets.bush(q, 0.28) && taken.every((p) => dist(p, q) > 0.64)) {
+      if (cost < best && free(q)) {
         best = cost;
         t.spot = xyz(q);
       }
