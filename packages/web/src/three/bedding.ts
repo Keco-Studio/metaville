@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { Art, between, gold, linen, pi, split, tau, timber, wood, type Vec, type Tint } from './art';
+import { clamp, mix, smooth } from './space';
 import { lathe, stroke, sin, cos, sq, type Knot } from './sculpt';
 import { swatch } from './paint';
 
@@ -96,6 +97,44 @@ export function bedstead(a: Art, long: number) {
   cushion(a, 0, 0.568, -long * 0.5 + 0.469, 0.897, 0.202, 0.554, '#fff4db', '#e0c293');
 }
 
+/** The three poses of a cover share out its movement: folded away, in the
+ * hand, and over the guest. The pull of the hand is strong in the middle, so
+ * that every thread follows a curve instead of two straight lines. */
+const PULL = 4.6;
+function halfway(d: number) {
+  const a = sq(1 - d),
+    b = PULL * d * (1 - d),
+    c = d * d,
+    all = a + b + c;
+  return [a / all, b / all, c / all];
+}
+/** The outline of somebody on their back, arms at their sides and toes up,
+ * with a little air around them. Measured from the shoulders down. */
+const sleeper = (x: number, v: number) =>
+  (0.335 - 0.055 * smooth(0.3, 0.52, v) + 0.05 * Math.exp(-sq((v - 0.855) / 0.08)) - 0.24 * smooth(0.89, 0.97, v)) *
+  Math.max(0, 1 - sq(x / 0.42) ** 3);
+/** The highest or the mean of each thread and those around it. */
+function nearby(from: Float32Array, highest: boolean) {
+  return from.map((_, at) => {
+    const i = at % 33,
+      j = Math.floor(at / 33);
+    let top = -Infinity,
+      sum = 0,
+      n = 0;
+    for (let b = Math.max(0, j - 1); b <= Math.min(36, j + 1); b++)
+      for (let a = Math.max(0, i - 1); a <= Math.min(32, i + 1); a++) {
+        const h = from[b * 33 + a];
+        top = Math.max(top, h);
+        sum += h;
+        n++;
+      }
+    return highest ? top : sum / n;
+  });
+}
+/** How high the hand has to draw each thread to slide it just over the guest,
+ * on a grid of 33 by 37. The same for every cover of this cut. */
+const arcs = new Map<string, Float32Array>();
+
 /**
  * Piece the whole cover over the same curved surface. Cord, quilting and
  * woven stripes rise with the guest and turn down over the mattress edge.
@@ -110,12 +149,13 @@ export function quilt(
   base = 0.482,
   fold = 0,
   sweep = 0,
-  belly = 0
+  belly = 0,
+  fine = false
 ) {
   const depth = length - 0.868,
     back = -length * 0.5 + 0.747,
     width = 0.557;
-  const point = (u: number, v: number, h = 0): Vec => {
+  const shape = (u: number, v: number, h: number, lift: number, fold: number): Vec => {
     const r = 2 * u - 1,
       l = Math.abs(r),
       shoulder = 1 - r ** 4;
@@ -130,7 +170,9 @@ export function quilt(
     // on the torso and fading before the shoulders and hips.
     const torso = belly * 0.04 * Math.exp(-sq((v - 0.5) / 0.16)) * Math.exp(-sq(r / 0.62));
     const rise =
-      lift * (body * shoulder + 0.102 * feet + 0.031 * cos(11 * r + 2 * v) * sq(l) + 0.018 * cos(v * 21) * r) + torso;
+      lift * (body * shoulder + 0.102 * feet + 0.031 * cos(11 * r + 2 * v) * sq(l) + 0.018 * cos(v * 21) * r) +
+      torso +
+      (fine ? 0.055 * lift : 0) * Math.exp(-sq((v - 0.855) / 0.1)) * (1 - l ** 6);
     return [
       width * (r - fold * (1 + r) * 0.897) * (1 - 0.082 * v ** 9 + 0.01 * cos(v * 16)),
       base +
@@ -140,11 +182,46 @@ export function quilt(
         rise -
         drape +
         h +
-        fold * (0.093 + 0.036 * cos(u * 33 + 3 * v) + 0.026 * sin(12 * v - 6 * u)) +
-        sweep * (0.14 + 0.341 * u + 0.024 * sin(v * 14)),
+        fold * (0.093 + 0.18 * u * u + 0.036 * cos(u * 33 + 3 * v) + 0.026 * sin(12 * v - 6 * u)),
       back + depth * v + 0.013 * sin(8 * u) * sq(1 - v) + lift * 0.056 * sq(1 - v) * (1 - r * r),
     ];
   };
+  // On its way the cloth leads at the shoulder, where the hand is, and the
+  // foot of it follows. It is drawn from a little lower up to the chin.
+  const ahead = (u: number, v: number) => mix(shape(u, v, 0, 0, 1)[0], shape(u, v, 0, 1, 0)[0], 0.85 - 0.25 * v);
+  const height = (u: number, v: number) => {
+    const away = shape(u, v, 0, 0, 1),
+      over = shape(u, v, 0, 1, 0),
+      x = ahead(u, v);
+    let high = mix(away[1], over[1], 0.5);
+    for (let i = 2; i < 20; i++) {
+      const [f, g, k] = halfway(i / 20);
+      const body = base + 0.104 + sleeper(f * away[0] + g * x + k * over[0], v);
+      high = Math.max(high, (body - f * away[1] - k * over[1]) / g);
+    }
+    return high;
+  };
+  const drawn = (u: number, v: number, h: number): Vec => {
+    const key = `${length}/${base}`;
+    let arc = arcs.get(key);
+    if (!arc) {
+      arc = new Float32Array(33 * 37);
+      for (let j = 0; j < 37; j++) for (let i = 0; i < 33; i++) arc[j * 33 + i] = height(i / 32, j / 36);
+      // Wool is too thick to follow every thread: take the highest of its
+      // neighbours, then ease them into one soft surface.
+      arc = nearby(nearby(nearby(arc, true), false), false);
+      arcs.set(key, arc);
+    }
+    const x = clamp(u, 0, 1) * 32,
+      y = clamp(v, 0, 1) * 36,
+      i = Math.min(31, Math.floor(x)),
+      j = Math.min(35, Math.floor(y)),
+      at = j * 33 + i;
+    const near = mix(arc[at], arc[at + 1], x - i),
+      far = mix(arc[at + 33], arc[at + 34], x - i);
+    return [ahead(u, v), mix(near, far, y - j) + h, shape(u, v, h, 1, 0)[2] + 0.06 * (1 - clamp(v, 0, 1)) ** 3];
+  };
+  const point = (u: number, v: number, h = 0) => (sweep ? drawn(u, v, h) : shape(u, v, h, lift, fold));
   a.grid(
     32,
     36,
@@ -171,7 +248,8 @@ export function quilt(
           const lip = 0.008 * sin(pi * v);
           return [
             x + (across ? 0 : 2 * s - 1) * lip,
-            y + v * (base - 0.081 + sweep * (across ? 0.421 * u : 0.657 * s) - y),
+            // An edge in the air has only its own hem hanging from it.
+            y + v * (sweep && (across || s) ? Math.max(base - 0.081 - y, -0.06) : base - 0.081 - y),
             z + (across ? 2 * s - 1 : 0) * lip,
             color,
             1.018 - v * 0.41,
@@ -198,8 +276,33 @@ export function quilt(
   };
   seam(0.009, 0.099, 0.982, 0, '#ae8e62', 0.044);
   for (const side of [0.068, 0.932]) seam(side, 0.13, 0, 0.862, gold, 0.006, 28);
-  a.grid(27, 3, (u, v) => [...point(u, 0.864 + v * 0.066, 0.006), v < 0.5 ? '#ac8d56' : '#805837'], false);
+  a.grid(
+    fine ? 32 : 27,
+    3,
+    (u, v) => [...point(u, 0.864 + v * 0.066, fine ? 0.012 : 0.006), v < 0.5 ? '#ac8d56' : '#805837'],
+    false
+  );
   seam(0.01, 0.907, 0.98, 0, linen, 0.011);
+  if (fine) {
+    // The edge that is drawn up and the foot are bound with a soft band, sewn
+    // over in wool: seen best where the corner is turned back.
+    const band = between(color, linen, 0.5);
+    a.grid(3, 36, (u, v) => [...point(0.958 + 0.042 * u, 0.13 + 0.87 * v, 0.011), band, 1.02 - 0.16 * u], false);
+    a.grid(32, 3, (u, v) => [...point(u, 0.962 + 0.038 * v, 0.013), band, 1.02 - 0.16 * v], false);
+    const sew = (p: [number, number], q: [number, number]) =>
+      stroke(
+        a,
+        gold,
+        [
+          [...point(...p, 0.017), 0.0044],
+          [...point(...q, 0.017), 0.0052],
+        ],
+        4,
+        1
+      );
+    for (let i = 0; i < 26; i++) sew([0.94, 0.15 + i * 0.032], [0.998, 0.158 + i * 0.032]);
+    for (let i = 0; i < 22; i++) sew([0.03 + i * 0.043, 0.955], [0.038 + i * 0.043, 0.998]);
+  }
   if (clinical) {
     for (const s of [0, 1]) {
       const w = s ? 0.449 : 0.113,
@@ -230,15 +333,15 @@ export function quilt(
  * individual poses in both directions without touching a saved clock. */
 export function innQuilt(bed: T.Group, c: string) {
   const a = new Art();
-  quilt(a, c, 2.219, false);
+  quilt(a, c, 2.219, false, 0, 0.482, 0, 0, 0, true);
   const mesh = a.mesh(bed);
   mesh.name = 'Inn quilt';
   const poses = [
     [0, 1, 0],
-    [0.781, 0.448, 1],
+    [0, 0, 1],
     [1, 0, 0],
   ].map(([lift, fold, sweep]) => {
-    quilt(a, c, 2.219, false, lift, 0.482, fold, sweep);
+    quilt(a, c, 2.219, false, lift, 0.482, fold, sweep, 0, true);
     return a.mesh(new T.Group()).geometry;
   });
   for (const key of ['position', 'normal'] as const)
@@ -246,9 +349,11 @@ export function innQuilt(bed: T.Group, c: string) {
   mesh.updateMorphTargets();
   const drape = (open: number, drawn = 0, breath = 0) => {
     const poses = mesh.morphTargetInfluences!;
-    poses[0] = open * Math.max(0, 1 - 2 * drawn);
-    poses[1] = open * (1 - Math.abs(2 * drawn - 1));
-    poses[2] = Math.max(0, 2 * drawn - 1) * (1 + 0.019 * breath);
+    const [away, hand, over] = halfway(drawn);
+    // Turned back by its corner, it comes off the mattress a little.
+    poses[0] = open * away;
+    poses[1] = open * hand + open * (1 - open);
+    poses[2] = over * (1 + 0.019 * breath);
   };
   // Pick an actual vertex from the 32 by 36 checked panel. The two
   // handholds follow the moving cloth as well as the bed's transform.

@@ -793,6 +793,35 @@ test('the two porch lights track real fittings through the cutaway, both floors 
   inspect(null, 0.61);
   set.porch.forEach((o, i) => expect(o.position.distanceTo(porch[i])).toBeLessThan(0.001));
 });
+test('the edge of the quilt stays clear of each face as the guests pull it over themselves', () => {
+  const { sim, people, inn, pose } = guests();
+  for (const c of sim.people)
+    Object.assign(c, { at: { ...sites.inn.goal }, moving: false, walk: [], order: { site: 'sleep' }, left: 6 });
+  pose();
+  const quilts: Mesh[] = [];
+  inn.root.traverse((o) => {
+    if (o instanceof Mesh && o.name === 'Inn quilt') quilts.push(o);
+  });
+  const yaw = -0.205,
+    pitch = 0.717;
+  const view = new Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+  expect(quilts).toHaveLength(sim.people.length);
+  for (let frame = 1; frame <= 165; frame++) {
+    sim.seconds = frame / 30;
+    pose();
+    for (const c of sim.people) {
+      const actor = people.actors[c.id],
+        quilt = quilts[c.id];
+      if (!quilt.morphTargetInfluences!.some((n) => n > 0)) continue;
+      quilt.updateWorldMatrix(true, false);
+      const eyes = actor.face.model.localToWorld(new Vector3(0, 0, 0.108));
+      const hits = new Raycaster(eyes, view, 0.007, 2.35).intersectObject(quilt, false);
+      expect(hits.length, `${c.look.name} at frame ${frame}`).toBe(0);
+    }
+  }
+  for (const quilt of quilts) expect(quilt.morphTargetInfluences![2]).toBeGreaterThan(0.97);
+});
+
 test('turning down the quilt is reversible and a cancelled tuck leaves no compressed tunic', () => {
   const { sim, people, inn, pose } = guests(),
     c = sim.people[2],

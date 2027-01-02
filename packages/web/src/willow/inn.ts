@@ -472,7 +472,7 @@ export class WillowInn {
             leg.rotation.x = -1.261 * turn * (1 - tilt) - 0.518 * bend - 1.077 * reachForEdge;
             leg.rotation.z = (j ? 1 : -1) * turn * 0.095;
             leg.knee.rotation.x = 1.126 * turn * (1 - tilt) + 0.838 * bend;
-            leg.ankle.rotation.x = 0.117 * turn + 0.358 * tilt;
+            leg.ankle.rotation.x = 0.117 * turn + 0.72 * tilt;
             leg.visible = drawn < 0.917;
           }
           tunic.visible = true;
