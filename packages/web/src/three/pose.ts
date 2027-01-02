@@ -400,6 +400,7 @@ export class Pose {
       !this.up &&
       !this.groping &&
       !task.buys &&
+      !task.stands &&
       !v.making &&
       !v.serves &&
       !v.works &&
@@ -434,7 +435,15 @@ export class Pose {
     g.visible = !indoor || indoor.open;
     g.position.set(pos.x, pos.y, pos.z);
     g.scale.setScalar(m.scale);
-    const goal = passes ? facing(pos, passes.toward) : aim && settled ? facing(pos, aim) : m.yaw;
+    // Whoever gets up draws in their legs before they turn.
+    const swings = rises && this.low > 0.35 && !passes;
+    const goal = swings
+      ? g.rotation.y
+      : passes
+        ? facing(pos, passes.toward)
+        : aim && settled
+          ? facing(pos, aim)
+          : m.yaw;
     g.rotation.y +=
       turn(g.rotation.y, goal) *
       (stage.still ||

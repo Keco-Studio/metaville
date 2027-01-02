@@ -16,6 +16,7 @@ import type { RoadView, Terrain } from '@metaville/shared';
 import { Footways } from '../footways';
 import { Art, group, sightline, mat, pick, pi, release, split, timber, tint, wood, type Vec } from './art';
 import { TILE, seeded, type Point, type Position, type World } from './space';
+import { crag } from './crags';
 import type { Stage } from './stage';
 
 const CHUNK = 8;
@@ -503,15 +504,9 @@ function tufts(a: Art, x: number, y: number, k: Terrain, paths: Footways, r: () 
 }
 type Pine = { x: number; y: number; z: number; height: number };
 function boundary(a: Art, x: number, y: number, w: number, h: number, pines: Pine[]) {
-  const r = seeded(x * 1371 + y * 181 + 32253);
-  // Keep the foot of the ridge outside the last walkable tiles.
-  const rim = (i: number, n: number) => (i + 0.5) * TILE + (i < 2 ? -0.76 : i >= n - 2 ? 0.76 : 0);
-  const px = rim(x, w),
-    pz = rim(y, h);
-  const d = Math.min(x, y, w - x - 1, h - y - 1);
-  const rise = Math.max(0.3, 3.8 - d * 0.85) + r() * 0.94 + 1.7 * Math.sin(px * 0.22) ** 2;
-  const stone = pick(['#72816b', '#536762', '#94927b', '#75776f'], r);
-  a.lump(stone, px, rise * 0.31, pz, 3.88, rise * 1.42, 3.52, r() * pi, 0, 0.75);
+  const { x: px, z: pz, w: wide, d: deep, rise, tone, turn, r } = crag(x, y, w, h);
+  const stone = pick(['#72816b', '#536762', '#94927b', '#75776f'], () => tone);
+  a.lump(stone, px, rise * 0.31, pz, wide, rise * 1.42, deep, turn, 0, 0.75);
   if (r() < 0.696) {
     const height = 2.69 + r() ** 1.35 * 4.811 + 1.09 * Math.sin(px * 0.156 + pz * 0.153);
     pines.push({ x: px + r() - 0.5, y: rise * 0.638, z: pz + r() - 0.5, height });

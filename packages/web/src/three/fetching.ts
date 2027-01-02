@@ -4,9 +4,11 @@ import { along, dist, facing, tile, TILE, xyz, type Point, type Position } from 
 
 /** What the town calls it when somebody takes what is in a crate, on their tile or the next one. */
 const FETCHES = 'gathering things left on the ground';
-/** From the side of the crate to their feet, and from there to where they reach. */
+/** From the side of the crate to their feet, and from there to where they reach, if it is wide enough. */
 const OFF = 0.34,
-  REACH = 0.6;
+  REACH = 0.28;
+/** On top of what lies in it, below the rim. */
+const HEIGHT = 0.38;
 /** How far apart two stand who take from the same crate or from two side by side. */
 const APART = [0.8, 0.62];
 
@@ -33,7 +35,8 @@ export class Fetchers {
     for (const o of here) {
       const mine = this.had.get(o.id),
         c = mine?.crate;
-      if (c?.id === o.crate.id && dist(c, o.crate) < 0.01 && streets.open(mine!.spot, 0.2)) out.set(o.id, mine!);
+      if (c?.id === o.crate.id && dist(c, o.crate) < 0.01 && streets.open(mine!.spot, 0.2))
+        out.set(o.id, { ...mine!, crate: o.crate, aim: mine!.aim });
     }
     for (const o of here) {
       const place = out.has(o.id) ? undefined : this.find(o, [...out.values()], streets, others);
@@ -47,10 +50,12 @@ export class Fetchers {
       for (const off of [0, -0.3, 0.3]) {
         const out = (side * Math.PI) / 2,
           half = side % 2 ? c.w / 2 : c.d / 2,
+          // Both hands have to fit in.
+          aside = (side % 2 ? c.d : c.w) / 2 - 0.13,
           spot = along(along(c, out, half + OFF), out + Math.PI / 2, off);
-        if (!streets.open(spot, 0.25) || streets.soft(spot, 0.2)) continue;
+        if (Math.abs(off) > Math.max(0, aside) || !streets.open(spot, 0.25) || streets.soft(spot, 0.2)) continue;
         const yaw = facing(spot, along(spot, out, -1));
-        const place = { crate: c, spot, yaw, aim: xyz(along(spot, yaw, REACH), 0.42) };
+        const place = { crate: c, spot, yaw, aim: xyz(along(spot, yaw, OFF + Math.min(REACH, half)), HEIGHT) };
         all.push({ place, cost: dist(spot, own) + 0.3 * dist(spot, from) + (off ? 0.5 : 0) });
       }
     all.sort((a, b) => a.cost - b.cost);

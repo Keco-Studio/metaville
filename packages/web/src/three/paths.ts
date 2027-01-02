@@ -2,6 +2,7 @@ import type { Pos } from '@metaville/shared';
 import { roundAbout } from '../climb';
 import { roundSleepers, SHOULDER } from './bedrolls';
 import { at, cell, dist, mix, tile, TILE, within, xyz, type Lot, type Point, type Position, type World } from './space';
+import { inCrag } from './crags';
 import { Plan, STEP_COUNT, UP, type Stop } from './plan';
 
 /** Use the game's existing visibility search on horizontal sections. A frame
@@ -198,6 +199,17 @@ export class Streets {
   /** What somebody would stand in there that they can push through, but would rather not. */
   soft(p: Point, gap = 0): Lot | Crate | undefined {
     return this.bush(p, gap) ?? this.crate(p, gap);
+  }
+  /** The rocks at the edge of the land reach over the tiles beside them. */
+  cliff(p: Point, gap = 0) {
+    return inCrag(p, gap, this.world);
+  }
+  /** Is this right before the door of a building? */
+  doorway(p: Point, gap = 0) {
+    return this.buildings.some(({ door, shell, scale, stall, kind }) => {
+      const out = p.z - shell.z - shell.d / 2;
+      return !stall && kind !== 'well' && out > -gap && out < 1.3 + gap && Math.abs(p.x - door.x) < 0.5 * scale + gap;
+    });
   }
   /** Tapping a roof means walking up to the door. Check full saved lots
    * here: a stall's side aisles are visual shortcuts for its keeper only.

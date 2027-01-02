@@ -35,7 +35,7 @@ export type Task = {
   fire?: boolean;
   felling?: boolean;
   plot?: boolean;
-  /** Their hands go to what they aim at, a flower or a bunch of berries. */
+  /** Their hands go to what they aim at, a flower, a bunch of berries or something in a crate. */
   picks?: boolean;
   /** They catch fish with their hands. */
   wades?: boolean;
@@ -45,6 +45,8 @@ export type Task = {
   counter?: string;
   /** The shop they buy or fetch something at. */
   buys?: string;
+  /** There is no room to sit down. */
+  stands?: boolean;
 };
 const tools: Record<string, Tool> = {
   wood: 'axe',
@@ -268,6 +270,7 @@ export function fieldTask(
       t.yaw = fetch.yaw;
       t.aim = { ...fetch.aim };
       t.tool = 'hands';
+      t.picks = true;
     } else t.tool = undefined;
     return t;
   }

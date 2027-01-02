@@ -12,6 +12,7 @@ import { Pickers, picks } from './picking';
 import { crateOf, fetches, Fetchers } from './fetching';
 import { note, Places, type House } from './places';
 import { Streets, type Crate } from './paths';
+import { legroom, seat, type Seat } from './sitting';
 import { PASS_MS } from '../exchange';
 import { handy, type Gesture } from './handover';
 import { Ground } from './ground';
@@ -50,6 +51,8 @@ type Actor = {
   planted?: { x: number; y: number; spot?: Position };
   /** Where they stand on their tile. */
   aside?: { x: number; y: number; spot: Point };
+  /** Where they sit on this tile. */
+  seat?: Seat & { x: number; y: number };
   id: string;
   style: string;
   rig: Figure;
@@ -445,6 +448,15 @@ export class Cast {
     for (const id of this.fished.keys()) if (!views.has(id)) this.fished.delete(id);
     return out;
   }
+  /** Where the one is whom somebody keeps company or listens to. */
+  private company(views: ReadonlyMap<string, CharacterView>, { id, travel }: Actor): Point | undefined {
+    const name = /^(?:keeping (.+) company|listening to (.+) play)$/.exec(views.get(id)!.doing)?.slice(1).find(Boolean);
+    if (!name) return undefined;
+    return [...this.residents.values()]
+      .filter((o) => o.id !== id && views.get(o.id)!.name === name && dist(o.travel.pos, travel.pos) < 6)
+      .map((o) => o.travel.pos)
+      .sort((a, b) => dist(a, travel.pos) - dist(b, travel.pos))[0];
+  }
   /** Where along the bank each of those who fish stands. */
   private fishers(here: CharacterView[]) {
     const all = here.flatMap((v) => {
@@ -486,22 +498,17 @@ export class Cast {
       .map((o) => o.travel.pos);
     return this.fetchers.assign(all, this.streets, [...standing, ...[...pickers.values()].map((p) => p.spot)]);
   }
-  /** What somebody drops when they collapse is put down beside them. */
+  /** Crates do not stand in each other, and what somebody drops when they collapse is put down beside them. */
   private unload(here: CharacterView[]) {
-    for (const v of here) {
+    const settled = here.flatMap((v) => {
       const { travel } = this.residents.get(v.id)!;
-      if (v.status === 'awake' || !travel.destination || !travel.settled) continue;
-      const { pos, yaw } = travel,
-        on = (this.resources.crates ?? NONE).find((c) =>
-          [-0.7, -0.35, 0, 0.35, 0.7].some((d) => within(along(pos, yaw, d), c, 0.2))
-        );
-      if (!on) continue;
-      const far = Math.abs(Math.sin(yaw)) > 0.7 ? on.d / 2 + 0.4 : on.w / 2 + 0.4;
-      const free = [Math.PI / 2, -Math.PI / 2]
-        .map((u) => along(pos, yaw + u, far))
-        .find((q) => this.streets.open(q, 0.5));
-      if (free) this.resources.shove(on.id, free);
-    }
+      return travel.destination && travel.settled ? [{ travel, lies: v.status !== 'awake' }] : [];
+    });
+    this.resources.arrange?.(
+      this.streets,
+      settled.filter((o) => o.lies).map((o) => o.travel),
+      settled.filter((o) => !o.lies).map((o) => o.travel.pos)
+    );
   }
   private assign(ms: number) {
     // A shift can end while a customer is still on the way with the money.
@@ -615,7 +622,9 @@ export class Cast {
           y,
           task,
           from: a.travel.pos,
-          sits: /^(resting|keeping|listening)\b/.test(v.doing),
+          sits:
+            v.driver !== 'human' &&
+            (/^(resting|keeping|listening)\b/.test(v.doing) || (v.doing === 'pausing' && a.pose.down)),
           lies: v.status !== 'awake',
           had,
         },
@@ -629,6 +638,23 @@ export class Cast {
       [...pairs, ...[...pickers.values(), ...takers.values()].map((p) => p.spot)],
       this.streets
     );
+    const sitters = guests
+      .filter(({ sits, lies }) => sits && !lies)
+      .map((g) => ({
+        ...g,
+        seat: g.a.seat?.x === g.x && g.a.seat.y === g.y ? g.a.seat : undefined,
+        down: g.a.pose.down,
+        stays: planted.has(g.a),
+        company: this.company(views, g.a),
+      }));
+    const seats = seat(
+      sitters,
+      outside.map((t) => t.spot),
+      pairs,
+      this.streets
+    );
+    for (const a of goals.keys()) a.seat = undefined;
+    for (const [{ a, x, y }, s] of seats) a.seat = { ...s, x, y };
     for (const { a, x, y, task } of guests) a.aside = { x, y, spot: task.spot };
     // Everybody keeps clear of the people in line, of those who sell, fish or pick, and of those who stand near a counter.
     const counters = [...goals.keys()].flatMap((a) => (a.errand ? [a.errand.counter] : []));
@@ -748,7 +774,10 @@ export class Cast {
       const near =
         other && v.status === 'awake' && this.views.get(talk!)?.status === 'awake' && dist(m.pos, other) < TALK;
       if (sign && (ms >= sign.until || (sign.what === 'talk' && !near))) a.sign = undefined;
-      const aim = t.animal ? this.creatures.get(t.animal)?.aim() : near && !t.tool && !v.serves ? other : undefined;
+      // Whoever sits turns to them only if there is room for their legs.
+      const turns =
+        near && !t.tool && !v.serves && (!pose.down || !a.seat || legroom(m.pos, facing(m.pos, other!), this.streets));
+      const aim = t.animal ? this.creatures.get(t.animal)?.aim() : turns ? other : undefined;
       pose.draw(v, m, this.stage, ms, dt, aim, a.gesture);
       if (a.knock) {
         const blow = leap(ms - a.knock.at, this.stage.still);

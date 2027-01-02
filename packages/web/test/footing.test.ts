@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 function shore(
-  kind: 'bank' | 'bridge' | 'stones' | 'earth' | 'river' | 'paving' | 'quay' | 'berries' | 'herbs' | 'crates'
+  kind: 'bank' | 'bridge' | 'stones' | 'earth' | 'river' | 'paving' | 'quay' | 'berries' | 'herbs' | 'crates' | 'cove'
 ) {
   vi.stubGlobal('document', { body: { dataset: {} } });
   const stage = {
@@ -49,6 +49,8 @@ function shore(
       for (const x of [5, 7]) terrain[y * width + x] = 'water';
     }
     terrain[9 * width + 6] = 'water';
+  } else if (kind === 'cove') {
+    for (let y = 7; y <= 9; y++) for (let x = 4; x <= 6; x++) if (x !== 5 || y === 9) terrain[y * width + x] = 'water';
   } else if (kind === 'bridge') {
     terrain[i] = 'path';
     terrain[i - 1] = terrain[i + 1] = 'water';
@@ -88,7 +90,7 @@ function shore(
   } as unknown as World;
   const land = new Landscape(stage, world);
   const places = new Places(stage, world);
-  const garden = shrubs || kind === 'crates';
+  const garden = shrubs || kind === 'crates' || kind === 'cove';
   const gardens = garden ? new Gardens(stage, world) : undefined;
   const resources = garden ? new Resources(stage, world) : undefined;
   gardens?.sync(world);
@@ -481,6 +483,94 @@ test('the exact crate controls which way Yara turns and reaches, even with fish 
     expect(gather(grain.id).travel.destination!.task.tool).toBeUndefined();
     // A client on an older server still sees someone fetch from the nearest crate.
     check(fish);
+  } finally {
+    dispose();
+  }
+});
+
+test('two piles dropped on one tile keep their own crates when Yara takes the second', () => {
+  const { cast, resources, draw, dispose } = shore('crates');
+  const fish = dropped('g846', 5, 8, 'fish'),
+    grain = dropped('g914', 5, 8, 'grain');
+  const visitor = { ...yara(), doing: 'gathering things left on the ground', takes: grain.id };
+  const position = (id: string) => {
+    const { x, z } = resources!.crates.find((c) => c.id === id)!;
+    return { x, z };
+  };
+  try {
+    resources!.sync([], [grain, fish]);
+    cast.sync([visitor], []);
+    draw(75);
+    const first = position(fish.id),
+      second = position(grain.id);
+    expect(dist(first, tile(fish.pos))).toBeLessThan(0.01);
+    expect(Math.abs(first.x - second.x) >= 1.15 || Math.abs(first.z - second.z) >= 0.93).toBe(true);
+    const actor = cast.residents.get(visitor.id)!;
+    expect(actor.travel.settled).toBe(true);
+    expect(dist(actor.travel.destination!.task.aim!, second)).toBeLessThan(0.45);
+    const before = { ...actor.travel.pos };
+    resources!.sync([], [fish, { ...grain, items: grain.items.map((i) => ({ ...i, qty: 2 })) }]);
+    cast.dirty = true;
+    draw(3);
+    expect(position(grain.id)).toEqual(second);
+    expect(actor.travel.pos).toEqual(before);
+    resources!.sync([], [fish]);
+    cast.dirty = true;
+    draw(30);
+    expect(resources!.crates).toHaveLength(1);
+    expect(position(fish.id)).toEqual(first);
+    expect(actor.travel.destination!.task.tool).toBeUndefined();
+  } finally {
+    dispose();
+  }
+});
+
+test('even on a bank with just one way in, Yara can reach into her own crate without touching another', () => {
+  const { cast, resources, draw, dispose } = shore('cove');
+  const boxes = ['fish', 'grain', 'bread', 'wood'].map((kind, i) => dropped('g' + (846 + i), 5, 8, kind));
+  const visitor = { ...yara(), doing: 'gathering things left on the ground', takes: boxes[0]!.id };
+  try {
+    resources!.sync([], boxes);
+    cast.sync([visitor], []);
+    draw(70);
+    const actor = cast.residents.get(visitor.id)!;
+    expect(actor.travel.settled).toBe(true);
+    const crates = resources!.crates;
+    expect(crates).toHaveLength(boxes.length);
+    const mine = crates.find((c) => c.id === visitor.takes)!;
+    const above = (p: Vector3, c: typeof mine) => Math.abs(p.x - c.x) < c.w / 2 && Math.abs(p.z - c.z) < c.d / 2;
+    for (let j = 0; j < crates.length; j++)
+      for (const other of crates.slice(j + 1)) {
+        const c = crates[j]!;
+        expect(Math.abs(c.x - other.x) >= (c.w + other.w) / 2 || Math.abs(c.z - other.z) >= (c.d + other.d) / 2).toBe(
+          true
+        );
+      }
+    for (let i = 0; i < 36; i++) {
+      draw(1);
+      const palms = actor.rig.arms.map((a) => a.palm.getWorldPosition(new Vector3()));
+      expect(palms.every((p) => above(p, mine))).toBe(true);
+      expect(palms.some((p) => p.y > 0 && p.y < 0.41)).toBe(true);
+    }
+  } finally {
+    dispose();
+  }
+});
+
+test.each([false, true])('a villager sitting on the bank keeps both boots on dry ground (still %s)', (still) => {
+  const { cast, stage, draw, dispose } = shore('river');
+  try {
+    const visitor: CharacterView = { ...yara(), pos: { x: 6, y: 7 }, facing: 'right' };
+    stage.still = still;
+    cast.sync([visitor], []);
+    draw(110);
+    const actor = cast.residents.get(visitor.id)!;
+    expect(actor.pose.seated).toBe(true);
+    const edge = 7 * TILE;
+    for (const leg of actor.rig.legs) {
+      const toe = leg.ankle.localToWorld(new Vector3(0, -0.08, 0.17));
+      expect(toe.x).toBeLessThan(edge);
+    }
   } finally {
     dispose();
   }

@@ -23,7 +23,8 @@ import {
   type Vec,
 } from './art';
 import { at, hash, tile, type Point, type Position, type World } from './space';
-import type { Crate } from './paths';
+import type { Streets } from './paths';
+import { arrange, CRATE, type Heap, type Sleeper } from './heaps';
 import { crate } from './props';
 import { cropWind } from './growing';
 import { good } from './goods';
@@ -388,14 +389,15 @@ export type NodeModel = {
   seed: number;
   lod?: T.Object3D;
 };
-const CRATE = { w: 1.15, d: 0.93 };
 export class Resources {
   readonly furrows = new Furrows();
   root: T.Group;
   models = new Map<string, NodeModel>();
-  private piles = new Map<string, { key: string; root: T.Group; off: Point }>();
+  private piles = new Map<string, { key: string; root: T.Group; pile: Pile; heap: Heap }>();
   /** Where the crates with things left on the ground stand. */
-  crates: readonly Crate[] = [];
+  crates: readonly Heap[] = [];
+  /** Some have been brought or taken away since they were last arranged. */
+  private loose = false;
   private templates = new Map<string, T.Group>();
   private foliage = foliage();
   private grain = grain();
@@ -494,39 +496,62 @@ export class Resources {
       const key = JSON.stringify(p),
         old = this.piles.get(p.id);
       if (old?.key === key) continue;
-      if (old) release(old.root);
       moved = true;
-      const { x, z } = tile(p.pos),
-        off = old?.off ?? at(0, 0),
-        root = group(this.root, x + off.x, 0, z + off.z),
-        a = new Art();
-      crate(a, 0, 0.02, 0, CRATE.w, CRATE.d, 0.39);
-      for (const [i, s] of p.items.slice(0, 6).entries())
-        good(
-          a,
-          s.item,
-          ((i % 2) - 0.5) * 0.523,
-          0.244 + Math.floor(i / 4) * 0.31,
-          (((i >> 1) % 2) - 0.5) * 0.391,
-          0.82
-        );
-      a.mesh(root);
-      contact(root, 0, 0.029, 0, 2, 1.53);
-      this.piles.set(p.id, { key, root, off });
+      const home = tile(p.pos);
+      // It stays where it has been put, whatever is added to it or taken out.
+      const heap = old?.heap ?? { id: p.id, ...home, ...CRATE, home, put: false };
+      this.pack(p, heap, key);
     }
-    if (moved) this.stack();
+    if (!moved) return;
+    this.loose = true;
+    this.stack();
+  }
+  private pack(pile: Pile, heap: Heap, key: string) {
+    const old = this.piles.get(pile.id);
+    if (old) release(old.root);
+    const { w, d } = heap,
+      root = group(this.root, heap.x, 0, heap.z),
+      a = new Art();
+    crate(a, 0, 0.02, 0, w, d, 0.39);
+    // In a narrow one they lie in a single row, and no bigger than it is.
+    const across = w > 0.6 ? 2 : 1,
+      deep = d > 0.6 ? 2 : 1,
+      size = across * deep > 3 ? 0.82 : 0.7 * Math.min(1, w / across / 0.5, d / deep / 0.45);
+    for (const [i, s] of pile.items.slice(0, 6).entries()) {
+      const n = across * deep,
+        u = i % across,
+        v = Math.floor((i % n) / across);
+      good(
+        a,
+        s.item,
+        (u - (across - 1) / 2) * 0.455 * w,
+        0.244 + Math.floor(i / n) * 0.31 * (size / 0.82),
+        (v - (deep - 1) / 2) * 0.42 * d,
+        size
+      );
+    }
+    a.mesh(root);
+    contact(root, 0, 0.029, 0, w + 0.85, d + 0.6);
+    this.piles.set(pile.id, { key, root, pile, heap });
   }
   private stack() {
-    this.crates = [...this.piles].map(([id, { root }]) => ({ id, x: root.position.x, z: root.position.z, ...CRATE }));
+    this.crates = [...this.piles.values()].map((p) => p.heap);
   }
-  /** Somebody already lies where this crate has just been put down, so it goes beside them. */
-  shove(id: string, to: Point) {
-    const p = this.piles.get(id);
-    if (!p) return;
-    p.off = at(p.off.x + to.x - p.root.position.x, p.off.z + to.z - p.root.position.z);
-    p.root.position.x = to.x;
-    p.root.position.z = to.z;
-    this.stack();
+  /** Several things can lie on the same tile, or where somebody lies. Each gets a place of its own. */
+  arrange(streets: Streets, asleep: readonly Sleeper[], standing: readonly Point[]) {
+    if (!this.crates.length || !(this.loose || asleep.length)) return;
+    this.loose = false;
+    const nodes = [...this.models.values()].map((m) => m.node);
+    const moved = arrange(this.crates, streets, nodes, asleep, standing);
+    for (const heap of moved) {
+      const p = this.piles.get(heap.id)!;
+      if (p.heap.w !== heap.w || p.heap.d !== heap.d) this.pack(p.pile, heap, p.key);
+      else {
+        p.heap = heap;
+        p.root.position.set(heap.x, 0, heap.z);
+      }
+    }
+    if (moved.length) this.stack();
   }
   update(people: Cast, focus?: Position, aim?: Position) {
     this.grain.count.value = 0;
