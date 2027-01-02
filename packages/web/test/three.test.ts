@@ -172,6 +172,43 @@ describe('a 3D room comes from the actual saved footprint', () => {
   });
 });
 
+test('a long walk at four times speed never skips a stretch of street to catch up', () => {
+  const streets = new Streets({ width: 90, height: 10, terrain: Array(900).fill('grass') } as World);
+  const walk = (x: number) => ({ task: { spot: xyz(tile({ x, y: 4 })), yaw: 0, scale: 1 } });
+  const t = new Travel(walk(1).task.spot);
+  t.send(walk(1), streets, 0, false);
+  // One tile every two ticks, twenty ticks and thirty draws per second.
+  for (let frame = 0; frame < 280; frame++) {
+    const last = { ...t.pos };
+    if (frame % 3 === 0 && frame < 240) t.send(walk(2 + frame / 3), streets, (1000 * frame) / 30, false);
+    t.step(1 / 30, false);
+    expect(dist(t.pos, last)).toBeLessThan(0.8);
+  }
+  expect(t.pos).toEqual(walk(81).task.spot);
+});
+
+test('the baker keeps walking out when the next street tile arrives before she reaches the door', () => {
+  const p = building('bakery', 7, 5);
+  const { streets } = town();
+  streets.update([p]);
+  const home = { plan: p, mats: [] } as unknown as House;
+  const goal = p.oven!;
+  const task = (spot: Position) => ({ spot, scale: 1, yaw: 0 });
+  const t = new Travel(p.toWorld(goal));
+  t.send({ task: task(p.toWorld(goal)), visit: { home, goal } }, streets, 0, false);
+  // Elin leaves the oven to buy flour. Each fresh tile used to send her back to the oven.
+  for (let i = 0; i < 12; i++) {
+    const destination = tile({ x: 10 + i, y: 6 });
+    t.send({ task: task(xyz(destination)) }, streets, 400 * i, false);
+    for (let j = 0; j < 12; j++) {
+      const from = { ...t.pos };
+      t.step(1 / 30, false);
+      if (t.visit) expect(dist(t.pos, p.door)).toBeLessThanOrEqual(dist(from, p.door) + 1e-6);
+    }
+  }
+  expect(t.visit).toBeUndefined();
+});
+
 test('a change of mind halfway upstairs retraces the steps, reduced motion jumps directly to bed', () => {
   const p = building('house', 4, 3, 1),
     { streets } = town();

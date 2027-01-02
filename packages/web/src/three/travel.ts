@@ -6,9 +6,18 @@ import type { Stop } from './plan';
 
 type Visit = { home: House; goal: Stop; path: Position[] };
 type Way = Position & { house?: House };
-export type Destination = { task: Task; visit?: { home: House; goal: Stop } };
+export type Destination = {
+  task: Task;
+  visit?: { home: House; goal: Stop };
+  /** There is no need to run. */
+  calm?: boolean;
+};
 const length = (a: Position, b: Position) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const same = (a: Position, b: Position) => length(a, b) < 0.014;
+/** Is this on the straight stretch from one point to the other? */
+const between = (p: Position, a: Position, b: Position) => length(a, p) + length(p, b) - length(a, b) < 0.0001;
+/** An unhurried walk through a room. */
+const INDOORS = 5.09;
 
 export class Travel {
   pos: Position;
@@ -23,6 +32,8 @@ export class Travel {
   private home?: House;
   private target?: Destination;
   private speed = 6.72;
+  /** Rooms are crossed at a walk, even when the street is taken at a run. */
+  private inside = INDOORS;
   private last = 0;
   private first = true;
   constructor(pos: Position) {
@@ -85,26 +96,36 @@ export class Travel {
     this.last = now;
     const route: Way[] = [];
     let outside = this.pos;
+    // Only who is far behind walks faster indoors, and steps out more briskly.
+    const late = Math.max(0, dist(this.pos, t.spot) - 12);
+    this.inside = Math.min(8, INDOORS + late * 0.3);
     if (this.home) {
       // A change inside a room takes only the section beyond the last
       // point shared by the return route and the new one.
       const back = [...this.crossed];
+      const last = back.at(-1),
+        previous = back.at(-2);
+      // They may be part of the way back from the last point already. Then
+      // they go on from where they are, or every new step of a long journey
+      // would turn them round to it and they would never leave the house.
+      const returning = !!last && !!previous && between(this.pos, last, previous);
       if (path && v && v.home === this.home) {
         let common = 0;
         while (common < path.length && common < back.length && same(path[common], back[common])) common++;
         if (common) {
-          route.push(
-            ...back.slice(common - 1).reverse(),
-            ...path.slice(common).map((p) => ({ ...p, house: v.home }))
-          );
+          const rest = back.slice(common - 1).reverse(),
+            next = path[common];
+          // The same goes for the way in, towards a point not reached yet.
+          const along = common < back.length ? returning : !!last && !!next && between(this.pos, last, next);
+          route.push(...(along ? rest.slice(1) : rest), ...path.slice(common).map((p) => ({ ...p, house: v.home })));
           this.queue = route;
           this.going = { ...v, path };
-          this.speed = 5.08;
           return;
         }
       }
+      outside = back[0] ?? this.pos;
+      if (returning) back.pop();
       route.push(...back.reverse());
-      outside = route.at(-1) ?? this.pos;
       route.push({ ...outside, y: 0, house: undefined });
     }
     const end = path?.[0] ?? t.spot;
@@ -116,32 +137,44 @@ export class Travel {
       return;
     }
     route.push(...way);
+    // Whoever has fallen far behind, as when time runs fast, catches up
+    // before the distance is too long to be walked at all.
+    const behind = dist(outside, end),
+      most = to.calm ? 6.72 : 12 + Math.max(0, behind - 16) * 0.7;
     if (v && path) route.push(...path.map((p) => ({ ...p, house: v.home })));
-    this.speed = this.home || v ? 5.09 : Math.min(12, Math.max(4.62, dist(outside, end) / gap));
+    // On the way into a house, or out of one, there is no single next step to
+    // keep up with. They walk, and run only to make up for a long way.
+    this.speed = this.home || v ? Math.min(most, INDOORS + late * 0.9) : Math.min(most, Math.max(4.62, behind / gap));
     this.going = v && path ? { ...v, path } : undefined;
     this.queue = route;
     this.idle = 0;
+  }
+  /** Somebody is waiting for them. */
+  hurry() {
+    if (this.queue.length) this.speed = Math.max(this.speed, 12);
   }
   step(dt: number, still: boolean) {
     if (!this.target) return;
     if (still && this.queue.length) this.finish(this.target, this.going?.path);
     let distance = 0;
-    let budget = this.speed * dt;
-    while (this.queue.length && budget > 0) {
+    let left = dt;
+    while (this.queue.length && left > 0) {
       const next = this.queue[0],
         d = length(this.pos, next);
+      const speed = this.home || next.house ? Math.min(this.inside, Math.max(INDOORS, this.speed)) : this.speed;
+      const budget = speed * left;
       if (dist(this.pos, next) > 0.043) this.yaw = facing(this.pos, next);
       this.scale = next.house?.plan.scale ?? this.target.task.scale;
       if (d <= budget) {
         this.mark(next);
         this.queue.shift();
         distance += d;
-        budget -= d;
+        left -= d / speed;
       } else {
         const t = budget / d;
         this.pos = { x: mix(this.pos.x, next.x, t), y: mix(this.pos.y, next.y, t), z: mix(this.pos.z, next.z, t) };
         distance += budget;
-        budget = 0;
+        left = 0;
       }
     }
     const t = this.target.task;
