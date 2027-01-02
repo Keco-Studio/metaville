@@ -617,6 +617,76 @@ test('the ridge leaves the whole path clear up to head height', () => {
   }
 });
 
+test.each(['left', 'down'] as const)(
+  'two people sitting on the same square leave room for boots and hands (%s)',
+  (facing) => {
+    const { cast, draw, dispose } = shore('crates');
+    try {
+      const cleo: CharacterView = { ...yara(), id: 'c27', name: 'Cleo', job: 'miller', facing: 'right' };
+      const leif: CharacterView = { ...yara(), id: 'v348', name: 'Leif', job: 'fisher', facing };
+      cast.sync([cleo, leif], []);
+      draw(110);
+      const visitors = [cast.residents.get(cleo.id)!, cast.residents.get(leif.id)!];
+      const tip = new Vector3();
+      for (let j = 0; j < visitors.length; j++) {
+        const actor = visitors[j]!,
+          companion = visitors[1 - j]!;
+        expect(actor.pose.seated).toBe(true);
+        const hands = companion.rig.arms.map(({ palm }) => palm.getWorldPosition(new Vector3()));
+        for (const leg of actor.rig.legs) {
+          tip.set(0, -0.08, 0.17).applyMatrix4(leg.ankle.matrixWorld);
+          expect(dist(tip, companion.travel.pos)).toBeGreaterThan(0.24);
+          for (const p of hands) expect(dist(tip, p)).toBeGreaterThan(0.115);
+        }
+      }
+    } finally {
+      dispose();
+    }
+  }
+);
+
+test('talking on the ground turns the head and keeps the feet planted', () => {
+  const { cast, draw, dispose } = shore('crates');
+  try {
+    const cleo: CharacterView = { ...yara(), id: 'c27', name: 'Cleo', facing: 'down' };
+    const leif: CharacterView = {
+      ...yara(),
+      id: 'v348',
+      name: 'Leif',
+      pos: { x: cleo.pos.x + 1, y: cleo.pos.y },
+      facing: 'left',
+      doing: 'pausing',
+    };
+    cast.sync([cleo, leif], []);
+    draw(100);
+    const { rig, pose } = cast.residents.get(cleo.id)!;
+    expect(pose.seated).toBe(true);
+    const start = rig.legs.map((l) => l.ankle.getWorldPosition(new Vector3()));
+    let prior = rig.head.rotation.y;
+    let moved = 0,
+      turn = 0;
+    const p = new Vector3();
+    for (const talking of [true, false]) {
+      cast.sync([talking ? { ...cleo, talks: leif.id } : cleo], []);
+      for (let i = 0; i < 34; i++) {
+        draw(1);
+        const yaw = rig.head.rotation.y;
+        turn = Math.max(turn, Math.abs(yaw - prior));
+        prior = yaw;
+        for (const [j, leg] of rig.legs.entries()) {
+          moved = Math.max(moved, start[j]!.distanceTo(leg.ankle.getWorldPosition(p)));
+        }
+      }
+      if (talking) expect(prior).toBeGreaterThan(0.72);
+      else expect(Math.abs(prior)).toBeLessThan(0.17);
+    }
+    expect(moved).toBeLessThan(0.02);
+    expect(turn).toBeLessThan(0.23);
+  } finally {
+    dispose();
+  }
+});
+
 function angler(name: string, bare: boolean): CharacterView {
   return {
     id: name,

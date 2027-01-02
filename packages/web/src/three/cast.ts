@@ -12,7 +12,7 @@ import { Pickers, picks } from './picking';
 import { crateOf, fetches, Fetchers } from './fetching';
 import { note, Places, type House } from './places';
 import { Streets, type Crate } from './paths';
-import { legroom, seat, type Seat } from './sitting';
+import { LAIN, outline, seat, stepAside, STOOD, type Body, type Seat } from './sitting';
 import { PASS_MS } from '../exchange';
 import { handy, type Gesture } from './handover';
 import { Ground } from './ground';
@@ -466,7 +466,7 @@ export class Cast {
     if (!all.length) return this.shore.assign(all, this.streets);
     const standing = [...this.residents.values()]
       .filter((o) => o.travel.settled && !o.travel.visit && !all.some((v) => v.id === o.id))
-      .map((o) => o.travel.pos);
+      .flatMap((o) => outline(o.travel.pos, o.pose.down && o.seat ? o.travel.yaw : undefined));
     return this.shore.assign(
       all,
       this.streets,
@@ -483,7 +483,7 @@ export class Cast {
     if (!all.length) return this.pickers.assign(all, this.streets, this.resources.models);
     const standing = [...this.residents.values()]
       .filter((o) => o.travel.settled && !o.travel.visit && !all.some((v) => v.id === o.id))
-      .map((o) => o.travel.pos);
+      .flatMap((o) => outline(o.travel.pos, o.pose.down && o.seat ? o.travel.yaw : undefined));
     return this.pickers.assign(all, this.streets, this.resources.models, standing);
   }
   /** At which side of which crate each of those who pick something up stands. */
@@ -495,7 +495,7 @@ export class Cast {
     if (!all.length) return this.fetchers.assign(all, this.streets);
     const standing = [...this.residents.values()]
       .filter((o) => o.travel.settled && !o.travel.visit && !pickers.has(o.id) && !all.some((v) => v.id === o.id))
-      .map((o) => o.travel.pos);
+      .flatMap((o) => outline(o.travel.pos, o.pose.down && o.seat ? o.travel.yaw : undefined));
     return this.fetchers.assign(all, this.streets, [...standing, ...[...pickers.values()].map((p) => p.spot)]);
   }
   /** Crates do not stand in each other, and what somebody drops when they collapse is put down beside them. */
@@ -647,10 +647,27 @@ export class Cast {
         stays: planted.has(g.a),
         company: this.company(views, g.a),
       }));
-    const seats = seat(
+    // Those who pass by, or go after an animal, are not there for long.
+    const sits = new Set(sitters.map((s) => s.task)),
+      free = new Set(guests.map((g) => g.task)),
+      passes = (a: Actor) => WALKS.test(views.get(a.id)!.doing);
+    const fixed: Body[] = [...goals].flatMap(([a, { task: t, visit }]) => {
+        const lies = views.get(a.id)!.status !== 'awake';
+        if (visit || t.animal || (free.has(t) && !lies) || passes(a)) return [];
+        return [{ spot: t.spot, yaw: t.yaw, reach: lies ? LAIN : STOOD }];
+      }),
+      bystanders = guests.filter(({ a, task, lies }) => !sits.has(task) && !lies && !planted.has(a) && !passes(a));
+    const { seats, placed } = seat(
       sitters,
-      outside.map((t) => t.spot),
+      fixed,
+      bystanders.map(({ task: t }) => ({ spot: t.spot, yaw: t.yaw, reach: STOOD })),
       pairs,
+      this.streets
+    );
+    stepAside(
+      bystanders,
+      placed,
+      outside.map((t) => t.spot),
       this.streets
     );
     for (const a of goals.keys()) a.seat = undefined;
@@ -774,10 +791,10 @@ export class Cast {
       const near =
         other && v.status === 'awake' && this.views.get(talk!)?.status === 'awake' && dist(m.pos, other) < TALK;
       if (sign && (ms >= sign.until || (sign.what === 'talk' && !near))) a.sign = undefined;
-      // Whoever sits turns to them only if there is room for their legs.
+      // Whoever sits looks at those they keep company, too.
       const turns =
-        near && !t.tool && !v.serves && (!pose.down || !a.seat || legroom(m.pos, facing(m.pos, other!), this.streets));
-      const aim = t.animal ? this.creatures.get(t.animal)?.aim() : turns ? other : undefined;
+        near && !t.tool && !v.serves ? other : pose.down && a.seat?.company ? xyz(a.seat.company) : undefined;
+      const aim = t.animal ? this.creatures.get(t.animal)?.aim() : turns;
       pose.draw(v, m, this.stage, ms, dt, aim, a.gesture);
       if (a.knock) {
         const blow = leap(ms - a.knock.at, this.stage.still);
@@ -873,5 +890,7 @@ export class Cast {
   }
 }
 const TALK = 3.21;
+/** What the town says of somebody who is on the move. */
+const WALKS = /^(walking|on the way|out for)\b/;
 /** How long a sign stays over somebody's head. */
 const SIGN = 4132;

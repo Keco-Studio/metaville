@@ -88,6 +88,8 @@ export class Pose {
   private pluck?: { z: number; height: number };
   private groping?: Groping;
   private resting = false;
+  /** How far the head of somebody who sits is turned to whom they look at. */
+  private gaze = 0;
   /** How far down they are, from 0 on their feet to 1 on the ground, and where their feet were before. */
   private low = 0;
   private feet = [0, 0];
@@ -437,11 +439,15 @@ export class Pose {
     g.scale.setScalar(m.scale);
     // Whoever gets up draws in their legs before they turn.
     const swings = rises && this.low > 0.35 && !passes;
+    // On the ground only their head turns to somebody, or their legs would sweep over whoever sits beside them.
+    const grounded = this.low > 0 && !chair && !passes;
+    const look = aim && grounded && settled ? clamp(turn(g.rotation.y, facing(pos, aim)), -1.1, 1.1) * this.low : 0;
+    this.gaze = stage.still ? look : mix(this.gaze, look, 1 - Math.exp(-dt * 6));
     const goal = swings
       ? g.rotation.y
       : passes
         ? facing(pos, passes.toward)
-        : aim && settled
+        : aim && settled && !grounded
           ? facing(pos, aim)
           : m.yaw;
     g.rotation.y +=
@@ -506,7 +512,12 @@ export class Pose {
     const walk = -0.052 * swing * swing;
     body.rotation.set(0, 0, 0);
     body.position.set(0, walk, 0);
-    head.rotation.set((v.serves ? -0.227 : -0.091) + breath, tool ? 0 : Math.cos(t) * 0.097, 0, 'XYZ');
+    head.rotation.set(
+      (v.serves ? -0.227 : -0.091) + breath,
+      tool ? 0 : Math.cos(t) * 0.097 * (1 - 0.6 * Math.min(1, Math.abs(this.gaze))) + this.gaze,
+      0,
+      'XYZ'
+    );
     head.position.y = eyeLine + breath;
     const underCovers = sleep && !!(seat && (seat.pose === 'bed' || seat.pose === 'roll'));
     head.rest(underCovers ? 1 : 0);
