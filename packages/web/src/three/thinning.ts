@@ -12,8 +12,21 @@ const AWAY = 0.35,
 const LEAVES = 0.4,
   BEFORE = 0.16,
   TRUNK = 0.42;
+/** How far over the cut of an axe the trunk stays solid, and over how much it thins out from there. */
+const OVER = 0.16,
+  TAPER = 0.65;
 /** From how many points on it can be told what it hides. */
 const POINTS = 260;
+
+/** Uneven from one hand's breadth to the next, and always the same at the same place. */
+const NOISE = `float speck(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
+  float cluster(vec3 p){
+    vec3 i=floor(p),f=fract(p);f*=f*(3.-2.*f);
+    return mix(
+      mix(mix(speck(i),speck(i+vec3(1,0,0)),f.x),mix(speck(i+vec3(0,1,0)),speck(i+vec3(1,1,0)),f.x),f.y),
+      mix(mix(speck(i+vec3(0,0,1)),speck(i+vec3(1,0,1)),f.x),mix(speck(i+vec3(0,1,1)),speck(i+vec3(1,1,1)),f.x),f.y),
+      f.z);
+  }`;
 
 /** The leaves of trees that fade. They go in clusters, the ones before the people first, and not through a hole cut into
  * the crown. The clusters hang on the tree, so nothing flickers when it sways or the camera moves. */
@@ -39,14 +52,7 @@ export function thin(
   shader.fragmentShader =
     `
     uniform vec4 partner; uniform float gone, faint; varying vec2 fromVisitor, fromPartner; varying vec3 onTree;
-    float speck(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
-    float cluster(vec3 p){
-      vec3 i=floor(p),f=fract(p);f*=f*(3.-2.*f);
-      return mix(
-        mix(mix(speck(i),speck(i+vec3(1,0,0)),f.x),mix(speck(i+vec3(0,1,0)),speck(i+vec3(1,1,0)),f.x),f.y),
-        mix(mix(speck(i+vec3(0,0,1)),speck(i+vec3(1,0,1)),f.x),mix(speck(i+vec3(0,1,1)),speck(i+vec3(1,1,1)),f.x),f.y),
-        f.z);
-    }
+    ${NOISE}
     float nearPeople(){
       float d=length(fromVisitor*vec2(1.,.8));
       return partner.w>0.?min(d,mix(9.,length(fromPartner*vec2(1.,.8)),partner.w)):d;
@@ -69,6 +75,39 @@ export function thin(
       );
 }
 
+/** The bark of a tree that fades. While somebody works on it, it stays solid to a little over the `cut`, and thins out
+ * unevenly from there. `base` is for a mesh with just the solid part. */
+function rind(
+  shader: T.WebGLProgramParametersWithUniforms,
+  firm: { value: number },
+  cut: { value: number },
+  base: { value: number }
+) {
+  surface(shader);
+  Object.assign(shader.uniforms, { firm, cut, base });
+  shader.vertexShader =
+    'varying vec3 onTrunk;\n' +
+    shader.vertexShader.replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\nonTrunk=(modelMatrix*vec4(transformed,1.)).xyz;'
+    );
+  shader.fragmentShader =
+    `uniform float firm, cut, base; varying vec3 onTrunk;
+  ${NOISE}
+  ` +
+    shader.fragmentShader.replace(
+      '#include <alphatest_fragment>',
+      `
+      #include <alphatest_fragment>
+      if(firm>0.){
+        float solid=firm*(1.-smoothstep(cut,cut+${TAPER},onTrunk.y+.3*cluster(onTrunk*vec3(9.,4.,9.))-.1));
+        if(base>0.&&solid<.99)discard;
+        diffuseColor.a=mix(diffuseColor.a,1.,solid);
+      }
+    `
+    );
+}
+
 /** One set of leaves and bark that can fade, for one tree at a time. */
 type Coat = {
   gone: { value: number };
@@ -76,15 +115,21 @@ type Coat = {
   crown: T.Material;
   ghost: T.Material;
   bark: T.Material;
+  stump: T.Material;
+  firm: { value: number };
+  cut: { value: number };
 };
 type Faded = {
   coat: Coat;
   crown: T.Mesh;
   trunk?: T.Mesh;
   ghost: T.Mesh;
+  /** The solid part of the trunk while somebody works on it. */
+  stump?: T.Mesh;
   before: T.Material;
   level: number;
   bark: number;
+  firm?: number;
   rest: number;
   seen: boolean;
 };
@@ -210,12 +255,19 @@ export class Thinning {
     f.coat.gone.value = t;
     f.coat.faint.value = layer(f.crown) * t;
   }
-  /** The bark is fainter where it stands right before somebody. */
-  bark(root: T.Object3D, before: boolean) {
+  /** The bark is fainter where it stands right before somebody. `cut` is where somebody works on it. */
+  bark(root: T.Object3D, before: boolean, cut?: number) {
     const f = this.faded.get(root);
     if (!f) return;
-    f.bark = clamp(f.bark + (before ? 1 : -1) * Math.min(1, this.dt / AWAY), 0, 1);
-    f.coat.bark.opacity = 1 - f.level * (1 - TRUNK + (TRUNK - BEFORE) * f.bark);
+    const step = Math.min(1, this.dt / AWAY),
+      { coat } = f;
+    f.bark = clamp(f.bark + (before ? step : -step), 0, 1);
+    coat.bark.opacity = 1 - f.level * (1 - TRUNK + (TRUNK - BEFORE) * f.bark);
+    // It does not get faint first if they were already at it.
+    f.firm = f.firm === undefined ? +!!cut : clamp(f.firm + (cut ? step : -step), 0, 1);
+    if (cut) coat.cut.value = cut + OVER;
+    coat.firm.value = f.firm;
+    if (f.stump) f.stump.visible = f.firm === 1;
   }
   /** Those that were not looked at are out of sight or have been felled. */
   end() {
@@ -225,8 +277,8 @@ export class Thinning {
   private prepare(crown: T.Mesh, trunk?: T.Mesh) {
     const coat = this.coat();
     this.spare.push(coat);
-    this.samples = [new T.Mesh(crown.geometry, coat.ghost)];
-    if (trunk) this.samples.push(new T.Mesh(trunk.geometry, coat.bark));
+    // A bush has no trunk, but the first tree will.
+    this.samples = [new T.Mesh(crown.geometry, coat.ghost), new T.Mesh((trunk ?? crown).geometry, coat.bark)];
     for (const mesh of this.samples) this.stage.ahead?.add(mesh);
   }
   private dress(crown: T.Mesh, trunk?: T.Mesh): Faded {
@@ -237,30 +289,49 @@ export class Thinning {
     crown.add(ghost);
     const before = crown.material as T.Material;
     crown.material = coat.crown;
-    if (trunk) trunk.material = coat.bark;
-    return { coat, crown, trunk, ghost, before, level: 0, bark: 0, rest: 0, seen: true };
+    let stump: T.Mesh | undefined;
+    if (trunk) {
+      trunk.material = coat.bark;
+      stump = new T.Mesh(trunk.geometry, coat.stump);
+      stump.visible = false;
+      stump.receiveShadow = trunk.receiveShadow;
+      // Before all else that can be seen through.
+      stump.renderOrder = -1;
+      trunk.add(stump);
+    }
+    return { coat, crown, trunk, ghost, stump, before, level: 0, bark: 0, rest: 0, seen: true };
   }
   private coat(): Coat {
     const gone = { value: 0 },
       faint = { value: 0 },
-      bark = mat.clone(),
+      firm = { value: 0 },
+      cut = { value: 0 },
+      bark = this.rind(firm, cut),
+      stump = this.rind(firm, cut, 1),
       ghost = this.leaves({ value: 0 }, faint);
-    bark.onBeforeCompile = (shader) => surface(shader);
-    bark.side = T.FrontSide;
-    // Its shadow stays just as it was.
-    bark.shadowSide = T.DoubleSide;
-    for (const m of [bark, ghost]) {
+    for (const m of [bark, stump, ghost]) {
       m.transparent = true;
       // What is seen through it keeps its own depth, for the shade in corners and the focus of the camera.
       m.depthWrite = false;
       m.forceSinglePass = true;
     }
-    const coat = { gone, faint, crown: this.leaves(gone, { value: 1 }), ghost, bark };
+    // This one is as solid as any trunk.
+    stump.depthWrite = true;
+    const coat = { gone, faint, crown: this.leaves(gone, { value: 1 }), ghost, bark, stump, firm, cut };
     this.coats.push(coat);
     return coat;
   }
+  private rind(firm: { value: number }, cut: { value: number }, base = 0) {
+    const m = mat.clone();
+    m.onBeforeCompile = (shader) => rind(shader, firm, cut, { value: base });
+    m.side = T.FrontSide;
+    // Its shadow stays just as it was.
+    m.shadowSide = T.DoubleSide;
+    return m;
+  }
   private restore(root: T.Object3D, f: Faded) {
     f.ghost.removeFromParent();
+    f.stump?.removeFromParent();
     f.crown.material = f.before;
     if (f.trunk) f.trunk.material = mat;
     this.faded.delete(root);
@@ -269,6 +340,6 @@ export class Thinning {
   dispose() {
     this.stage.ahead?.drop(this.samples);
     for (const [root, f] of this.faded) this.restore(root, f);
-    for (const { crown, ghost, bark } of this.coats) for (const m of [crown, ghost, bark]) m.dispose();
+    for (const { crown, ghost, bark, stump } of this.coats) for (const m of [crown, ghost, bark, stump]) m.dispose();
   }
 }

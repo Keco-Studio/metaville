@@ -83,7 +83,8 @@ export function foliage(stage: Stage, evergreen = false) {
     return material;
   };
   const material = coat({ value: 0 }, { value: 1 }),
-    thinning = new Thinning(stage, coat);
+    // The renderer keeps one shadow material for each of these ids. Leaves that fade cast the same shadow as before.
+    thinning = new Thinning(stage, (gone, faint) => Object.assign(coat(gone, faint), { uuid: material.uuid }));
   const update = (stage: Stage, focus?: Position) => {
     clock.value = stage.time;
     palette.set(!evergreen && stage.season === 'autumn' ? 1 : 0, stage.season === 'winter' ? 1 : 0);
@@ -652,6 +653,13 @@ export class Resources {
     const { thinning } = this.foliage;
     this.foliage.update(stage, focus);
     thinning.begin(dt);
+    // Who is at work on a tree, and at what height.
+    const cuts = new Map<string, number>();
+    for (const [id, v] of people.views) {
+      const walk = v.felling && !v.felling.rock ? people.residents.get(id)?.travel : undefined,
+        task = walk?.settled ? walk.destination?.task : undefined;
+      if (task?.felling && task.aim) cuts.set(v.felling!.tree, task.aim.y);
+    }
 
     for (const { node, root, animated, seed } of this.models.values()) {
       root.visible = lens.sees(root.position, 8);
@@ -663,7 +671,7 @@ export class Resources {
       if (!root.visible || !animated) continue;
       const t = time + (seed % 30);
       if (animated.name === 'canopy') {
-        shadeTree(root, animated, stage, focus, seed, thinning);
+        shadeTree(root, animated, stage, focus, seed, thinning, cuts.get(node.id));
       } else if (animated.name === 'fish') {
         animated.rotation.y = 0.14 * Math.sin(t * 2.19) + t * 0.56;
       } else {
@@ -691,7 +699,8 @@ export function shadeTree(
   stage: Stage,
   focus: Position | undefined,
   seed: number,
-  thinning: Thinning
+  thinning: Thinning,
+  cut?: number
 ) {
   const { lens } = stage;
   const dx = root.position.x - lens.center.x,
@@ -701,7 +710,8 @@ export function shadeTree(
     (!lens.photo?.active || dx * Math.sin(lens.yaw) + dz * Math.cos(lens.yaw) < foreground(lens.span, lens.pitch));
   if (!root.visible) return;
   crown.rotation.z = Math.sin((stage.time + (seed % 30)) * 1.74) * 0.014;
-  let trunk = false;
+  let trunk = false,
+    bars = false;
   if (focus && !lens.whole) {
     const c = Math.cos(lens.yaw),
       s = Math.sin(lens.yaw);
@@ -715,9 +725,20 @@ export function shadeTree(
     };
     const { partner: p } = stage;
     trunk = hides(focus.x, focus.y, focus.z) || (p.w > 0.5 && hides(p.x, p.y - 0.91, p.z));
+    // From low down what an axe is at could stand before the hands of somebody behind it.
+    const blocks = (x: number, y: number, z: number) => {
+      const dx = root.position.x - x,
+        dz = root.position.z - z;
+      const forward = dx * s + dz * c;
+      return (
+        Math.abs(dx * c - dz * s) < 0.5 && forward > 0 && (cut ?? 0) + 0.3 - forward * Math.tan(lens.pitch) > y + 0.75
+      );
+    };
+    bars = !!cut && (blocks(focus.x, focus.y, focus.z) || (p.w > 0 && blocks(p.x, p.y - 0.91, p.z)));
   }
   const wood = root.getObjectByName('trunk') as T.Mesh | undefined,
     covers = stage.covers(root.position, 3.1, 3.1, 5.7);
   thinning.look(root, crown as T.Mesh, wood, focus, false, covers);
-  thinning.bark(root, trunk || (covers && stage.covers(root.position, 0.82, 0.82, 3.2)));
+  const inside = covers && stage.covers(root.position, 0.82, 0.82, 3.2);
+  thinning.bark(root, trunk || inside, bars || inside ? undefined : cut);
 }
