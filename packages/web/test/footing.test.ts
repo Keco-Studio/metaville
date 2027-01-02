@@ -193,7 +193,10 @@ test.each(['bank', 'bridge', 'stones', 'earth'] as const)('both soles rest on th
 test.each([
   ['paving', -1, 0.46],
   ['quay', 1, 0.24],
-] as const)('a planted boot clears the first slab on the %s', (kind, dir, gap) => {
+  // One boot lands on the inland lip, directly over the sloping bank.
+  ['quay', 1, 0.36],
+  ['quay', -1, 0.36],
+] as const)('a planted boot clears the %s (direction %s, %s m inland)', (kind, dir, gap) => {
   const { cast, land, draw, dispose } = shore(kind);
   try {
     draw(1);

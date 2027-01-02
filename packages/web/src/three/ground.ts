@@ -10,7 +10,9 @@ const DECK = 0.0595,
 const BED = 0.028;
 /** Whoever has part of a sole on the edge of a stone stands on it, and does not kick into the side of a quay. */
 const SOLE = 0.1,
-  TOE = 0.18;
+  TOE = 0.09;
+/** How far from the water the stones along a quay reach. */
+const KERB = 0.3;
 type Stone = { x: number; z: number; h: number; shade: number; turn: number };
 /** The stones of a paved tile, from its middle. Some of them are missing once it is worn. */
 export function paving(i: number, worn: boolean): Stone[] {
@@ -88,7 +90,7 @@ export class Ground {
     const dx = x - (col + 0.5) * TILE,
       dz = z - (row + 0.5) * TILE,
       sole = bare ? 0 : SOLE,
-      reach = TILE / 2 - 0.096 - (bare ? 0.09 : TOE);
+      reach = TILE / 2 - KERB - (bare ? 0 : TOE);
     const quay =
       this.kind(col, row) === 'path' &&
       ((Math.abs(dx) > reach && this.kind(col + Math.sign(dx), row) === 'water') ||
