@@ -28,7 +28,8 @@ function shore(
     | 'herbs'
     | 'crates'
     | 'cove'
-    | 'ridge'
+    | 'ridge',
+  bank = { x: 6, y: 5 }
 ) {
   vi.stubGlobal('document', { body: { dataset: {} } });
   const stage = {
@@ -51,16 +52,16 @@ function shore(
     // halfway down the last triangle of grass before the water.
     buildings.push({
       id: 'stall',
-      pos: { x: 6, y: 5 },
+      pos: bank,
       kind: 'market',
       size: { w: 1, h: 4 },
       ownerId: null,
       condition: 32,
     });
-    for (let y = 5; y <= 9; y++) {
-      for (const x of [5, 7]) terrain[y * width + x] = 'water';
+    for (let y = bank.y; y <= bank.y + 4; y++) {
+      for (const x of [bank.x - 1, bank.x + 1]) terrain[y * width + x] = 'water';
     }
-    terrain[9 * width + 6] = 'water';
+    terrain[(bank.y + 4) * width + bank.x] = 'water';
   } else if (kind === 'ridge') {
     for (let y = 0; y < width; y++) for (let x = 0; x < 4; x++) terrain[y * width + x] = 'wall';
   } else if (kind === 'cove') {
@@ -118,7 +119,7 @@ function shore(
     facing: 'down',
     job: 'carpenter',
     look: { hair: '#83563c', shirt: '#156144' },
-    pos: { x: 6, y: kind === 'bank' ? 4 : 7 },
+    pos: kind === 'bank' ? { x: bank.x, y: bank.y - 1 } : { x: 6, y: 7 },
     thought: '',
     doing: kind === 'bank' ? 'repairing the market' : 'pausing',
     ...(kind === 'bank' ? { works: { building: 'stall' } } : {}),
@@ -159,8 +160,8 @@ function shore(
 
 // Measure against the triangles on screen. Comparing with the rig's own
 // height function would miss a discrepancy between the drawing and the pose.
-function surfaceBelow(land: Landscape, p: Vector3) {
-  const ray = new Raycaster(new Vector3(p.x, 0.122, p.z), new Vector3(0, -1, 0), 0, 0.66);
+function surfaceBelow(land: Landscape, p: Vector3, from = 0.122) {
+  const ray = new Raycaster(new Vector3(p.x, from, p.z), new Vector3(0, -1, 0), 0, 0.66);
   return ray
     .intersectObject(land.root)
     .find(
@@ -182,6 +183,30 @@ test.each(['bank', 'bridge', 'stones', 'earth'] as const)('both soles rest on th
       if (kind === 'bank') expect(hit!.point.y).toBeLessThan(-0.06);
       else expect(hit!.point.y).toBeGreaterThan(0.02);
       expect(Math.abs(sole.y - hit!.point.y)).toBeLessThan(0.016);
+    }
+  } finally {
+    dispose();
+  }
+});
+
+test('a market mender braces both boots on the river stones', () => {
+  const { cast, land, draw, dispose } = shore('bank', { x: 11, y: 11 });
+  try {
+    draw(10);
+    const a = cast.residents.get('c26')!;
+    expect(a.travel.settled).toBe(true);
+    expect(a.travel.destination?.task.tool).toBe('hammer');
+    for (const leg of a.rig.legs) {
+      // At this bend the stone top is higher than the surrounding bank.
+      // A boot can bridge two rocks, but must bear weight somewhere.
+      const gaps: number[] = [];
+      for (const x of [-0.05, 0, 0.05])
+        for (const z of [-0.04, 0.036, 0.1]) {
+          const p = leg.ankle.localToWorld(new Vector3(x, -heel, z));
+          const surface = surfaceBelow(land, p, 0.28)!;
+          gaps.push(p.y - surface.point.y);
+        }
+      expect(Math.abs(Math.min(...gaps))).toBeLessThan(0.025);
     }
   } finally {
     dispose();

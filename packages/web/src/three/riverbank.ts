@@ -4,20 +4,21 @@ import { sin, cos, stroke } from './sculpt';
 import { swatch } from './paint';
 import { leaf } from './leaves';
 
-/** Fractured glacial rock. Clip the upper and lower edges on planes
- * oblique to the bedding. Exposed bands tilt together even on the back. */
-export function stone(
-  a: Art,
-  c: Tint,
-  x: number,
-  y: number,
-  z: number,
-  w: number,
-  h: number,
-  d: number,
-  spin: number,
-  moss?: Tint
-) {
+/** How far up each layer of a rock is, and how wide. */
+const STRATA = [
+  [-1, 0],
+  [-0.797, 0.882],
+  [-0.677, 1],
+  [0.021, 1.019],
+  [0.079, 0.963],
+  [0.132, 1.036],
+  [0.594, 0.969],
+  [0.76, 0.888],
+  [0.936, 0.667],
+  [0.941, 0],
+];
+/** Where the rock is at an angle `t`, as far up as `u` and as far out as `v`. */
+function rock(x: number, y: number, z: number, w: number, h: number, d: number, spin: number) {
   const n = w > 0.409 ? 13 : 8;
   const seed = 7.11 * x + 5.96 * z,
     rotation = spin + 0.321;
@@ -38,24 +39,73 @@ export function stone(
       z + pz * cos(rotation) - px * sin(rotation),
     ];
   };
-  const strata = [
-    [-1, 0],
-    [-0.797, 0.882],
-    [-0.677, 1],
-    [0.021, 1.019],
-    [0.079, 0.963],
-    [0.132, 1.036],
-    [0.594, 0.969],
-    [0.76, 0.888],
-    [0.936, 0.667],
-    [0.941, 0],
-  ];
+  return { n, seed, loc };
+}
+/** How high the top of this rock is over a place, if it is there at all. It is the very shape that is drawn. */
+export function topOf(...at: Parameters<typeof rock>) {
+  const { n, loc } = rock(...at),
+    rows = STRATA.map(([l, r]) => Array.from({ length: n }, (_, i) => loc((i / n) * tau, l, r))),
+    faces: number[][] = [];
+  let west = Infinity,
+    east = -Infinity,
+    north = Infinity,
+    south = -Infinity;
+  const face = (a: Vec, b: Vec, c: Vec) => {
+    const ux = b[0] - a[0],
+      uz = b[2] - a[2],
+      vx = c[0] - a[0],
+      vz = c[2] - a[2],
+      area = ux * vz - vx * uz;
+    // Only what faces up.
+    if (area > -1e-9) return;
+    faces.push([a[0], a[1], a[2], ux, b[1] - a[1], uz, vx, c[1] - a[1], vz, area]);
+    for (const [px, , pz] of [a, b, c]) {
+      west = Math.min(west, px);
+      east = Math.max(east, px);
+      north = Math.min(north, pz);
+      south = Math.max(south, pz);
+    }
+  };
+  for (let j = 0; j + 1 < rows.length; j++)
+    for (let i = 0; i < n; i++) {
+      const k = (i + 1) % n;
+      face(rows[j][i], rows[j][k], rows[j + 1][i]);
+      face(rows[j][k], rows[j + 1][k], rows[j + 1][i]);
+    }
+  const top = (x: number, z: number) => {
+    let high = -Infinity;
+    if (x < west || x > east || z < north || z > south) return high;
+    for (const [ax, ay, az, ux, uy, uz, vx, vy, vz, area] of faces) {
+      const s = ((x - ax) * vz - vx * (z - az)) / area,
+        t = (ux * (z - az) - uz * (x - ax)) / area;
+      if (s >= 0 && t >= 0 && s + t <= 1) high = Math.max(high, ay + s * uy + t * vy);
+    }
+    return high;
+  };
+  return { top, west, east, north, south };
+}
+
+/** Fractured glacial rock. Clip the upper and lower edges on planes
+ * oblique to the bedding. Exposed bands tilt together even on the back. */
+export function stone(
+  a: Art,
+  c: Tint,
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+  d: number,
+  spin: number,
+  moss?: Tint
+) {
+  const { n, seed, loc } = rock(x, y, z, w, h, d, spin);
   a.grid(
     n,
-    strata.length - 1,
+    STRATA.length - 1,
     (u, v, _i, j) => {
       const t = u * tau,
-        [l, r] = strata[j];
+        [l, r] = STRATA[j];
       return [
         ...loc(t, l, r),
         c,
@@ -171,16 +221,7 @@ export function rush(a: Art, x: number, y: number, z: number, dx: number, h: num
 
 /** Each clump has a few bent tips over a dark foot, without intersecting
  * cards or alpha sorting. The base normal faces up for soft meadow light. */
-export function grassTip(
-  a: Art,
-  x: number,
-  y: number,
-  z: number,
-  height: number,
-  dx: number,
-  dz: number,
-  tone: Tint
-) {
+export function grassTip(a: Art, x: number, y: number, z: number, height: number, dx: number, dz: number, tone: Tint) {
   const w = Math.min(0.036, height * 0.254),
     angle = Math.atan2(dx, dz) + 0.252;
   const u = w * cos(angle),

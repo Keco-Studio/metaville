@@ -112,6 +112,8 @@ export class Pose {
   }
   /** How far a bank, a deck or paving lifts or lowers them, in rig units. */
   private rise = 0;
+  /** They are among the stones along the water. */
+  private rough = false;
   /** Where the root was, to ease it over the edge of a deck. */
   private last?: Position;
   /** Its height in rig units above the root, for step(). Exactly zero on level ground and indoors. */
@@ -287,7 +289,7 @@ export class Pose {
     body.rotation.x = gesture.lean * gesture.out;
     body.position.z = -hip * Math.sin(body.rotation.x);
     body.position.y = hip * (1 - Math.cos(body.rotation.x));
-    step(legs, null, body, 4.06, 0, this.pin.off ? undefined : this.floor);
+    step(legs, null, body, 4.06, 0, this.pin.off ? undefined : this.floor, undefined, this.rough);
     head.rotation.set(0.06, 0, 0);
     for (const [i, side] of [-1, 1].entries()) {
       if (!gesture.both && i === 0) continue;
@@ -473,6 +475,8 @@ export class Pose {
     let base = pos.y,
       firm = false;
     this.rise = 0;
+    this.rough = !pin.off && !!this.ground?.stony(pos.x, pos.z);
+    for (const { pace } of legs) pace.over *= stage.still ? 0 : Math.exp(-dt * 12);
     if (!pin.off) {
       for (const x of SIDES)
         for (const z of walking ? GAIT : STANCE) base = Math.max(base, this.underfoot(x, z, 'soil'));
@@ -532,7 +536,8 @@ export class Pose {
       4.06,
       0,
       pin.off ? undefined : this.floor,
-      firm ? this.bare : undefined
+      firm ? this.bare : undefined,
+      this.rough
     );
     if (chair) seated(legs, true);
     for (let i = 0; i < 2; i++) {
@@ -700,7 +705,7 @@ export class Pose {
     body.rotation.x = lean * 0.754;
     body.position.z = lean * 0.274 - hip * Math.sin(body.rotation.x);
     body.position.y = -0.388 * lean - 0.025 + hip * (1 - Math.cos(body.rotation.x));
-    if (!sits) step(legs, null, body, 4.06, -handSide * lead, this.floor);
+    if (!sits) step(legs, null, body, 4.06, -handSide * lead, this.floor, undefined, this.rough);
     head.rotation.x = (spoon || tool === 'hammer' ? -0.089 : 0.113) - lean * 0.204;
     const twoHanded = tool === 'axe' || tool === 'pick' || tool === 'spade' || tool === 'hoe' || tool === 'peel';
     const smith = tool === 'hammer' && v.making?.item === 'tool';

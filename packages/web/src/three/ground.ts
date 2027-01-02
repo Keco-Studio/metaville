@@ -1,4 +1,6 @@
 import type { Terrain } from '@metaville/shared';
+import { topOf } from './riverbank';
+import { lies, waterside } from './shore';
 import { seeded, TILE, type Things, type World } from './space';
 
 /** How far the meadow falls where none to all four of the spots around a corner of its mesh are in the water. */
@@ -13,6 +15,7 @@ const SOLE = 0.1,
   TOE = 0.09;
 /** How far from the water the stones along a quay reach. */
 const KERB = 0.3;
+type Rock = ReturnType<typeof topOf>;
 type Stone = { x: number; z: number; h: number; shade: number; turn: number };
 /** The stones of a paved tile, from its middle. Some of them are missing once it is worn. */
 export function paving(i: number, worn: boolean): Stone[] {
@@ -35,6 +38,9 @@ export const STONE = 0.045;
 export class Ground {
   private bridge = new Set<number>();
   private road = new Map<number, Stone[]>();
+  /** The stones along the water: those of each tile of it, and those that reach into a tile. */
+  private rocks = new Map<number, Rock[]>();
+  private near = new Map<number, Rock[]>();
   constructor(private world: World) {
     world.terrain.forEach((kind, i) => {
       if (kind === 'path' && this.across(i % world.width, Math.floor(i / world.width))) this.bridge.add(i);
@@ -81,11 +87,46 @@ export class Ground {
       for (const dy of [-0.245, 0.245]) if (this.kind(Math.floor(x + dx), Math.floor(y + dy)) === 'water') wet++;
     return -FALL[wet];
   }
-  /** `even` leaves out the gaps in a worn road: feet find them, but the body does not bob over each one.
+  /** The stones along the water that reach into this tile. */
+  private beside(col: number, row: number) {
+    const key = row * this.world.width + col;
+    let near = this.near.get(key);
+    if (!near) {
+      near = [];
+      for (const i of [-1, 0, 1])
+        for (const j of [-1, 0, 1]) {
+          const [u, v] = [col + i, row + j];
+          if (this.kind(u, v) !== 'water') continue;
+          const k = v * this.world.width + u;
+          if (!this.rocks.has(k))
+            this.rocks.set(
+              k,
+              waterside(this, u, v).stones.map((s) => topOf(...lies(s)))
+            );
+          for (const o of this.rocks.get(k)!)
+            if (o.east > col * TILE && o.west < (col + 1) * TILE && o.south > row * TILE && o.north < (row + 1) * TILE)
+              near.push(o);
+        }
+      this.near.set(key, near);
+    }
+    return near;
+  }
+  /** One of them is within a step of there. */
+  stony(x: number, z: number, step = 0.5) {
+    const near = this.beside(Math.floor(x / TILE), Math.floor(z / TILE));
+    return near.some((o) => x > o.west - step && x < o.east + step && z > o.north - step && z < o.south + step);
+  }
+  /** `even` leaves out the gaps in a worn road and the stones along the water: feet find them, but the body does not
+   * bob over each one.
    * `bare` is for who looks at the whole sole: each edge is where it is drawn, without room for a boot. */
   at(x: number, z: number, even = false, bare = false) {
     const col = Math.floor(x / TILE),
-      row = Math.floor(z / TILE);
+      row = Math.floor(z / TILE),
+      level = this.level(x, z, col, row, even, bare);
+    if (even) return level;
+    return this.beside(col, row).reduce((high, o) => Math.max(high, o.top(x, z)), level);
+  }
+  private level(x: number, z: number, col: number, row: number, even: boolean, bare: boolean) {
     if (this.bridged(col, row)) return DECK;
     const dx = x - (col + 0.5) * TILE,
       dz = z - (row + 0.5) * TILE,
@@ -111,14 +152,14 @@ export class Ground {
       j = Math.floor(v),
       a = u - i,
       b = v - j;
-    const level = (di: number, dj: number) => this.corner((i + di) / 2, (j + dj) / 2);
-    const right = level(1, 0),
-      near = level(0, 1);
+    const corner = (di: number, dj: number) => this.corner((i + di) / 2, (j + dj) / 2);
+    const right = corner(1, 0),
+      near = corner(0, 1);
     if (a + b < 1) {
-      const o = level(0, 0);
+      const o = corner(0, 0);
       return o + a * (right - o) + b * (near - o);
     }
-    const o = level(1, 1);
+    const o = corner(1, 1);
     return o + (1 - a) * (near - o) + (1 - b) * (right - o);
   }
 }

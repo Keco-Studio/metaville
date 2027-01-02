@@ -357,8 +357,9 @@ export function leg(a: Sculpt, parent: T.Group, side: number, look: Outfit) {
   const calf = a.mesh(knee);
   boot(a, hide);
   a.mesh(ankle);
-  /** Of the step they take with it: which one it is, and how far from the middle of it this foot and the next land. */
-  const pace: { n: number; here?: number; next?: number } = { n: NaN };
+  /** Of the step they take with it: which one it is, and how far from the middle of it this foot and the next land.
+   * Also how high the foot was over a stone, and by how much it still has to come down after they stop there. */
+  const pace: { n: number; here?: number; next?: number; lift?: number; over: number } = { n: NaN, over: 0 };
   return Object.assign(thigh, { lap, calf, knee, ankle, pace });
 }
 type Leg = ReturnType<typeof leg>;
@@ -414,6 +415,12 @@ export function stand(legs: Leg[], bare: Floor, afresh: boolean) {
   }
   return low;
 }
+/** Whoever stops with a foot over a stone puts it down, rather than having it there at once. */
+function landing({ pace }: Leg, lift: number) {
+  if (pace.lift !== undefined) pace.over = Math.max(0, pace.lift - lift);
+  pace.lift = undefined;
+  return pace.over;
+}
 /** Two-link gait. The contact patch travels backwards with the ground.
  * Lean and roll about ground level move the hip, never the planted heel. */
 export function step(
@@ -424,7 +431,9 @@ export function step(
   stance = 0,
   floor?: Floor,
   /** The ground as it is drawn, for who walks over it. */
-  bare?: Floor
+  bare?: Floor,
+  /** There are stones underfoot, so the whole sole counts and not just a few spots of it. */
+  rough = false
 ) {
   for (const [i, leg] of legs.entries()) {
     const { knee, ankle } = leg;
@@ -471,8 +480,17 @@ export function step(
             b = tread(bare, x, next + pace.next);
           z += T.MathUtils.lerp(pace.here, pace.next, k);
           const over = tread(bare, x, z);
+          let high = 0;
+          if (rough)
+            // Over a stone in one arc for the whole step, and not only once the foot is above it.
+            for (const w of [0.57, 0.63, 0.69, 0.75, 0.81, 0.87, 0.93]) {
+              const way = (1 - cos((w - 0.5) * tau)) / 2,
+                arc = sin((w - 0.5) * tau),
+                there = tread(bare, x, step * (4 * (w - v) - cos((w - 0.5) * tau)) + mix(pace.here, pace.next, way));
+              high = Math.max(high, (there.up - mix(a.up, b.up, way)) / arc - 0.138);
+            }
           under = {
-            up: Math.max(T.MathUtils.lerp(a.up, b.up, k), over.up - lift),
+            up: Math.max(T.MathUtils.lerp(a.up, b.up, k) + high * sin((v - 0.5) * tau), over.up - lift),
             along: T.MathUtils.lerp(a.along, b.along, k),
             across: T.MathUtils.lerp(a.across, b.across, k),
             firm: true,
@@ -480,6 +498,8 @@ export function step(
         }
       }
     }
+    if (!under && floor && rough)
+      under = tread(floor, body.position.x + leg.position.x * cos(roll) - hip * sin(roll), z);
     ankle.rotation.z = 0;
     if (under) {
       const { up, along, across } = under,
@@ -499,6 +519,10 @@ export function step(
       lean -= slope;
       ankle.rotation.z = Math.atan(dx * cos(slope));
     }
+    if (phase !== null) {
+      leg.pace.lift = rough ? lift : undefined;
+      leg.pace.over = 0;
+    } else lift += landing(leg, lift);
     const front = advance - z,
       vertical = height - lift,
       length = Math.hypot(vertical, front);
@@ -535,7 +559,7 @@ export function kneel(
     const x = leg.position.x,
       k = i ? smooth(0.1, 0.8, down) : smooth(0.35, 1, down);
     // Standing: thigh, shin and foot, each as it is turned in the world.
-    const vertical = Math.max(0.05, y - heel - floor(x, 0)),
+    const vertical = Math.max(0.05, y - heel - floor(x, 0) - landing(leg, floor(x, 0))),
       length = Math.hypot(vertical, z),
       swing = Math.atan2(z, vertical),
       bend = Math.acos(Math.min(1, length / strideLength)),

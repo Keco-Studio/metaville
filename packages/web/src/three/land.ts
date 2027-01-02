@@ -1,5 +1,5 @@
 import { Ground, paving, STONE } from './ground';
-import { waterside } from './shore';
+import { lies, waterside } from './shore';
 import { material as natural, surface } from './surface';
 import { vegetation } from './art';
 import { forestFir, green, cool } from './leaves';
@@ -238,19 +238,7 @@ export class Landscape {
   private bank(a: Art, x: number, y: number) {
     const { stones, rushes, quays, r } = waterside(this.ground, x, y);
     for (const { u, v } of quays) quay(a, x, y, u, v);
-    for (const s of stones)
-      riverStone(
-        a,
-        s.colour,
-        s.x,
-        -0.108,
-        s.z,
-        s.size,
-        0.14 + s.size * 0.51,
-        s.size * 1.1,
-        s.turn,
-        s.moss ? '#7d9832' : undefined
-      );
+    for (const s of stones) riverStone(a, s.colour, ...lies(s), s.moss ? '#7d9832' : undefined);
     for (const s of rushes) rush(a, s.x, -0.205, s.z, s.lean, s.h, s.bend, s.first);
     if (r() < 0.15)
       for (let k = 0; k < 4; k++) {

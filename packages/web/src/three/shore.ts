@@ -13,6 +13,9 @@ const SIDES = [
   [1, 0],
 ] as const;
 
+/** Where a stone lies and how large it is, as it is drawn. */
+export const lies = (s: Stone) => [s.x, -0.108, s.z, s.size, 0.14 + s.size * 0.51, s.size * 1.1, s.turn] as const;
+
 /** What lies and grows along the edges of this tile of water. The landscape is
  * drawn from it, and whoever fishes looks for room between the stones. */
 export function waterside(ground: Ground, x: number, y: number) {
