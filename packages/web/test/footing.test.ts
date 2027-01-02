@@ -411,3 +411,55 @@ test('an angler kneels and gets up smoothly even when the next catch starts one 
     dispose();
   }
 });
+
+test.each(['leaving', 'interrupted', 'rain'] as const)('outdoor rest and recovery (%s)', (how) => {
+  const { cast, stage, draw, dispose } = shore('river');
+  const v: CharacterView = {
+    id: 'visitor',
+    name: 'Cleo',
+    status: 'awake',
+    driver: 'routine',
+    facing: 'down',
+    job: 'carpenter',
+    look: { hair: '#834529', shirt: '#3c676d' },
+    thought: '',
+    pos: { x: 4, y: 6 },
+    doing: 'resting in the grass',
+  };
+  try {
+    cast.sync([v], []);
+    draw(1);
+    const { rig, travel } = cast.residents.get(v.id)!;
+    const head = () => rig.head.getWorldPosition(new Vector3()).y;
+    const height = head();
+    let last = height;
+    let biggest = 0;
+    let lowest = height;
+    let slide = 0;
+    const origin = tile(v.pos);
+    const watch = (frames: number) => {
+      for (let f = 0; f < frames; f++) {
+        draw(1);
+        const y = head();
+        biggest = Math.max(biggest, Math.abs(y - last));
+        lowest = Math.min(lowest, y);
+        if (y < height - 0.35) slide = Math.max(slide, dist(origin, rig.root.position));
+        last = y;
+      }
+    };
+    watch(how === 'interrupted' ? 59 : 103);
+    const rain = how === 'rain';
+    const next = rain ? v.pos : { x: 4, y: 8 };
+    if (rain) stage.weather = 'rain';
+    else cast.sync([{ ...v, doing: 'walking', pos: next }], []);
+    watch(75);
+    expect(lowest).toBeLessThan(height - (how === 'interrupted' ? 0.06 : 0.58));
+    expect(head()).toBeCloseTo(height, 1);
+    expect(travel.settled).toBe(true);
+    expect(dist(travel.pos, tile(next))).toBeLessThan(0.01);
+    expect(slide).toBeLessThan(0.08);
+    expect(biggest).toBeLessThan(0.19);
+  } finally {
+    dispose();
+  }
+});

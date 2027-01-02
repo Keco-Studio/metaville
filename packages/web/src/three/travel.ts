@@ -1,4 +1,4 @@
-import { dist, facing, mix, type Position } from './space';
+import { dist, facing, mix, type Point, type Position } from './space';
 import type { Task } from './tasks';
 import { insidePath, Streets } from './paths';
 import type { House } from './places';
@@ -35,6 +35,8 @@ export class Travel {
   /** Rooms are crossed at a walk, even when the street is taken at a run. */
   private inside = INDOORS;
   private last = 0;
+  /** They got up from the ground or from their knees for this walk. */
+  private rose = false;
   private first = true;
   constructor(pos: Position) {
     this.pos = { ...pos };
@@ -140,7 +142,11 @@ export class Travel {
     // Whoever has fallen far behind, as when time runs fast, catches up
     // before the distance is too long to be walked at all.
     const behind = dist(outside, end),
-      most = to.calm ? 6.72 : 12 + Math.max(0, behind - 16) * 0.7;
+      far = 12 + Math.max(0, behind - 16) * 0.7;
+    // Who had to get up first is a few steps behind. They make up for that at a brisk walk, and run only when it is more.
+    if (behind < 3) this.rose = false;
+    const brisk = Math.min(18, 8 + Math.max(0, behind - 6) * 1.2),
+      most = to.calm ? 6.72 : !this.rose ? far : behind > 16 ? Math.max(far, brisk) : brisk;
     if (v && path) route.push(...path.map((p) => ({ ...p, house: v.home })));
     // On the way into a house, or out of one, there is no single next step to
     // keep up with. They walk, and run only to make up for a long way.
@@ -148,6 +154,19 @@ export class Travel {
     this.going = v && path ? { ...v, path } : undefined;
     this.queue = route;
     this.idle = 0;
+  }
+  /** Somebody now stands in their way out of doors, where nobody stood when they set out. */
+  reroute(streets: Streets, others: readonly Point[]) {
+    const end = this.queue.at(-1);
+    if (!end || this.home || this.target?.visit || this.queue.some((p) => p.house)) return;
+    const blocked = this.queue.some((q, i) => {
+      const p = this.queue[i - 1] ?? this.pos,
+        n = Math.ceil(dist(p, q) / 0.1);
+      for (let j = 0; j <= n; j++)
+        if (others.some((o) => dist(o, { x: mix(p.x, q.x, j / n), z: mix(p.z, q.z, j / n) }) < 0.42)) return true;
+      return false;
+    });
+    if (blocked) this.queue = streets.path(this.pos, end) ?? this.queue;
   }
   /** Somebody is waiting for them. */
   hurry() {
@@ -168,6 +187,7 @@ export class Travel {
     if (still && this.queue.length) this.finish(this.target, this.going?.path);
     let distance = 0;
     let left = held ? 0 : dt;
+    if (held && this.queue.length) this.rose = true;
     while (this.queue.length && left > 0) {
       const next = this.queue[0],
         d = length(this.pos, next);
@@ -192,6 +212,7 @@ export class Travel {
     this.stride += distance * 4.06;
     if (this.moving) this.idle = 0;
     else {
+      this.rose = false;
       this.pos = { ...t.spot };
       this.yaw = t.yaw;
       this.scale = t.scale;

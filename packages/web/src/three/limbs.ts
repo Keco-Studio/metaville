@@ -573,6 +573,58 @@ export function kneel(
     leg.ankle.rotation.set(foot - calf, 0, 0);
   }
 }
+/** Somebody who sits on the ground with their legs out: how high the hips are, how thighs, shins and
+ * feet lie, and where the feet are while they get down. */
+const SITS = { hip: 0.152, thigh: -1.819, shin: -1.283, foot: -0.823, feet: 0.34 };
+/** From both feet (0) down to sitting on the ground (1): a step ahead with each foot, back down between
+ * the hands, and the legs out. The feet start at `from`. Returns where the body is, and how it leans. */
+export function settle(legs: Leg[], down: number, floor: Floor, from: number[], high: number) {
+  const half = strideLength / 2,
+    ease = (a: number, b: number) => smooth(a, b, down),
+    lean = 0.66 * ease(0.02, 0.45) * (1 - ease(0.5, 0.97)),
+    z = 0.17 * ease(0, 0.36) * (1 - ease(0.36, 0.8)),
+    ground = Math.max(...[-0.12, 0.12].flatMap((x) => [-0.1, 0.06].map((d) => floor(x, d)))),
+    // Where the heel is that lies on the ground, and by how much it sticks out behind the ankle.
+    far = -half * (sin(SITS.thigh) + sin(SITS.shin)),
+    rest = SITS.hip - half * (cos(SITS.thigh) + cos(SITS.shin)),
+    back = (rest - heel * cos(SITS.foot)) / -sin(SITS.foot);
+  const feet = legs.map((leg, i) => {
+    const x = leg.position.x,
+      near = i ? ease(0, 0.28) : ease(0.18, 0.46),
+      out = i ? ease(0.66, 0.92) : ease(0.74, 1),
+      ahead = mix(mix(from[i], SITS.feet, near), far, out),
+      { up, along, across } = tread(floor, x, ahead),
+      slope = Math.atan(along),
+      foot = mix(-slope, SITS.foot, out),
+      under = Math.max(...[-0.05, 0.05].flatMap((d) => [-0.12, -0.04].map((b) => floor(x + d, ahead + b)))),
+      lift = 0.28 * near * (1 - near) + 0.16 * out * (1 - out);
+    const flat = up + heel * Math.hypot(1, across, along),
+      tipped = under + heel * cos(foot) - back * sin(foot);
+    return {
+      ahead,
+      foot,
+      out,
+      y: mix(flat, tipped, smooth(0, 0.4, out)) + lift,
+      tilt: across * cos(slope) * (1 - out),
+    };
+  });
+  // Neither leg can be longer than it is.
+  const y = Math.min(
+    mix(high, ground + SITS.hip, ease(0.06, 0.8)),
+    ...feet.map((f) => f.y + Math.sqrt(Math.max(0, strideLength ** 2 - (f.ahead - z) ** 2)))
+  );
+  for (const [i, leg] of legs.entries()) {
+    const f = feet[i],
+      length = Math.hypot(y - f.y, z - f.ahead),
+      swing = Math.atan2(z - f.ahead, y - f.y),
+      bend = Math.acos(Math.min(1, length / strideLength));
+    links(leg, Math.max(strideLength, length));
+    leg.rotation.set(swing - bend - lean, 0, (i ? 0.119 : -0.119) * f.out, 'ZXY');
+    leg.knee.rotation.x = 2 * bend;
+    leg.ankle.rotation.set(f.foot - swing - bend, 0, Math.atan(f.tilt));
+  }
+  return { y: y - hip * cos(lean), z: z - hip * sin(lean), lean };
+}
 export function seated(legs: Leg[], seat: boolean) {
   for (const [i, leg] of legs.entries()) {
     links(leg, strideLength);

@@ -6,12 +6,12 @@ import { group, pi, release } from './art';
 import { Beast } from './beasts';
 import { figure, detail, appearance, type Figure } from './figure';
 import { Pose } from './pose';
-import { besideBushes, workAreas, fieldTask, fishes, implement, type Task } from './tasks';
+import { besideBushes, makeRoom, workAreas, fieldTask, fishes, implement, type Task } from './tasks';
 import { Shore } from './shore';
 import { note, Places, type House } from './places';
 import { Streets } from './paths';
 import { PASS_MS } from '../exchange';
-import type { Gesture } from './handover';
+import { handy, type Gesture } from './handover';
 import { Ground } from './ground';
 import { clutter, customerSpot, waitingSpot, type Pitch } from './shopfront';
 import { dist, facing, tile, xyz, within, TILE, type Point, type Position, type World } from './space';
@@ -43,6 +43,8 @@ type Actor = {
   stays?: { shop: string; until: number };
   /** What they hand over or take just now. */
   gesture?: Gesture;
+  /** Where they stay while something changes hands, for as long as they are on this tile. */
+  planted?: { x: number; y: number; spot?: Position };
   /** Where they stand on their tile. */
   aside?: { x: number; y: number; spot: Point };
   id: string;
@@ -190,6 +192,40 @@ export class Cast {
       e.signs = [];
     }
   }
+  /** Two who are together and about to hand something over stay where they are, whoever comes by. At a counter they do so anyway. */
+  plant(...ids: (string | undefined)[]) {
+    const two = ids.flatMap((id) => {
+      const a = id ? this.residents.get(id) : undefined,
+        v = a && this.views.get(a.id)!;
+      if (!a || !v || a.errand || a.stays || v.status !== 'awake' || v.indoors || v.serves || v.buys || a.travel.visit)
+        return [];
+      return [{ a, v }];
+    });
+    if (two.length < 2 || !handy(dist(tile(two[0].v.pos), tile(two[1].v.pos)), 1, 1)) return;
+    // Who is down has not moved yet, even if they were about to.
+    const spots = two.map(
+        ({ a }) => a.planted?.spot ?? (a.travel.settled || a.pose.down ? { ...a.travel.pos } : undefined)
+      ),
+      [p, q] = spots,
+      // Somebody may have pushed them too far apart just now. Then they step back to the middle of their tiles.
+      keep = !p || !q || handy(dist(p, q), 1, 1);
+    for (const [i, { a, v }] of two.entries())
+      a.planted ??= { x: v.pos.x, y: v.pos.y, spot: keep ? spots[i] : undefined };
+    this.dirty = true;
+  }
+  /** Nothing more changes hands between any but these. */
+  release(ids: (string | undefined)[]) {
+    for (const a of this.residents.values()) {
+      if (!a.planted || ids.includes(a.id)) continue;
+      a.planted = undefined;
+      this.dirty = true;
+    }
+  }
+  /** Is one of the two still on the last step to where they hand it over? */
+  settling(...ids: (string | undefined)[]) {
+    const two = ids.map((id) => (id ? this.residents.get(id) : undefined));
+    return two.every((a) => a?.planted) && two.some((a) => !a!.travel.settled);
+  }
   /** They stand where they can hand something over. */
   ready(id?: string) {
     const a = id ? this.residents.get(id) : undefined;
@@ -316,8 +352,8 @@ export class Cast {
       away = first ? tile(this.views.get(first.id)!.pos) : undefined;
     return (
       waitingSpot(pitch, pos, there, away, [...taken, ...standing], reached, nodes) ??
-      // No room beside it, so they wait where they are.
-      (!visit && free(pos) ? pos : front)
+      // No room beside it, so they wait where they are, if they have come that far. Else they first go on towards it.
+      (!visit && dist(pos, pitch.spot) < 8 && free(pos) ? pos : front)
     );
   }
   /** Where they stand at the counter, kept for as long as they are there. */
@@ -439,6 +475,7 @@ export class Cast {
       this.cutters,
       here.flatMap((c) => (c.felling && !c.making ? [{ id: c.id, ...c.felling }] : []))
     );
+    const planted = new Map<Actor, Task>();
     const fishers = this.fishers(here);
     const marks: string[] = [],
       outside: Task[] = [];
@@ -474,7 +511,11 @@ export class Cast {
       const by = this.cutters.get(id);
       const angle = by ? (by.side === 'left' ? -1 : 1) * [pi / 2 - 0.25, 0.53, 2.166, 2.91][by.n % 4] : 0;
       if (by) marks.push(id + ':' + by.side + ':' + by.n);
-      const offset = workers.get(id) ?? crowd.get(id) ?? 0;
+      // Whoever really leaves, or is called to something else, goes.
+      if (a.planted && (a.planted.x !== v.pos.x || a.planted.y !== v.pos.y || v.status !== 'awake'))
+        a.planted = undefined;
+      // Those who only pass over their tile in the simulation do not push them aside.
+      const offset = a.planted ? 0 : (workers.get(id) ?? crowd.get(id) ?? 0);
       const task = fieldTask(v, this.streets, this.places, this.resources, offset * 0.0287, angle, fishers.get(id));
       if (task.counter) {
         // Turn to whoever stands at the counter.
@@ -483,6 +524,10 @@ export class Cast {
         )?.errand;
         if (guest) task.yaw = facing(task.spot, guest.spot);
       }
+      if (a.planted && !task.aim && !task.tool && !task.object && !task.counter && !task.animal) {
+        planted.set(a, task);
+        if (a.planted.spot) task.spot = { ...a.planted.spot };
+      } else a.planted = undefined;
       outside.push(task);
       goals.set(a, { task });
     }
@@ -506,15 +551,26 @@ export class Cast {
       return [{ a, x, y, task, from: a.travel.pos, sits: /^(resting|keeping|listening)\b/.test(v.doing), had }];
     });
     besideBushes(guests, outside, this.streets);
+    for (const [a, task] of planted) task.spot = { ...(a.planted!.spot ??= { ...task.spot }) };
+    const pairs = [...planted.values()].map((t) => t.spot);
+    makeRoom(
+      guests.flatMap(({ a, task, from }) => (planted.has(a) ? [] : [{ task, from }])),
+      pairs,
+      this.streets
+    );
     for (const { a, x, y, task } of guests) a.aside = { x, y, spot: task.spot };
     // Everybody keeps clear of the people in line, of those who sell or fish, and of those who stand near a counter.
     const counters = [...goals.keys()].flatMap((a) => (a.errand ? [a.errand.counter] : []));
     this.streets.waiting = [...goals].flatMap(([a, { task, visit }]) =>
-      !visit && (a.errand || task.counter || fishers.has(a.id) || counters.some((c) => dist(c, task.spot) < 6))
+      !visit &&
+      (a.errand || planted.has(a) || task.counter || fishers.has(a.id) || counters.some((c) => dist(c, task.spot) < 6))
         ? [{ ...task.spot, w: 0.5, d: 0.5 }]
         : []
     );
-    for (const [a, destination] of goals) a.travel.send(destination, this.streets, ms, this.stage.still);
+    for (const [a, destination] of goals) {
+      a.travel.send(destination, this.streets, ms, this.stage.still);
+      if (pairs.length && !planted.has(a)) a.travel.reroute(this.streets, pairs);
+    }
     this.dirty = false;
     note('sides', marks.sort().join(' '));
   }

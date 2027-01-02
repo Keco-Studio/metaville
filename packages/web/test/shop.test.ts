@@ -378,6 +378,150 @@ test('a distant wage appears only in the recipient’s hand, one payment at a ti
   expect(effects.root.children).toHaveLength(0);
 });
 
+test.each(['gift', 'swap'] as const)('both people have time to get up before a %s changes hands', (what) => {
+  const { clock, stage, world, places, people } = town();
+  const effects = new Effects(stage, people, world);
+  const giver = resident('Malik', 8, 7),
+    receiver = resident('Tala', 9, 7);
+  giver.facing = 'right';
+  receiver.facing = 'left';
+  receiver.doing = 'resting in the grass';
+  if (what === 'swap') giver.doing = receiver.doing;
+  people.sync([giver, receiver], []);
+  places.sync([], people.views);
+  people.streets.update([]);
+  const a = people.residents.get(giver.id)!,
+    b = people.residents.get(receiver.id)!;
+  const deal = [{ from: giver.id, to: receiver.id, what: 'berries' }];
+  if (what === 'swap') deal.push({ from: receiver.id, to: giver.id, what: 'bread' });
+  const seen = new Map<Group, Vector3>();
+  const held = new Map<Group, number>();
+  let jump = 0;
+  try {
+    for (let f = 0; f < 275; f++) {
+      clock.time = f / 30;
+      clock.now = clock.time * 1000;
+      if (f === 110) {
+        expect(b.pose.seated).toBe(true);
+        effects.pass(deal);
+      }
+      people.advance(clock.now, 1 / 30, null);
+      people.draw(clock.now, 1 / 30);
+      effects.update(clock.now, f);
+      for (const item of effects.root.children) {
+        if (!(item instanceof Group) || !item.visible || item.scale.x < 0.05) continue;
+        const prev = seen.get(item);
+        if (prev) jump = Math.max(jump, prev.distanceTo(item.position));
+        seen.set(item, item.position.clone());
+        if (a.pose.held && b.pose.held) held.set(item, (held.get(item) ?? 0) + 1);
+      }
+    }
+    expect(seen.size).toBe(deal.length);
+    expect(jump).toBeLessThan(0.24);
+    for (const item of seen.keys()) expect(held.get(item) ?? 0).toBeGreaterThan(20);
+    expect(effects.root.children).toHaveLength(0);
+  } finally {
+    effects.dispose();
+    people.dispose();
+    places.dispose();
+  }
+});
+
+test.each(['giver', 'receiver'] as const)('a passer crossing the %s’s tile cannot cut a gift short', (side) => {
+  const { clock, stage, world, places, people } = town();
+  const effects = new Effects(stage, people, world);
+  const giver = resident('Malik', 8, 7);
+  const receiver = resident('Tala', 9, 7);
+  const crossing = side === 'giver' ? giver : receiver;
+  const passer = resident('Cleo', crossing.pos.x, 5);
+  giver.facing = 'right';
+  receiver.facing = 'left';
+  giver.doing = receiver.doing = passer.doing = 'resting in the grass';
+  people.sync([giver, receiver, passer], []);
+  places.sync([], people.views);
+  people.streets.update([]);
+  const partner = people.residents.get(crossing.id)!;
+  const other = people.residents.get(side === 'giver' ? receiver.id : giver.id)!;
+  let held = 0,
+    drift = 0;
+  try {
+    for (let f = 0; f < 256; f++) {
+      clock.now = (f * 1000) / 30;
+      clock.time = f / 30;
+      if (f === 110) effects.pass([{ from: giver.id, to: receiver.id, what: 'berries' }]);
+      // At 4× the walking order crosses their tile while the person is still getting up two tiles away.
+      if (f >= 150 && f <= 156 && f % 2 === 0) {
+        people.sync([{ ...passer, doing: 'out for a walk', pos: { x: passer.pos.x, y: 6 + (f - 150) / 2 } }], []);
+      }
+      people.advance(clock.now, 1 / 30, null);
+      people.draw(clock.now, 1 / 30);
+      effects.update(clock.now, f);
+      if (f >= 110 && f <= 184) drift = Math.max(drift, dist(partner.travel.pos, tile(crossing.pos)));
+      if (partner.pose.held && other.pose.held) held++;
+    }
+    expect(drift).toBeLessThan(0.03);
+    expect(held).toBeGreaterThan(25);
+    expect(effects.root.children).toHaveLength(0);
+    expect(dist(people.residents.get(passer.id)!.travel.pos, tile({ x: passer.pos.x, y: 9 }))).toBeLessThan(0.05);
+  } finally {
+    effects.dispose();
+    people.dispose();
+    places.dispose();
+  }
+});
+
+test('at 4× a late shopper reaching a busy counter does not jump across town', () => {
+  const { clock, stage, places, people } = town();
+  const market: Place = {
+    id: 'stall',
+    kind: 'market',
+    pos: { x: 23, y: 7 },
+    size: { w: 4, h: 2 },
+    ownerId: null,
+    condition: 100,
+    stock: [{ item: 'wood', qty: 6 }],
+  };
+  const buyer = resident('Tala', 3, 24);
+  buyer.doing = 'resting outside a home';
+  const first = { ...resident('Hal', 24, 9), buys: market.id, doing: 'buying fish' };
+  people.sync([first, buyer], []);
+  places.sync([market], people.views);
+  people.streets.update([places.all.get(market.id)!.plan]);
+  const { travel } = people.residents.get(buyer.id)!;
+  let worst = 0;
+  try {
+    // Riverside, seed 37. Tala gets up for a long walk. There is already a buyer at the counter
+    // when the shop becomes known. The old fallback stranded her 32 m away until the order ended.
+    const path = [
+      ...Array.from({ length: 19 }, (_, i) => ({ x: i + 4, y: 24 })),
+      ...Array.from({ length: 10 }, (_, i) => ({ x: 22, y: 23 - i })),
+      ...Array.from({ length: 6 }, (_, i) => ({ x: 23, y: 14 - i })),
+    ];
+    for (let f = 0; f < 420; f++) {
+      clock.now = (f * 1000) / 30;
+      clock.time = f / 30;
+      const i = (f - 150) / 3;
+      if (f === 147) people.sync([{ ...buyer, doing: 'on the way to buy wood' }], []);
+      if (Number.isInteger(i) && path[i])
+        people.sync(
+          [{ ...buyer, pos: path[i], doing: 'on the way to buy wood', buys: i >= 22 ? market.id : undefined }],
+          []
+        );
+      if (f === 267) people.sync([{ ...buyer, doing: 'pausing', pos: { x: 23, y: 9 } }], []);
+      const before = { ...travel.pos };
+      people.advance(clock.now, 1 / 30, null);
+      people.draw(clock.now, 1 / 30);
+      if (f === 144) expect(people.residents.get(buyer.id)!.pose.seated).toBe(true);
+      if (f >= 147) worst = Math.max(worst, dist(before, travel.pos));
+    }
+    expect(worst).toBeLessThan(1);
+    expect(dist(travel.pos, tile({ x: 23, y: 9 }))).toBeLessThan(0.05);
+  } finally {
+    people.dispose();
+    places.dispose();
+  }
+});
+
 test('every kind on sale fits beside the spaces for the keepers to pass it over', () => {
   const stock = ['fish', 'berries', 'ore', 'bread', 'grain', 'pie', 'wood', 'plank', 'apple'].map((item, i) => ({
     item,

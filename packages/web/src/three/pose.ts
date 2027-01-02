@@ -1,7 +1,7 @@
 import { placeTool } from './toolPose';
 import { Sculpt } from './sculpt';
-import { eyeLine, hipWidth, lips, hip } from './anatomy';
-import { step, seated, stand } from './limbs';
+import { eyeLine, hipWidth, lips, hip, lowerArm, upperArm } from './anatomy';
+import { step, seated, settle, stand } from './limbs';
 import { blink, eyelids } from './visage';
 import * as T from 'three';
 import type { CharacterView } from '@metaville/shared';
@@ -10,7 +10,7 @@ import { Art, group, mat, pi, tau, release } from './art';
 import type { Stage } from './stage';
 import type { Figure } from './figure';
 import { toolModel, workSurface } from './implements';
-import { clamp, dist, facing, hash, mix, turn, type Position } from './space';
+import { clamp, dist, facing, hash, mix, smooth, turn, type Position } from './space';
 import { Travel } from './travel';
 import { Pastime } from './pastimes';
 import type { Task } from './tasks';
@@ -24,7 +24,15 @@ import type { Ground } from './ground';
 const axis = new T.Vector3(1, 0, 0),
   up = new T.Vector3(0, 1, 0),
   hand = new T.Vector3(),
-  end = new T.Vector3();
+  end = new T.Vector3(),
+  palm = new T.Vector3();
+const upperTurn = new T.Quaternion(),
+  lowerTurn = new T.Quaternion();
+/** Seconds to sit down on the ground, and to get up from it. */
+const DOWN = 1.5,
+  UP = 1.2;
+/** Whoever is left behind by more than a few steps, as when time runs fast, gets up more briskly, but not faster than this many times. */
+const BRISK = 2.8;
 /** Rig-space points under the feet: the hip spread at rest, and the stride when walking. */
 const SIDES = [-hipWidth, hipWidth],
   STANCE = [0],
@@ -67,10 +75,15 @@ export class Pose {
   private sower?: Sower;
   private groping?: Groping;
   private resting = false;
+  /** How far down they are, from 0 on their feet to 1 on the ground, and where their feet were before. */
+  private low = 0;
+  private feet = [0, 0];
   private game?: Pastime;
   private nextShot = 0;
   private cant = -0.178;
   private chipsOn = false;
+  /** Somebody has something for them, so they get up. */
+  up = false;
   /** Where the thing is that they hold out to somebody. */
   held?: T.Vector3;
   /** Root transform for the footing callback. Written once per draw, so nothing is allocated per frame. */
@@ -94,6 +107,9 @@ export class Pose {
     const { x: ox, z: oz, c, s, scale, base } = this.pin;
     return (this.ground!.at(ox + scale * (x * c + z * s), oz + scale * (z * c - x * s), false, true) - base) / scale;
   };
+  /** The same with the beds, for who sits down there. */
+  private readonly lies = (x: number, z: number) =>
+    this.pin.off || !this.ground || this.underfoot(x, z, 'soil') ? this.floor(x, z) : this.bare(x, z);
   readonly seed: number;
   constructor(
     private parent: T.Group,
@@ -287,6 +303,7 @@ export class Pose {
     return true;
   }
   private stood?: Position;
+  private sat?: Position;
   private grope(time: number, still: boolean) {
     const { arms, root } = this.rig,
       { x: ox, z: oz, c, s, scale, base } = this.pin;
@@ -304,9 +321,41 @@ export class Pose {
     root.updateWorldMatrix(true, true);
     this.held = arms[1].palm.getWorldPosition(new T.Vector3());
   }
-  /** On their knees, or not quite on their feet yet: they cannot walk off. */
+  /** On their knees or on the ground, or not quite on their feet yet: they cannot walk off. */
   get down() {
-    return !!this.groping?.down;
+    return this.low > 0 || !!this.groping?.down;
+  }
+  /** Sit down on the ground, or get up, with the hands beside them for support. */
+  private lower() {
+    const { body, head, legs, arms } = this.rig,
+      low = this.low,
+      { y, z, lean } = settle(legs, low, this.lies, this.feet, hip);
+    body.position.set(0, y, z);
+    body.rotation.x = lean;
+    head.rotation.x -= 0.3 * lean;
+    for (const arm of arms) {
+      // Where the palm hangs, and where it would be on level ground.
+      palm.set(0, -lowerArm, 0).applyQuaternion(arm.elbow.quaternion);
+      palm.y -= upperArm;
+      palm.applyQuaternion(arm.quaternion).add(arm.position);
+      const level = palm.y + 0.152 - hip;
+      hand.copy(palm).applyAxisAngle(axis, lean).add(body.position);
+      const plants = smooth(0.45, 0.75, low),
+        ground = this.lies(palm.x, palm.z * plants + hand.z * (1 - plants)) + level;
+      end.set(palm.x, ground, palm.z);
+      end.lerpVectors(hand, end, plants);
+      end.y = Math.max(end.y, ground);
+      const gap = end.distanceTo(hand),
+        part = Math.min(1, gap / 0.03);
+      if (!part) continue;
+      upperTurn.copy(arm.quaternion);
+      lowerTurn.copy(arm.elbow.quaternion);
+      end.sub(body.position).applyAxisAngle(axis, -lean).sub(arm.position);
+      end.clampLength(0, 0.99 * (upperArm + lowerArm)).add(arm.position);
+      reach(arm, end.x, end.y, end.z);
+      arm.quaternion.slerp(upperTurn, 1 - part);
+      arm.elbow.quaternion.slerp(lowerTurn, 1 - part);
+    }
   }
   draw(v: CharacterView, m: Travel, stage: Stage, now: number, dt: number, aim?: Position, gesture?: Gesture) {
     const { root: g, body, arms, legs, eyes, head, hat, shadow } = this.rig;
@@ -334,18 +383,36 @@ export class Pose {
       settled &&
       !seat &&
       !passes &&
+      !this.up &&
+      !this.groping &&
       !task.buys &&
       !v.making &&
       !v.serves &&
       !v.works &&
       !v.felling &&
       sitsDown(v, m.idle * 1000, stage.weather, this.resting, stage.season);
-    const sits = !!(seat && seat.pose === 'chair') || this.resting;
+    const chair = !!(seat && seat.pose === 'chair'),
+      sits = chair || this.resting;
+    if (!this.low) this.feet = legs.map(({ pace }) => (pace.n === Infinity ? pace.here! : 0));
+    // Who is suddenly elsewhere, indoors or asleep has not got up first, nor does anybody without motion.
+    const there = this.sat;
+    this.sat = { ...pos };
+    this.low =
+      stage.still || !!indoor || sleep || (there && dist(there, pos) > 2.5)
+        ? Number(this.resting)
+        : clamp(
+            this.low +
+              (this.resting ? dt / DOWN : (-dt / UP) * (settled ? 1 : clamp(dist(pos, task.spot) / 4 - 0.6, 1, BRISK))),
+            0,
+            1
+          );
+    // Nothing else is begun before they are on their feet.
+    const rises = this.low > 0 && !this.resting;
     // Nobody eats at the counter what is only being handed to them.
     const tool =
       passes || task.buys
         ? this.equipment({ ...v, posy: undefined }, task, false)
-        : this.equipment(v, task, settled && !sleep);
+        : this.equipment(v, task, settled && !sleep && !rises && !(this.up && task.wades));
     if (this.surface && task.aim) {
       this.surface.position.set(task.aim.x, task.aim.y, task.aim.z);
       this.surface.rotation.y = task.yaw;
@@ -356,9 +423,15 @@ export class Pose {
     const goal = passes ? facing(pos, passes.toward) : aim && settled ? facing(pos, aim) : m.yaw;
     g.rotation.y +=
       turn(g.rotation.y, goal) *
-      (stage.still || sleep || sits || tool === 'bow' || m.idle < dt * 1.1 ? 1 : 1 - Math.exp(-dt * 15));
-    const fishes = this.wade(v, m, stage, dt, sleep || !!passes);
-    const walking = !settled && !stage.still && !fishes;
+      (stage.still ||
+      sleep ||
+      chair ||
+      (sits && this.low === 1) ||
+      (!rises && !sits && (tool === 'bow' || m.idle < dt * 1.1))
+        ? 1
+        : 1 - Math.exp(-dt * 15));
+    const fishes = this.wade(v, m, stage, dt, sleep || !!passes || rises || this.up);
+    const walking = !settled && !stage.still && !fishes && !rises;
     // Stand on the highest soil under the feet, so no boot sinks into a furrow. A walker also
     // samples the stride, so the root never drops below a planted foot. Off the beds this is pos.y.
     const pin = this.pin;
@@ -376,7 +449,7 @@ export class Pose {
         for (const z of walking ? GAIT : STANCE) base = Math.max(base, this.underfoot(x, z, 'soil'));
       if (base === 0) {
         // Whoever works, sells, buys or fishes keeps the stance that goes with it.
-        const idle = settled && !fishes && !sleep && !sits && !seat && !passes && !tool && !this.surface;
+        const idle = settled && !fishes && !rises && !sleep && !sits && !seat && !passes && !tool && !this.surface;
         const stands = idle && !task.aim && !task.counter && !task.buys && !v.works && !v.bowls && !v.skips;
         // And so does whoever stands beside a bed, where the soil counts too.
         const soil =
@@ -427,7 +500,7 @@ export class Pose {
       pin.off ? undefined : this.floor,
       firm ? this.bare : undefined
     );
-    if (sits) seated(legs, !!seat);
+    if (chair) seated(legs, true);
     for (let i = 0; i < 2; i++) {
       const side = i === 0 ? -1 : 1;
       legs[i].visible = !underCovers;
@@ -439,9 +512,16 @@ export class Pose {
     }
     this.chipsOn = false;
     if (fishes) return this.grope(t, stage.still);
-    if (passes) return this.offer(passes);
+    if (this.low > 0) this.lower();
+    else if (passes) return this.offer(passes);
     const game =
-      settled && !indoor && !sleep && !tool ? (v.bowls ? 'bowls' : v.skips && !stage.still ? 'skips' : null) : null;
+      settled && !indoor && !sleep && !tool && !rises
+        ? v.bowls
+          ? 'bowls'
+          : v.skips && !stage.still
+            ? 'skips'
+            : null
+        : null;
     if (this.game && this.game.mode !== game) {
       this.game.clear();
       this.game = undefined;
@@ -469,7 +549,7 @@ export class Pose {
       head.rotation.set(0.084, 0.148, 0.033);
       return;
     }
-    if (sits) body.position.y = (seat && seat.pose === 'chair' ? 0.114 : 0.152) - hip;
+    if (chair) body.position.y = 0.114 - hip;
     const grinder = indoor?.room?.quern;
     if (grinder && v.making && seat && seat.pose === 'work') {
       body.rotation.x = 0.194;

@@ -27,11 +27,15 @@ type Flight = {
   begun?: boolean;
   /** From hand to hand, by people who stand together. */
   close?: boolean;
+  /** Since when it waits for somebody to get up. */
+  waits?: number;
   /** Who puts it away by themselves, if the other is far off. */
   who?: string;
 };
 const forward = new T.Vector3(0, 0, 1),
   velocity = new T.Vector3();
+/** How long something waits for somebody to get up, in milliseconds. */
+const PATIENCE = 4000;
 export class Effects {
   root: T.Group;
   private flights: Flight[] = [];
@@ -89,6 +93,7 @@ export class Effects {
         duration: PASS_MS,
         arc: 0,
       });
+      this.cast.plant(deal.from, deal.to);
     }
     this.tell();
   }
@@ -113,9 +118,23 @@ export class Effects {
     }
     return !!((giver && right) || (taker && left));
   }
+  private pair(deal: Passing) {
+    const { giver, taker } = this.sides(deal);
+    return [giver, taker].filter((a) => a !== undefined);
+  }
+  /** Who of them still has to get up for it. If the other has gone, that is only who gets up already, to put it away. */
+  private low(deal: Passing) {
+    if (this.near(deal)) return this.pair(deal).filter((a) => a.pose.down);
+    const a = this.cast.idle(deal.to);
+    return a?.pose.down ? [a] : [];
+  }
   /** One deal after the other for everybody, and only then the next customer. */
   private turns(now: number) {
-    for (const a of this.cast.residents.values()) a.gesture = undefined;
+    for (const a of this.cast.residents.values()) {
+      a.gesture = undefined;
+      a.pose.up = false;
+    }
+    this.cast.release(this.flights.flatMap(({ deal }) => (deal ? [deal.from, deal.to] : [])));
     const busy = new Map<string, Passing[]>();
     const claim = (f: Flight) => {
       for (const id of [f.deal!.from, f.deal!.to]) if (id) busy.set(id, f.batch!);
@@ -133,6 +152,19 @@ export class Effects {
       if (f.close === undefined && ids.some((id) => busy.has(id) && busy.get(id) !== f.batch)) {
         f.at = now + 1 + (f.lag ?? 0);
         for (const id of ids) this.cast.wait(id, now, !busy.has(id));
+      }
+      // Nor before both are on their feet.
+      if (f.close === undefined && (!f.begun || f.waits !== undefined)) {
+        const low = this.low(f.deal);
+        if ((low.length || this.cast.settling(from, to)) && now - (f.waits ?? now) < PATIENCE) {
+          f.waits ??= now;
+          if (!f.begun) {
+            f.at = now + 1 + (f.lag ?? 0);
+            for (const id of ids) this.cast.wait(id, now, !busy.has(id));
+          }
+        }
+        // They stay up until the last thing of the deal has changed hands.
+        if (f.waits !== undefined) for (const a of this.pair(f.deal)) a.pose.up = true;
       }
       if (f.close === undefined && now >= f.at) {
         f.close = this.near(f.deal);

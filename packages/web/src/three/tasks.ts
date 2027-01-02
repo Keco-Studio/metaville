@@ -386,3 +386,26 @@ export function besideBushes(guests: Guest[], outside: Task[], streets: Streets)
       }
   }
 }
+
+/** Whoever comes along while two hand something over stops beside them, not on the same spot or between them. */
+export function makeRoom(comers: { task: Task; from: Point }[], pairs: readonly Point[], streets: Streets) {
+  // Halfway between two who stand together is taken as well.
+  const taken = pairs.flatMap((p, i) => [
+    p,
+    ...pairs.slice(0, i).flatMap((q) => (dist(p, q) < 2.2 ? [at((p.x + q.x) / 2, (p.z + q.z) / 2)] : [])),
+  ]);
+  for (const { task: t, from } of comers) {
+    const near = pairs.find((p) => dist(p, t.spot) < 0.62);
+    if (!near || dist(from, t.spot) < 0.05) continue;
+    const { spot } = t;
+    let best = Infinity;
+    for (let i = 0; i < 16; i++) {
+      const q = along(near, (i * Math.PI) / 8, 0.85),
+        cost = dist(spot, q) + 0.35 * dist(from, q);
+      if (cost < best && streets.open(q, 0.25) && !streets.bush(q, 0.28) && taken.every((p) => dist(p, q) > 0.64)) {
+        best = cost;
+        t.spot = xyz(q);
+      }
+    }
+  }
+}
