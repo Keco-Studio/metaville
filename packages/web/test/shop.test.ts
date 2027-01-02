@@ -252,7 +252,7 @@ test('a carpenter mending a market reaches the stall from the dry edges of its p
     [6, 3],
     [8, 4],
   ]) {
-    for (const pond of [false, true]) {
+    for (const pond of ['dry', 'front', 'three sides']) {
       const { world, places, people } = town();
       const market: Place = {
         id: 'stall',
@@ -262,9 +262,14 @@ test('a carpenter mending a market reaches the stall from the dry edges of its p
         pos: { x: 7, y: 7 },
         size: { w, h },
       };
-      if (pond) for (let x = 6; x <= 7 + w; x++) world.terrain[(7 + h) * world.width + x] = 'water';
+      if (pond !== 'dry') for (let x = 6; x <= 7 + w; x++) world.terrain[(7 + h) * world.width + x] = 'water';
+      if (pond === 'three sides') {
+        for (let y = 7; y < 7 + h; y++) {
+          for (const x of [6, 7 + w]) world.terrain[y * world.width + x] = 'water';
+        }
+      }
       const worker = {
-        ...resident('Zuri', 7, pond ? 6 : 7 + h),
+        ...resident('Zuri', 7, pond === 'dry' ? 7 + h : 6),
         job: 'carpenter',
         doing: 'repairing the market',
         works: { building: market.id },
@@ -276,7 +281,8 @@ test('a carpenter mending a market reaches the stall from the dry edges of its p
       shop.settle(streets, []);
       const task = fieldTask(worker, streets, places, { models: new Map() }, 0, 0);
       expect(task.tool).toBe('hammer');
-      expect(streets.open(task.spot, 0.2)).toBe(true);
+      // Both boots must fit on the bank, including at the back of a one-tile-wide stall.
+      expect(streets.open(task.spot, 0.2), [w, h, pond].join(' ')).toBe(true);
       expect(streets.path(tile(worker.pos), task.spot)).not.toBeNull();
       expect(dist(task.spot, task.aim!)).toBeLessThan(1.3);
       // The target must be against a real surface. On a long plot the far
@@ -297,7 +303,7 @@ test('a carpenter mending a market reaches the stall from the dry edges of its p
           gap = Math.min(gap, nearest.applyMatrix4(o.matrixWorld).distanceTo(target));
         }
       });
-      expect.soft(gap, [w, h, pond ? 'pond' : 'dry'].join(' ')).toBeLessThan(0.2);
+      expect.soft(gap, [w, h, pond].join(' ')).toBeLessThan(0.2);
       people.dispose();
       places.dispose();
     }

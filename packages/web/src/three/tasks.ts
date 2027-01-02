@@ -161,7 +161,8 @@ export function fieldTask(
         // A small one has no such posts, so there it is the back of the counter.
         const c = p.counter!,
           ends = [-1, 1].map((u) => ({
-            ...p.toWorld(xyz(at(c.x + (u * c.w) / 2, c.z))),
+            // The face of the hammer meets the wood, not its middle.
+            ...p.toWorld(xyz(at(c.x + u * (c.w / 2 + 0.05), c.z))),
             face: (u * Math.PI) / 2,
             h: 0.62,
           }));
@@ -176,11 +177,12 @@ export function fieldTask(
         ]);
         let best = Infinity;
         for (const o of parts)
-          for (const turn of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4]) {
-            // At the corner of a small counter there is only just room beside the goods.
-            if (turn && p.small && o.face === Math.PI) break;
+          // At the corner of a small counter there is only just room between the goods and the water.
+          for (const turn of p.small && o.face === Math.PI
+            ? [0.12]
+            : [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4]) {
             const q = along(o, o.face + turn, 1.132);
-            if (!streets.open(q, p.small && o.face === Math.PI ? 0.14 : 0.25)) continue;
+            if (!streets.open(q, 0.25)) continue;
             // Straight on, the hammer stays clear of the goods.
             const room = Math.min(...taken.map((a) => dist(a, q)), ...board.map((a) => dist(a, q) + 0.15), 0.75),
               cost = 0.5 * dist(q, pos) + 1.5 * Math.abs(turn) + 8 * (0.75 - room);
