@@ -37,6 +37,7 @@ function grab(spot: Point, out: number, c: Crate): { yaw: number; aim: Position;
     wide = (turned ? c.d : c.w) / 2,
     sin = Math.sin(out),
     cos = Math.cos(out);
+  const up = c.y ?? 0;
   const all = (c.things ?? []).map((t) => {
     // Just over the edge of it, but never into the boards before it.
     const z = Math.min(t.x * sin + t.z * cos + Math.max(0, t.face[side] - 0.045), half - 0.08),
@@ -45,14 +46,14 @@ function grab(spot: Point, out: number, c: Crate): { yaw: number; aim: Position;
       aside = clamp(t.x * cos - t.z * sin, -room, room);
     const aim = xyz(
       along(along(c, out, z), out + Math.PI / 2, aside),
-      Math.min(HEIGHT, t.low + Math.max(0.09, t.tall[side]) + 0.03)
+      up + Math.min(HEIGHT, t.low + Math.max(0.09, t.tall[side]) + 0.03)
     );
     return { aim, far: dist(spot, aim), yaw: facing(spot, aim), cost: dist(spot, aim) + (t.low > 0.3 ? 0.3 : 0) };
   });
   const best = all.sort((a, b) => a.cost - b.cost)[0];
   if (best) return { yaw: best.yaw, aim: best.aim, far: best.far };
   const yaw = facing(spot, along(spot, out, -1));
-  return { yaw, aim: xyz(along(spot, yaw, OFF + Math.min(REACH, half)), HEIGHT), far: 0 };
+  return { yaw, aim: xyz(along(spot, yaw, OFF + Math.min(REACH, half)), up + HEIGHT), far: 0 };
 }
 
 /** Where at this side they stand right before one of the things. */

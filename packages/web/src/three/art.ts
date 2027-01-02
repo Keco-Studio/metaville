@@ -428,31 +428,40 @@ export function freeTemplate(model: T.Object3D) {
   });
 }
 
-/** Part just the scenery between a followed person and the camera. The
+/** Part just the scenery between a followed person, or their partner, and the camera. The
  * small feather at the rim keeps hard pixels from flickering on movement. */
-export function sightline(shader: T.WebGLProgramParametersWithUniforms, visitor: T.Vector3, work = visitor) {
+export function sightline(
+  shader: T.WebGLProgramParametersWithUniforms,
+  visitor: T.Vector3,
+  partner: T.Vector4,
+  work = visitor
+) {
   shader.uniforms.visitor = { value: visitor };
   shader.uniforms.workSpot = { value: work };
+  shader.uniforms.partner = { value: partner };
   shader.vertexShader =
-    'uniform vec3 visitor, workSpot; varying vec3 viewOffset, workOffset;\n' +
+    'uniform vec3 visitor, workSpot; uniform vec4 partner; varying vec3 viewOffset, workOffset, partnerOffset;\n' +
     shader.vertexShader.replace(
       '#include <project_vertex>',
       `
     #include <project_vertex>
     viewOffset=mvPosition.xyz-(viewMatrix*vec4(visitor,1.)).xyz;
     workOffset=mvPosition.xyz-(viewMatrix*vec4(workSpot,1.)).xyz;
+    partnerOffset=mvPosition.xyz-(viewMatrix*vec4(partner.xyz,1.)).xyz;
   `
     );
   shader.fragmentShader =
-    'varying vec3 viewOffset, workOffset;\n' +
+    'uniform vec4 partner; varying vec3 viewOffset, workOffset, partnerOffset;\n' +
     shader.fragmentShader.replace(
       '#include <color_fragment>',
       `
-    if(max(viewOffset.z,workOffset.z)>0.0){
+    if(max(max(viewOffset.z,workOffset.z),partner.w>0.0?partnerOffset.z:0.0)>0.0){
       vec2 p=viewOffset.xy*vec2(1.14,.78);
       float edge=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
       if(viewOffset.z>0.0&&dot(p,p)<1.15+edge*.087)discard;
       if(workOffset.z>0.0&&dot(workOffset.xy,workOffset.xy)<.89+edge*.087)discard;
+      vec2 q=partnerOffset.xy*vec2(1.14,.78);
+      if(partnerOffset.z>0.0&&dot(q,q)<(1.15+edge*.087)*partner.w)discard;
     }
     #include <color_fragment>
   `

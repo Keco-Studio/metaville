@@ -118,6 +118,15 @@ export class Effects {
     }
     return !!((giver && right) || (taker && left));
   }
+  /** With whom somebody hands something over, from when they stand together for it until it is done. */
+  partner(id: string): string | undefined {
+    const mine = this.flights.filter(
+      ({ deal, close }) => deal && close !== false && (deal.from === id || deal.to === id) && this.near(deal)
+    );
+    const { deal } = mine.find((f) => f.begun) ?? mine[0] ?? {};
+    const other = deal && (deal.from === id ? deal.to : deal.from);
+    return other && this.cast.beside(id, other) ? other : undefined;
+  }
   private pair(deal: Passing) {
     const { giver, taker } = this.sides(deal);
     return [giver, taker].filter((a) => a !== undefined);

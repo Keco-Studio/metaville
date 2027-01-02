@@ -22,10 +22,11 @@ import {
   wood,
   type Vec,
 } from './art';
-import { at, hash, tile, type Point, type Position, type World } from './space';
+import { at, dist, hash, tile, type Lot, type Point, type Position, type World } from './space';
 import type { Streets } from './paths';
 import { arrange, CRATE, type Heap, type Sleeper } from './heaps';
 import { bedding, lay, put } from './packing';
+import { thin, Thinning } from './thinning';
 import { crate } from './props';
 import { cropWind } from './growing';
 import { good } from './goods';
@@ -46,24 +47,27 @@ export function nodeOrigin(n: ResourceNode) {
   }
   return { ...p, yaw };
 }
-/** Recolour all the trees together. In a close follow view, part just the
- * leaves between the lens and the walker, keeping the rest of the tree. */
-export function foliage(evergreen = false) {
-  const clock = { value: 0 },
+/** Recolour all the trees together. In a close follow view a tree between the lens and the walker fades. The pines on
+ * the ridge are all one, so of them just the leaves before the walker part. */
+export function foliage(stage: Stage, evergreen = false) {
+  const { partner } = stage,
+    clock = { value: 0 },
     palette = new T.Vector2(),
-    visitor = new T.Vector3(),
-    work = new T.Vector3(),
-    material = vegetation();
-  material.alphaTest = 0.41;
-  material.onBeforeCompile = (shader) => {
-    rustle(shader, clock);
-    shader.uniforms.foliageSeason = { value: palette };
-    sightline(shader, visitor, work);
-    shader.fragmentShader =
-      'uniform vec2 foliageSeason;\n' +
-      shader.fragmentShader.replace(
-        '#include <color_fragment>',
-        `
+    visitor = new T.Vector3();
+  const coat = (gone: { value: number }, faint: { value: number }) => {
+    const material = vegetation();
+    material.alphaTest = 0.41;
+    material.customProgramCacheKey = () => (evergreen ? 'ridge pines' : 'trees');
+    material.onBeforeCompile = (shader) => {
+      rustle(shader, clock);
+      shader.uniforms.foliageSeason = { value: palette };
+      if (evergreen) sightline(shader, visitor, partner);
+      else thin(shader, visitor, partner, gone, faint);
+      shader.fragmentShader =
+        'uniform vec2 foliageSeason;\n' +
+        shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `
       #include <color_fragment>
       vec3 c=diffuseColor.rgb;
       float f=smoothstep(.03,.18,c.g-c.b)*step(c.r*.705,c.g);
@@ -74,17 +78,23 @@ export function foliage(evergreen = false) {
       vec3 cold=mix(vec3(.081,.178,.176),vec3(.818,.916,.994),snow);
       diffuseColor.rgb=mix(diffuseColor.rgb,cold,foliageSeason.y*.94);
     `
-      );
+        );
+    };
+    return material;
   };
-  const update = (stage: Stage, focus?: Position, aim?: Position) => {
+  const material = coat({ value: 0 }, { value: 1 }),
+    thinning = new Thinning(stage, coat);
+  const update = (stage: Stage, focus?: Position) => {
     clock.value = stage.time;
     palette.set(!evergreen && stage.season === 'autumn' ? 1 : 0, stage.season === 'winter' ? 1 : 0);
     if (focus) visitor.set(focus.x, focus.y + 0.91, focus.z);
     else visitor.set(0, -1000, 0);
-    if (aim && focus) work.set(aim.x, aim.y + 0.23, aim.z);
-    else work.copy(visitor);
   };
-  return { update, material };
+  const dispose = () => {
+    thinning.dispose();
+    material.dispose();
+  };
+  return { update, material, thinning, dispose };
 }
 function oak(g: T.Group, r: () => number, material: T.Material, part: number) {
   const b = new Art(),
@@ -335,11 +345,34 @@ function bed(g: T.Group, grass: boolean, variant: number) {
   a.mesh(g);
 }
 
+/** One plant of a field: its part of the mesh, and how far it reaches with all its leaves. */
+type Stalk = Lot & { from: number; to: number };
+/** How far the wind moves the leaves. */
+const SWAY = 0.05;
+/** The same crop without what would grow through these crates. Nothing else in the field changes. */
+function trim(crop: T.BufferGeometry, crates: readonly Lot[]): T.BufferGeometry {
+  const gone = new Uint8Array(crop.attributes.position.count);
+  for (const s of crop.userData.stalks as Stalk[])
+    if (
+      crates.some((c) => Math.abs(s.x - c.x) < (s.w + c.w) / 2 + SWAY && Math.abs(s.z - c.z) < (s.d + c.d) / 2 + SWAY)
+    )
+      gone.fill(1, s.from, s.to);
+  const g = crop.clone(),
+    all = crop.index!.array,
+    left: number[] = [];
+  for (let i = 0; i < all.length; i += 3) if (!gone[all[i]]) left.push(all[i], all[i + 1], all[i + 2]);
+  g.setIndex(left);
+  // It belongs to one field alone and goes with it.
+  g.userData = {};
+  return g;
+}
+
 function crop(g: T.Group, r: () => number, part: number, material: T.Material, variant: number, gaps: Gap[]) {
   // A bush is up to 0.8 m across its leaves from the middle. Nobody sows right up to it, and the rim is ragged.
   const clear = (x: number, z: number, rim: number) =>
     gaps.some((p) => Math.hypot(x - p.i * GAP_STEP, z - p.j * GAP_STEP) < rim);
-  const corn = new Art();
+  const corn = new Art(),
+    starts: number[] = [];
   for (let j = 0; j < 14; j++)
     for (let i = 0; i < 34; i++) {
       const x = (i - 16.5) * 0.251 + r() * 0.136,
@@ -353,6 +386,7 @@ function crop(g: T.Group, r: () => number, part: number, material: T.Material, v
       if (gaps.length && (clear(x, z, rim) || clear(x + v + 0.05, z, rim))) continue;
       // Stems root a little below the soil they grow in, so each one rises from the furrow under it.
       const ground = Math.max(0, soilLevel(variant, x, z));
+      starts.push(corn.vertices);
       const p: Vec = [x + v, s + ground, z + 0.056];
       straw(corn, x, ground - 0.02, z, p, c, i * 2.412 + j * 1.12, !!part);
       if (part) {
@@ -364,7 +398,21 @@ function crop(g: T.Group, r: () => number, part: number, material: T.Material, v
         }
       }
     }
-  corn.mesh(g, material, false).name = 'wheat';
+  const end = corn.vertices,
+    mesh = corn.mesh(g, material, false),
+    at = mesh.geometry.attributes.position;
+  mesh.name = 'wheat';
+  mesh.geometry.userData.stalks = starts.map((from, k): Stalk => {
+    const to = starts[k + 1] ?? end;
+    let [x0, x1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (let i = from; i < to; i++) {
+      x0 = Math.min(x0, at.getX(i));
+      x1 = Math.max(x1, at.getX(i));
+      z0 = Math.min(z0, at.getZ(i));
+      z1 = Math.max(z1, at.getZ(i));
+    }
+    return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, from, to };
+  });
 }
 
 // Two opposite banks of the shoal. The local +Z axis always points
@@ -389,6 +437,8 @@ export type NodeModel = {
   animated?: T.Object3D;
   seed: number;
   lod?: T.Object3D;
+  /** A field with crates in it shows its crop without what would grow through them. */
+  trimmed?: { key: string; full: T.BufferGeometry };
 };
 export class Resources {
   readonly furrows = new Furrows();
@@ -397,16 +447,19 @@ export class Resources {
   private piles = new Map<string, { key: string; root: T.Group; pile: Pile; heap: Heap }>();
   /** Where the crates with things left on the ground stand. */
   crates: readonly Heap[] = [];
+  /** The crates the fields have made room for. */
+  private swept?: readonly Heap[];
   /** Some have been brought or taken away since they were last arranged. */
   private loose = false;
   private templates = new Map<string, T.Group>();
-  private foliage = foliage();
+  private foliage: ReturnType<typeof foliage>;
   private grain = grain();
   private shoal = shoal();
   constructor(
     private stage: Stage,
     private world: World
   ) {
+    this.foliage = foliage(stage);
     this.root = group(stage.scene);
     stage.crates = this.crates;
   }
@@ -450,7 +503,9 @@ export class Resources {
       } else if (n.kind === 'rock' || n.kind === 'ore_vein') deposit(a, r, n.kind === 'ore_vein', part);
       else g.userData.ripe = shrub(a, r, n.kind === 'herb_patch', part);
       contact(g, 0, 0.024, 0, 2.42, 1.98);
-      a.mesh(g, !look && n.kind === 'berry_bush' ? this.foliage.material : mat);
+      const bush = !look && n.kind === 'berry_bush',
+        mesh = a.mesh(g, bush ? this.foliage.material : mat);
+      if (bush) mesh.name = 'bush';
     }
   }
   sync(nodes: ResourceNode[], piles: Pile[]) {
@@ -460,6 +515,7 @@ export class Resources {
         release(m.root);
         this.models.delete(id);
         this.furrows.drop(id);
+        this.swept = undefined;
       }
     const bushes = nodes.filter((n) => n.kind === 'berry_bush');
     for (const n of nodes) {
@@ -485,6 +541,7 @@ export class Resources {
       else if (was?.node.kind === 'field') this.furrows.drop(n.id);
       const animated = g.getObjectByName('canopy') ?? g.getObjectByName('fish') ?? g.getObjectByName('wheat');
       this.models.set(n.id, { node: n, key, root: g, animated, seed });
+      if (n.kind === 'field') this.swept = undefined;
     }
     const found = new Set(piles.map((p) => p.id));
     let moved = false;
@@ -504,15 +561,54 @@ export class Resources {
       const heap = old?.heap ?? { id: p.id, ...home, ...CRATE, home, put: false };
       this.pack(p, heap, key);
     }
-    if (!moved) return;
-    this.loose = true;
-    this.stack();
+    if (moved) {
+      this.loose = true;
+      this.stack();
+    }
+    this.sweep();
+  }
+  /** A crate in a field stands on top of the furrows, and no crop grows through it. Once it is gone the field is full again. */
+  private sweep() {
+    if (this.swept === this.crates) return;
+    let lifted = false;
+    for (const p of this.piles.values()) {
+      const { heap } = p,
+        y = this.level(heap);
+      if (y === (heap.y ?? 0)) continue;
+      p.heap = { ...heap, y };
+      p.root.position.y = y;
+      lifted = true;
+    }
+    if (lifted) this.stack();
+    this.swept = this.crates;
+    for (const m of this.models.values()) {
+      const { root, animated } = m;
+      if (m.node.kind !== 'field' || animated?.name !== 'wheat' || !(animated instanceof T.Mesh)) continue;
+      const { x, z } = root.position;
+      const here = this.crates
+        .filter((c) => Math.abs(c.x - x) < 5.6 && Math.abs(c.z - z - 0.9) < 2.9)
+        .map((c) => ({ x: c.x - x, z: c.z - z, w: c.w, d: c.d }));
+      const key = here.map((c) => [c.x, c.z, c.w, c.d].map((v) => v.toFixed(3)).join()).join(' ');
+      if (key === (m.trimmed?.key ?? '')) continue;
+      const full = m.trimmed?.full ?? animated.geometry;
+      if (m.trimmed) animated.geometry.dispose();
+      animated.geometry = key ? trim(full, here) : full;
+      m.trimmed = key ? { key, full } : undefined;
+    }
+  }
+  /** Its boards rest on the tops of the furrows under it, pressed in a little. */
+  private level(c: Lot) {
+    let top = 0;
+    for (let i = 0; i <= 8; i++)
+      for (let j = 0; j <= 8; j++)
+        top = Math.max(top, this.furrows.groundAt(c.x + (i / 8 - 0.5) * c.w, c.z + (j / 8 - 0.5) * c.d));
+    return Math.max(0, top - 0.03);
   }
   private pack(pile: Pile, heap: Heap, key: string) {
     const old = this.piles.get(pile.id);
     if (old) release(old.root);
     const { w, d } = heap,
-      root = group(this.root, heap.x, 0, heap.z),
+      root = group(this.root, heap.x, heap.y ?? 0, heap.z),
       a = new Art();
     crate(a, 0, 0.02, 0, w, d, 0.39);
     bedding(a, w, d);
@@ -529,7 +625,10 @@ export class Resources {
   }
   /** Several things can lie on the same tile, or where somebody lies. Each gets a place of its own. */
   arrange(streets: Streets, asleep: readonly Sleeper[], standing: readonly Point[]) {
-    if (!this.crates.length || !(this.loose || asleep.length)) return;
+    if (this.crates.length && (this.loose || asleep.length)) this.place(streets, asleep, standing);
+    this.sweep();
+  }
+  private place(streets: Streets, asleep: readonly Sleeper[], standing: readonly Point[]) {
     this.loose = false;
     const nodes = [...this.models.values()].map((m) => m.node);
     const moved = arrange(this.crates, streets, nodes, asleep, standing);
@@ -538,54 +637,62 @@ export class Resources {
       if (p.heap.w !== heap.w || p.heap.d !== heap.d) this.pack(p.pile, heap, p.key);
       else {
         p.heap = heap;
-        p.root.position.set(heap.x, 0, heap.z);
+        p.root.position.set(heap.x, heap.y ?? 0, heap.z);
       }
     }
     if (moved.length) this.stack();
   }
-  update(people: Cast, focus?: Position, aim?: Position) {
+  /** `dt` is the time of the camera, which goes on while the town is paused. */
+  update(people: Cast, focus: Position | undefined, aim: Position | undefined, dt: number) {
     this.grain.count.value = 0;
     this.grain.clock.value = this.stage.time;
     this.shoal.clock.value = this.stage.time;
     const { stage } = this,
       { lens, time } = stage;
-    this.foliage.update(stage, focus, aim);
+    const { thinning } = this.foliage;
+    this.foliage.update(stage, focus);
+    thinning.begin(dt);
 
-    for (const { root, animated, seed } of this.models.values()) {
+    for (const { node, root, animated, seed } of this.models.values()) {
       root.visible = lens.sees(root.position, 8);
+      if (root.visible && node.kind === 'berry_bush') {
+        // Whoever picks from a bush is meant to be seen doing it.
+        const leaves = root.children.find((m) => m instanceof T.Mesh && m.name === 'bush') as T.Mesh | undefined;
+        if (leaves && !(aim && dist(aim, root.position) < 1.1)) thinning.look(root, leaves, undefined, focus, true);
+      }
       if (!root.visible || !animated) continue;
       const t = time + (seed % 30);
       if (animated.name === 'canopy') {
-        shadeTree(root, animated, stage, focus, seed);
+        shadeTree(root, animated, stage, focus, seed, thinning);
       } else if (animated.name === 'fish') {
         animated.rotation.y = 0.14 * Math.sin(t * 2.19) + t * 0.56;
       } else {
         this.grain.collect(people, root.position);
       }
     }
+    thinning.end();
   }
   dispose() {
     release(this.root);
     this.furrows.clear();
     for (const g of this.templates.values()) freeTemplate(g);
-    this.foliage.material.dispose();
+    this.foliage.dispose();
     this.grain.material.dispose();
     this.shoal.material.dispose();
   }
 }
 
-const veil = new T.MeshLambertMaterial({
-  side: T.DoubleSide,
-  vertexColors: true,
-  transparent: true,
-  map: mat.map,
-  alphaTest: 0.017,
-  opacity: 0.046,
-  depthWrite: false,
-});
 /** A high canopy should neither conceal the followed resident nor vanish as
- * though felled. Test a view-space corridor up from their boots. */
-export function shadeTree(root: T.Group, crown: T.Object3D, stage: Stage, focus: Position | undefined, seed: number) {
+ * though felled. Nor should it conceal a partner they are busy with. Test a
+ * view-space corridor up from their boots. */
+export function shadeTree(
+  root: T.Group,
+  crown: T.Object3D,
+  stage: Stage,
+  focus: Position | undefined,
+  seed: number,
+  thinning: Thinning
+) {
   const { lens } = stage;
   const dx = root.position.x - lens.center.x,
     dz = root.position.z - lens.center.z;
@@ -594,29 +701,23 @@ export function shadeTree(root: T.Group, crown: T.Object3D, stage: Stage, focus:
     (!lens.photo?.active || dx * Math.sin(lens.yaw) + dz * Math.cos(lens.yaw) < foreground(lens.span, lens.pitch));
   if (!root.visible) return;
   crown.rotation.z = Math.sin((stage.time + (seed % 30)) * 1.74) * 0.014;
-  let leaves = false,
-    trunk = false;
+  let trunk = false;
   if (focus && !lens.whole) {
-    const dx = root.position.x - focus.x,
-      dz = root.position.z - focus.z;
     const c = Math.cos(lens.yaw),
       s = Math.sin(lens.yaw);
-    const side = Math.abs(dx * c - dz * s),
-      forward = dx * s + dz * c;
-    const above = forward * Math.tan(lens.pitch) + focus.y;
-
-    trunk = side < 0.805 && forward > -0.216 && above < 3.07;
+    const hides = (x: number, y: number, z: number) => {
+      const dx = root.position.x - x,
+        dz = root.position.z - z;
+      const side = Math.abs(dx * c - dz * s),
+        forward = dx * s + dz * c;
+      const above = forward * Math.tan(lens.pitch) + y;
+      return side < 0.805 && forward > -0.216 && above < 3.07;
+    };
+    const { partner: p } = stage;
+    trunk = hides(focus.x, focus.y, focus.z) || (p.w > 0.5 && hides(p.x, p.y - 0.91, p.z));
   }
-  if (stage.covers(root.position, 3.1, 3.1, 5.7)) {
-    leaves = true;
-    trunk = trunk || stage.covers(root.position, 0.82, 0.82, 3.2);
-  }
-  const adjust = (m: T.Object3D | undefined, transparent: boolean) => {
-    if (!(m instanceof T.Mesh) || transparent === (m.material === veil)) return;
-    if (transparent) m.userData.before = m.material;
-    m.material = transparent ? veil : m.userData.before;
-    m.castShadow = !transparent;
-  };
-  adjust(crown, leaves);
-  adjust(root.getObjectByName('trunk'), trunk);
+  const wood = root.getObjectByName('trunk') as T.Mesh | undefined,
+    covers = stage.covers(root.position, 3.1, 3.1, 5.7);
+  thinning.look(root, crown as T.Mesh, wood, focus, false, covers);
+  thinning.bark(root, trunk || (covers && stage.covers(root.position, 0.82, 0.82, 3.2)));
 }

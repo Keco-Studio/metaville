@@ -1,5 +1,5 @@
 import type { CharacterView, Place } from '@metaville/shared';
-import { Box3, Group, Mesh, Raycaster, Scene, Triangle, Vector3 } from 'three';
+import { Box3, Group, Mesh, Raycaster, Scene, Triangle, Vector3, Vector4 } from 'three';
 import { afterEach, expect, test, vi } from 'vitest';
 import * as canopy from '../src/three/canopy';
 import { Cast } from '../src/three/cast';
@@ -13,6 +13,7 @@ import { Plan } from '../src/three/plan';
 import { customerSpot, gaps, keeperPitches, pitches } from '../src/three/shopfront';
 import { counterLayout, display } from '../src/three/sites';
 import { cell, dist, tile, type World } from '../src/three/space';
+import { Together } from '../src/three/together';
 import type { Stage } from '../src/three/stage';
 import { fieldTask } from '../src/three/tasks';
 
@@ -880,3 +881,71 @@ test.each(['one keeper', 'two keepers', 'water in front'])(
     for (const b of buyers) expect(people.residents.get(b.id)!.errand).toBeUndefined();
   }
 );
+
+test.each(['Malik', 'Tala'])('follow view keeps both people visible through the gift when following %s', (watch) => {
+  const { clock, stage, world, places, people } = town();
+  const effects = new Effects(stage, people, world),
+    together = new Together(stage);
+  const giver = resident('Malik', 8, 7),
+    receiver = resident('Tala', 9, 7);
+  giver.facing = 'right';
+  receiver.facing = 'left';
+  giver.doing = receiver.doing = 'resting beside the road';
+  const partner = new Vector4(0, 0, 0, 0);
+  Object.assign(stage, { partner });
+  const sync = () => people.sync([giver, receiver], []);
+  sync();
+  places.sync([], people.views);
+  people.streets.update([]);
+  const followed = people.residents.get(watch)!;
+  const other = people.residents.get(watch === giver.id ? receiver.id : giver.id)!;
+  const draw = (n: number, focus = true) => {
+    for (let i = 0; i < n; i++) {
+      clock.time += 1 / 30;
+      clock.now = clock.time * 1000;
+      people.advance(clock.now, 1 / 30, watch);
+      together.update(1 / 30, people, effects, watch, focus ? followed.travel.pos : undefined);
+      people.draw(clock.now, 1 / 30);
+      effects.update(clock.now, Math.round(clock.time * 5));
+    }
+  };
+  try {
+    draw(95);
+    expect(partner.w).toBe(0);
+    giver.doing = 'keeping Tala company';
+    sync();
+    draw(4);
+    expect(partner.w).toBeGreaterThan(0);
+    expect(partner.w).toBeLessThan(1);
+    draw(9);
+    expect(partner.w).toBe(1);
+    giver.doing = 'pausing';
+    sync();
+    effects.pass([{ from: giver.id, to: receiver.id, what: 'berries' }]);
+    let visible = 0;
+    for (let f = 0; f < 127; f++) {
+      draw(1);
+      if (!effects.root.children.some((c) => c instanceof Group && c.visible && c.scale.x > 0.05)) continue;
+      visible++;
+      expect(partner.w).toBe(1);
+      expect(dist(partner, other.travel.pos)).toBeLessThan(0.001);
+    }
+    expect(visible).toBeGreaterThan(20);
+    expect(partner.w).toBe(0);
+    Object.assign(stage, { still: true });
+    receiver.doing = 'listening to Malik play';
+    sync();
+    draw(1);
+    expect(partner.w).toBe(1);
+    draw(1, false);
+    expect(partner.w).toBe(0);
+    receiver.pos = { x: 12, y: 7 };
+    sync();
+    draw(2);
+    expect(partner.w).toBe(0);
+  } finally {
+    effects.dispose();
+    people.dispose();
+    places.dispose();
+  }
+});

@@ -461,6 +461,36 @@ export class Cast {
       .map((o) => o.travel.pos)
       .sort((a, b) => dist(a, travel.pos) - dist(b, travel.pos))[0];
   }
+  /** Where the other one is, if both are out of doors and as close as people who speak with each other. */
+  beside(id: string, other: string): Position | undefined {
+    const [a, b] = [id, other].map((id) => this.residents.get(id));
+    if (!a || !b || a.travel.visit || b.travel.visit || !b.rig.root.visible) return undefined;
+    return dist(a.travel.pos, b.travel.pos) < TALK ? b.travel.pos : undefined;
+  }
+  /** With whom somebody speaks just now, or who gives something to whom or keeps them company. Rather the same one as
+   * before. */
+  companion(id: string, before?: string): string | undefined {
+    const me = this.residents.get(id);
+    if (!me) return undefined;
+    const turned = ({ id, sign }: Actor, other: string) => {
+      const { talks, doing } = this.views.get(id)!,
+        { name } = this.views.get(other)!;
+      if ((talks ?? (sign?.what === 'talk' && this.stage.now < sign.until ? sign.other : undefined)) === other)
+        return 1;
+      return [`giving ${name} `, `talking to ${name}`, `keeping ${name} company`, `listening to ${name}`].some((s) =>
+        doing.startsWith(s)
+      )
+        ? 2
+        : 9;
+    };
+    const near = [...this.residents.values()].flatMap((o) => {
+      const p = o === me ? undefined : this.beside(id, o.id);
+      if (!p || [id, o.id].some((id) => this.views.get(id)!.status !== 'awake')) return [];
+      const rank = Math.min(turned(me, o.id), turned(o, id));
+      return rank > 2 ? [] : [{ id: o.id, rank, far: o.id === before ? 0 : 1 + dist(me.travel.pos, p) }];
+    });
+    return near.sort((a, b) => a.rank - b.rank || a.far - b.far)[0]?.id;
+  }
   /** Where along the bank each of those who fish stands. */
   private fishers(here: CharacterView[]) {
     const all = here.flatMap((v) => {

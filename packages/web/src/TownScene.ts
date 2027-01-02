@@ -14,6 +14,7 @@ import type { Passing } from './exchange';
 import type { Worksite } from './three/actionCards';
 import { Cast } from './three/cast';
 import { Effects } from './three/effects';
+import { Together } from './three/together';
 import { Gardens } from './three/gardens';
 import { Labels } from './three/labels';
 import { Landscape } from './three/land';
@@ -43,6 +44,7 @@ const still = matchMedia('(prefers-reduced-motion: reduce)');
  * server decides what a character owns, can see or is allowed to do. */
 export class TownScene {
   private stage!: Stage;
+  private together!: Together;
   private labels!: Labels;
   private hover: string | null = null;
   private pictures?: Portraits;
@@ -113,6 +115,7 @@ export class TownScene {
     parent.append(canvas);
     try {
       this.stage = new Stage(canvas);
+      this.together = new Together(this.stage);
     } catch (e) {
       const note = document.createElement('p');
       note.className = 'no-webgl';
@@ -454,10 +457,11 @@ export class TownScene {
     lens.track(target);
     lens.update(dt, stage.still);
     const focus = lens.dragged || lens.whole || lens.photo?.scenic ? undefined : target;
+    this.together.update(dt, people, effects, this.followed, focus);
     ground.update(focus);
-    this.town.gardens.update(focus, aim);
+    this.town.gardens.update(focus, dt);
     this.town.yard.update(elapsed);
-    nature.update(people, focus, aim);
+    nature.update(people, focus, aim, dt);
     places.update(focus);
     people.draw(clock, elapsed);
     const visitor = this.visiting && this.controlled && !lens.photo?.active ? this.followed : null;

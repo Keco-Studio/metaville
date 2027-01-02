@@ -8,6 +8,7 @@ import type { Season, Weather } from '@metaville/shared';
 import { cloudOf, fallOf, hazeOf } from '../weather';
 import { hoursOf, lightAt } from '../light';
 import { col, glowSprite, group, softTexture, windowLight } from './art';
+import { Ahead } from './ahead';
 import { Finish } from './finish';
 import { DISTANCE, Lens } from './lens';
 import { clamp, mix, seeded, smooth, type Lot, type Point } from './space';
@@ -200,6 +201,8 @@ export class Stage {
   lens: Lens;
   /** The crates that stand about, for what grows under them. */
   crates: readonly Lot[] = [];
+  /** With whom the followed person is busy, and how far the leaves before that one have parted, from 0 to 1. */
+  readonly partner = new T.Vector4();
   readonly finish = new Finish(DISTANCE, true);
   private sun = new T.DirectionalLight(0xffecca, 2.5);
   private sky = new T.HemisphereLight(0xcceaff, 0xe0b8cb, 1.7);
@@ -211,6 +214,8 @@ export class Stage {
   private lights: T.PointLight[] = [];
   private pool: Pool[] = [];
   private lightCount = 0;
+  /** Shaders that are soon needed. */
+  readonly ahead: Ahead;
   private sunVector = new T.Vector3();
   private lastWeather = '';
   private shadeSize = 0;
@@ -266,6 +271,7 @@ export class Stage {
       this.lights.push(light);
       this.scene.add(light);
     }
+    this.ahead = new Ahead(this.scene, this.finish.target, [this.sky, this.fill, s, ...this.lights]);
   }
   /** The projected floor of each open room is the protected area, including
    * its entrance. Clear a foreground tree even when it hides a guest on the
@@ -398,5 +404,6 @@ export class Stage {
       this.dusk,
       cloudOf(this.weather).shadows
     );
+    this.ahead.step(this.renderer, this.lens.camera);
   }
 }

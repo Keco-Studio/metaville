@@ -1124,3 +1124,38 @@ test('a crate leaves room for Yara to pass both ways in the one-tile lane by the
     dispose();
   }
 });
+
+test('wheat parts around a dropped crate and returns to the same rows when it is taken', () => {
+  const { resources, dispose } = shore('crates');
+  const garden = resources!;
+  const wheat = { id: 'n23', kind: 'field', pos: { x: 7, y: 7 }, ownerId: null, amount: 12 };
+  const box = dropped('g914', 7, 7, 'grain');
+  const centre = tile(box.pos);
+  const sample = () => {
+    const field = garden.models.get(wheat.id)!.animated as Mesh;
+    field.updateWorldMatrix(true, false);
+    const { geometry: g } = field,
+      point = new Vector3(),
+      index = g.getIndex()!;
+    let inside = 0;
+    for (let i = 0; i < index.count; i++) {
+      point.fromBufferAttribute(g.getAttribute('position'), index.getX(i)).applyMatrix4(field.matrixWorld);
+      if (Math.abs(point.x - centre.x) < 0.575 && Math.abs(point.z - centre.z) < 0.465) inside++;
+    }
+    return { count: index.count, inside };
+  };
+  try {
+    garden.sync([wheat], []);
+    const before = sample();
+    expect(before.inside).toBeGreaterThan(0);
+    garden.sync([wheat], [box]);
+    const behind = sample();
+    expect(behind.inside).toBe(0);
+    expect(behind.count).toBeGreaterThan(before.count * 0.8);
+    expect(garden.crates[0]!.y).toBeGreaterThan(0.025);
+    garden.sync([wheat], []);
+    expect(sample()).toEqual(before);
+  } finally {
+    dispose();
+  }
+});

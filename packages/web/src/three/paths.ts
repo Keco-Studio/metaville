@@ -111,7 +111,11 @@ function enter(plan: Plan, goal: Stop, occupied: readonly Lot[], people: readonl
 /** What stands about in the town. People can push through what is `soft`, but go round it where they can. */
 export type Obstacle = Lot & { soft?: boolean };
 /** A crate with things left on the ground. People keep out of it as they do of a bush. */
-export type Crate = Lot & { id: string; /** What lies in it, from its middle. */ things?: readonly Thing[] };
+export type Crate = Lot & {
+  id: string;
+  /** What lies in it, from its middle. */ things?: readonly Thing[];
+  /** How high it stands, as on the furrows of a field. */ y?: number;
+};
 /** How far somebody is from the leaves of a bush or the side of a crate. Less than nothing is in the middle of it. */
 const edge = (p: Point, b: Lot | Crate) =>
   'id' in b ? Math.max(Math.abs(p.x - b.x) - b.w / 2, Math.abs(p.z - b.z) - b.d / 2) : dist(p, b) - BUSH;

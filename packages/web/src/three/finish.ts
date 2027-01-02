@@ -285,7 +285,8 @@ export class Finish {
   private shade = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
   private size = new T.Vector2();
   private prepared = false;
-  private target = new T.WebGLRenderTarget(1, 1, {
+  /** What the town is drawn to. */
+  readonly target = new T.WebGLRenderTarget(1, 1, {
     depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType),
     colorSpace: T.SRGBColorSpace,
     samples: 4,

@@ -114,7 +114,7 @@ vec3 paint(){
 
 export class Landscape {
   root: T.Group;
-  private ridgePines = foliage(true);
+  private ridgePines: ReturnType<typeof foliage>;
   private wave = { value: 0 };
   private wet = { value: 0 };
   private season = { value: new T.Vector3() };
@@ -135,6 +135,7 @@ export class Landscape {
     private stage: Stage,
     private world: World
   ) {
+    this.ridgePines = foliage(stage, true);
     this.root = group(stage.scene);
     const { width, height, terrain } = world;
     this.ground = new Ground(world);
@@ -175,7 +176,7 @@ export class Landscape {
     const stone = mat.clone();
     stone.onBeforeCompile = (shader) => {
       surface(shader);
-      sightline(shader, this.visitor);
+      sightline(shader, this.visitor, stage.partner);
     };
     this.materials.push(stone, this.ridgePines.material);
     treeline(this.root, this.ridgePines.material, pines);

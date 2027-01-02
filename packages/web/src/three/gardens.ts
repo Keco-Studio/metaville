@@ -267,7 +267,7 @@ export class Gardens {
   private lights: Hearth[] = [];
   private butterflies: { bed: Point; flutter: ReturnType<typeof butterfly> }[] = [];
   private signature = '';
-  private crowns = foliage();
+  private crowns: ReturnType<typeof foliage>;
   private root: T.Group;
   private reusable: T.Group[] = [];
   private matrix = new T.Matrix4();
@@ -281,6 +281,7 @@ export class Gardens {
     private stage: Stage,
     private world: World
   ) {
+    this.crowns = foliage(stage);
     this.root = group(stage.scene);
   }
   sync(s: Things) {
@@ -472,11 +473,15 @@ export class Gardens {
       this.hedges.push({ tiles, mesh });
     }
   }
-  update(focus?: Position, aim?: Position) {
+  /** `dt` is the time of the camera, which goes on while the town is paused. */
+  update(focus: Position | undefined, dt: number) {
     const { stage } = this,
       { lens, season } = stage;
-    this.crowns.update(stage, focus, aim);
-    for (const plant of this.plants) shadeTree(plant.root, plant.animated, stage, focus, plant.seed);
+    const { thinning } = this.crowns;
+    this.crowns.update(stage, focus);
+    thinning.begin(dt);
+    for (const plant of this.plants) shadeTree(plant.root, plant.animated, stage, focus, plant.seed, thinning);
+    thinning.end();
     for (const lamp of this.lights) lamp.show(stage, true);
     const warm = season !== 'winter' && !['rain', 'storm', 'snow'].includes(stage.weather);
     for (const { bed, flutter } of this.butterflies)
@@ -509,6 +514,6 @@ export class Gardens {
   dispose() {
     this.clear();
     for (const g of this.reusable) if (g) freeTemplate(g);
-    this.crowns.material.dispose();
+    this.crowns.dispose();
   }
 }
