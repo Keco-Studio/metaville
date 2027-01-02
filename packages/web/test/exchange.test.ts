@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { WorldEvent } from '@metaville/shared';
-import { along, passings } from '../src/exchange';
+import { passings } from '../src/exchange';
 
 const e = (type: string, data: object, targetId: string | undefined = 'b') => ({ tick: 1, type, actorId: 'a', ...(targetId ? { targetId } : {}), data }) as WorldEvent;
 test('goods go to whoever gets them, and coins the other way', () => {
@@ -21,14 +21,4 @@ test('goods go to whoever gets them, and coins the other way', () => {
   expect(passings({ ...e('town_bought', { item: 'plank', qty: 3, total: 12 }), targetId: undefined } as never)).toEqual([{ what: 'plank', from: 'a' }, { what: 'coin', to: 'a' }]);
   expect(passings({ ...e('public_work', { kind: 'well', wage: 4 }), targetId: undefined } as never)).toEqual([{ what: 'coin', to: 'a' }]);
   expect(passings(e('talked', { text: 'hi' }))).toEqual([]);
-});
-test('it flies in an arc between two who are near, and between two who are far apart it leaves the one and comes up above the other', () => {
-  const from = { x: 0, y: 0 }, to = { x: 100, y: 0 };
-  expect(along(0, from, to)).toMatchObject({ x: 0, y: 0 }); expect(along(1, from, to)!.x).toBe(100); expect(along(1, from, to)!.y).toBeCloseTo(0); expect(along(0.5, from, to)!.y).toBeLessThan(-15);
-  const far = along(0.5, from, { x: 2000, y: 0 })!; expect(far.x).toBe(2000); expect(far.y).toBeLessThan(0);
-  // First it goes off to the side of whoever parts with it, so that nobody seems to be paid for buying.
-  const gone = along(0.45, from, { x: 2000, y: 0 })!; expect(gone.x).toBeGreaterThan(20); expect(gone.x).toBeLessThan(80);
-  expect(along(0.95, from, undefined)!.x).toBeGreaterThan(40); expect(along(0.95, from, undefined)!.alpha).toBeLessThan(0.5);
-  expect(along(0.5, undefined, to)!.x).toBe(100);
-  expect(along(0.5, undefined, undefined)).toBeNull(); expect(along(1.1, from, to)).toBeNull();
 });

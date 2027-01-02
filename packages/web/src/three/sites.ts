@@ -92,6 +92,8 @@ export function counterLayout(w: number, stock: Stock, gaps: Gap[] = []) {
   const size = Math.min(1.228, Math.min(...cells.map((c) => c.w)) / 0.675, depth / 0.493);
   return { cols, rows, depth, rise, size, stacks, spans, cells };
 }
+/** In the gap before a keeper the goods lie on a cloth, and coins go into a box beside them. */
+export const tray = (gap: Gap) => ({ goods: gap.x - gap.w * 0.16, coin: gap.x + gap.w * 0.24 });
 export function display(g: T.Group, c: Lot, items: Stock, gaps: Gap[] = []) {
   const a = new Art(),
     w = c.w - 0.413;
@@ -101,6 +103,13 @@ export function display(g: T.Group, c: Lot, items: Stock, gaps: Gap[] = []) {
     const cloth = gap.w * 0.72;
     a.surface('canvas', '#337575', gap.x, 1.029, c.z, cloth, 0.014, 1.045);
     for (const s of [-1, 1]) a.box(linen, gap.x + s * cloth * 0.41, 1.033, c.z, 0.022, 0.014, 1.046);
+    const { coin } = tray(gap),
+      wide = gap.w * 0.25;
+    a.plank(dark, coin, 1.046, c.z, wide, 0.02, wide * 1.3);
+    for (const s of [-1, 1]) {
+      a.plank(wood, coin + s * wide * 0.5, 1.075, c.z, 0.018, 0.075, wide * 1.3);
+      a.plank(wood, coin, 1.075, c.z + s * wide * 0.65, wide, 0.075, 0.018);
+    }
   }
   for (let row = 0; row < rows; row++) {
     const z = c.z + 0.587 - depth * (row + 0.5),

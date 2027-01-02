@@ -14,6 +14,8 @@ export type Gesture = {
   lean: number;
   /** Goods are held with both hands, coins with one. */
   both: boolean;
+  /** How high it lies where they reach for it, if not in a hand. */
+  high?: number;
 };
 /** As far as an arm reaches at the height of the chest, with a slight bow. */
 const ARM = 0.64;
@@ -58,6 +60,15 @@ export function gesture(
         out: ease(k, 0.2, 0.42) - ease(k, 0.58, 0.82),
       };
 }
+/** Somebody by themselves puts something away: up before the chest, a look at it, and into the bag. */
+export const pocket = (k: number, toward: Point, both: boolean): Gesture => ({
+  toward,
+  both,
+  far: 0.36,
+  lean: 0,
+  raise: ease(k, 0, 0.35) - ease(k, 0.6, 1),
+  out: 0,
+});
 /** How far it has gone from the one hand to the other. */
 export const passed = (k: number) => ease(k, 0.42, 0.58);
 /** It comes out of a pocket or a bag, and goes into one. */
@@ -67,7 +78,7 @@ export function palms(g: Gesture) {
   const chest = Math.min(0.3, g.far * 0.8);
   return {
     x: mix(0.24, g.both ? 0.1 : 0.05, g.raise),
-    y: mix(0.82, mix(1.09, 1.2, g.out), g.raise),
+    y: mix(0.82, mix(1.09, g.high ?? 1.2, g.out), g.raise),
     z: mix(0.08, mix(chest, g.far, g.out), g.raise),
   };
 }

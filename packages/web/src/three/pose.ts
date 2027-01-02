@@ -96,6 +96,9 @@ export class Pose {
   get chips() {
     return this.chipsOn;
   }
+  get seated() {
+    return this.resting;
+  }
   get working() {
     return !!this.surface;
   }

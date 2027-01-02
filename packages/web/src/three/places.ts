@@ -9,8 +9,8 @@ import { good } from './goods';
 import { Plan, waypoint, type Stop } from './plan';
 import { blooms } from './props';
 import { Room } from './room';
-import { behind, gaps, keeperPitches, pitches, type Pitch } from './shopfront';
-import { camp, construction, display, ruin, scaffold, shopTable, stall, well } from './sites';
+import { behind, gaps, keeperPitches, pitches, type Gap, type Pitch } from './shopfront';
+import { camp, construction, display, ruin, scaffold, shopTable, stall, tray, well } from './sites';
 import type { Streets } from './paths';
 import { TILE, at, dist, tile, within, xyz, type Point, type Position, type World, type Lot } from './space';
 import type { Stage, Hearth } from './stage';
@@ -86,7 +86,13 @@ export class House {
   private stand?: T.Group;
   /** Where people sell outside a shop that has no counter, the best place first. */
   private pitches?: Pitch[];
-  private table?: ReturnType<typeof shopTable> & { root: T.Group; lot: Lot; shown?: T.Group; key: string };
+  private table?: ReturnType<typeof shopTable> & {
+    root: T.Group;
+    lot: Lot;
+    gaps: Gap[];
+    shown?: T.Group;
+    key: string;
+  };
   private packing?: number;
   /** Who sells where, for as long as they do. */
   private sellers = new Map<string, Pitch>();
@@ -211,7 +217,7 @@ export class House {
     table.key = key;
     if (table.shown) release(table.shown);
     table.shown = wares.length ? group(table.goods) : undefined;
-    if (table.shown) display(table.shown, table.counter, wares);
+    if (table.shown) display(table.shown, table.counter, wares, table.gaps);
   }
   /** Find out where people can sell, now that it is known what stands around. */
   settle(streets: Streets, nodes: World['nodes']) {
@@ -234,8 +240,26 @@ export class House {
       g = group(this.root, q.x, 0, q.z, out);
     g.scale.setScalar(1 / p.scale);
     const cloth = p.look?.colour ?? '#9c4a33';
-    this.table = { ...shopTable(g, across ? lot.d : lot.w, across ? lot.w : lot.d, cloth), root: g, lot, key: '[]' };
+    const made = shopTable(g, across ? lot.d : lot.w, across ? lot.w : lot.d, cloth),
+      // On a small table there is no room for more than the goods.
+      free = Math.max(lot.w, lot.d) > 1 ? [{ x: 0, w: 0.34 / made.goods.scale.x }] : [];
+    this.table = { ...made, root: g, lot, gaps: free, key: '[]' };
     this.lay();
+  }
+  /** Where somebody who stands here takes goods from the counter or puts money on it. */
+  till(from: Point, coin: boolean): T.Vector3 | undefined {
+    const { plan: p, table } = this,
+      on = p.counter ? this.stand : table?.goods,
+      c = p.counter ?? table?.counter;
+    if (!on || !c) return undefined;
+    on.updateWorldMatrix(true, false);
+    const free = p.counter ? gaps(p, this.posts) : table!.gaps;
+    const all = free.map((gap) => new T.Vector3(tray(gap)[coin ? 'coin' : 'goods'], 1.06, c.z));
+    // A small table is full of goods, so there it lies on top of them.
+    if (!all.length) all.push(new T.Vector3(0, 1.2, c.z));
+    for (const spot of all) on.localToWorld(spot);
+    const near = all.sort((a, b) => dist(a, from) - dist(b, from))[0];
+    return near && dist(near, from) < 1.15 ? near : undefined;
   }
   /** Where this person sells. Without anybody, where a customer would go. */
   pitch(streets: Streets, id?: string, from?: Point): Pitch | undefined {

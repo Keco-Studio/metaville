@@ -4,13 +4,13 @@ import { PASS_MS, type Passing } from '../exchange';
 import { burning, marksOf } from '../weather';
 import { Art, group, mat, pi, release, seeded, wood } from './art';
 import { arrow } from './implements';
-import { gesture, handy, passed, shown } from './handover';
+import { gesture, handy, passed, pocket, shown } from './handover';
 import { Route } from './route';
 import { good } from './goods';
 import { note } from './places';
 import type { Cast } from './cast';
 import { Hearth, type Stage } from './stage';
-import { TILE, clamp, dist, mix, type Point, type Things, type World } from './space';
+import { TILE, at, clamp, dist, mix, type Point, type Things, type World } from './space';
 
 type Flight = {
   start: T.Vector3;
@@ -27,6 +27,8 @@ type Flight = {
   begun?: boolean;
   /** From hand to hand, by people who stand together. */
   close?: boolean;
+  /** Who puts it away by themselves, if the other is far off. */
+  who?: string;
 };
 const forward = new T.Vector3(0, 0, 1),
   velocity = new T.Vector3();
@@ -64,13 +66,6 @@ export class Effects {
     this.marker.visible = true;
     this.placed = performance.now();
   }
-  private hand(out: T.Vector3, id?: string) {
-    const a = id ? this.cast.residents.get(id) : undefined;
-    if (!a?.rig.root.visible) return false;
-    const { pos, scale } = a.travel;
-    out.set(pos.x, pos.y + 0.94 * scale, pos.z);
-    return true;
-  }
   pass(all: Passing[]) {
     // Coins follow the goods. Either participant can appear in a future
     // frame or step behind a wall while the handover is in progress.
@@ -99,9 +94,10 @@ export class Effects {
   }
   /** The two sides of a deal. Whoever is not at the counter has it handed
    * over there for them. */
-  private sides({ from, to }: Passing) {
-    const left = this.cast.over(to, from),
-      right = this.cast.over(from, to);
+  private sides({ from, to, what }: Passing) {
+    const coin = what === 'coin',
+      left = this.cast.over(to, from, coin),
+      right = this.cast.over(from, to, coin);
     return {
       giver: left ? undefined : this.cast.ready(from),
       taker: right ? undefined : this.cast.ready(to),
@@ -144,10 +140,13 @@ export class Effects {
           // First the goods, then the money, in the same time as before.
           f.at += (f.lag ?? 0) * 0.5;
           f.duration = PASS_MS * 0.75;
+        } else {
+          f.duration = PASS_MS * 0.5;
+          f.who = this.receiver(f, now);
         }
         if (!f.begun) {
           const n = f.batch!.length;
-          this.cast.begin(ids, now + PASS_MS * (f.close ? 0.75 * n : 0.5 * (n + 1)));
+          this.cast.begin(ids, now + PASS_MS * (f.close ? 0.75 * n : 0.5 * n));
           for (const o of this.flights) if (o.batch === f.batch) o.begun = true;
         }
       }
@@ -167,19 +166,24 @@ export class Effects {
       other = taker?.travel.scale ?? 0;
     const gap = dist(a, b);
     if (giver && taker && !handy(gap, mine, other)) return false;
-    if (giver) giver.gesture = gesture(k, true, gap, mine, other, b, !coin);
-    if (taker) taker.gesture = gesture(k, false, gap, other, mine, a, !coin);
+    if (giver)
+      giver.gesture = { ...gesture(k, true, gap, mine, other, b, !coin), high: right && right.y / mine + 0.04 };
+    if (taker)
+      taker.gesture = { ...gesture(k, false, gap, other, mine, a, !coin), high: left && left.y / other + 0.04 };
     // The hands were drawn just now, so the thing is exactly where they are.
     const from = giver?.pose.held,
       to = taker?.pose.held;
     model.visible = !!(from || to);
     if (from) start.copy(from);
     if (to) end.copy(to);
-    if (!from) start.copy(end);
-    if (!to) end.copy(start);
+    // On the counter it lies on the cloth, or in the box for the money.
+    if (!from) start.copy(left ?? end);
+    if (!to) end.copy(right ?? start);
     const t = passed(k);
     model.position.lerpVectors(start, end, t);
-    model.position.y += 4 * t * (1 - t) * 0.16 * Math.max(0, start.distanceTo(end) - 0.1);
+    // From the counter it is lifted first, over whatever stands beside it.
+    const lift = from && to ? 0.16 * Math.max(0, start.distanceTo(end) - 0.1) : 0.12;
+    model.position.y += 4 * t * (1 - t) * lift;
     model.rotation.set(0, Math.atan2(b.x - a.x, b.z - a.z), 0);
     // What nobody holds out lies on the counter until it is taken, and stays there when it is left.
     const size = (coin ? 0.34 : 0.6) * mix(mine || other, other || mine, t);
@@ -191,37 +195,31 @@ export class Effects {
     model.scale.setScalar(Math.max(0.001, size * seen));
     return true;
   }
-  /** Over some distance it is seen to go and to come. */
-  private transfer(f: Flight, k: number) {
-    const { start, end, deal, model } = f;
-    const from = this.hand(start, deal!.from),
-      to = this.hand(end, deal!.to);
-    model.visible = from || to;
-    if (!model.visible) return;
-    let part = k;
-    const far = start.distanceTo(end);
-    if (from && to && far < 15.75) {
-      const t = k * k * (3 - 2 * k);
-      model.position.lerpVectors(start, end, t);
-      model.position.y += 4 * k * (1 - k) * Math.min(1.4, 0.3 + far * 0.13);
-    } else {
-      // On a remote sale the seller sees the goods go and the buyer
-      // receives them, even if they are at opposite ends of the valley.
-      if (from && to) part = (k * 2) % 1;
-      if (from && (!to || k < 0.5)) {
-        const theta = this.stage.lens.yaw;
-        model.position.copy(start);
-        model.position.x += Math.cos(theta) * part * 1.82;
-        model.position.z -= Math.sin(theta) * part * 1.82;
-        model.position.y += Math.sin(pi * part) * 0.7;
-      } else {
-        model.position.copy(end);
-        model.position.y += 1.4 + 0.5 * part;
-      }
-    }
-    model.rotation.y = k * pi * 1.47;
-    model.rotation.x = deal!.what === 'coin' ? 1.16 : 0;
-    model.scale.setScalar(0.85 * (this.stage.still ? 1 : Math.min(1, part * 7, (1 - part) * 7)));
+  /** Nothing flies through the town. Whoever gets something from far away puts
+   * it away by themselves, unless they are on their way or have their hands full. */
+  private receive(f: Flight, k: number) {
+    const { model, deal, who } = f,
+      a = who ? this.cast.idle(who) : undefined;
+    model.visible = false;
+    if (
+      !a ||
+      this.flights.some((o) => o.close && o.at <= this.stage.now && (o.deal!.from === who || o.deal!.to === who))
+    )
+      return;
+    const { pos, scale } = a.travel,
+      yaw = a.rig.root.rotation.y,
+      coin = deal!.what === 'coin';
+    a.gesture = pocket(k, at(pos.x + Math.sin(yaw), pos.z + Math.cos(yaw)), !coin);
+    if (!a.pose.held) return;
+    model.visible = true;
+    model.position.copy(a.pose.held);
+    model.rotation.set(0, yaw, 0);
+    model.scale.setScalar(Math.max(0.001, (coin ? 0.34 : 0.6) * scale * shown(k)));
+  }
+  /** They put away one thing at a time. What comes meanwhile is not shown. */
+  private receiver(f: Flight, now: number) {
+    const id = f.deal!.to;
+    return this.flights.some((o) => o !== f && o.who && o.who === id && now < o.at + o.duration) ? undefined : id;
   }
   private tell() {
     note('passing', this.flights.flatMap((f) => (f.deal ? [f.deal.what] : [])).join(' '));
@@ -358,7 +356,7 @@ export class Effects {
       }
       if (now < f.at) continue;
       if (f.close) continue;
-      if (f.deal) this.transfer(f, this.stage.still ? 0.44 : k);
+      if (f.deal) this.receive(f, this.stage.still ? 0.5 : k);
       else {
         const t = k;
         f.model.position.lerpVectors(f.start, f.end, t);

@@ -105,9 +105,10 @@ test('an offer that vanishes after one frame leaves the buyer free to walk away'
   expect(dist(buyer.pos, tile(customer.pos))).toBeLessThan(0.1);
 });
 
-test('a pond across the whole market front leaves a dry route to an end of the counter', () => {
+test.each(['front', 'front and sides'])('a market with water along the %s has a dry place to trade', (wet) => {
   for (const [w, h] of [
     [1, 1],
+    [1, 4],
     [2, 1],
     [3, 2],
     [4, 3],
@@ -116,6 +117,12 @@ test('a pond across the whole market front leaves a dry route to an end of the c
   ]) {
     const terrain = Array(30 * 30).fill('grass');
     for (let x = 5; x < 9 + w; x++) terrain[(7 + h) * 30 + x] = 'water';
+    if (wet === 'front and sides') {
+      for (let y = 7; y < 7 + h; y++) {
+        terrain[y * 30 + 6] = 'water';
+        terrain[y * 30 + 7 + w] = 'water';
+      }
+    }
     const streets = new Streets({ width: 30, height: 30, terrain } as World);
     const market = new Plan(
       { market: { w, h, name: 'Market' } },
@@ -138,6 +145,39 @@ test('a pond across the whole market front leaves a dry route to an end of the c
     expect(handy(dist(pitch.spot, to!), pitch.scale, 1)).toBe(true);
     expect(streets.path(from, pitch.spot)).not.toBeNull();
   }
+});
+
+test('a distant wage appears only in the recipient’s hand, one payment at a time', () => {
+  const { clock, stage, world, places, people } = town();
+  const effects = new Effects(stage, people, world);
+  const owner = resident('Bryn', 6, 7);
+  const seller = resident('Nico', 12, 7);
+  people.sync([owner, seller], []);
+  places.sync([], people.views);
+  people.streets.update([]);
+  const receiver = people.residents.get(seller.id)!;
+  const payer = people.residents.get(owner.id)!;
+  let receipts = 0;
+  for (let f = 0; f < 90; f++) {
+    clock.now = (f * 1000) / 30;
+    clock.time = f / 30;
+    if (f === 8 || f === 15) effects.pass([{ from: owner.id, to: seller.id, what: 'coin' }]);
+    people.advance(clock.now, 1 / 30, null);
+    people.draw(clock.now, 1 / 30);
+    effects.update(clock.now, f);
+    const shown = effects.root.children.filter((o) => o.visible && o.scale.x > 0.05);
+    expect(shown.length).toBeLessThanOrEqual(1);
+    if (shown.length) {
+      expect(receiver.pose.held).toBeDefined();
+      expect(payer.pose.held).toBeUndefined();
+      expect(shown[0].position.distanceTo(receiver.pose.held!)).toBeLessThan(0.05);
+      expect(shown[0].position.y).toBeLessThan(1.5);
+      receipts++;
+    }
+  }
+  expect(receipts).toBeGreaterThan(10);
+  expect(receiver.pose.held).toBeUndefined();
+  expect(effects.root.children).toHaveLength(0);
 });
 
 test('every kind on sale fits beside the spaces for the keepers to pass it over', () => {

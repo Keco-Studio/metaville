@@ -140,14 +140,15 @@ export class Cast {
       this.residents.get(id!)!.travel.hurry();
     }
   }
-  /** The counter at which this customer deals with somebody who is not there
+  /** Where on the counter this customer deals with somebody who is not there
    * with them: busy inside, or called away. */
-  over(customer?: string, other?: string): Point | undefined {
+  over(customer: string | undefined, other: string | undefined, coin: boolean) {
     const a = customer ? this.residents.get(customer) : undefined,
       e = a?.errand;
     if (!e || e.met === undefined) return undefined;
     const b = other ? this.residents.get(other) : undefined;
-    return b && !b.travel.visit && dist(b.travel.pos, e.counter) < 1.5 ? undefined : e.counter;
+    if (b && !b.travel.visit && dist(b.travel.pos, e.counter) < 1.5) return undefined;
+    return this.places.all.get(e.shop)?.till(a!.travel.pos, coin);
   }
   /** Somebody else is served first, so they wait for their turn. */
   wait(id: string | undefined, ms: number, idle = false) {
@@ -182,6 +183,15 @@ export class Cast {
   ready(id?: string) {
     const a = id ? this.residents.get(id) : undefined;
     return a && a.travel.settled && !a.travel.visit && this.views.get(a.id)?.status === 'awake' ? a : undefined;
+  }
+  /** Whoever has nothing else in hand can put something away. */
+  idle(id?: string) {
+    const a = this.ready(id),
+      v = a && this.views.get(a.id)!;
+    if (!a || !v || !a.rig.root.visible || a.pose.seated || v.making || v.works || v.felling || v.plays || v.bowls)
+      return undefined;
+    const { tool, aim } = a.travel.destination!.task;
+    return tool || aim ? undefined : a;
   }
   private errands(ms: number) {
     for (const [id, a] of this.residents) {

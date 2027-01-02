@@ -158,7 +158,10 @@ export function keeperPitches(plan: Plan, count: number, streets: Streets): Pitc
     return { posts, room: room.length };
   });
   const posts = ends.sort((a, b) => b.room - a.room).flatMap((e) => e.posts);
-  return posts.length ? all.map((n) => posts[n] ?? middle[n]) : middle;
+  if (posts.length) return all.map((n) => posts[n] ?? middle[n]);
+  // With water on three sides they meet behind the stall.
+  const back = middle.map((k) => ({ ...k, out: Math.PI, reach: 1.1, ends: undefined }));
+  return back.some(reached) ? back : middle;
 }
 
 /** Where a customer can stand before a seller: right in front, or as near to
