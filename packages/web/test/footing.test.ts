@@ -104,6 +104,7 @@ function shore(kind: 'bank' | 'bridge' | 'stones' | 'earth' | 'river' | 'paving'
     stage.scene.updateMatrixWorld(true);
   };
   return {
+    stage,
     cast,
     draw,
     land,
@@ -185,6 +186,45 @@ test.each([
     }
     expect(contacts).toBeGreaterThan(20);
     expect(depth).toBeLessThan(0.035);
+  } finally {
+    dispose();
+  }
+});
+
+// A person waiting just short of the edge used to sink into the first
+// stone when the standing pose took over from the last step.
+test.each([false, true])('waiting at a raised road edge (reduced motion %s)', (still) => {
+  const { stage, cast, land, draw, dispose } = shore('paving');
+  try {
+    stage.still = still;
+    draw(1);
+    const actor = cast.residents.get('c26')!;
+    const x = 9 * TILE - 0.24;
+    const end = { x, y: 0, z: 10 * TILE + 0.045 };
+    const start = { x, y: 0, z: end.z + 1.555 };
+    const trip = new Travel(start);
+    actor.travel = trip;
+    const goal = (spot: Position) => ({ task: { spot, yaw: Math.PI, scale: 1 }, calm: true });
+    trip.send(goal(start), cast.streets, 33, still);
+    trip.send(goal(end), cast.streets, 1000, still);
+    const frames = still ? 1 : 30;
+    for (let frame = 1; frame <= frames; frame++) {
+      trip.step(1 / 30, still);
+      cast.draw(1000 + (frame * 1000) / 30, 1 / 30);
+    }
+    expect(trip.settled).toBe(true);
+    expect(dist(trip.pos, end)).toBeLessThan(0.001);
+    const check = () =>
+      actor.rig.legs.map(({ ankle }) => {
+        const sole = [-0.04, 0.036, 0.12].map((z) => ankle.localToWorld(new Vector3(0, -heel, z)));
+        const gaps = sole.map((p) => p.y - surfaceBelow(land, p)!.point.y);
+        expect(Math.min(...gaps)).toBeGreaterThan(-0.035);
+        expect(Math.min(...gaps)).toBeLessThan(0.035);
+        return sole;
+      });
+    const stopped = check();
+    cast.draw(1000 + (frames * 1000) / 30, 0);
+    expect(check()).toEqual(stopped);
   } finally {
     dispose();
   }

@@ -1,7 +1,7 @@
 import { placeTool } from './toolPose';
 import { Sculpt } from './sculpt';
 import { eyeLine, hipWidth, lips, hip } from './anatomy';
-import { step, seated } from './limbs';
+import { step, seated, stand } from './limbs';
 import { blink, eyelids } from './visage';
 import * as T from 'three';
 import type { CharacterView } from '@metaville/shared';
@@ -375,17 +375,28 @@ export class Pose {
       for (const x of SIDES)
         for (const z of walking ? GAIT : STANCE) base = Math.max(base, this.underfoot(x, z, 'soil'));
       if (base === 0) {
-        firm = walking && !!this.ground;
+        // Whoever works, sells, buys or fishes keeps the stance that goes with it.
+        const idle = settled && !fishes && !sleep && !sits && !seat && !passes && !tool && !this.surface;
+        const stands = idle && !task.aim && !task.counter && !task.buys && !v.works && !v.bowls && !v.skips;
+        // And so does whoever stands beside a bed, where the soil counts too.
+        const soil =
+          stands &&
+          SIDES.some((x) => GAIT.some((z) => this.underfoot(x, z, 'soil') || this.underfoot(1.7 * x, z, 'soil')));
+        firm = (walking || (stands && !soil)) && !!this.ground;
         // On a bank or a deck the lower foot carries them, and the other knee bends.
         const far = walking ? 0.39 : 0,
           kind = walking ? 'even' : undefined;
         base = Math.min(...SIDES.flatMap((x) => [this.underfoot(x, far, kind), this.underfoot(x, -far, kind)]));
+        if (firm && stands) {
+          pin.base = 0;
+          base = stand(legs, this.bare, stage.still) * m.scale;
+        }
         // Whoever serves has to clear the goods with both arms, so only their legs reach down.
         if (v.serves && settled) base = Math.max(base, pos.y);
         const was = this.last,
           moved = was && Math.hypot(pos.x - was.x, pos.z - was.z);
         if (was && moved! < 1 && !stage.still) {
-          const most = 0.2 * moved! + 0.2 * dt;
+          const most = 0.2 * moved! + (firm && stands ? 0.6 : 0.2) * dt;
           base = clamp(base, was.y - most, was.y + most);
         }
         this.rise = base / m.scale;

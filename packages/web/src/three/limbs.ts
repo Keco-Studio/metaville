@@ -368,7 +368,7 @@ function links(leg: Leg, length: number) {
   leg.lap.scale.y = leg.calf.scale.y = length / strideLength;
 }
 /** The sole lies on the ground like a board: how high the ankle is above its thickness, and how it tilts. */
-type Tread = { up: number; along: number; across: number; firm: boolean };
+type Tread = { up: number; along: number; across: number; firm: boolean; low?: number };
 type Floor = (x: number, z: number) => number;
 const TILT = 0.466;
 function tread(floor: Floor, x: number, z: number): Tread {
@@ -385,19 +385,34 @@ function tread(floor: Floor, x: number, z: number): Tread {
   for (const [d, l, r] of rows) up = Math.max(up, l - along * d + across * 0.057, r - along * d - across * 0.057);
   // Only the tip, the heel or a narrow joint may have nothing beneath it.
   const hang = rows.filter(([d, l, r]) => up + along * d - Math.max(l, r) > 0.028).length;
-  return { up, along, across, firm: hang < 2 };
+  return { up, along, across, firm: hang < 2, low: Math.min(...rows.flatMap(([, l, r]) => [l, r])) };
 }
 /** How much sooner or later somebody puts a foot down so as not to tread half on an edge. */
-function adjust(floor: Floor, x: number, z: number) {
+function adjust(floor: Floor, x: number, z: number, standing = false) {
   const straight = tread(floor, x, z);
   if (straight.firm) return 0;
+  // Who stands with only the toes on an edge can as well take them off it.
+  const least = standing ? straight.low! - 0.03 : straight.up - 0.1;
   for (const d of [0.04, 0.08, 0.12, 0.16])
     for (const s of [-d, d]) {
       const there = tread(floor, x, z + s);
       // Rather a shorter step than a longer one, and rather back onto the edge than down from it, which may be into the water.
-      if (there.firm && there.up > straight.up - 0.1) return s;
+      if (there.firm && there.up > least) return s;
     }
   return 0;
+}
+/** Both feet of somebody who stands there with nothing to do: on an edge, or beside it. Returns
+ * how high the lower one is. They keep their footing for as long as it holds, unless it has to be found
+ * `afresh`: without motion the same place always gives the same stance. */
+export function stand(legs: Leg[], bare: Floor, afresh: boolean) {
+  let low = Infinity;
+  for (const { position, pace } of legs) {
+    if (afresh || pace.n !== Infinity || !tread(bare, position.x, pace.here!).firm)
+      pace.here = adjust(bare, position.x, 0, true);
+    pace.n = Infinity;
+    low = Math.min(low, tread(bare, position.x, pace.here!).up);
+  }
+  return low;
 }
 /** Two-link gait. The contact patch travels backwards with the ground.
  * Lean and roll about ground level move the hip, never the planted heel. */
@@ -424,7 +439,8 @@ export function step(
     let z = stance === 0 ? 0 : Math.abs(stance) * ((i === 1) === stance > 0 ? 1 : -0.473),
       lift = 0,
       lean = 0;
-    if (phase === null || !bare) leg.pace.n = NaN;
+    if (phase === null && bare && leg.pace.n === Infinity) under = tread(bare, leg.position.x, (z = leg.pace.here!));
+    else if (phase === null || !bare) leg.pace.n = NaN;
     if (phase !== null) {
       const turn = phase / tau + 0.25 + 0.5 * i,
         n = Math.floor(turn),
