@@ -22,7 +22,8 @@ import {
   wood,
   type Vec,
 } from './art';
-import { hash, tile, type Position, type World } from './space';
+import { at, hash, tile, type Point, type Position, type World } from './space';
+import type { Crate } from './paths';
 import { crate } from './props';
 import { cropWind } from './growing';
 import { good } from './goods';
@@ -154,7 +155,11 @@ function customPlant(a: Art, look: Look, r: () => number, h: number) {
     }
   }
 }
-function shrub(a: Art, r: () => number, herbs: boolean, part: number) {
+/** What can be picked from a plant, in its own frame: where it is, and whether it is ripe or only leaves. What is there
+ * when little is left comes first. */
+export type Ripe = { x: number; y: number; z: number; ripe: boolean };
+function shrub(a: Art, r: () => number, herbs: boolean, part: number): Ripe[] {
+  const all: Ripe[] = [];
   if (herbs) {
     for (let j = 0; j < 12; j++) {
       const x = (r() - 0.5) * 1.49,
@@ -172,6 +177,7 @@ function shrub(a: Art, r: () => number, herbs: boolean, part: number) {
           [0.1, r(), k * 0.74],
           0
         );
+      all.push({ x, y: h, z, ripe: j < part * 5 });
       if (j < part * 5) {
         a.beam('#4b822a', [x, 0, z], [x, h, z], 0.029);
         a.lump('#9562c9', x, h, z, 0.147, 0.324, 0.161, 0, 1);
@@ -181,8 +187,9 @@ function shrub(a: Art, r: () => number, herbs: boolean, part: number) {
   } else {
     const ribs: Vec[] = [];
     leaves(a, 0, part ? 0.526 : 0.31, 0, part ? 0.721 : 0.458, r() < 0.5 ? cool : green, r, false, 0.82, ribs);
-    if (part) berries(a, r, ribs, part * 7);
+    if (part) for (const [x, y, z] of berries(a, r, ribs, part * 7)) all.push({ x, y, z, ripe: true });
   }
+  return all;
 }
 
 /** Ripe fruit first, then the few that are still turning. */
@@ -215,6 +222,7 @@ function berries(a: Art, r: () => number, ribs: Vec[], bunches: number) {
     hung.push(at);
     bunch(a, r, at);
   }
+  return hung;
 }
 
 function bunch(a: Art, r: () => number, [x, y, z]: Vec) {
@@ -372,7 +380,7 @@ function pool(g: T.Group, part: number, material: T.Material) {
     fish.rotation.y = j ? Math.PI : 0;
   }
 }
-type NodeModel = {
+export type NodeModel = {
   key: string;
   root: T.Group;
   node: ResourceNode;
@@ -380,11 +388,14 @@ type NodeModel = {
   seed: number;
   lod?: T.Object3D;
 };
+const CRATE = { w: 1.15, d: 0.93 };
 export class Resources {
   readonly furrows = new Furrows();
   root: T.Group;
   models = new Map<string, NodeModel>();
-  private piles = new Map<string, { key: string; root: T.Group }>();
+  private piles = new Map<string, { key: string; root: T.Group; off: Point }>();
+  /** Where the crates with things left on the ground stand. */
+  crates: readonly Crate[] = [];
   private templates = new Map<string, T.Group>();
   private foliage = foliage();
   private grain = grain();
@@ -433,7 +444,7 @@ export class Resources {
         for (let i = 0; i < 4; i++)
           a.beam(wood, [0, 0.19, 0], [Math.cos(i * 1.56) * 0.46, 0.034, Math.sin(i * 1.56) * 0.46], 0.098, 0.074, 5);
       } else if (n.kind === 'rock' || n.kind === 'ore_vein') deposit(a, r, n.kind === 'ore_vein', part);
-      else shrub(a, r, n.kind === 'herb_patch', part);
+      else g.userData.ripe = shrub(a, r, n.kind === 'herb_patch', part);
       contact(g, 0, 0.024, 0, 2.42, 1.98);
       a.mesh(g, !look && n.kind === 'berry_bush' ? this.foliage.material : mat);
     }
@@ -472,20 +483,24 @@ export class Resources {
       this.models.set(n.id, { node: n, key, root: g, animated, seed });
     }
     const found = new Set(piles.map((p) => p.id));
+    let moved = false;
     for (const [id, p] of this.piles)
       if (!found.has(id)) {
         release(p.root);
         this.piles.delete(id);
+        moved = true;
       }
     for (const p of piles) {
       const key = JSON.stringify(p),
         old = this.piles.get(p.id);
       if (old?.key === key) continue;
       if (old) release(old.root);
+      moved = true;
       const { x, z } = tile(p.pos),
-        root = group(this.root, x, 0, z),
+        off = old?.off ?? at(0, 0),
+        root = group(this.root, x + off.x, 0, z + off.z),
         a = new Art();
-      crate(a, 0, 0.02, 0, 1.15, 0.93, 0.39);
+      crate(a, 0, 0.02, 0, CRATE.w, CRATE.d, 0.39);
       for (const [i, s] of p.items.slice(0, 6).entries())
         good(
           a,
@@ -497,8 +512,21 @@ export class Resources {
         );
       a.mesh(root);
       contact(root, 0, 0.029, 0, 2, 1.53);
-      this.piles.set(p.id, { key, root });
+      this.piles.set(p.id, { key, root, off });
     }
+    if (moved) this.stack();
+  }
+  private stack() {
+    this.crates = [...this.piles].map(([id, { root }]) => ({ id, x: root.position.x, z: root.position.z, ...CRATE }));
+  }
+  /** Somebody already lies where this crate has just been put down, so it goes beside them. */
+  shove(id: string, to: Point) {
+    const p = this.piles.get(id);
+    if (!p) return;
+    p.off = at(p.off.x + to.x - p.root.position.x, p.off.z + to.z - p.root.position.z);
+    p.root.position.x = to.x;
+    p.root.position.z = to.z;
+    this.stack();
   }
   update(people: Cast, focus?: Position, aim?: Position) {
     this.grain.count.value = 0;

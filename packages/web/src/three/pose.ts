@@ -1,6 +1,6 @@
 import { placeTool } from './toolPose';
 import { Sculpt } from './sculpt';
-import { eyeLine, hipWidth, lips, hip, lowerArm, upperArm } from './anatomy';
+import { eyeLine, hipWidth, lips, hip, lowerArm, palmCentre, shoulder, upperArm } from './anatomy';
 import { step, seated, settle, stand } from './limbs';
 import { blink, eyelids } from './visage';
 import * as T from 'three';
@@ -62,6 +62,17 @@ export function drawBow(rig: Figure, obj: T.Group, shaft: T.Group, z: number, he
   return cant;
 }
 
+/** How far somebody bends to pick something at this height and distance without stretching their arms. */
+function stoop(height: number, z: number) {
+  for (let lean = 0.189; lean < 0.95; lean += 0.02) {
+    const pitch = lean * 0.754,
+      up = hip - 0.388 * lean - 0.025 + (shoulder - hip) * Math.cos(pitch),
+      out = 0.274 * lean + (shoulder - hip) * Math.sin(pitch);
+    if (Math.hypot(0.2, up - height, z - out) < palmCentre * 0.93) return lean;
+  }
+  return 0.95;
+}
+
 export class Pose {
   private key = '';
   private model?: ReturnType<typeof toolModel>;
@@ -73,6 +84,8 @@ export class Pose {
   private float?: T.Group;
   private wake?: ReturnType<typeof ripple>;
   private sower?: Sower;
+  /** How far and how high they pick just now. */
+  private pluck?: { z: number; height: number };
   private groping?: Groping;
   private resting = false;
   /** How far down they are, from 0 on their feet to 1 on the ground, and where their feet were before. */
@@ -150,6 +163,7 @@ export class Pose {
     this.drop();
   }
   private drop() {
+    this.pluck = undefined;
     this.sower?.dispose();
     this.sower = undefined;
     if (this.model) release(this.model.g);
@@ -568,8 +582,16 @@ export class Pose {
     const left = arms[0],
       right = arms[1];
     const target = aim ?? task.aim;
-    const z = target ? dist(pos, target) / m.scale : 0.816;
-    const height = target ? (target.y - pin.base) / m.scale : 1.083;
+    let z = target ? dist(pos, target) / m.scale : 0.816;
+    let height = target ? (target.y - pin.base) / m.scale : 1.083;
+    const picks = tool === 'hands' && !!task.picks;
+    if (picks) {
+      // From one flower to the next their hands do not jump.
+      const k = stage.still ? 1 : 1 - Math.exp(-5 * dt);
+      const from = (this.pluck ??= { z, height });
+      z = from.z = mix(from.z, z, k);
+      height = from.height = mix(from.height, height, k);
+    } else this.pluck = undefined;
     if (tool === 'bow') {
       this.cant = drawBow(this.rig, obj, shaft!, z, height);
       shaft!.visible = now >= this.nextShot;
@@ -631,23 +653,25 @@ export class Pose {
     // Sowing stands nearly upright: the plot is at ground level, which would otherwise read as a deep crouch.
     const sowing = !!this.sower;
     const lean =
-      (sowing
-        ? 0.1
-        : tool === 'can'
-          ? 0.125
-          : low
-            ? 0.484
-            : tool === 'hands'
-              ? 0.189
-              : spoon
-                ? z > 1
-                  ? 0.162
-                  : 0.011
-                : tool === 'sickle'
-                  ? 0.337
-                  : tool === 'saw'
-                    ? 0.119
-                    : 0.054) *
+      (picks
+        ? stoop(height, z)
+        : sowing
+          ? 0.1
+          : tool === 'can'
+            ? 0.125
+            : low
+              ? 0.484
+              : tool === 'hands'
+                ? 0.189
+                : spoon
+                  ? z > 1
+                    ? 0.162
+                    : 0.011
+                  : tool === 'sickle'
+                    ? 0.337
+                    : tool === 'saw'
+                      ? 0.119
+                      : 0.054) *
       (1 - lift);
     // Bend at the hips, flex the knees and keep the weight over a
     // staggered stance. Rotating around both ankles pitches the worker
@@ -711,6 +735,18 @@ export class Pose {
       if (this.sower) {
         // Sowing: seed lands on the soil under each kernel, read through the same footing callback.
         this.sower.work(this.rig, handSide, z, this.floor, t, stage.still);
+      } else if (picks) {
+        // One hand holds the stalk, the other takes what grows there, and comes back a little with it.
+        const back = stage.still ? 0 : (1 - Math.cos(t * 3.4)) * 0.5;
+        const to = (arm: typeof grip, x: number, y: number, far: number) => {
+          hand
+            .set(handSide * x, y, far)
+            .sub(body.position)
+            .applyAxisAngle(axis, -body.rotation.x);
+          reach(arm, hand.x, hand.y, hand.z);
+        };
+        to(grip, 0.03 + 0.05 * back, height + 0.02 + 0.12 * back, z - 0.03 - 0.13 * back);
+        to(other, -0.075, height - 0.09, z - 0.04);
       } else {
         reach(left, -0.158, 1.021 + wave * 0.093, hz);
         reach(right, 0.165, 1.021 - wave * 0.093, hz);

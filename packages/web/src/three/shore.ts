@@ -142,6 +142,7 @@ export class Shore {
               cost += 4 * Math.max(0, feet) + (o.bare ? 6 * Math.max(0, hands) : 0);
             }
             if (rushes.some((q) => dist(q, aim) < 0.3)) cost += 0.5;
+            if (streets.crate(spot, 0.25)) cost += 8;
             if (o.bare && this.ground.kind(x + u, y + v) === 'path') cost += 1.5;
             all.push({ place: { spot, yaw: facing(spot, aim), aim, pool: key(o), bare: o.bare }, cost });
           }

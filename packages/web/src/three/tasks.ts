@@ -17,6 +17,7 @@ import {
   type Position,
   within,
 } from './space';
+import { fetches, type Fetch } from './fetching';
 import { Streets } from './paths';
 import { customerSpot } from './shopfront';
 import type { Places } from './places';
@@ -34,6 +35,8 @@ export type Task = {
   fire?: boolean;
   felling?: boolean;
   plot?: boolean;
+  /** Their hands go to what they aim at, a flower or a bunch of berries. */
+  picks?: boolean;
   /** They catch fish with their hands. */
   wades?: boolean;
   object?: string;
@@ -90,7 +93,8 @@ export function fieldTask(
   offset: number,
   side: number,
   shore?: Place,
-  pick?: Picking
+  pick?: Picking,
+  fetch?: Fetch
 ): Task {
   const pos = tile(v.pos),
     spot = at(pos.x + offset, pos.z);
@@ -134,7 +138,7 @@ export function fieldTask(
         trunk = obj.root.position;
       const gap = rock ? 1.658 : 1.431;
       const q = at(trunk.x + gap * Math.sin(side), trunk.z + gap * Math.cos(side));
-      t.spot = xyz(streets.open(q) ? q : streets.beside(pos, trunk, gap));
+      t.spot = xyz(streets.open(q) && !streets.crate(q, 0.2) ? q : streets.beside(pos, trunk, gap));
       t.yaw = facing(t.spot, trunk);
       t.aim = xyz(along(trunk, t.yaw, rock ? -0.571 : -0.176), rock ? 0.526 : 0.858);
       t.felling = true;
@@ -250,11 +254,21 @@ export function fieldTask(
       t.spot = xyz(pick.spot);
       t.yaw = pick.yaw;
       t.aim = { ...pick.aim };
+      t.picks = pick.ripe !== undefined;
     } else {
       use(q, tool === 'sickle' ? 0.464 : 0.093, tool === 'hands' ? 0.786 : 1.105);
       // The server sends a tile within the field or garden, with no node id.
       t.plot = !target.node && (tool === 'spade' || tool === 'hoe' || tool === 'hands' || tool === 'sickle');
     }
+    return t;
+  }
+  if (fetches(v)) {
+    if (fetch) {
+      t.spot = xyz(fetch.spot);
+      t.yaw = fetch.yaw;
+      t.aim = { ...fetch.aim };
+      t.tool = 'hands';
+    } else t.tool = undefined;
     return t;
   }
   if (v.making) t.object = v.making.item;
@@ -279,15 +293,16 @@ export function workAreas(outside: Task[], streets: Streets): Lot[] {
   }
   stops.push(...bodies.values());
   const clear = (p: Point, gap: number, skip?: Lot) =>
-    streets.open(p, gap) && !stops.some((b) => b !== skip && within(p, b, gap));
+    streets.open(p, gap) && !streets.crate(p, gap * 0.6) && !stops.some((b) => b !== skip && within(p, b, gap));
   for (const t of workers) {
     const across = t.object === 'plank',
       body = bodies.get(t)!;
     const side = t.yaw < 0 ? -Math.PI / 2 : Math.PI / 2;
     // Keep the bench visible beside the worker. In a narrow space a
     // half-step to one side can keep the end of a log out of a tree.
-    const options = [t.spot];
-    for (const distance of [0.54, 0.83])
+    const inside = streets.crate(t.spot, 0.2),
+      options = inside ? [] : [t.spot];
+    for (const distance of inside ? [0.83, 1.2] : [0.54, 0.83])
       for (const dir of [side, -side, 0, Math.PI]) {
         const q = along(t.spot, dir, distance);
         if (clear(q, 0.371, body)) options.push(xyz(q));
@@ -355,26 +370,28 @@ export type Guest = {
   from: Point;
   /** They may sit down there, with their legs out. */
   sits: boolean;
+  /** They lie there. */
+  lies?: boolean;
   /** Where they stood on this tile until now. */
   had?: Point;
 };
-/** The town lets people stop on a tile with a berry bush. They stand, or sit, beside it where there is room. */
+/** The town lets people stop on a tile with a berry bush or a crate. They stand, or sit, beside it where there is room. */
 export function besideBushes(guests: Guest[], outside: Task[], streets: Streets) {
-  const legs = [0.45, 0.9];
-  for (const { task: t, from, sits, had } of guests) {
+  for (const { task: t, from, sits, lies, had } of guests) {
     const { spot, yaw } = t;
-    const leaves = (q: Point) => legs.map((d) => streets.bush(along(q, yaw, d), 0.05)).find(Boolean);
-    const bush = streets.bush(spot, 0.28) ?? (sits ? leaves(spot) : undefined);
+    const legs = lies ? [0.45, 0.9, -0.45, -0.9] : [0.45, 0.9];
+    const leaves = (q: Point) => legs.map((d) => streets.soft(along(q, yaw, d), 0.05)).find(Boolean);
+    const bush = streets.soft(spot, 0.28) ?? (sits || lies ? leaves(spot) : undefined);
     if (!bush) continue;
     const ok = (q: Point) =>
       streets.open(q, 0.25) &&
-      !streets.bush(q, 0.28) &&
+      !streets.soft(q, 0.28) &&
       !streets.workAreas.some((b) => within(q, b, 0.3)) &&
       !outside.some((o) => o !== t && dist(o.spot, q) < 0.65) &&
       // On the same side of a wall, a counter or the water.
       [0.2, 0.4, 0.6, 0.8].every((k) => streets.open(at(mix(spot.x, q.x, k), mix(spot.z, q.z, k)), 0.1));
     const room = (q: Point) => !leaves(q) && legs.every((d) => streets.open(along(q, yaw, d), 0.05));
-    if (had && ok(had) && (!sits || room(had))) {
+    if (had && ok(had) && (!(sits || lies) || room(had))) {
       t.spot = xyz(had);
       continue;
     }
@@ -382,7 +399,7 @@ export function besideBushes(guests: Guest[], outside: Task[], streets: Streets)
     for (const far of [0.95, 1.25])
       for (let i = 0; i < 16; i++) {
         const q = along(bush, (i * Math.PI) / 8, far),
-          cost = dist(spot, q) + 0.35 * dist(from, q) + (room(q) ? 0 : sits ? 2 : 0.4);
+          cost = dist(spot, q) + 0.35 * dist(from, q) + (room(q) ? 0 : sits || lies ? 2 : 0.4);
         if (cost < best && ok(q)) {
           best = cost;
           t.spot = xyz(q);
@@ -403,7 +420,7 @@ export function makeRoom(comers: Pick<Guest, 'task' | 'from' | 'had'>[], pairs: 
     const near = pairs.find((p) => dist(p, t.spot) < 0.62);
     if (!near || dist(from, t.spot) < 0.05) continue;
     const { spot } = t;
-    const free = (q: Point) => streets.open(q, 0.25) && !streets.bush(q, 0.28) && taken.every((p) => dist(p, q) > 0.64);
+    const free = (q: Point) => streets.open(q, 0.25) && !streets.soft(q, 0.28) && taken.every((p) => dist(p, q) > 0.64);
     if (had && dist(had, spot) < 1.5 && free(had)) {
       t.spot = xyz(had);
       continue;

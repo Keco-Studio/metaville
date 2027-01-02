@@ -15,7 +15,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function shore(kind: 'bank' | 'bridge' | 'stones' | 'earth' | 'river' | 'paving' | 'quay' | 'berries' | 'herbs') {
+function shore(
+  kind: 'bank' | 'bridge' | 'stones' | 'earth' | 'river' | 'paving' | 'quay' | 'berries' | 'herbs' | 'crates'
+) {
   vi.stubGlobal('document', { body: { dataset: {} } });
   const stage = {
     scene: new Scene(),
@@ -86,8 +88,9 @@ function shore(kind: 'bank' | 'bridge' | 'stones' | 'earth' | 'river' | 'paving'
   } as unknown as World;
   const land = new Landscape(stage, world);
   const places = new Places(stage, world);
-  const gardens = shrubs ? new Gardens(stage, world) : undefined;
-  const resources = shrubs ? new Resources(stage, world) : undefined;
+  const garden = shrubs || kind === 'crates';
+  const gardens = garden ? new Gardens(stage, world) : undefined;
+  const resources = garden ? new Resources(stage, world) : undefined;
   gardens?.sync(world);
   resources?.sync(world.nodes, []);
   const cast = new Cast(stage, world, places, resources ?? ({ models: new Map() } as Resources));
@@ -104,7 +107,7 @@ function shore(kind: 'bank' | 'bridge' | 'stones' | 'earth' | 'river' | 'paving'
     doing: kind === 'bank' ? 'repairing the market' : 'pausing',
     ...(kind === 'bank' ? { works: { building: 'stall' } } : {}),
   };
-  if (kind !== 'river' && !shrubs) cast.sync([c], []);
+  if (kind !== 'river' && !garden) cast.sync([c], []);
   places.sync(buildings, cast.views);
   cast.streets.update(
     [...places.all.values()].map((h) => h.plan),
@@ -332,35 +335,152 @@ test.each(['berries', 'herbs'] as const)('people picking %s keep their places wh
     cast.sync(group.slice(1), []);
     draw(35);
     const pickers = group.map((v) => cast.residents.get(v.id)!);
-    const reach = pickers.map(() => Infinity);
-    const tip = new Vector3(),
-      aim = new Vector3();
+    // Compare the hands with the red fruit or purple flowers in the actual plant mesh.
+    // A flower can be well off centre. Aiming both arms at the middle can miss every stem.
+    const fruit: Vector3[] = [];
+    root.traverse((m) => {
+      if (!(m instanceof Mesh)) return;
+      const { position, color } = m.geometry.attributes;
+      if (!color) return;
+      for (let j = 0; j < position.count; j++) {
+        const r = color.getX(j),
+          g = color.getY(j),
+          b = color.getZ(j);
+        if (what === 'berries' ? r > g * 1.5 && r > b * 1.4 : b > r * 1.1 && b > g * 1.3)
+          fruit.push(new Vector3().fromBufferAttribute(position, j).applyMatrix4(m.matrixWorld));
+      }
+    });
+    const tip = new Vector3();
+    const reached = new Set<string>();
     for (let f = 0; f < 54; f++) {
       draw(1);
-      for (const [i, p] of pickers.entries()) {
-        const task = p.travel.destination!.task;
+      for (const p of pickers) {
+        if (reached.has(p.id)) continue;
         expect(p.travel.settled).toBe(true);
-        const target = task.aim!;
-        expect(dist(target, root.position)).toBeLessThan(0.8);
-        aim.set(target.x, target.y, target.z);
+        const { x, y, z } = p.travel.destination!.task.aim!;
+        const aim = new Vector3(x, y, z);
+        const near = fruit.filter((v) => v.distanceToSquared(aim) < 0.18 ** 2);
         for (const { palm } of p.rig.arms) {
-          const verts = palm.geometry.attributes.position;
-          for (let j = 0; j < verts.count; j++) {
-            tip.fromBufferAttribute(verts, j).applyMatrix4(palm.matrixWorld);
-            reach[i] = Math.min(reach[i], tip.distanceTo(aim));
+          const points = palm.geometry.attributes.position;
+          for (let j = 0; j < points.count; j++) {
+            tip.fromBufferAttribute(points, j).applyMatrix4(palm.matrixWorld);
+            if (near.some((v) => v.distanceToSquared(tip) < 0.05 ** 2)) {
+              reached.add(p.id);
+              break;
+            }
           }
         }
       }
     }
+    expect(reached).toEqual(new Set(group.map((v) => v.id)));
     expect(dist(a.rig.root.position, spot)).toBeLessThan(0.01);
     const positions = pickers.map((p) => p.rig.root.position.clone());
     for (const [i, p] of positions.entries()) {
       for (const q of positions.slice(i + 1)) expect(dist(p, q)).toBeGreaterThan(0.55);
-      expect(reach[i]).toBeLessThan(0.26);
     }
     cast.remove('Kira');
     draw(40);
     for (const i of [1, 2]) expect(dist(pickers[i].rig.root.position, positions[i])).toBeLessThan(0.01);
+  } finally {
+    dispose();
+  }
+});
+
+function dropped(id: string, x: number, y: number, item: string) {
+  return { id, pos: { x, y }, day: 7, items: [{ item, qty: 1, bornDay: 7, wear: 0 }] };
+}
+function yara(): CharacterView {
+  return {
+    id: 'c86',
+    name: 'Yara',
+    pos: { x: 5, y: 7 },
+    facing: 'down',
+    look: { hair: '#986637', shirt: '#67232e' },
+    driver: 'routine',
+    status: 'awake',
+    job: 'hunter',
+    doing: 'resting outside their home',
+    thought: '',
+  };
+}
+
+test.each(['resting', 'when it appears', 'walking'] as const)('a fish crate leaves room for Yara (%s)', (how) => {
+  const { cast, resources, draw, dispose } = shore('crates');
+  const visitor = yara();
+  const fish = dropped('g751', 5, 7, 'fish'),
+    second = dropped('g750', 5, 8, 'fish');
+  const crates = [fish, second];
+  const walking = how === 'walking';
+  const clearance = (p: { x: number; z: number }) =>
+    Math.min(
+      ...crates.map((c) => {
+        const b = tile(c.pos);
+        return Math.max(Math.abs(p.x - b.x) - 0.575, Math.abs(p.z - b.z) - 0.465);
+      })
+    );
+  try {
+    cast.sync([walking ? { ...visitor, pos: { x: 3, y: 7 }, doing: 'walking' } : visitor], []);
+    if (how === 'when it appears') draw(125);
+    resources!.sync([], crates);
+    cast.dirty = true;
+    draw(1);
+    if (walking) cast.sync([{ ...visitor, pos: { x: 7, y: 7 }, doing: 'walking' }], []);
+    const a = cast.residents.get(visitor.id)!;
+    let nearest = Infinity;
+    for (let i = 0; i < 195; i++) {
+      draw(1);
+      if (walking) nearest = Math.min(nearest, clearance(a.travel.pos));
+    }
+    expect(a.travel.settled).toBe(true);
+    if (walking) {
+      expect(nearest).toBeGreaterThan(0.04);
+      expect(dist(a.travel.pos, tile({ x: 7, y: 7 }))).toBeLessThan(0.01);
+    } else {
+      expect(a.pose.seated).toBe(true);
+      expect(clearance(a.travel.pos)).toBeGreaterThan(0.2);
+      for (const leg of a.rig.legs) expect(clearance(leg.ankle.getWorldPosition(new Vector3()))).toBeGreaterThan(0.02);
+    }
+  } finally {
+    dispose();
+  }
+});
+
+test('the exact crate controls which way Yara turns and reaches, even with fish at her feet', () => {
+  const { cast, resources, draw, dispose } = shore('crates');
+  const fish = dropped('g751', 5, 7, 'fish');
+  const grain = dropped('g750', 5, 8, 'grain');
+  const visitor = { ...yara(), doing: 'gathering things left on the ground' };
+  const gather = (takes?: string) => {
+    cast.sync([takes ? { ...visitor, takes } : visitor], []);
+    draw(75);
+    const a = cast.residents.get(visitor.id)!;
+    expect(a.travel.settled).toBe(true);
+    return a;
+  };
+  const check = (pile: typeof fish, takes?: string) => {
+    const a = gather(takes);
+    const crate = tile(pile.pos);
+    expect(a.travel.destination!.task.tool).toBe('hands');
+    expect(dist(a.travel.destination!.task.aim!, crate)).toBeLessThan(0.45);
+    for (let i = 0; i < 30; i++) {
+      draw(1);
+      expect(
+        a.rig.arms.some(({ palm }) => {
+          const p = palm.getWorldPosition(new Vector3());
+          return Math.abs(p.x - crate.x) < 0.575 && Math.abs(p.z - crate.z) < 0.465;
+        })
+      ).toBe(true);
+    }
+  };
+  try {
+    resources!.sync([], [fish, grain]);
+    check(grain, grain.id);
+    check(fish, fish.id);
+    resources!.sync([], [fish]);
+    cast.dirty = true;
+    expect(gather(grain.id).travel.destination!.task.tool).toBeUndefined();
+    // A client on an older server still sees someone fetch from the nearest crate.
+    check(fish);
   } finally {
     dispose();
   }

@@ -109,6 +109,11 @@ function enter(plan: Plan, goal: Stop, occupied: readonly Lot[], people: readonl
 
 /** What stands about in the town. People can push through what is `soft`, but go round it where they can. */
 export type Obstacle = Lot & { soft?: boolean };
+/** A crate with things left on the ground. People keep out of it as they do of a bush. */
+export type Crate = Lot & { id: string };
+/** How far somebody is from the leaves of a bush or the side of a crate. Less than nothing is in the middle of it. */
+const edge = (p: Point, b: Lot | Crate) =>
+  'id' in b ? Math.max(Math.abs(p.x - b.x) - b.w / 2, Math.abs(p.z - b.z) - b.d / 2) : dist(p, b) - BUSH;
 /** How far the leaves of a berry bush reach. */
 export const BUSH = 0.6;
 /** How much further somebody goes to keep out of the bushes. */
@@ -121,6 +126,8 @@ const walk = (from: Point, way: readonly Point[]) => way.reduce((sum, p, i) => s
 export class Streets {
   private solids = new Map<number, Lot[]>();
   private bushes = new Map<number, Lot[]>();
+  private crates = new Map<number, Crate[]>();
+  private heap: readonly Crate[] = [];
   private buildings: Plan[] = [];
   workAreas: Lot[] = [];
   /** Who stands in line at a counter. People go round them where they can. */
@@ -144,7 +151,14 @@ export class Streets {
       if (plan.stoveOutside) this.insert({ ...plan.stoveOutside, w: 0.71 * plan.scale, d: 0.71 * plan.scale });
     }
   }
-  insert(box: Lot, into = this.solids) {
+  /** What lies about changes more often than what stands there. */
+  litter(crates: readonly Crate[]) {
+    if (crates === this.heap) return;
+    this.heap = crates;
+    this.crates.clear();
+    for (const c of crates) this.insert(c, this.crates);
+  }
+  insert<B extends Lot>(box: B, into: Map<number, B[]> = this.solids as Map<number, B[]>) {
     const from = cell(at(box.x - box.w / 2 - 0.6, box.z - box.d / 2 - 0.6)),
       to = cell(at(box.x + box.w / 2 + 0.6, box.z + box.d / 2 + 0.6));
     for (let y = from.y; y <= to.y; y++)
@@ -171,9 +185,19 @@ export class Streets {
     return true;
   }
   /** The bush somebody would stand in there, or closer to than this. */
-  bush(p: Point, gap = 0): Point | undefined {
+  bush(p: Point, gap = 0): Lot | undefined {
     const c = cell(p);
     return this.bushes.get(c.y * this.world.width + c.x)?.find((b) => dist(p, b) < BUSH + gap);
+  }
+  /** The crate somebody would stand in there, or closer to than this. */
+  crate(p: Point, gap = 0): Crate | undefined {
+    if (!this.crates.size) return undefined;
+    const c = cell(p);
+    return this.crates.get(c.y * this.world.width + c.x)?.find((b) => edge(p, b) < gap);
+  }
+  /** What somebody would stand in there that they can push through, but would rather not. */
+  soft(p: Point, gap = 0): Lot | Crate | undefined {
+    return this.bush(p, gap) ?? this.crate(p, gap);
   }
   /** Tapping a roof means walking up to the door. Check full saved lots
    * here: a stall's side aisles are visual shortcuts for its keeper only.
@@ -202,17 +226,17 @@ export class Streets {
   path(from: Point, to: Point): Position[] | null {
     if (dist(from, to) < 0.08) return [xyz(to)];
     const way = this.search(from, to);
-    if (!way || !this.bushes.size) return way;
-    // If one end is among the leaves, as before a door, they get there by the shortest way through them.
-    const ends = [from, to].map((p) => ({ p, b: this.bush(p, 0.2) })),
+    if (!way || !(this.bushes.size || this.crates.size)) return way;
+    // If one end is among the leaves or in a crate, as before a door, they get there by the shortest way through them.
+    const ends = [from, to].map((p) => ({ p, b: this.soft(p, 0.2) })),
       clear = (p: Point, gap: number) => {
-        const b = this.bush(p, gap);
-        return (
-          !b ||
-          ends.some((e) => {
-            const deep = e.b === b ? dist(e.p, b) : Infinity;
-            return dist(p, b) > deep - 0.02 && dist(p, e.p) < BUSH + 0.32 - deep;
-          })
+        return [this.bush(p, gap), this.crate(p, gap)].every(
+          (b) =>
+            !b ||
+            ends.some((e) => {
+              const deep = e.b === b ? edge(e.p, b) : Infinity;
+              return edge(p, b) > deep - 0.02 && dist(p, e.p) < 0.32 - deep;
+            })
         );
       };
     const through = way.some((q, i) => {
@@ -249,10 +273,14 @@ export class Streets {
   /** Closest reachable place around an obstacle. */
   beside(p: Point, target: Point, length = 1.18) {
     const face = Math.atan2(p.x - target.x, p.z - target.z);
+    let other: Point | undefined;
     for (const d of [0, 0.37, -0.37, 0.72, -0.72, 1.15, -1.15, 1.57, -1.57, 2.32, -2.32, Math.PI]) {
       const q = at(target.x + Math.sin(face + d) * length, target.z + Math.cos(face + d) * length);
-      if (this.open(q)) return q;
+      if (!this.open(q)) continue;
+      if (!this.crate(q, 0.2)) return q;
+      // Only if there is no other place.
+      other ??= q;
     }
-    return p;
+    return other ?? p;
   }
 }

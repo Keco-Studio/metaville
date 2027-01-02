@@ -9,13 +9,14 @@ import { Pose } from './pose';
 import { besideBushes, makeRoom, workAreas, fieldTask, fishes, implement, type Task } from './tasks';
 import { Shore } from './shore';
 import { Pickers, picks } from './picking';
+import { crateOf, fetches, Fetchers } from './fetching';
 import { note, Places, type House } from './places';
-import { Streets } from './paths';
+import { Streets, type Crate } from './paths';
 import { PASS_MS } from '../exchange';
 import { handy, type Gesture } from './handover';
 import { Ground } from './ground';
 import { clutter, customerSpot, waitingSpot, type Pitch } from './shopfront';
-import { dist, facing, tile, xyz, within, TILE, type Point, type Position, type World } from './space';
+import { along, dist, facing, tile, xyz, within, TILE, type Point, type Position, type World } from './space';
 import { Travel, type Destination } from './travel';
 import type { Resources } from './nature';
 import type { Stage } from './stage';
@@ -38,6 +39,7 @@ type Errand = {
   turn?: number;
   signs: string[];
 };
+const NONE: readonly Crate[] = [];
 type Actor = {
   errand?: Errand;
   /** They see to a customer at this shop, whatever they mean to do next. */
@@ -138,6 +140,7 @@ export class Cast {
   private cutters = new Map<string, ByTree>();
   private shore: Shore;
   private pickers = new Pickers();
+  private fetchers = new Fetchers();
   /** Which of these people are still on their way to a counter for something
    * that has been sold to them already. */
   awaited(...ids: (string | undefined)[]) {
@@ -471,6 +474,35 @@ export class Cast {
       .map((o) => o.travel.pos);
     return this.pickers.assign(all, this.streets, this.resources.models, standing);
   }
+  /** At which side of which crate each of those who pick something up stands. */
+  private takers(here: CharacterView[], pickers: ReadonlyMap<string, { spot: Point }>) {
+    const all = here.flatMap((v) => {
+      const crate = fetches(v) ? crateOf(v, this.resources.crates ?? NONE) : undefined;
+      return crate ? [{ id: v.id, crate, at: tile(v.pos), from: this.residents.get(v.id)!.travel.pos }] : [];
+    });
+    if (!all.length) return this.fetchers.assign(all, this.streets);
+    const standing = [...this.residents.values()]
+      .filter((o) => o.travel.settled && !o.travel.visit && !pickers.has(o.id) && !all.some((v) => v.id === o.id))
+      .map((o) => o.travel.pos);
+    return this.fetchers.assign(all, this.streets, [...standing, ...[...pickers.values()].map((p) => p.spot)]);
+  }
+  /** What somebody drops when they collapse is put down beside them. */
+  private unload(here: CharacterView[]) {
+    for (const v of here) {
+      const { travel } = this.residents.get(v.id)!;
+      if (v.status === 'awake' || !travel.destination || !travel.settled) continue;
+      const { pos, yaw } = travel,
+        on = (this.resources.crates ?? NONE).find((c) =>
+          [-0.7, -0.35, 0, 0.35, 0.7].some((d) => within(along(pos, yaw, d), c, 0.2))
+        );
+      if (!on) continue;
+      const far = Math.abs(Math.sin(yaw)) > 0.7 ? on.d / 2 + 0.4 : on.w / 2 + 0.4;
+      const free = [Math.PI / 2, -Math.PI / 2]
+        .map((u) => along(pos, yaw + u, far))
+        .find((q) => this.streets.open(q, 0.5));
+      if (free) this.resources.shove(on.id, free);
+    }
+  }
   private assign(ms: number) {
     // A shift can end while a customer is still on the way with the money.
     // Then whoever has sold to them stays until they have met.
@@ -489,9 +521,12 @@ export class Cast {
       this.cutters,
       here.flatMap((c) => (c.felling && !c.making ? [{ id: c.id, ...c.felling }] : []))
     );
+    this.unload(here);
+    this.streets.litter(this.resources.crates ?? NONE);
     const planted = new Map<Actor, Task>();
     const fishers = this.fishers(here),
-      pickers = this.gatherers(here);
+      pickers = this.gatherers(here),
+      takers = this.takers(here, pickers);
     const marks: string[] = [],
       outside: Task[] = [];
     const goals = new Map<Actor, Destination>();
@@ -539,7 +574,8 @@ export class Cast {
         offset * 0.0287,
         angle,
         fishers.get(id),
-        pickers.get(id)
+        pickers.get(id),
+        takers.get(id)
       );
       if (task.counter) {
         // Turn to whoever stands at the counter.
@@ -572,14 +608,25 @@ export class Cast {
       )
         return [];
       const had = a.aside?.x === x && a.aside.y === y ? a.aside.spot : undefined;
-      return [{ a, x, y, task, from: a.travel.pos, sits: /^(resting|keeping|listening)\b/.test(v.doing), had }];
+      return [
+        {
+          a,
+          x,
+          y,
+          task,
+          from: a.travel.pos,
+          sits: /^(resting|keeping|listening)\b/.test(v.doing),
+          lies: v.status !== 'awake',
+          had,
+        },
+      ];
     });
     besideBushes(guests, outside, this.streets);
     for (const [a, task] of planted) task.spot = { ...(a.planted!.spot ??= { ...task.spot }) };
     const pairs = [...planted.values()].map((t) => t.spot);
     makeRoom(
       guests.filter(({ a }) => !planted.has(a)),
-      [...pairs, ...[...pickers.values()].map((p) => p.spot)],
+      [...pairs, ...[...pickers.values(), ...takers.values()].map((p) => p.spot)],
       this.streets
     );
     for (const { a, x, y, task } of guests) a.aside = { x, y, spot: task.spot };
@@ -592,6 +639,7 @@ export class Cast {
         task.counter ||
         fishers.has(a.id) ||
         pickers.has(a.id) ||
+        takers.has(a.id) ||
         counters.some((c) => dist(c, task.spot) < 6))
         ? [{ ...task.spot, w: 0.5, d: 0.5 }]
         : []

@@ -112,3 +112,22 @@ test('shop displays count offers separately from private stock, buy orders and g
   for (const id of ['pies', 'more', 'timber']) delete s.offers[id];
   expect(place().goods).toEqual([]);
 });
+
+test('only actively gathering a ground pile tells the viewer which crate to use', () => {
+  const s = createWorld(4, 11, 'wild');
+  const c = Object.values(s.characters)[0]!;
+  c.status = 'awake';
+  s.piles.g750 = { id: 'g750', pos: { ...c.pos }, items: [], day: 7 };
+  createItem(s, { kind: 'pile', id: 'g750' }, 'grain', 2);
+  c.current = { action: { type: 'gather', targetId: 'g750' }, phase: 'walking', path: [], ticksLeft: 2, repaths: 0 };
+  expect(characterView(s, c).takes).toBeUndefined();
+  c.current.phase = 'doing';
+  expect(characterView(s, c).takes).toBe('g750');
+  c.status = 'asleep';
+  expect(characterView(s, c).takes).toBeUndefined();
+  c.status = 'awake';
+  delete s.piles.g750;
+  expect(characterView(s, c).takes).toBeUndefined();
+  c.current.action = { type: 'gather', targetId: Object.keys(s.nodes)[0]! };
+  expect(characterView(s, c).takes).toBeUndefined();
+});
