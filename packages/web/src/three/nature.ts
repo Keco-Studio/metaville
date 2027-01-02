@@ -25,6 +25,7 @@ import {
 import { at, hash, tile, type Point, type Position, type World } from './space';
 import type { Streets } from './paths';
 import { arrange, CRATE, type Heap, type Sleeper } from './heaps';
+import { bedding, lay, put } from './packing';
 import { crate } from './props';
 import { cropWind } from './growing';
 import { good } from './goods';
@@ -514,23 +515,11 @@ export class Resources {
       root = group(this.root, heap.x, 0, heap.z),
       a = new Art();
     crate(a, 0, 0.02, 0, w, d, 0.39);
-    // In a narrow one they lie in a single row, and no bigger than it is.
-    const across = w > 0.6 ? 2 : 1,
-      deep = d > 0.6 ? 2 : 1,
-      size = across * deep > 3 ? 0.82 : 0.7 * Math.min(1, w / across / 0.5, d / deep / 0.45);
-    for (const [i, s] of pile.items.slice(0, 6).entries()) {
-      const n = across * deep,
-        u = i % across,
-        v = Math.floor((i % n) / across);
-      good(
-        a,
-        s.item,
-        (u - (across - 1) / 2) * 0.455 * w,
-        0.244 + Math.floor(i / n) * 0.31 * (size / 0.82),
-        (v - (deep - 1) / 2) * 0.42 * d,
-        size
-      );
-    }
+    bedding(a, w, d);
+    // As long as the crate keeps its size they do too, and their places.
+    const things = lay(pile.items, w, d, old?.heap.w === w && old.heap.d === d ? heap.things : []);
+    heap.things = things;
+    for (const t of things) put(a, root, t);
     a.mesh(root);
     contact(root, 0, 0.029, 0, w + 0.85, d + 0.6);
     this.piles.set(pile.id, { key, root, pile, heap });

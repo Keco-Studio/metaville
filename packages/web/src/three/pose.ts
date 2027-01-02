@@ -765,7 +765,7 @@ export class Pose {
             .applyAxisAngle(axis, -body.rotation.x);
           reach(arm, hand.x, hand.y, hand.z);
         };
-        to(grip, 0.03 + 0.05 * back, height + 0.02 + 0.12 * back, z - 0.03 - 0.13 * back);
+        to(grip, 0.03 + 0.05 * back, height + 0.02 + 0.12 * back, z - 0.03 - (task.draws ?? 0.13) * back);
         to(other, -0.075, height - 0.09, z - 0.04);
       } else {
         reach(left, -0.158, 1.021 + wave * 0.093, hz);

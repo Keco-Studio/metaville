@@ -37,6 +37,8 @@ export type Task = {
   plot?: boolean;
   /** Their hands go to what they aim at, a flower, a bunch of berries or something in a crate. */
   picks?: boolean;
+  /** How far they draw their hand back with it. */
+  draws?: number;
   /** They catch fish with their hands. */
   wades?: boolean;
   object?: string;
@@ -272,6 +274,8 @@ export function fieldTask(
       t.aim = { ...fetch.aim };
       t.tool = 'hands';
       t.picks = true;
+      // They draw their hand back a little with it, but not over the boards.
+      t.draws = clamp(dist(fetch.spot, fetch.aim) - 0.43, 0, 0.13);
     } else t.tool = undefined;
     return t;
   }

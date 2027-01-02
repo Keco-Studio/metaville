@@ -10,6 +10,8 @@ export const CRATE = { w: 1.15, d: 0.93 };
 const GAP = 0.1;
 /** And between two that share a place. */
 const SLIT = 0.03;
+/** As much room as somebody needs to walk past one. */
+const PASS = 0.56;
 /** Rather than so far away, or where somebody stands, it shares the place of another one. */
 const FAR = 2.4;
 
@@ -76,6 +78,26 @@ export function arrange(
   return taken.filter((h) => !heaps.includes(h));
 }
 
+/** In a lane with walls or water on both sides it stands close to one of them, so that people can get past. */
+function aside(c: Heap, streets: Streets): Point {
+  for (const k of [1, 0]) {
+    const [side, ahead] = [(k * Math.PI) / 2, ((1 - k) * Math.PI) / 2],
+      half = (k ? c.w : c.d) / 2;
+    const passes = (p: Point, s: number) =>
+      [-0.5, 0, 0.5].every((v) => streets.open(along(along(p, side, s * (half + PASS / 2)), ahead, v), PASS / 2));
+    // Nobody walks past at the end of it.
+    const through = [-1.2, 1.2].every((v) => streets.open(along(c, ahead, v), 0.25));
+    if (!through || passes(c, 1) || passes(c, -1)) continue;
+    for (const s of [-1, 1])
+      for (let off = 0.05; off < 0.4; off += 0.05) {
+        const p = along(c, side, s * off);
+        const ground = [-1, 0, 1].every((u) => streets.open(along(along(p, side, s * half), ahead, u * 0.45), 0.02));
+        if (ground && passes(p, -s)) return p;
+      }
+  }
+  return c;
+}
+
 /** One more fits in where another one stands, in the row with the fewest. */
 function share(h: Heap, taken: readonly Heap[], streets: Streets): Heap[] {
   const rows = new Map<string, Heap[]>();
@@ -127,7 +149,7 @@ function find(
   const on = ({ x, z }: Point): Heap => ({ ...h, ...CRATE, x, z, put: true, row: undefined });
   const free = (c: Heap) => !taken.some((o) => meets(c, o)) && !asleep.some((s) => under(c, s));
   const near = nodes.filter((n) => dist(tile(n.pos), h.home) < 5);
-  const middle = on(h.home);
+  const middle = on(aside(on(h.home), streets));
   // Nobody puts one down on herbs or in a bush if there is room beside them.
   if (free(middle) && !near.some((n) => grows(middle, n))) return middle;
   let best: Heap | undefined,
@@ -156,5 +178,12 @@ function find(
         best = c;
       }
     }
-  return least < FAR ? best : undefined;
+  if (!best || least >= FAR) return undefined;
+  const by = on(aside(best, streets)),
+    all = [...taken, by];
+  return free(by) &&
+    !near.some((n) => grows(by, n)) &&
+    all.every((o) => dist(o, by) > 2.5 || sides(o, all, streets).length)
+    ? by
+    : best;
 }

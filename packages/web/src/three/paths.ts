@@ -1,6 +1,7 @@
 import type { Pos } from '@metaville/shared';
 import { roundAbout } from '../climb';
 import { roundSleepers, SHOULDER } from './bedrolls';
+import type { Thing } from './packing';
 import { at, cell, dist, mix, tile, TILE, within, xyz, type Lot, type Point, type Position, type World } from './space';
 import { Plan, STEP_COUNT, UP, type Stop } from './plan';
 
@@ -110,7 +111,7 @@ function enter(plan: Plan, goal: Stop, occupied: readonly Lot[], people: readonl
 /** What stands about in the town. People can push through what is `soft`, but go round it where they can. */
 export type Obstacle = Lot & { soft?: boolean };
 /** A crate with things left on the ground. People keep out of it as they do of a bush. */
-export type Crate = Lot & { id: string };
+export type Crate = Lot & { id: string; /** What lies in it, from its middle. */ things?: readonly Thing[] };
 /** How far somebody is from the leaves of a bush or the side of a crate. Less than nothing is in the middle of it. */
 const edge = (p: Point, b: Lot | Crate) =>
   'id' in b ? Math.max(Math.abs(p.x - b.x) - b.w / 2, Math.abs(p.z - b.z) - b.d / 2) : dist(p, b) - BUSH;
@@ -253,7 +254,8 @@ export class Streets {
       return false;
     });
     if (!through) return way;
-    const round = this.search(from, to, (p) => clear(p, 0.2));
+    // Close by it if there is no more room, as in a lane.
+    const round = this.search(from, to, (p) => clear(p, 0.2)) ?? this.search(from, to, (p) => clear(p, 0.12));
     return round && walk(from, round) < walk(from, way) + DETOUR ? round : way;
   }
   private search(from: Point, to: Point, free?: (p: Point) => boolean): Position[] | null {

@@ -1029,3 +1029,98 @@ test('two people walking west stay on course as they briefly share a tile', () =
     dispose();
   }
 });
+
+test('the fish rests on the crate lining and Yara takes it where it lies', () => {
+  const { resources, cast, draw, dispose } = shore('crates');
+  const fish = dropped('g751', 5, 7, 'fish');
+  const crate = resources!;
+  const p = tile(fish.pos);
+  // Isolate the visible fish by comparing the loaded and empty crate at the same place.
+  const points = () => {
+    const all = new Map<string, Vector3>();
+    crate.root.updateMatrixWorld(true);
+    crate.root.traverse((mesh) => {
+      if (!(mesh instanceof Mesh)) return;
+      const a = mesh.geometry.getAttribute('position');
+      for (let i = 0; i < a.count; i++) {
+        const v = new Vector3().fromBufferAttribute(a, i).applyMatrix4(mesh.matrixWorld);
+        all.set(v.toArray().join(), v);
+      }
+    });
+    return all;
+  };
+  try {
+    crate.sync([], [{ ...fish, items: [] }]);
+    const bare = points();
+    const floor = new Raycaster(new Vector3(p.x, 1, p.z), new Vector3(0, -1, 0)).intersectObject(crate.root, true)[0]!
+      .point.y;
+    crate.sync([], [fish]);
+    const visible = [...points()].filter(([key]) => !bare.has(key)).map(([, v]) => v);
+    const v = {
+      ...yara(),
+      pos: { x: 5, y: 8 },
+      facing: 'up' as const,
+      takes: fish.id,
+      doing: 'gathering things left on the ground',
+    };
+    cast.sync([v], []);
+    draw(70);
+    const a = cast.residents.get(v.id)!;
+    let farthest = 0;
+    for (let j = 0; j < 30; j++) {
+      draw(1);
+      const hands = a.rig.arms.map((h) => h.palm.getWorldPosition(new Vector3()));
+      let nearest = Infinity;
+      for (const hand of hands) for (const point of visible) nearest = Math.min(nearest, point.distanceTo(hand));
+      farthest = Math.max(farthest, nearest);
+    }
+    expect(visible.length).toBeGreaterThan(0);
+    const air = visible.reduce((y, v) => Math.min(y, v.y), Infinity) - floor;
+
+    expect(Math.abs(air)).toBeLessThan(0.025);
+    expect(farthest).toBeLessThan(0.09);
+  } finally {
+    dispose();
+  }
+});
+test('a crate leaves room for Yara to pass both ways in the one-tile lane by the water', () => {
+  const { resources, cast, draw, dispose } = shore('cove');
+  const entry = { ...yara(), pos: { x: 5, y: 6 }, doing: 'pausing' };
+  const food = dropped('g846', 5, 8, 'fish');
+  const row = dropped('g914', 5, 7, 'grain');
+  const other = dropped('g970', 5, 8, 'bread');
+  try {
+    resources!.sync([], [food, row, other]);
+    cast.sync([entry], []);
+    draw(30);
+    const actor = cast.residents.get(entry.id)!;
+    let room = Infinity,
+      water = 0,
+      step = 0;
+    const walk = () => {
+      for (let i = 0; i < 65; i++) {
+        const before = { ...actor.travel.pos };
+        draw(1);
+        const p = actor.travel.pos;
+        step = Math.max(step, dist(p, before));
+        if (!cast.streets.open(p, 0.1)) water++;
+        for (const c of resources!.crates)
+          room = Math.min(room, Math.max(Math.abs(p.x - c.x) - c.w / 2, Math.abs(p.z - c.z) - c.d / 2));
+      }
+    };
+    cast.sync([{ ...entry, pos: row.pos, takes: food.id, doing: 'gathering things left on the ground' }], []);
+    walk();
+    expect(actor.travel.settled).toBe(true);
+    expect(actor.travel.destination?.task.tool).toBe('hands');
+    resources!.sync([], [row, other]);
+    cast.sync([entry], []);
+    walk();
+
+    expect(room).toBeGreaterThan(0.1);
+    expect(water).toBe(0);
+    expect(step).toBeLessThan(0.4);
+    expect(dist(actor.travel.pos, tile(entry.pos))).toBeLessThan(0.01);
+  } finally {
+    dispose();
+  }
+});
