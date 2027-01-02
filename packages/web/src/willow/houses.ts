@@ -3,7 +3,7 @@ import { Sculpt } from '../three/sculpt';
 import { millCap, millTower, balcony } from '../three/landmarks';
 import { fountain } from './fountain';
 import { apple, trout, sheaf } from '../three/props';
-import { goods, price } from '../../../shared/src/willow/village';
+import { price } from '../../../shared/src/willow/village';
 import { canopy, counterTrim, pricePlate } from '../three/canopy';
 import { cottages } from '../../../shared/src/willow/grounds';
 import * as T from 'three';
@@ -24,7 +24,7 @@ import {
 } from '../three/art';
 import { workshops } from './workshops';
 import { ground, sites } from '../../../shared/src/willow/landmarks';
-import { VillageSet, barrel, crate, loaf, sack } from './set';
+import { VillageSet, barrel, crate, crates, cup, loaf, sack } from './set';
 
 import {
   sails,
@@ -212,59 +212,70 @@ function market(v: VillageSet) {
   for (let i = 0; i < 5; i++) {
     const x = (i - 2) * 0.821;
     crate(a, x, 1.018, 0.824, 0.794, 0.789, 0.249);
-    pricePlate(a, x, 1.035, 1.277, price[goods[i]]);
+    pricePlate(a, x, 1.035, 1.277, price[crates[i]]);
+    a.beam('#4f4638', [cup.x(i), cup.y + 0.012, 1.24], [cup.x(i), cup.y + 0.012, cup.z], 0.024);
+    a.cyl('#c29953', cup.x(i), cup.y, cup.z, 0.062, 0.046, 0.092, 18);
+    a.ring('#fbe07b', cup.x(i), cup.y + 0.046, cup.z, 0.061, 0.014, 18);
+    a.cyl('#5d3d22', cup.x(i), cup.y + 0.044, cup.z, 0.053, 0.053, 0.008, 18);
     const stack: T.Mesh[] = [];
     // Pack by shape. Bread and fish lie on their sides. Apples nest
-    // between those below. Upright sheaves and sacks get narrow risers.
+    // between those below. Upright sheaves and sacks stand three abreast in
+    // two tiers, no higher than an arm reaches, and always fill up from the
+    // back, so that the last of them is never behind another.
+    const upright = i < 2;
     for (let q = 0; q < 12; q++) {
-      const layer = Math.floor(q / 4);
+      const layer = Math.floor(q / (upright ? 6 : 4));
       const item = new Sculpt(),
-        xx = x + ((q % 2) - 0.5) * 0.317;
-      const zz = 0.99 - Math.floor((q % 4) / 2) * 0.324;
-      const pitch = [0.449, 0.43, 0.149, 0, 0.12][i];
+        boards = new Sculpt(),
+        xx = x + (upright ? (q % 6 < 3 ? (q % 3) - 1 : 1 - (q % 3)) * 0.232 : ((q % 2) - 0.5) * 0.317);
+      const zz = upright ? 0.75 + Math.floor((q % 6) / 3) * 0.25 : 0.99 - Math.floor((q % 4) / 2) * 0.324;
+      const pitch = [0.444, 0.327, 0.149, 0.12, 0][i];
       const y = 1.112 + layer * pitch;
-      if (i < 2 && layer && q % 2 === 0) {
-        const center = 1.648 - zz;
+      if (upright && layer && q % 3 === 0) {
         for (const side of [-1, 1])
           for (const end of [-1, 1]) {
-            item.box(wood, x + side * 0.342, y - pitch * 0.5, center + end * 0.138, 0.035, pitch, 0.036);
-            item.box(gold, x + side * 0.342, y - 0.045, center + end * 0.138, 0.041, 0.018, 0.042);
+            boards.box(wood, x + side * 0.372, y - pitch * 0.5, zz + end * 0.1, 0.03, pitch, 0.036);
+            boards.box(gold, x + side * 0.372, y - 0.045, zz + end * 0.1, 0.036, 0.018, 0.042);
           }
-        item.box('#bd8048', x, y - 0.011, center, 0.721, 0.022, 0.312);
-        item.box('#a7582c', x, y - 0.004, center + 0.154, 0.728, 0.039, 0.024);
+        boards.box('#bd8048', x, y - 0.017, zz, 0.774, 0.022, 0.246);
+        boards.box('#a7582c', x, y - 0.022, zz + 0.116, 0.78, 0.03, 0.018);
       }
-      const shelf = layer ? 1.648 - zz : zz;
-      switch (i) {
-        case 0:
-          sheaf(item, xx, y, shelf, 0.635);
+      const home = new T.Vector3(xx, y, zz);
+      let turn = 0;
+      switch (crates[i]) {
+        case 'grain':
+          sheaf(item, 0, 0, 0, 0.56);
           break;
-        case 1:
-          sack(item, xx, y, shelf, 0.611);
+        case 'flour':
+          sack(item, 0, 0, 0, 0.44);
           break;
-        case 2:
-          loaf(item, xx, y + 0.071, zz, 0.66, (layer % 2 ? 0.076 : 1.443) + r() * 0.076);
+        case 'bread':
+          home.set(xx, y + 0.071, zz);
+          turn = (layer % 2 ? 0.076 : 1.443) + r() * 0.076;
+          loaf(item, 0, 0, 0, 0.66, turn);
           break;
-        case 3: {
+        case 'apple': {
           const tier = q < 6 ? 0 : q < 10 ? 1 : 2;
           const col = q < 6 ? q % 3 : q < 10 ? (q - 6) % 2 : 0;
           const slot = q < 6 ? q < 3 : q < 10 ? q < 8 : q === 10;
-          apple(
-            item,
-            x + (col - 1 + tier * 0.5) * 0.234,
-            1.214 + tier * 0.184,
-            0.825 + (slot ? 0.135 : -0.135),
-            0.78,
-            q
-          );
+          home.set(x + (col - 1 + tier * 0.5) * 0.234, 1.214 + tier * 0.184, 0.825 + (slot ? 0.135 : -0.135));
+          apple(item, 0, 0, 0, 0.78, q);
           break;
         }
-        case 4:
-          trout(item, xx, y + 0.044, zz, 0.624, -1.006 + r() * 0.081);
+        case 'fish':
+          home.set(xx, y + 0.044, zz);
+          turn = -1.006 + r() * 0.081;
+          trout(item, 0, 0, 0, 0.624, turn);
           break;
       }
-      stack.push(item.mesh(g));
+      const piece = item.mesh(g);
+      piece.position.copy(home);
+      piece.userData.home = home;
+      piece.userData.turn = turn;
+      stack.push(piece);
+      if (upright && layer && q % 3 === 0) v.boards.push({ board: boards.mesh(g), piece });
     }
-    v.stock.set(goods[i], stack);
+    v.stock.set(crates[i], stack);
   }
   for (const i of [-1, 1]) {
     a.plank(wood, 2.019 * i, 2.323, 0.86, 0.391, 0.099, 0.113);

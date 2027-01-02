@@ -5,7 +5,7 @@ import { Travel } from '../src/three/travel';
 import type { Stage } from '../src/three/stage';
 import type { Streets } from '../src/three/paths';
 import { toolModel } from '../src/three/implements';
-import { Box3, Group, Mesh, Raycaster, Vector3 } from 'three';
+import { Box3, Group, Line3, Mesh, Raycaster, Vector3, type Object3D } from 'three';
 import { hen, henPose, kitten } from '../src/three/yardpets';
 import { kingfisher } from '../src/three/wings';
 import { Beast } from '../src/three/beasts';
@@ -287,6 +287,249 @@ test('changing control between frames never sends the new villager to the previo
   run(100);
   expect(bram.at).toEqual(here);
   expect(dist(cast.actors[bram.id].g.position, here)).toBeLessThan(0.01);
+});
+
+test('steering Finn along the counter leaves room for Bram to step up to the flour', () => {
+  const set = new VillageSet();
+  const sim = new Village(set.paths);
+  const cast = new Actors(set, sim);
+  const finn = sim.people[4],
+    bram = sim.people[1];
+  for (const c of sim.people) Object.assign(c, { walk: [], moving: false, order: null, rest: 60 });
+  sim.take(finn);
+  finn.at = sim.destination(finn, trade('sell', 'fish'));
+  bram.at = at(-0.721, 1.964);
+  bram.bag.flour = 1;
+  expect(sim.assign(bram, trade('sell', 'flour'))).toBeNull();
+  // Recorded steering, first towards the counter, then left along it.
+  const toward = at(-0.0436, -0.999),
+    left = at(-0.8102, -0.5862);
+  let nearest = Infinity,
+    stride = 0;
+  const a = cast.actors[finn.id].g.position,
+    b = cast.actors[bram.id].g.position;
+  const previous = new Vector3();
+  for (let f = 0; f < 96; f++) {
+    sim.direction = f < 12 || f >= 61 ? at(0, 0) : f < 29 ? toward : left;
+    sim.tick(1 / 30);
+    cast.update(1 / 30, sim.seconds, false);
+    nearest = Math.min(nearest, dist(a, b));
+    if (f) stride = Math.max(stride, dist(previous, a));
+    previous.copy(a);
+    expect(set.paths.clear(a.x, a.z, 0.22)).toBe(true);
+  }
+  expect.soft(nearest).toBeGreaterThan(0.44);
+  expect(stride).toBeLessThan(0.21);
+  expect(finn.at.x).toBeLessThan(2.1);
+  expect(bram.bag.flour).toBe(0);
+});
+
+test('ordering fish mid-stride keeps Finn clear of Ada as she leaves for the bakery', () => {
+  const set = new VillageSet();
+  const sim = new Village(set.paths);
+  const cast = new Actors(set, sim);
+  for (const c of sim.people) Object.assign(c, { walk: [], moving: false, order: null, rest: 60 });
+  const finn = sim.people[4],
+    ada = sim.people[2],
+    fish = trade('buy', 'fish');
+  sim.take(finn);
+  finn.at = sim.destination(finn, fish);
+  finn.coins = 30;
+  ada.at = sim.destination(ada, trade('sell', 'bread'));
+  ada.bag.flour = 1;
+  const before = finn.bag.fish;
+  let nearest = Infinity;
+  for (let f = -8; f < 92; f++) {
+    if (f === 7) expect(sim.assign(ada, { site: 'bakery' })).toBeNull();
+    if (f === 13) expect(sim.assign(finn, fish)).toBeNull();
+    sim.direction = f >= 0 && f < 13 ? at(-Math.SQRT1_2, -Math.SQRT1_2) : at(0, 0);
+    sim.tick(1 / 30);
+    cast.update(1 / 30, sim.seconds, false);
+    nearest = Math.min(nearest, dist(cast.actors[finn.id].g.position, cast.actors[ada.id].g.position));
+  }
+  expect(finn.bag.fish).toBe(before + 1);
+  expect(nearest).toBeGreaterThan(0.44);
+});
+
+test('after passing the baker the player catches up on the correct side of the bench', () => {
+  const set = new VillageSet();
+  const sim = new Village(set.paths);
+  const cast = new Actors(set, sim);
+  const player = sim.people[0],
+    baker = sim.people[1];
+  for (const c of sim.people) Object.assign(c, { walk: [], moving: false, order: null, rest: 30 });
+  sim.take(player);
+  baker.bag.flour = 4;
+  baker.at = sim.destination(baker, { site: 'bakery' });
+  player.at = at(baker.at.x + (24 * speed) / 30, baker.at.z);
+  expect(sim.assign(baker, { site: 'bakery' })).toBeNull();
+  const feet = cast.actors[player.id].g.position;
+  let near = Infinity;
+  for (let f = 0; f < 230; f++) {
+    sim.input({ op: 'walk', x: f < 150 ? -1 : 0, z: 0 });
+    sim.tick(1 / 30);
+    cast.update(1 / 30, sim.seconds, false);
+    near = Math.min(near, dist(feet, cast.actors[baker.id].g.position));
+    expect(set.paths.clear(feet.x, feet.z, 0.21)).toBe(true);
+  }
+  expect(near).toBeGreaterThan(0.43);
+  expect(dist(feet, player.at)).toBeLessThan(0.3);
+});
+
+test('the first apple and fish sales take place at the matching crate and update the displayed stock', () => {
+  const set = new VillageSet();
+  houses(set);
+  const stall = set.spots.get('market')!;
+  stall.updateWorldMatrix(true, true);
+  const sim = new Village(set.paths);
+  const cast = new Actors(set, sim);
+  const awaiting = new Set(['apple', 'fish']);
+  const width = 0.794;
+  const middle = (item: string) => {
+    const bounds = new Box3();
+    for (const piece of set.stock.get(item)!) bounds.expandByObject(piece, true);
+    return stall.worldToLocal(bounds.getCenter(new Vector3())).x;
+  };
+  const centers = { apple: middle('apple'), fish: middle('fish') };
+  for (let i = 0; i < 420 && awaiting.size; i++) {
+    const before = { ...sim.stock };
+    sim.tick(1 / 30);
+    cast.update(1 / 30, sim.seconds, false);
+    for (const c of sim.people) {
+      const q = c.order;
+      if (q?.site !== 'market' || q.side !== 'sell' || (q.item !== 'fish' && q.item !== 'apple')) continue;
+      if (!awaiting.has(q.item) || c.left > 0.35) continue;
+      // Use the actual goods, so moving just the price plates cannot make this pass.
+      const feet = stall.worldToLocal(cast.actors[c.id].g.getWorldPosition(new Vector3()));
+      expect(Math.abs(feet.x - centers[q.item]), q.item).toBeLessThan(width / 2);
+    }
+    for (const item of ['apple', 'fish'] as const) {
+      if (sim.stock[item] <= before[item]) continue;
+      const stack = set.stock.get(item)!;
+      expect(stack.filter((o) => o.visible)).toHaveLength(Math.min(stack.length, sim.stock[item]));
+      awaiting.delete(item);
+    }
+  }
+  expect(awaiting.size).toBe(0);
+});
+
+test('goods and hands stay out of the wooden market counter on approach, while trading and on departure', () => {
+  const set = new VillageSet();
+  houses(set);
+  const stall = set.spots.get('market')!;
+  stall.updateWorldMatrix(true, true);
+  const local = stall.matrixWorld.clone().invert();
+  const sim = new Village(set.paths);
+  const cast = new Actors(set, sim);
+  const p = new Vector3();
+  // Top board, in stall coordinates, with a 5 mm tolerance.
+  const board = new Box3(new Vector3(-2.12, 0.86, 0.34), new Vector3(2.12, 1.01, 1.26));
+  const bounds = new Box3();
+  const inspect = (o: Object3D) => {
+    if (!(o instanceof Mesh)) return;
+    const matrix = o.matrixWorld.clone().premultiply(local);
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    if (!bounds.copy(o.geometry.boundingBox).applyMatrix4(matrix).intersectsBox(board)) return;
+    const vertices = o.geometry.attributes.position;
+    for (let j = 0; j < vertices.count; j++) {
+      p.fromBufferAttribute(vertices, j).applyMatrix4(matrix);
+      if (board.containsPoint(p))
+        throw Error('Inside the counter at frame ' + sim.frames + ' at ' + p.toArray().join(', '));
+    }
+  };
+  // Some pieces are still children of the stall while being lifted off it.
+  const flour = set.stock.get('flour')!;
+  const initial = sim.stock.flour;
+  for (let i = 0; i < 332; i++) {
+    sim.tick(1 / 30);
+    cast.update(1 / 30, sim.seconds, false);
+    for (const piece of flour) {
+      piece.updateWorldMatrix(true, true);
+      piece.traverseVisible(inspect);
+    }
+    if (i % 3 !== 2) continue;
+    for (const person of cast.actors) {
+      if (dist(person.g.position, sites.market) > 3.4) continue;
+      person.g.updateWorldMatrix(true, true);
+      person.body.traverseVisible(inspect);
+    }
+  }
+  expect(sim.stock.flour).toBe(initial - 1);
+});
+
+test('a high pile of sheaves or sacks can be reached without an arm passing through the head', () => {
+  const set = new VillageSet();
+  houses(set);
+  const bone = new Line3(),
+    point = new Vector3();
+  // Just over half full, and the back row of a full stall, in both directions.
+  for (const [id, item, side, before, qty] of [
+    [0, 'flour', 'sell', 6, 1],
+    [0, 'flour', 'sell', 8, 4],
+    [1, 'grain', 'buy', 12, 2],
+    [2, 'flour', 'buy', 12, 1],
+  ] as const) {
+    const sim = new Village(set.paths);
+    const cast = new Actors(set, sim);
+    for (const c of sim.people) Object.assign(c, { walk: [], order: null, moving: false, rest: 60 });
+    const trader = sim.people[id],
+      actor = cast.actors[id];
+    sim.take(trader);
+    trader.coins = 300;
+    trader.bag[item] = side === 'sell' ? qty : 0;
+    sim.stock[item] = before;
+    const order = trade(side, item, qty);
+    trader.at = sim.destination(trader, order);
+    expect(sim.assign(trader, order)).toBeNull();
+    const stock = set.stock.get(item)!;
+    let stretch = 1,
+      clearance = Infinity,
+      moved = false;
+    for (let frame = 0; frame < 51; frame++) {
+      sim.tick(1 / 30);
+      cast.update(1 / 30, sim.seconds, false);
+      const head = actor.face.model.getWorldPosition(new Vector3());
+      for (const arm of actor.arms) {
+        stretch = Math.max(stretch, arm.upper.scale.y);
+        arm.elbow.getWorldPosition(bone.start);
+        for (const end of [arm, arm.palm]) {
+          end.getWorldPosition(bone.end);
+          bone.closestPointToPoint(head, true, point);
+          clearance = Math.min(clearance, head.distanceTo(point));
+        }
+      }
+      moved ||= stock.some((piece) => piece.visible && piece.position.distanceTo(piece.userData.home) > 0.05);
+    }
+    const label = [trader.look.name, side, qty, item, before].join(' ');
+    expect.soft(moved, label).toBe(true);
+    expect.soft(stretch, label).toBeLessThan(1.25);
+    // At eye height the head extends about 10 cm from its centre, plus the sleeve.
+    expect.soft(clearance, label).toBeGreaterThan(0.135);
+    const after = before + (side === 'sell' ? qty : -qty);
+    expect(sim.stock[item]).toBe(after);
+    expect(stock.filter((piece) => piece.visible)).toHaveLength(after);
+  }
+});
+
+test('pausing as Ada buys flour or steps away from the stall preserves her pose', () => {
+  const set = new VillageSet();
+  houses(set);
+  const sim = new Village(set.paths);
+  const cast = new Actors(set, sim);
+  const actor = cast.actors[2];
+  const pose = () => {
+    actor.g.updateWorldMatrix(true, true);
+    return [actor.body, ...actor.legs, ...actor.arms.map((arm) => arm.palm)].flatMap((o) => o.matrixWorld.toArray());
+  };
+  for (let i = 1; i <= 266; i++) {
+    sim.tick(1 / 30);
+    cast.update(1 / 30, sim.seconds, false);
+    if (i !== 246 && i !== 266) continue;
+    const before = pose();
+    for (let j = 0; j < 4; j++) cast.update(0, sim.seconds, false);
+    const movement = pose().map((n, j) => Math.abs(n - before[j]));
+    expect.soft(Math.max(...movement), 'frame ' + i).toBeLessThan(0.001);
+  }
 });
 
 test('the hand stays on the moving mill handle and the grain only appears while working', () => {
@@ -678,8 +921,8 @@ test('the first drinker holds the cup under a spout, with every wrist clear of t
     const order = { site: 'well' } as const;
     const at = sim.destination(c, order);
     Object.assign(c, { at, moving: false, order, walk: [], left: duration.well });
-    sim.step(c, 0.02);
   }
+  sim.tick(0.02);
   for (let i = 0; i < 24; i++) {
     for (const c of sim.people) c.left = duration.well * (1 - i / 24);
     cast.update(1, i / 10, false);

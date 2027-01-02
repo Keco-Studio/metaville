@@ -1,5 +1,5 @@
 import { vegetation } from '../three/art';
-import { cast } from '../../../shared/src/willow/village';
+import { cast, type Good } from '../../../shared/src/willow/village';
 import { casing, panes } from '../three/metalwork';
 import * as T from 'three';
 import { Art, group, windowLight, glowSprite, mat, wood, dark, gold, pi, type Vec } from '../three/art';
@@ -19,6 +19,10 @@ export function hillsideGround(x: number, z: number) {
   const cut = (1 - slope) * Math.max(0, y - 0.516);
   return y + fade * (slope * (ridge - 0.5) * 1.64 - cut);
 }
+/** The crates on the stall from west to east, each before the lane of whoever brings or needs that good. */
+export const crates: Good[] = ['grain', 'flour', 'bread', 'fish', 'apple'];
+/** A brass cup for the coins hangs to the left of every crate. */
+export const cup = { x: (crate: number) => (crate - 2) * 0.821 - 0.41, y: 0.87, z: 1.345 };
 export class VillageSet {
   root = new T.Group();
   foliage = vegetation();
@@ -39,14 +43,16 @@ export class VillageSet {
   windmill!: T.Group;
   quern?: { stone: T.Group; knobs: T.Group[]; kernels: T.Group };
   boughs: { x: number; apples: T.Group[] }[] = [];
+  /** The goods on the stall in the order in which they are piled up, with their place in `userData.home`. */
   stock = new Map<string, T.Object3D[]>();
+  /** Boards between the layers, each under one piece. */
+  boards: { board: T.Object3D; piece: T.Object3D }[] = [];
   animate: ((t: number, night: number) => void)[] = [];
   place(id: Place, yaw = 0) {
     const { x, z } = sites[id];
     // A separate parent keeps the near-camera cutaway independent of
     // the inn's own open/shut state while composing a photograph.
-    const radius =
-      id === 'inn' ? 3.735 : id === 'bakery' ? 3.452 : id === 'market' ? 2.578 : id === 'mill' ? 2.251 : 0;
+    const radius = id === 'inn' ? 3.735 : id === 'bakery' ? 3.452 : id === 'market' ? 2.578 : id === 'mill' ? 2.251 : 0;
     const parent = radius ? group(this.root) : this.root;
     if (radius) this.backdrop.push({ x, z, root: parent, radius });
     const g = group(parent, x, ground(x, z), z, yaw);

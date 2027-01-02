@@ -1,9 +1,12 @@
 import { at, dist, mix, sites, smooth, type Point } from '../../../shared/src/willow/landmarks';
 import type { Trails } from '../../../shared/src/willow/navigation';
 import { speed, type Resident, type Village } from '../../../shared/src/willow/village';
+import { Counter } from './counter';
 
 /** Shoulders, elbows and a wide hat. */
 const space = 0.68;
+/** As close as the player's villager comes to anyone while led by hand. */
+const berth = 0.52;
 /** How far ahead people look, in seconds, and how finely. */
 const ahead = 1.6,
   beat = 0.1,
@@ -20,6 +23,8 @@ type Walker = {
   route: (Point | null)[];
   /** How far they may leave the trail. Nobody at work or at rest is moved. */
   room: number;
+  /** Where their way ends, if they get there within that time. */
+  end?: Point;
   /** Behind the guest in front, back along the trail. */
   queue: Point;
   side: Point;
@@ -34,6 +39,10 @@ const dot = (a: Point, b: Point) => a.x * b.x + a.z * b.z;
 export class Passing {
   /** From the place in the simulation to where the figure is drawn. */
   readonly aside: Point[];
+  /** Their places along the stall. */
+  readonly counter: Counter;
+  /** How far they step aside from their own way for others. */
+  private drift: Point[];
   private heading: Point[];
   /** When each guest reaches the inn in the simulation, and when they go in. */
   private due: number[];
@@ -42,6 +51,8 @@ export class Passing {
   /** Where the player's villager waits, beside anyone who stands or works there. */
   private spot: Point | null = null;
   private waited = { id: -1, x: 0, z: 0 };
+  /** Where the player's villager was drawn last, and on which side they go round whom. */
+  private led: { id: number; p: Point; round?: { id: number; way: number } } | null = null;
   private fresh = true;
   private sides = new Map<number, Point>();
   constructor(
@@ -49,9 +60,21 @@ export class Passing {
     private sim: Village
   ) {
     this.aside = sim.people.map(() => at(0, 0));
+    this.drift = sim.people.map(() => at(0, 0));
+    this.counter = new Counter(sim);
     this.heading = sim.people.map((c) => at(Math.sin(c.heading), Math.cos(c.heading)));
     this.due = sim.people.map(() => 0);
     this.enter = sim.people.map(() => -Infinity);
+  }
+  /** On their own way, before they step aside for anyone. */
+  private base(c: Resident) {
+    const { x, z } = this.counter.shift[c.id];
+    return at(c.at.x + x, c.at.z + z);
+  }
+  /** Behind the wall of the inn nobody is beside their way. */
+  inside(c: Resident) {
+    this.drift[c.id] = at(0, 0);
+    this.aside[c.id] = at(0, 0);
   }
   private pace(c: Resident) {
     return speed * (c === this.sim.control ? 1.24 : 0.83 + c.id * 0.023);
@@ -61,9 +84,10 @@ export class Passing {
       step = this.pace(c) * beat,
       heading = this.heading[c.id];
     if (c.moving) Object.assign(heading, at(Math.sin(c.heading), Math.cos(c.heading)));
-    const route: (Point | null)[] = [c.at];
+    const route: (Point | null)[] = [this.base(c)];
     let p = c.at,
-      next = 0;
+      next = 0,
+      along: Point = this.counter.shift[c.id];
     for (let i = 1; i <= beats; i++) {
       let left = step;
       // Someone led by hand has no route, only a direction.
@@ -77,7 +101,8 @@ export class Passing {
         } else p = at(mix(p.x, goal.x, left / d), mix(p.z, goal.z, left / d));
         left -= d;
       }
-      route.push(c.walk.length && next === c.walk.length && toInn(c) ? null : p);
+      along = this.counter.toward(c, along, this.counter.aim(c, p), beat);
+      route.push(c.walk.length && next === c.walk.length && toInn(c) ? null : at(p.x + along.x, p.z + along.z));
     }
     const end = c.walk.at(-1),
       mine = c === this.sim.control,
@@ -87,7 +112,8 @@ export class Passing {
       walking,
       waits: mine && !walking && (!c.order || stroll || c.order.site === 'eat') && !c.asleep,
       route,
-      room: !walking ? 0 : end && !stroll ? smooth(0, 0.9, dist(c.at, end)) : 1,
+      end: end && next === c.walk.length ? (route[beats] ?? undefined) : undefined,
+      room: !walking ? 0 : end && !stroll ? smooth(0, 0.9, dist(route[0]!, this.counter.goal(c, end))) : 1,
       queue: at(0, 0),
       side: at(0, 0),
     };
@@ -95,7 +121,7 @@ export class Passing {
   /** One at a time through the door, in the order they arrive. */
   private file(walkers: Walker[], dt: number, time: number, last: number) {
     for (const { c, walking } of walkers) {
-      const { x, z } = this.aside[c.id];
+      const { x, z } = this.drift[c.id];
       if (!toInn(c)) this.filing.delete(c.id);
       else if (walking) this.filing.add(c.id);
       else if (!this.filing.has(c.id) && Math.hypot(x, z) > 0.03) {
@@ -129,8 +155,13 @@ export class Passing {
   }
   /** Whether a guest who has arrived still waits or walks the last steps to the door. */
   waiting(c: Resident, time: number) {
-    const { x, z } = this.aside[c.id];
+    const { x, z } = this.drift[c.id];
     return this.filing.has(c.id) && (this.enter[c.id] > time || Math.hypot(x, z) > 0.03);
+  }
+  /** Whether someone stands beside their own place to let another pass. */
+  strays(c: Resident) {
+    const { x, z } = this.drift[c.id];
+    return Math.hypot(x, z) > 0.06;
   }
   /** When a guest who walked up to the door went in, or null for anyone else. */
   arrived(c: Resident, time: number) {
@@ -142,16 +173,28 @@ export class Passing {
       taken: Point[] = door ? [sites.inn.goal] : [];
     for (const w of walkers) {
       if (w === me) continue;
-      const end = w.c.walk.at(-1);
-      if (!w.walking) taken.push(w.c.at);
-      else if (end && !w.route[beats]) taken.push(sites.inn.goal);
-      else if (end && dist(end, w.route[beats]!) < 0.01) taken.push(end);
+      if (!w.walking) {
+        const { x, z } = this.counter.aim(w.c, w.c.at);
+        taken.push(at(w.c.at.x + x, w.c.at.z + z));
+      } else if (w.c.walk.length && !w.route[beats]) taken.push(sites.inn.goal);
+      else if (w.end) taken.push(w.end);
     }
-    const here = at(c.at.x + this.aside[c.id].x, c.at.z + this.aside[c.id].z);
+    const base = this.base(c),
+      here = at(base.x + this.drift[c.id].x, base.z + this.drift[c.id].z);
     const gap = (p: Point) => Math.min(Infinity, ...taken.map((q) => dist(p, q)));
     const free = (p: Point) => gap(p) > space - 0.02 && this.paths.clear(p.x, p.z, 0.232);
-    if (this.spot && free(this.spot)) return this.spot;
-    if (gap(here) > space - 0.02) return here;
+    for (const p of [this.spot, here]) {
+      if (!p || (p === here ? gap(p) <= space - 0.02 : !free(p))) continue;
+      const off = dist(p, base);
+      if (off < 0.72) return p;
+      // Led round somebody they can end up far from their place. They catch up as soon as there is room.
+      for (let d = 0; d < off - 0.3; d += 0.06)
+        for (const n of compass) {
+          const q = at(base.x + n.x * d, base.z + n.z * d);
+          if (free(q)) return q;
+        }
+      return p;
+    }
     for (const through of [false, true])
       for (let d = 0.06; d < 1.6; d += 0.06)
         for (const n of compass) {
@@ -192,20 +235,23 @@ export class Passing {
   }
   /** What it costs to choose a side with a stall, a wall or the river in the way. */
   private blocked(a: Walker, b: Walker, n: Point, more: number) {
-    const share = Number(a.walking) + Number(b.walking);
+    // Whoever arrives at the counter hardly gives way to somebody led by hand.
+    const led = [a, b].some((w) => w.c === this.sim.control && w.c.moving && !w.c.walk.length),
+      part = (w: Walker) => (led ? w.room : Number(w.walking)),
+      share = part(a) + part(b);
     let cost = 0;
     for (const [w, d] of [
-      [a, more / share],
-      [b, -more / share],
+      [a, (more * part(a)) / share],
+      [b, (-more * part(b)) / share],
     ] as const) {
-      if (!w.walking || !d) continue;
+      if (!part(w) || !d) continue;
       for (let k = 0; k <= beats; k++) {
         const o = w.route[k],
           p = a.route[k],
           q = b.route[k];
         if (!o || !p || !q) break;
         if (dist(p, q) < space && !this.paths.clear(o.x + n.x * d, o.z + n.z * d, 0.232)) {
-          cost += 1 / share;
+          cost += led ? (1.5 * w.room) / share : 1 / share;
           break;
         }
       }
@@ -237,6 +283,12 @@ export class Passing {
   }
   /** `last` is when the latest guest went in; `door` is whether someone else is indoors. */
   update(dt: number, time: number, outside: Resident[], last: number, door: boolean) {
+    this.counter.update(
+      dt,
+      this.fresh,
+      (p) => this.paths.clear(p.x, p.z, 0.232),
+      (a, b) => this.paths.direct(a, b)
+    );
     const walkers = outside.map((c) => this.look(c));
     this.file(walkers, dt, time, last);
     const me = walkers.find((w) => w.waits);
@@ -292,12 +344,101 @@ export class Passing {
         if (d) this.fit(w.route, w.side, Math.min(1, (0.8 * w.room) / d));
       }
     }
-    for (const w of walkers) this.ease(w, dt, time);
+    for (const w of walkers) {
+      this.ease(w, dt, time);
+      const { x, z } = this.counter.shift[w.c.id],
+        { id } = w.c;
+      Object.assign(this.aside[id], at(this.drift[id].x + x, this.drift[id].z + z));
+    }
+    this.lead(walkers, dt);
     this.fresh = false;
   }
+  /** The player can steer straight at somebody. The figure then walks round
+   * them on the side with room for it, and catches up afterwards, also when
+   * they are given something to do in the meantime. */
+  private lead(walkers: Walker[], dt: number) {
+    const back = (w: Walker) => this.led?.id === w.c.id && (w.walking || !toInn(w.c)) && this.strays(w.c);
+    const me = walkers.find(
+      (w) => w.c === this.sim.control && (w.waits || (w.c.moving && !w.c.walk.length) || back(w))
+    );
+    if (!me) {
+      this.led = null;
+      return;
+    }
+    const { c, side, queue } = me,
+      base = this.base(c),
+      drift = this.drift[c.id],
+      most = (this.pace(c) + 1.3) * dt;
+    const last = this.led?.id === c.id ? this.led : null;
+    let p = at(base.x + drift.x, base.z + drift.z),
+      round = last?.round;
+    if (last && dist(last.p, p) < 1) {
+      const from = last.p,
+        goal = me.waits && this.spot ? this.spot : at(base.x + queue.x + side.x, base.z + queue.z + side.z),
+        people = walkers
+          .filter((w) => w !== me)
+          .map(({ c: o, end }) => ({
+            id: o.id,
+            end,
+            q: at(o.at.x + this.aside[o.id].x, o.at.z + this.aside[o.id].z),
+          })),
+        // Whoever is about to stand somewhere needs that place as well.
+        others = people
+          .flatMap(({ id, q, end }) =>
+            end && dist(end, q) > 0.05
+              ? [
+                  { id, q },
+                  { id: id + 8, q: end },
+                ]
+              : [{ id, q }]
+          )
+          .sort((a, b) => dist(a.q, p) - dist(b.q, p));
+      if (round && !others.some((o) => o.id === round!.id && dist(o.q, p) < berth + 0.15)) round = undefined;
+      for (const { id, q } of others.slice(0, 3)) {
+        if (dist(q, p) >= berth) continue;
+        const angle = Math.atan2(from.x - q.x, from.z - q.z),
+          spot = (t: number) => at(q.x + Math.sin(t) * berth, q.z + Math.cos(t) * berth),
+          turn = Math.atan2(goal.x - q.x, goal.z - q.z) - angle;
+        // How far it is round either way, if there is no wall on it.
+        const far = (way: number) => {
+          const arc = (((turn * way) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+          for (let t = 0; t < Math.min(arc, 2.6); t += 0.2) {
+            const s = spot(angle + way * t);
+            if (!this.paths.clear(s.x, s.z, 0.212)) return Infinity;
+          }
+          return arc;
+        };
+        let way = round?.id === id ? round.way : 0;
+        if (!way || far(way) === Infinity) way = far(1) < far(-1) ? 1 : -1;
+        const arc = far(way);
+        if (arc === Infinity) continue;
+        round = { id, way };
+        const to = spot(angle + way * Math.min(arc, most / berth)),
+          d = dist(from, to);
+        p = at(mix(from.x, to.x, d ? Math.min(1, most / d) : 1), mix(from.z, to.z, d ? Math.min(1, most / d) : 1));
+      }
+      // Rather wait, or step aside, than walk into someone who comes past.
+      const gap = (o: Point) => Math.min(berth, ...others.map(({ q }) => dist(q, o))),
+        clear = (o: Point) => this.paths.clear(o.x, o.z, 0.212);
+      if ((gap(p) < berth - 0.01 && gap(p) <= gap(from)) || !clear(p)) {
+        const worth = (o: Point) => gap(o) - 0.1 * dist(o, goal);
+        let best = clear(from) ? worth(from) + 0.002 : -Infinity;
+        p = from;
+        for (const n of compass) {
+          const o = at(from.x + n.x * most * 0.6, from.z + n.z * most * 0.6);
+          if (worth(o) > best && clear(o)) [best, p] = [worth(o), o];
+        }
+      }
+      Object.assign(drift, at(p.x - base.x, p.z - base.z));
+      const { x, z } = this.counter.shift[c.id];
+      Object.assign(this.aside[c.id], at(drift.x + x, drift.z + z));
+    }
+    this.led = { id: c.id, p, round };
+  }
   private ease({ c, walking, waits, queue, side }: Walker, dt: number, time: number) {
-    const aside = this.aside[c.id],
-      to = waits && this.spot ? at(this.spot.x - c.at.x, this.spot.z - c.at.z) : at(queue.x + side.x, queue.z + side.z),
+    const aside = this.drift[c.id],
+      base = this.base(c),
+      to = waits && this.spot ? at(this.spot.x - base.x, this.spot.z - base.z) : at(queue.x + side.x, queue.z + side.z),
       dx = to.x - aside.x,
       dz = to.z - aside.z,
       left = Math.hypot(dx, dz);
@@ -313,7 +454,7 @@ export class Passing {
         this.enter[c.id] = Math.max(this.enter[c.id], Math.min(time, time - dt + left / pace));
     }
     // Brush along a wall that comes up beside them, rather than jump back to the trail.
-    const clear = (x: number, z: number) => this.paths.clear(c.at.x + x, c.at.z + z, 0.232);
+    const clear = (x: number, z: number) => this.paths.clear(base.x + x, base.z + z, 0.232);
     if (!left && !aside.x && !aside.z) return;
     for (let d = 0; d < 0.14; d += 0.02)
       for (const n of compass)
@@ -322,7 +463,7 @@ export class Passing {
           aside.z += n.z * d;
           return;
         }
-    this.fit([c.at], aside);
+    this.fit([base], aside);
   }
   /** Shortens a step aside that would end in a wall, a tree or the river, now or in the next half second. */
   private fit(route: (Point | null)[], p: Point, most = 1) {

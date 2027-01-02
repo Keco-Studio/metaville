@@ -1,60 +1,19 @@
-import { coins } from '../three/pantry';
-import { Sculpt } from '../three/sculpt';
-import { eyeLine } from '../three/anatomy';
+import { eyeLine, hip, hipWidth } from '../three/anatomy';
 import { step, type Arm } from '../three/limbs';
 import { blink, eyelids } from '../three/visage';
 import { handwork } from './handwork';
 import { angling } from './angling';
 import { Passing } from './passing';
-import { reach, relax, take } from '../three/grip';
-import { apple as fruit, trout, basket, sheaf } from '../three/props';
+import { relax } from '../three/grip';
 import * as T from 'three';
 import { material } from '../three/surface';
-import { mat, group, pi, tau } from '../three/art';
+import { mat, pi } from '../three/art';
 import { figure } from '../three/figure';
 import { at, dist, walkY, sites, ground, onBridge, onJetty, bridgeY } from '../../../shared/src/willow/landmarks';
-import { loaf, sack, VillageSet } from './set';
+import { VillageSet } from './set';
+import { trading } from './trading';
 import { goods, type Good, type Resident, Village } from '../../../shared/src/willow/village';
 
-function carried(parent: T.Group, key: Good) {
-  const g = group(
-      parent,
-      key === 'grain' ? -0.088 : 0,
-      1.087,
-      key === 'grain' ? 0.341 : key === 'flour' ? 0.391 : 0.469
-    ),
-    a = new Sculpt();
-  g.scale.setScalar(key === 'grain' ? 0.646 : key === 'flour' ? 0.714 : 0.633);
-  if (key === 'grain') {
-    sheaf(a, 0, -0.26, 0, 1.106, true);
-    g.rotation.z = -1.291;
-  } else if (key === 'flour') {
-    sack(a, 0, -0.218, 0, 1.113);
-  } else {
-    basket(a, 0, -0.093, 0);
-    if (key === 'bread') {
-      loaf(a, 0.012, 0.101, -0.129, 1.01, 0.032);
-      loaf(a, -0.012, 0.101, 0.135, 1.015, 0.013);
-    } else if (key === 'apple') {
-      for (let j = 0; j < 4; j++) {
-        const t = (tau * (j + 0.414)) / 4;
-        fruit(a, 0.211 * Math.sin(t), 0.121, 0.211 * Math.cos(t), 0.919, j);
-      }
-      fruit(a, 0, 0.273, 0, 0.914, 1);
-    } else trout(a, 0.028, 0.071, 0, 1.073, 0.085);
-  }
-  a.mesh(g);
-  g.visible = false;
-  return g;
-}
-export function carry(arms: Arm[], cargo: T.Group, key: Good) {
-  for (const arm of arms) {
-    const sign = arm.handSide;
-    if (key === 'grain') reach(arm, 0.139 * sign, cargo.position.y - 0.053 + sign * 0.042, cargo.position.z - 0.035);
-    else if (key === 'flour') reach(arm, 0.203 * sign, cargo.position.y - 0.009, cargo.position.z - 0.043);
-    else take(arm, cargo, 0.392 * sign, 0.167, 0);
-  }
-}
 function model(parent: T.Group, c: Resident) {
   const rig = figure(parent, c);
   const { root: g, body, shadow: sh, legs, arms, head, eyes, hat, tunic } = rig;
@@ -71,16 +30,10 @@ function model(parent: T.Group, c: Resident) {
     rig.fine = fine;
   }
   const face = { model: head, eyes };
-  const cargo = new Map(goods.map((k) => [k, carried(body, k)]));
+  const trade = trading(body, arms);
   const fishingKit = angling(g, body),
     pole = fishingKit.pole;
   const atWork = handwork(body, arms);
-  const coin = group(g);
-  const token = new Sculpt();
-  coins(token, 0, -0.011, 0, 0.793, true);
-  token.mesh(coin).rotation.x = pi * 0.5;
-  coin.visible = false;
-  const pay = { coin, balance: c.coins, since: -10, receiving: false };
   return {
     g,
     body,
@@ -98,16 +51,21 @@ function model(parent: T.Group, c: Resident) {
     at: at(c.at.x, c.at.z),
     spot: at(c.at.x, c.at.z),
     extra: 0,
+    walking: false,
     legs,
     arms,
-    cargo,
+    trade,
     pole,
     fishingKit,
     atWork,
     detail,
-    pay,
   };
 }
+const hips = new T.Group(),
+  unbent = new T.Quaternion(),
+  planted = new T.Quaternion(),
+  shin = new T.Vector3(),
+  down = new T.Vector3(0, -1, 0);
 const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 export class Actors {
@@ -152,7 +110,12 @@ export class Actors {
       if (kernels.visible) stone.rotation.y = still ? 0 : 0.264 * Math.sin(time * 5.39);
     }
     for (const [key, stack] of this.set.stock) {
-      stack.forEach((o, i) => (o.visible = i < sim.stock[key as Good]));
+      stack.forEach((o, i) => {
+        o.visible = i < sim.stock[key as Good];
+        o.position.copy(o.userData.home);
+        o.quaternion.identity();
+        o.scale.setScalar(1);
+      });
     }
     // Everyone inside the inn shares its doorstep in the simulation. Find them
     // first, so nobody outside steps aside for a guest behind the wall.
@@ -165,7 +128,7 @@ export class Actors {
         waking[c.id] ||
         (!c.walk.length && !c.moving && (c.order?.site === 'inn' || c.order?.site === 'sleep'))
     );
-    const { aside } = this.passing;
+    const { aside, counter } = this.passing;
     this.passing.update(
       dt,
       time,
@@ -176,7 +139,7 @@ export class Actors {
     // A guest who let another go first still has a step or two to the door.
     const behind = (c: Resident) => within[c.id] && this.actors[c.id].outside && this.passing.waiting(c, time);
     for (const c of sim.people) {
-      const { g, body, arms, legs, face, cargo, pole, fishingKit, atWork, pay } = this.actors[c.id];
+      const { g, body, arms, legs, face, trade, pole, fishingKit, atWork } = this.actors[c.id];
       const queueing = behind(c);
       const site = c.order?.site,
         working = !!c.order && !c.walk.length && !c.moving && !queueing;
@@ -206,7 +169,7 @@ export class Actors {
       actor.inside = indoors;
       actor.outside = !indoors;
       g.visible = !indoors;
-      if (indoors) aside[c.id] = at(0, 0);
+      if (indoors) this.passing.inside(c);
       const x = c.at.x + aside[c.id].x,
         z = c.at.z + aside[c.id].z;
       // Step by the ground the figure covers, also when it slows down for
@@ -216,25 +179,16 @@ export class Actors {
       if (near) actor.extra += covered - dist(c.at, actor.at);
       actor.at = at(c.at.x, c.at.z);
       actor.spot = at(x, z);
-      const walking = c.moving || (near && covered > 0.15 * dt && covered > 1e-4);
+      // Time stands still in a pause, and so do the feet of whoever steps aside.
+      const walking = c.moving || (near && (dt ? covered > 0.15 * dt && covered > 1e-4 : actor.walking));
+      actor.walking = walking;
       const pace = (c.stride + actor.extra) * 5.86;
       g.position.set(x, walkY(x, z), z);
-      // A brief toss only when the payment actually settles.
-      if (c.coins !== pay.balance) {
-        pay.receiving = c.coins > pay.balance;
-        pay.balance = c.coins;
-        pay.since = time;
-      }
-      const f = (time - pay.since) / 0.811;
-      pay.coin.visible = !still && f < 1;
-      if (pay.coin.visible) {
-        const k = Math.sin(f * pi);
-        const direction = pay.receiving ? 1 - f : f;
-        pay.coin.rotation.set(-0.25 + 0.32 * k, f * tau, 0.113 * k);
-        pay.coin.scale.setScalar(Math.min(1, 4 * k));
-        pay.coin.position.set(-0.311 - 0.118 * k, 1.025 + 0.748 * k + 0.146 * direction, 0.21 + 0.531 * direction);
-      }
-      g.rotation.y += angleDelta(g.rotation.y, c.heading) * (still ? 1 : Math.min(1, dt * 13.4));
+      const turn =
+        angleDelta(g.rotation.y, c.heading) * (still ? 1 : Math.min(1, dt * (13.4 - 6 * counter.near(actor.spot))));
+      // With a full basket nobody whips round beside the stall.
+      const most = still || dist(at(x, z), sites.market) > 3.4 ? pi : dt * 7.5;
+      g.rotation.y += T.MathUtils.clamp(turn, -most, most);
       const t = time + c.id * 3.774,
         swing = walking && !still ? Math.sin(pace) : 0;
       const work = working && !still ? Math.sin(t * 5.45) : 0;
@@ -245,11 +199,11 @@ export class Actors {
             ? c.lastGood
             : goods.find((k) => c.bag[k] > 0);
       const carriedKey = !indoors && (!working || site === 'market') ? carrying : undefined;
-      cargo.forEach((o, k) => (o.visible = k === carriedKey));
       pole.visible = fishingKit.tackle.visible = fishing;
       body.position.y = swing ? -0.054 * swing * swing : 0;
       body.rotation.z = -swing * 0.032;
-      body.rotation.x = 0;
+      body.rotation.x = body.rotation.y = 0;
+      if (!indoors) body.position.z = 0;
       face.model.rest(0);
       face.model.position.y = eyeLine + (still ? 0 : 0.0048 * Math.sin(t * 3.59));
       face.model.rotation.y = still ? 0 : Math.sin(t * 1.16) * 0.122;
@@ -262,7 +216,7 @@ export class Actors {
         arm.scale.y = 1;
         arm.rotation.y = 0;
         arm.rotation.z = sign * 0.113;
-        arm.rotation.x = site === 'market' && working ? -0.915 + 0.091 * work : 0.048 + sign * swing * 0.393;
+        arm.rotation.x = 0.048 + sign * swing * 0.393;
       }
       atWork(this.set, c, working, still);
       const brace = working && !c.moving && (site === 'field' || site === 'mill' || site === 'well');
@@ -284,9 +238,48 @@ export class Actors {
         shadow.rotation.set(-pi * 0.5, 0, 0);
         shadow.position.y = 0.026;
       }
-      step(legs, walking && !still ? pace : null, body, 5.86, brace ? -0.197 : 0, indoors ? undefined : floor);
+      if (indoors) trade.rest();
+      else if (!working || site === 'market')
+        trade.update(
+          this.set,
+          c,
+          carriedKey,
+          {
+            place: queueing || this.passing.strays(c) ? null : counter.place(c),
+            near: counter.near({ x, z }),
+            stock: sim.stock[c.order?.site === 'market' ? c.order.item : 'grain'],
+            still,
+            dt,
+          },
+          (i) => counter.occupied(i)
+        );
+      else trade.rest();
+      const { lean } = trade;
+      if (lean.x || lean.y || lean.z) {
+        // The hips turn with the body over the counter, and the feet stay where they are.
+        hips.position.set(0, swing ? -0.054 * swing * swing : 0, -0.1 * Math.sin(lean.x));
+        step(legs, walking && !still ? pace : null, hips, 5.86, 0, floor);
+        unbent.copy(body.quaternion).invert();
+        for (const [i, leg] of legs.entries()) {
+          const side = (i * 2 - 1) * hipWidth;
+          shin.set(side * (1 - Math.cos(lean.y)), -hip, side * Math.sin(lean.y));
+          leg.ankle.rotation.x += Math.atan2(shin.z, hip);
+          leg.quaternion.premultiply(planted.setFromUnitVectors(down, shin.normalize())).premultiply(unbent);
+          // Neither foot is lifted or pressed into the ground by the tilt.
+          const rise = shin.set(side, hip, 0).applyQuaternion(body.quaternion).add(body.position).y;
+          leg.position.set(0, hip + hips.position.y - rise, 0).applyQuaternion(unbent);
+          leg.position.x += side;
+          leg.position.y += hip;
+        }
+        face.model.rotation.y -= lean.y * 0.7;
+        face.model.rotation.z = -lean.z * 0.5;
+      } else {
+        legs.forEach((leg, i) => leg.position.set((i * 2 - 1) * hipWidth, hip, 0));
+        step(legs, walking && !still ? pace : null, body, 5.86, brace ? -0.197 : 0, indoors ? undefined : floor);
+      }
       if (fishing) fishingKit.pose(arms, t, c.left, still);
-      if (carriedKey) carry(arms, cargo.get(carriedKey)!, carriedKey);
     }
+    for (const { board, piece } of this.set.boards)
+      board.visible = piece.visible && piece.position.equals(piece.userData.home);
   }
 }

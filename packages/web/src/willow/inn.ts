@@ -407,10 +407,9 @@ export class WillowInn {
     }
     for (const cover of this.guest.covers) cover(0);
     for (const c of visitors) {
-      const { g, body, sh, face, tunic, hat, arms, legs, cargo } = this.actors.actors[c.id];
+      const { g, body, sh, face, tunic, hat, arms, legs } = this.actors.actors[c.id];
       g.visible = true;
       sh.visible = false;
-      for (const held of cargo.values()) held.visible = false;
       const place = (x: number, y: number, z: number, angle: number) => {
         this.root.localToWorld(g.position.set(x, y, z));
         g.rotation.y = this.root.rotation.y + angle;
