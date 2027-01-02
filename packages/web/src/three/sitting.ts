@@ -28,10 +28,7 @@ const turned = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Ma
 
 /** Is there room for somebody who stands here? */
 const stands = (p: Point, streets: Streets) =>
-  streets.open(p, 0.25) &&
-  !streets.soft(p, 0.2) &&
-  !streets.cliff(p, 0.2) &&
-  !streets.workAreas.some((b) => within(p, b, 0.3));
+  streets.open(p, 0.25) && !streets.soft(p, 0.2) && !streets.workAreas.some((b) => within(p, b, 0.3));
 /** Is there room for the legs of somebody who sits here, and do they keep out of the way to a door? */
 export const legroom = (p: Point, yaw: number, streets: Streets) =>
   !streets.doorway(p, 0.2) &&
@@ -40,7 +37,6 @@ export const legroom = (p: Point, yaw: number, streets: Streets) =>
     return (
       streets.open(q, 0.14) &&
       !streets.soft(q, 0.05) &&
-      !streets.cliff(q, 0.14) &&
       !streets.doorway(q, 0.1) &&
       !streets.workAreas.some((b) => within(q, b, 0.05))
     );

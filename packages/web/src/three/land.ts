@@ -16,7 +16,7 @@ import type { RoadView, Terrain } from '@metaville/shared';
 import { Footways } from '../footways';
 import { Art, group, sightline, mat, pick, pi, release, split, timber, tint, wood, type Vec } from './art';
 import { TILE, seeded, type Point, type Position, type World } from './space';
-import { crag } from './crags';
+import { ridge as rocks, type Crag, type Ridge } from './crags';
 import type { Stage } from './stage';
 
 const CHUNK = 8;
@@ -151,11 +151,12 @@ export class Landscape {
     const large = new Art(),
       banks = new Art(),
       ridge = new Art(),
-      pines: Pine[] = [];
+      { crags, stones } = rocks(world),
+      pines = crags.flatMap(pine);
+    for (const c of [...crags, ...stones]) boundary(ridge, c);
     for (let y = 0; y < height; y++)
       for (let x = 0; x < width; x++) {
         const kind = this.kind(x, y);
-        if (kind === 'wall') boundary(ridge, x, y, width, height, pines);
         if (kind === 'path') this.crossing(large, x, y);
       }
     // Mark every deck first. The quays stop at both ends of the bridge.
@@ -503,14 +504,17 @@ function tufts(a: Art, x: number, y: number, k: Terrain, paths: Footways, r: () 
   }
 }
 type Pine = { x: number; y: number; z: number; height: number };
-function boundary(a: Art, x: number, y: number, w: number, h: number, pines: Pine[]) {
-  const { x: px, z: pz, w: wide, d: deep, rise, tone, turn, r } = crag(x, y, w, h);
+function boundary(a: Art, { x, z, w, d, rise, tone, turn }: Crag) {
   const stone = pick(['#72816b', '#536762', '#94927b', '#75776f'], () => tone);
-  a.lump(stone, px, rise * 0.31, pz, wide, rise * 1.42, deep, turn, 0, 0.75);
-  if (r() < 0.696) {
-    const height = 2.69 + r() ** 1.35 * 4.811 + 1.09 * Math.sin(px * 0.156 + pz * 0.153);
-    pines.push({ x: px + r() - 0.5, y: rise * 0.638, z: pz + r() - 0.5, height });
-  }
+  a.lump(stone, x, rise * 0.31, z, w, rise * 1.42, d, turn, 0, 0.75);
+}
+/** A fir on top of a large rock. */
+function pine({ x, z, w, rise, r }: Ridge['crags'][number]): Pine[] {
+  if (r() >= 0.696) return [];
+  const height = 2.69 + r() ** 1.35 * 4.811 + 1.09 * Math.sin(x * 0.156 + z * 0.153);
+  // Near the middle of a smaller one.
+  const aside = () => ((r() - 0.5) * w) / 3.88;
+  return [{ x: x + aside(), y: rise * 0.638, z: z + aside(), height }];
 }
 
 // Group the ridge by location. Each camera sees just the stands inside

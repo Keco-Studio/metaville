@@ -16,7 +16,19 @@ afterEach(() => {
 });
 
 function shore(
-  kind: 'bank' | 'bridge' | 'stones' | 'earth' | 'river' | 'paving' | 'quay' | 'berries' | 'herbs' | 'crates' | 'cove'
+  kind:
+    | 'bank'
+    | 'bridge'
+    | 'stones'
+    | 'earth'
+    | 'river'
+    | 'paving'
+    | 'quay'
+    | 'berries'
+    | 'herbs'
+    | 'crates'
+    | 'cove'
+    | 'ridge'
 ) {
   vi.stubGlobal('document', { body: { dataset: {} } });
   const stage = {
@@ -49,6 +61,8 @@ function shore(
       for (const x of [5, 7]) terrain[y * width + x] = 'water';
     }
     terrain[9 * width + 6] = 'water';
+  } else if (kind === 'ridge') {
+    for (let y = 0; y < width; y++) for (let x = 0; x < 4; x++) terrain[y * width + x] = 'wall';
   } else if (kind === 'cove') {
     for (let y = 7; y <= 9; y++) for (let x = 4; x <= 6; x++) if (x !== 5 || y === 9) terrain[y * width + x] = 'water';
   } else if (kind === 'bridge') {
@@ -571,6 +585,33 @@ test.each([false, true])('a villager sitting on the bank keeps both boots on dry
       const toe = leg.ankle.localToWorld(new Vector3(0, -0.08, 0.17));
       expect(toe.x).toBeLessThan(edge);
     }
+  } finally {
+    dispose();
+  }
+});
+
+test('the ridge leaves the whole path clear up to head height', () => {
+  const { land, dispose } = shore('ridge');
+  try {
+    land.root.updateWorldMatrix(true, true);
+    const edge = 4 * TILE;
+    // The rock faces are solid. Leave out the firs and the clumps of grass.
+    const solid = land.root.children.filter((m) => m instanceof Mesh && !(m instanceof InstancedMesh));
+    const ray = new Raycaster(new Vector3(), new Vector3(-1, 0, 0), 0, 2 * TILE);
+    // At ankle height a crag can appear clear even when its broad middle reaches into the path.
+    let hit = 0,
+      overhang = -Infinity;
+    for (let i = 0; i < 80; i++)
+      for (const h of [0.09, 0.33, 0.57, 0.81, 1.05, 1.29, 1.55, 1.82]) {
+        ray.ray.origin.set(edge + TILE / 2, h, TILE * (3 + (i + 0.5) / 8));
+        const face = ray.intersectObjects(solid, false)[0];
+        if (face) {
+          hit++;
+          overhang = Math.max(overhang, face.point.x - edge);
+        }
+      }
+    expect(hit).toBeGreaterThan(80);
+    expect(overhang).toBeLessThan(0.001);
   } finally {
     dispose();
   }
