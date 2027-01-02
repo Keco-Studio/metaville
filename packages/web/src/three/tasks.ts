@@ -92,14 +92,15 @@ export function fieldTask(
   streets: Streets,
   places: Pick<Places, 'all'>,
   resources: Pick<Resources, 'models'>,
-  offset: number,
+  /** From the middle of their tile. */
+  offset: Point | 0,
   side: number,
   shore?: Place,
   pick?: Picking,
   fetch?: Fetch
 ): Task {
   const pos = tile(v.pos),
-    spot = at(pos.x + offset, pos.z);
+    spot = offset ? at(pos.x + offset.x, pos.z + offset.z) : pos;
   const t: Task = { spot: xyz(streets.open(spot) ? spot : pos), yaw: direction[v.facing] ?? 0, scale: 1 };
   if (v.status !== 'awake') return t;
   if (v.bowls) {

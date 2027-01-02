@@ -17,7 +17,9 @@ import { PASS_MS } from '../exchange';
 import { handy, type Gesture } from './handover';
 import { Ground } from './ground';
 import { clutter, customerSpot, waitingSpot, type Pitch } from './shopfront';
-import { along, dist, facing, tile, xyz, within, TILE, type Point, type Position, type World } from './space';
+import { along, at, dist, facing, tile, xyz, within, TILE, type Point, type Position, type World } from './space';
+import { pass, type Passer } from './passing';
+import { share, type Place } from './sharing';
 import { Travel, type Destination } from './travel';
 import type { Resources } from './nature';
 import type { Stage } from './stage';
@@ -49,6 +51,8 @@ type Actor = {
   gesture?: Gesture;
   /** Where they stay while something changes hands, for as long as they are on this tile. */
   planted?: { x: number; y: number; spot?: Position };
+  /** The place they keep on their tile. */
+  place?: Place;
   /** Where they stand on their tile. */
   aside?: { x: number; y: number; spot: Point };
   /** Where they sit on this tile. */
@@ -522,7 +526,24 @@ export class Cast {
     }
     for (const [id, v] of this.between(views, ms)) views.set(id, v);
     const here = [...views.values()].filter((c) => !c.indoors && !c.serves);
-    const crowd = spread(here.map((c) => ({ id: c.id, ...c.pos })));
+    const crowd = share(
+      here.map(({ id, pos, doing, status }) => {
+        const { place: had, travel } = this.residents.get(id)!;
+        return {
+          id,
+          ...pos,
+          had,
+          // Without the walking in between everybody is seen to stand on each tile.
+          passes: !this.stage.still && status === 'awake' && WALKS.test(doing),
+          from: at(travel.pos.x - tile(pos).x, travel.pos.z - tile(pos).z),
+        };
+      }),
+      (p, off) => this.streets.open(at(tile(p).x + off.x, tile(p).z + off.z), 0.22)
+    );
+    for (const [id, a] of this.residents) {
+      const off = crowd.get(id);
+      a.place = !off ? undefined : { ...this.views.get(id)!.pos, off };
+    }
     const workers = spread(here.filter((c) => c.making).map((c) => ({ id: c.id, ...c.pos })));
     this.cutters = besideTrees(
       this.cutters,
@@ -571,14 +592,13 @@ export class Cast {
       // Whoever really leaves, or is called to something else, goes.
       if (a.planted && (a.planted.x !== v.pos.x || a.planted.y !== v.pos.y || v.status !== 'awake'))
         a.planted = undefined;
-      // Those who only pass over their tile in the simulation do not push them aside.
-      const offset = a.planted ? 0 : (workers.get(id) ?? crowd.get(id) ?? 0);
+      const offset = a.planted ? 0 : v.making ? at((workers.get(id) ?? 0) * 0.0287, 0) : (crowd.get(id) ?? 0);
       const task = fieldTask(
         v,
         this.streets,
         this.places,
         this.resources,
-        offset * 0.0287,
+        offset,
         angle,
         fishers.get(id),
         pickers.get(id),
@@ -688,6 +708,7 @@ export class Cast {
         : []
     );
     for (const [a, destination] of goals) {
+      destination.passes = !destination.visit && !a.errand && !planted.has(a) && passes(a);
       a.travel.send(destination, this.streets, ms, this.stage.still);
       if (pairs.length && !planted.has(a)) a.travel.reroute(this.streets, pairs);
     }
@@ -735,12 +756,43 @@ export class Cast {
     }
     return pace;
   }
+  /** Whoever walks in the street goes round those who stand, sit or lie there, and makes room for those who come. */
+  private pass() {
+    const all: Passer[] = [],
+      walkers: [Travel, Passer][] = [];
+    for (const a of this.residents.values()) {
+      const { travel: t, pose, id } = a;
+      if (t.visit || !t.destination) continue;
+      const walks = t.abroad && !pose.down,
+        lies = this.views.get(id)!.status !== 'awake',
+        p: Passer = {
+          id,
+          route: walks
+            ? t.ahead
+            : lies
+              ? LAIN.map((d) => along(t.pos, t.yaw, d))
+              : outline(t.pos, pose.down && a.seat ? t.yaw : undefined),
+          lean: walks ? t.lean : at(0, 0),
+          side: t.side,
+          chosen: t.chosen,
+          walks,
+          yaw: t.way,
+          speed: t.speed,
+        };
+      all.push(p);
+      // At a counter and for a gift everybody has a place of their own already.
+      if (walks && !a.errand && !a.planted && !t.destination.task.counter) walkers.push([t, p]);
+      else t.ease();
+    }
+    for (const [t, p] of walkers) Object.assign(t, pass(p, all, this.streets));
+  }
   advance(ms: number, dt: number, followed: string | null) {
     this.errands(ms);
     for (const { until } of this.fished.values()) if (ms >= until) this.dirty = true;
     if (this.dirty) this.assign(ms);
     this.indoors.clear();
     this.detail(followed);
+    if (dt && !this.stage.still) this.pass();
     for (const a of this.residents.values()) {
       const tr = a.travel;
       tr.step(dt * this.pace(a), this.stage.still, a.pose.down);

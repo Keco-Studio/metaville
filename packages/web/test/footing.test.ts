@@ -930,3 +930,102 @@ test.each(['leaving', 'interrupted', 'rain'] as const)('outdoor rest and recover
     dispose();
   }
 });
+
+function passingVillager(id: string, x: number, y: number, facing: CharacterView['facing']): CharacterView {
+  return { ...yara(), id, name: id, pos: { x, y }, facing, doing: 'walking to the market' };
+}
+
+test.each(['opposite', 'across', 'pausing', 'resting', 'reduced motion'] as const)(
+  'walkers make room for a neighbour (%s)',
+  (scene) => {
+    const { stage, cast, draw, dispose } = shore('crates');
+    try {
+      const still = scene === 'reduced motion';
+      Object.assign(stage, { still });
+      const moving = scene === 'opposite' || scene === 'across';
+      const pair = (i: number) => {
+        const other =
+          scene === 'opposite'
+            ? passingVillager('v330', 11 - i, 7, 'left')
+            : scene === 'across'
+              ? passingVillager('v330', 7, 3 + i, 'down')
+              : {
+                  ...passingVillager('v330', 7, 7, 'down'),
+                  doing: scene === 'resting' ? 'resting beside the road' : 'pausing',
+                };
+        return [passingVillager('c22', 3 + i, 7, 'right'), other] as const;
+      };
+      const sync = (i: number) => cast.sync([...pair(i)], []);
+      sync(0);
+      draw(90);
+      const walker = cast.residents.get('c22')!.rig.root.position;
+      const other = cast.residents.get('v330')!.rig;
+      const start = other.root.position.clone();
+      let nearest = Infinity,
+        drift = 0,
+        step = 0,
+        toBoot = Infinity;
+      const toe = new Vector3(),
+        last = walker.clone();
+      for (let i = 1; i <= 8; i++) {
+        sync(i);
+        for (let j = 0; j < (i === 8 ? 60 : 6); j++) {
+          draw(1);
+          nearest = Math.min(nearest, dist(walker, other.root.position));
+          step = Math.max(step, dist(walker, last));
+          last.copy(walker);
+          drift = Math.max(drift, dist(other.root.position, start));
+          if (scene === 'resting')
+            for (const leg of other.legs) {
+              toe.set(0, -0.08, 0.17).applyMatrix4(leg.ankle.matrixWorld);
+              toBoot = Math.min(toBoot, dist(walker, toe));
+            }
+        }
+      }
+      expect(nearest).toBeGreaterThan(0.46);
+      if (scene === 'resting') expect(toBoot).toBeGreaterThan(0.25);
+      if (!still) expect(step).toBeLessThan(0.49);
+      if (!moving) expect(drift).toBeLessThan(0.01);
+      expect(dist(walker, tile(pair(8)[0].pos))).toBeLessThan(0.015);
+      expect(dist(other.root.position, tile(pair(8)[1].pos))).toBeLessThan(0.015);
+    } finally {
+      dispose();
+    }
+  }
+);
+
+test('two people walking west stay on course as they briefly share a tile', () => {
+  const { cast, draw, dispose } = shore('crates');
+  try {
+    // Kira and Moss step on alternate updates. Neither should turn back at a tile boundary.
+    const pair = (i: number) =>
+      [0, 1].map((j) => ({
+        ...passingVillager('c' + (35 + j), 12 - j - Math.floor((i + 1 - j) / 2), 8, 'left'),
+        doing: j ? 'out for a walk' : 'on the way to gather herbs',
+      }));
+    cast.sync(pair(0), []);
+    draw(6);
+    const people = pair(0).map((v) => cast.residents.get(v.id)!.rig.root);
+    const previous = people.map((p) => p.position.x);
+    let nearest = Infinity,
+      back = 0,
+      east = 0;
+    for (let i = 1; i <= 16; i++) {
+      cast.sync(pair(i), []);
+      for (let f = 0; f < 6; f++) {
+        draw(1);
+        nearest = Math.min(nearest, dist(people[0]!.position, people[1]!.position));
+        for (const [j, p] of people.entries()) {
+          back = Math.max(back, p.position.x - previous[j]!);
+          east = Math.max(east, Math.sin(p.rotation.y));
+          previous[j] = p.position.x;
+        }
+      }
+    }
+    expect(back).toBeLessThan(0.04);
+    expect(east).toBeLessThan(0.7);
+    expect(nearest).toBeGreaterThan(0.42);
+  } finally {
+    dispose();
+  }
+});
