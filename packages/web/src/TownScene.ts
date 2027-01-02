@@ -207,6 +207,7 @@ export class TownScene {
         [...places.all.values()].map((h) => h.plan),
         town.gardens.solids
       );
+      for (const h of places.all.values()) h.settle(people.streets, things.nodes);
       town.yard.sync(things.buildings);
       people.dirty = true;
     }

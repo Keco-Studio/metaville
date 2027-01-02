@@ -62,6 +62,17 @@ export function workStock(s: WorldState, b: Building): { item: string; qty: numb
   for (const o of Object.values(s.offers)) if (o.by === by.id && o.side === 'sell' && own(all, o.item) !== undefined) all[o.item]! += o.qty;
   const has = Object.entries(all).filter(([, n]) => n > 0).map(([item, qty]) => ({ item, qty })); return Object.keys(all).length ? has.sort((a, c) => (a.item < c.item ? -1 : a.item > c.item ? 1 : 0)) : undefined;
 }
+/** What can be bought in each shop that somebody has of their own, empty where nothing is for sale just now: for those who watch. */
+export function shopGoods(s: WorldState): Record<string, { item: string; qty: number }[]> {
+  const all: Record<string, { item: string; qty: number }[]> = {}; if (!isNewLand(s)) return all;
+  for (const b of Object.values(s.buildings)) if (isOwnShop(s, b)) all[b.id] = [];
+  for (const o of Object.values(s.offers)) {
+    const by = own(s.characters, o.by), at = by && o.side === 'sell' && o.qty > 0 ? own(all, shopOf(s, o, by)?.id ?? null) : undefined; if (!at) continue;
+    const same = at.find(x => x.item === o.item); if (same) same.qty += o.qty; else at.push({ item: o.item, qty: o.qty });
+  }
+  for (const at of Object.values(all)) at.sort((a, b) => (a.item < b.item ? -1 : 1));
+  return all;
+}
 /** What is on show in each shop, first of all what can be bought there now: for those who watch. */
 export function shopFronts(s: WorldState): Record<string, { wares: string; open: boolean }> {
   const all: Record<string, { wares: string; open: boolean }> = {}; if (!isNewLand(s)) return all;

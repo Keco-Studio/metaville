@@ -1,6 +1,6 @@
 import type { MemoryStore } from '@metaville/minds';
 import { atEase, called, pastime, whereto } from './pastime';
-import { HANDY, worstPublicBuilding, atHearth, cooksAt, forAll, isLit, workThere, countItem, distance, footprint, holderOf, inSickbed, jobSite, marketStock, workStock, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS, makingTicks, flowerWork, snowmanAt, fieldRect, gardenOf, gardenRect, gardenWork, nextTile, isGame, isTune, mates, yields } from '@metaville/sim';
+import { HANDY, worstPublicBuilding, atHearth, cooksAt, forAll, isLit, workThere, countItem, distance, footprint, holderOf, inSickbed, jobSite, marketStock, workStock, shelterOf, shopFronts, shopOf, sickbed, tile, WORK_TICKS, makingTicks, flowerWork, snowmanAt, fieldRect, gardenOf, gardenRect, gardenWork, nextTile, isGame, isTune, isOpen, isThere, keeps as sellsAt, mates, shopFor, shopGoods, yields } from '@metaville/sim';
 import { AREA_NAMES, own, type Action, type Building, type Character, type CharacterView, type Detail, type Place, type Pos, type ResourceNode, type WorldState } from '@metaville/shared';
 
 /** How near two people are when they talk. */
@@ -38,20 +38,37 @@ function worksAt(s: WorldState, c: Character, a: Action | undefined, spot: Resou
 const bareHanded = (s: WorldState, c: Character, n: ResourceNode): boolean => countItem(s, holderOf(c), own(s.rules.nodes, n.kind)?.tool ?? HANDY) === 0;
 /** Where a guest was put to bed: the house by whose door they are. Another inn may have opened since, on the other side of town. */
 const lodgedAt = (s: WorldState, c: Character): Building | undefined => { const near = Object.values(s.buildings).filter(b => (b.kind === 'inn' || b.kind === 'healer') && !b.site && distance(c.pos, footprint(s.rules, b)) <= 1); return near.find(b => b.kind === 'inn') ?? near[0]; };
+/** Where somebody buys or fetches something, from the last steps of the way there. Whoever is steered by a person goes where that person likes. */
+function buysAt(s: WorldState, c: Character): string | undefined {
+  const a = c.current?.action, o = a?.type === 'take_offer' ? own(s.offers, a.offerId) : undefined;
+  if (!o || c.status !== 'awake' || c.driver === 'human' || o.side === 'buy' || (o.side === 'sell' && o.by === c.id) || (c.current!.phase === 'walking' && c.current!.path.length > NEARLY)) return undefined;
+  const b = shopOf(s, o, c); return b && !b.site && b.condition > 0 && (c.current!.phase === 'walking' || distance(c.pos, footprint(s.rules, b)) <= 2) && isOpen(s, o, c) ? b.id : undefined;
+}
+/** The shop of their own that somebody at rest beside it sees to, because a customer comes. Whoever is busy, making something or steered by a person is left to it. */
+function calledTo(s: WorldState, c: Character): string | undefined {
+  const a = c.current?.action;
+  if (c.status !== 'awake' || c.driver === 'human' || (a && (c.current!.phase !== 'doing' || a.type !== 'wait' || a.shopId || a.flute || a.skittles))) return undefined;
+  const b = shopFor(s, c); if (!b || b.kind === 'market' || b.ownerId !== c.id || !isThere(s, c, b)) return undefined;
+  return Object.values(s.characters).some(o => o !== c && buysAt(s, o) === b.id) ? b.id : undefined;
+}
+/** How many steps from a shop somebody is almost there. */
+const NEARLY = 12;
 export function characterView(s: WorldState, c: Character): CharacterView {
   const home = inSickbed(s, c) ? sickbed(s) : c.status === 'asleep' ? (c.lodged ? lodgedAt(s, c) : own(s.buildings, c.homeId)) : undefined, a = c.status === 'awake' && c.current?.phase === 'doing' ? c.current.action : undefined;
-  const site = a?.type === 'work_for' ? jobSite(s, c, a.employerId) : null, shop = site && 'building' in site ? site : undefined;
+  const site = a?.type === 'work_for' ? jobSite(s, c, a.employerId) : null, job = site && 'building' in site ? site : undefined,
+    // Whoever is paid to sell stands in front of the shop, as its owner does, and does not sit inside.
+    called = calledTo(s, c), sells = !!job && job.recipe === null && c.driver !== 'human' && sellsAt(s, c, job.building), shop = sells ? undefined : job;
   const recipe = a?.type === 'craft' ? own(s.rules.recipes, a.recipe) : shop ? own(s.rules.recipes, shop.recipe) : undefined,
     spot = site && 'node' in site ? site.node : a?.type === 'gather' ? own(s.nodes, a.targetId) : undefined,
     // A house has its hearth inside, a hut its fire in front.
-    hearth = a?.type === 'craft' ? atHearth(s, c, a) : undefined, place = home ?? shelterOf(s, c) ?? (hearth?.kind === 'house' && hearth.condition > 0 ? hearth : undefined) ?? shop?.building ?? (recipe?.building && a?.type === 'craft' ? own(s.buildings, a.targetId) : a?.type === 'eat' ? Object.values(s.buildings).find(b => b.kind === 'inn' && !b.site && b.condition > 0 && distance(c.pos, footprint(s.rules, b)) <= 1) : undefined);
+    hearth = a?.type === 'craft' ? atHearth(s, c, a) : undefined, place = called ? undefined : home ?? shelterOf(s, c) ?? (hearth?.kind === 'house' && hearth.condition > 0 ? hearth : undefined) ?? shop?.building ?? (recipe?.building && a?.type === 'craft' ? own(s.buildings, a.targetId) : a?.type === 'eat' ? Object.values(s.buildings).find(b => b.kind === 'inn' && !b.site && b.condition > 0 && distance(c.pos, footprint(s.rules, b)) <= 1) : undefined);
   // Use the time for this worker. A hand recipe on wild land can take
   // several times its listed duration, even before a law changes the pace.
   const span = a?.type === 'craft' && recipe ? makingTicks(s, c, a.recipe) * (c.illUntil !== undefined || c.hurtUntil !== undefined ? 1.5 : 1) : WORK_TICKS;
   // Whoever plants or waters flowers is turned along the front of the house, to where they stand.
   const heap = a?.type === 'build' && 'snowmanId' in a ? snowmanAt(s, a.snowmanId) : null;
-  const keeps = a?.type === 'wait' ? a.shopId : undefined, serves = !!keeps && c.driver !== 'human', idle = pastime(s, c), front = a?.type === 'build' && 'flowersId' in a ? own(s.buildings, a.flowersId) : undefined;
-  return { id: c.id, name: c.name, look: c.look, pos: c.pos, ...(c.visit ? { visiting: true as const } : {}), ...(isTune(a) && c.flute ? { plays: true as const } : {}), ...(c.posy ? { posy: true as const } : {}), ...(idle?.skips && (c.current || atEase(c)) ? { skips: true as const } : {}), ...(keeps ? { serves: keeps } : {}), ...(idle?.gazes ? { gazes: true as const } : {}), ...(isGame(a) && c.skittles && c.current?.phase === 'doing' ? { bowls: true as const, ...(c.current.held ? { laneHeld: true as const } : {}) } : {}), ...(talksWith(s, c) ? { talks: talksWith(s, c)!.id } : {}),
+  const keeps = sells ? job!.building.id : called ?? (a?.type === 'wait' ? a.shopId : undefined), buys = buysAt(s, c), serves = !!keeps && c.driver !== 'human', idle = pastime(s, c), front = a?.type === 'build' && 'flowersId' in a ? own(s.buildings, a.flowersId) : undefined;
+  return { id: c.id, name: c.name, look: c.look, pos: c.pos, ...(c.visit ? { visiting: true as const } : {}), ...(isTune(a) && c.flute ? { plays: true as const } : {}), ...(c.posy ? { posy: true as const } : {}), ...(idle?.skips && (c.current || atEase(c)) ? { skips: true as const } : {}), ...(keeps ? { serves: keeps } : {}), ...(buys ? { buys } : {}), ...(idle?.gazes ? { gazes: true as const } : {}), ...(isGame(a) && c.skittles && c.current?.phase === 'doing' ? { bowls: true as const, ...(c.current.held ? { laneHeld: true as const } : {}) } : {}), ...(talksWith(s, c) ? { talks: talksWith(s, c)!.id } : {}),
     // Right on top of it they turn to whoever is watching, or their back would hide the work.
     facing: heap && c.current?.phase === 'doing' ? (heap.x < c.pos.x ? 'left' : heap.x > c.pos.x ? 'right' : heap.y < c.pos.y ? 'up' : 'down') : (spot && distance(c.pos, tile(spot.pos)) === 0) || (a?.type === 'build' && 'gardenId' in a) || isTune(a) || serves ? 'down' : a?.type === 'build' && 'flowersId' in a && c.current?.phase === 'doing' && front ? (c.pos.x < front.pos.x + footprint(s.rules, front).w / 2 ? 'right' : 'left') : isGame(a) ? 'right' : idle?.facing ?? c.facing, status: c.status, driver: c.driver, job: c.job, thought: c.thought, doing: seen(s, c, idle),
     ...(place && (c.status !== 'asleep' || place.condition > 0) && distance(c.pos, footprint(s.rules, place)) <= 1 ? { indoors: place.id } : {}), ...(hearth?.kind === 'hut' ? { atFire: hearth.id } : {}), ...(spot && ['tree', 'rock', 'ore_vein'].includes(spot.kind) ? felling(c, spot) : {}), ...worksAt(s, c, a, spot), ...(a?.type === 'gather' && spot && !spot.tilled && bareHanded(s, c, spot) ? { bare: true as const } : {}),
@@ -170,6 +187,6 @@ function describe(s: WorldState, a: Action, by?: string, /** How often they go t
 /** The home over whose fire somebody is making something. */
 const cooking = (s: WorldState, c: Character): string | undefined => { const a = c.current?.phase === 'doing' ? c.current.action : undefined; return a?.type === 'craft' ? atHearth(s, c, a)?.id : undefined; };
 export const placesOf = (s: WorldState): Place[] => {
-  const fronts = shopFronts(s), stalls = marketStock(s), lit = new Set(Object.values(s.characters).map(c => cooking(s, c)));
-  return Object.values(s.buildings).map(b => { const sale = own(fronts, b.id), fire = b.fire ?? (lit.has(b.id) ? 0 : undefined); const lost = !!b.garden && !gardenOf(s, b); if (lost) { const { garden: _, ...rest } = b; b = rest; } const stock = own(stalls, b.id) ?? workStock(s, b); const grade = s.homesGrow && b.kind === 'house' ? b.grade ?? 0 : undefined; return sale || stock || grade !== undefined || fire !== b.fire ? { ...b, ...(grade !== undefined ? { grade } : {}), ...(sale ? { sale } : {}), ...(stock ? { stock } : {}), ...(fire !== undefined ? { fire } : {}) } : b; });
+  const fronts = shopFronts(s), shops = shopGoods(s), stalls = marketStock(s), lit = new Set(Object.values(s.characters).map(c => cooking(s, c)));
+  return Object.values(s.buildings).map(b => { const sale = own(fronts, b.id), goods = own(shops, b.id), fire = b.fire ?? (lit.has(b.id) ? 0 : undefined); const lost = !!b.garden && !gardenOf(s, b); if (lost) { const { garden: _, ...rest } = b; b = rest; } const stock = own(stalls, b.id) ?? workStock(s, b); const grade = s.homesGrow && b.kind === 'house' ? b.grade ?? 0 : undefined; return sale || goods || stock || grade !== undefined || fire !== b.fire ? { ...b, ...(grade !== undefined ? { grade } : {}), ...(sale ? { sale } : {}), ...(goods ? { goods } : {}), ...(stock ? { stock } : {}), ...(fire !== undefined ? { fire } : {}) } : b; });
 };

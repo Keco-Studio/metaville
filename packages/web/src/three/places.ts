@@ -9,8 +9,10 @@ import { good } from './goods';
 import { Plan, waypoint, type Stop } from './plan';
 import { blooms } from './props';
 import { Room } from './room';
-import { camp, construction, display, ruin, scaffold, stall, well } from './sites';
-import { TILE, at, dist, tile, within, xyz, type Position, type World, type Lot } from './space';
+import { behind, gaps, keeperPitches, pitches, type Pitch } from './shopfront';
+import { camp, construction, display, ruin, scaffold, shopTable, stall, well } from './sites';
+import type { Streets } from './paths';
+import { TILE, at, dist, tile, within, xyz, type Point, type Position, type World, type Lot } from './space';
 import type { Stage, Hearth } from './stage';
 import type { Viewpoint } from './photo';
 
@@ -82,6 +84,23 @@ export class House {
   private fire?: Hearth;
   private plot?: T.Group;
   private stand?: T.Group;
+  /** Where people sell outside a shop that has no counter, the best place first. */
+  private pitches?: Pitch[];
+  private table?: ReturnType<typeof shopTable> & { root: T.Group; lot: Lot; shown?: T.Group; key: string };
+  private packing?: number;
+  /** Who sells where, for as long as they do. */
+  private sellers = new Map<string, Pitch>();
+  /** Where the keepers of a stall stand, with room between the goods before each. */
+  private posts: Pitch[] = [];
+  private streets?: Streets;
+  /** The streets for which these places were chosen. */
+  private surveyed = -1;
+  /** Which of these places each of them has. */
+  private placed = new Map<string, number>();
+  /** Somebody is being served, so nobody behind the counter moves up now. */
+  busy = false;
+  /** What grows or lies around it. */
+  nodes: World['nodes'] = [];
   private stockKey = '';
   private decorKey = '';
   private translucent = false;
@@ -138,15 +157,126 @@ export class House {
       this.decorKey = key;
       decor((this.plot = group(this.root)), this.plan, b);
     }
-    if (this.plan.stall && !b.site && b.condition > 0) {
-      const stock = JSON.stringify(b.stock ?? []);
-      if (stock !== this.stockKey) {
-        this.stockKey = stock;
-        if (this.stand) release(this.stand);
-        display((this.stand = group(this.root)), this.plan, b.stock ?? []);
-      }
-    }
+    this.arrange();
     this.room?.stock(b.stock ?? []);
+    if (b.sale?.open) this.packing = undefined;
+    this.lay();
+  }
+  /** Has a keeper come or gone since they took their places? */
+  get changing() {
+    const { keepers, placed } = this;
+    return (
+      keepers.size > 0 &&
+      (this.outdated || keepers.size !== placed.size || [...keepers.keys()].some((id) => !placed.has(id)))
+    );
+  }
+  /** Something has been built or has gone since then. */
+  private get outdated() {
+    return !!this.streets && this.surveyed !== this.streets.version;
+  }
+  /** Put the goods of a stall on its counter, beside those who sell there. */
+  arrange(streets = this.streets) {
+    const { b, plan: p } = this;
+    this.streets = streets;
+    if (!p.stall || b.site || b.condition <= 0) return;
+    // With nobody there for a moment everything stays where it is.
+    if (!this.busy && (this.changing || this.outdated || !this.posts.length)) {
+      if (this.keepers.size) {
+        const ids = [...this.keepers].sort((x, y) => x[1] - y[1]).map(([id]) => id);
+        this.placed = new Map(ids.map((id, n) => [id, n]));
+      }
+      const count = Math.max(1, this.placed.size);
+      this.posts = streets
+        ? keeperPitches(p, count, streets)
+        : Array.from({ length: count }, (_, n) => behind(p, n, count));
+      this.surveyed = streets?.version ?? -1;
+    }
+    const wares = b.goods ?? b.stock ?? [],
+      room = gaps(p, this.posts),
+      key = JSON.stringify([wares, room]);
+    if (key === this.stockKey) return;
+    this.stockKey = key;
+    if (this.stand) release(this.stand);
+    display((this.stand = group(this.root)), p.counter!, wares, room);
+  }
+  /** Only what can really be bought lies on the table, while somebody is
+   * there to sell it. Between two shifts it stays out for a moment. */
+  private lay(now = 0) {
+    const { table, b } = this;
+    if (!table) return;
+    const open = !!b.sale?.open || (!!table.shown && !(this.packing && now > this.packing));
+    const wares = open ? (b.goods ?? []) : [],
+      key = JSON.stringify(wares);
+    if (key === table.key) return;
+    table.key = key;
+    if (table.shown) release(table.shown);
+    table.shown = wares.length ? group(table.goods) : undefined;
+    if (table.shown) display(table.shown, table.counter, wares);
+  }
+  /** Find out where people can sell, now that it is known what stands around. */
+  settle(streets: Streets, nodes: World['nodes']) {
+    const { plan: p, b } = this;
+    this.nodes = nodes;
+    if (p.stall || p.home || b.kind === 'inn' || !this.available) return;
+    this.sellers.clear();
+    this.pitches = pitches(p, streets, nodes, !!b.goods);
+    const lot = this.pitches[0]?.table;
+    if (this.table && (!lot || dist(lot, this.table.lot) > 0.01)) {
+      release(this.table.root);
+      this.table = undefined;
+    }
+    if (!lot) return;
+    streets.insert(lot);
+    if (this.table) return;
+    const { out } = this.pitches[0],
+      across = Math.abs(Math.sin(out)) > 0.5;
+    const q = p.interior(xyz(lot)),
+      g = group(this.root, q.x, 0, q.z, out);
+    g.scale.setScalar(1 / p.scale);
+    const cloth = p.look?.colour ?? '#9c4a33';
+    this.table = { ...shopTable(g, across ? lot.d : lot.w, across ? lot.w : lot.d, cloth), root: g, lot, key: '[]' };
+    this.lay();
+  }
+  /** Where this person sells. Without anybody, where a customer would go. */
+  pitch(streets: Streets, id?: string, from?: Point): Pitch | undefined {
+    const { plan: p } = this;
+    if (p.counter) {
+      const n = this.placed.get(id ?? '');
+      const pitch = { ...(this.posts[n ?? 0] ?? behind(p, 0, 1)) };
+      // Whoever comes while another sells stands next to them until then.
+      if (n === undefined && id && this.keepers.has(id)) {
+        const late = [...this.keepers.keys()].filter((k) => !this.placed.has(k)).indexOf(id) + 1,
+          last = this.posts.at(-1) ?? pitch,
+          // Along the counter, away from the end at which the others stand.
+          way = last.out ? -Math.sign(last.out) : 1,
+          most = (p.counter.w / 2 - 0.3) * p.scale,
+          x = last.spot.x + way * late * Math.min(1.25, p.counter.w * 0.3) * p.scale;
+        pitch.spot = { ...pitch.spot, x: Math.max(p.shell.x - most, Math.min(p.shell.x + most, x)) };
+      }
+      return pitch;
+    }
+    if (p.home || this.b.kind === 'inn' || !this.available) return undefined;
+    const all = (this.pitches ??= pitches(p, streets));
+    if (!id || !from) {
+      // With nobody outside, customers help themselves from the table.
+      const first = all[0],
+        t = first?.table;
+      return t ? { ...first, spot: at(t.x, t.z), reach: 0.67 } : first;
+    }
+    for (const other of this.sellers.keys()) if (!this.keepers.has(other)) this.sellers.delete(other);
+    let mine = this.sellers.get(id);
+    if (!mine) {
+      const taken = [...this.sellers.values()];
+      mine = all.find((o) => taken.every((t) => dist(t.spot, o.spot) > 0.8) && streets.path(from, o.spot)) ?? {
+        // No way leads to any of them, so they sell where they are.
+        spot: from,
+        out: Math.atan2(from.x - p.shell.x, from.z - p.shell.z),
+        reach: 1.1,
+        scale: 1,
+      };
+      this.sellers.set(id, mine);
+    }
+    return mine;
   }
   reveal(open: boolean) {
     if (this.open === open || !this.available) return;
@@ -171,6 +301,10 @@ export class House {
   }
   update(stage: Stage, focus?: Position) {
     const p = this.plan;
+    if (this.table?.shown && !this.b.sale?.open) {
+      this.packing ??= stage.now + 6000;
+      if (stage.now > this.packing) this.lay(stage.now);
+    }
     this.root.visible = stage.lens.sees(p.shell, Math.max(p.shell.w, p.shell.d) * 0.7 + 8);
     if (!this.root.visible) return;
     const high = p.stall ? 3.31 : this.b.kind === 'well' ? 2.28 : p.wall + p.peak;
@@ -273,6 +407,7 @@ export class Places {
         b.grade,
         b.works,
         b.site,
+        !!b.goods,
         piecesOf(b),
       ]);
       const old = this.all.get(b.id);
@@ -302,7 +437,7 @@ export class Places {
     for (const [id, h] of this.all) h.dark = dark.has(id);
     note('dark', [...dark].join(' '));
   }
-  assign(people: Map<string, CharacterView>) {
+  assign(people: Map<string, CharacterView>, streets: Streets) {
     const guests = new Map<string, CharacterView[]>(),
       sales = new Map<string, string[]>();
     for (const c of people.values()) {
@@ -320,6 +455,7 @@ export class Places {
     for (const [id, h] of this.all) {
       const who = guests.get(id) ?? [];
       h.keepers = keepPlaces(h.keepers, sales.get(id) ?? []);
+      h.arrange(streets);
       const p = h.plan,
         capacity = p.beds.length + p.rolls.length;
       const sleeping = who.filter((v) => v.status !== 'awake').sort((a, b) => Number(!!b.ill) - Number(!!a.ill));

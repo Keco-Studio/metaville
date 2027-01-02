@@ -1,0 +1,307 @@
+import type { CharacterView, Place } from '@metaville/shared';
+import { Scene } from 'three';
+import { afterEach, expect, test, vi } from 'vitest';
+import { Cast } from '../src/three/cast';
+import { Effects } from '../src/three/effects';
+import { handy } from '../src/three/handover';
+import type { Resources } from '../src/three/nature';
+import { Streets } from '../src/three/paths';
+import { Places } from '../src/three/places';
+import { Plan } from '../src/three/plan';
+import { customerSpot, gaps, keeperPitches, pitches } from '../src/three/shopfront';
+import { counterLayout } from '../src/three/sites';
+import { cell, dist, tile, type World } from '../src/three/space';
+import type { Stage } from '../src/three/stage';
+
+afterEach(() => vi.unstubAllGlobals());
+
+function town(pond = false) {
+  vi.stubGlobal('document', { body: { dataset: {} } });
+  const clock = {
+    scene: new Scene(),
+    now: 0,
+    time: 0,
+    rooms: [],
+    lens: { whole: true, center: { x: 18, z: 17 }, buildings: () => {} },
+  };
+  const stage = clock as unknown as Stage;
+  const world: World = {
+    t: 'world',
+    world: 'counter',
+    tick: 0,
+    season: 'spring',
+    looks: { nodes: {}, species: {} },
+    width: 30,
+    height: 30,
+    terrain: Array(900).fill('grass'),
+    scars: [],
+    buildings: [],
+    nodes: [],
+    characters: [],
+    creatures: [],
+    piles: [],
+    events: [],
+    sizes: { bakery: { name: 'Bakery', w: 7, h: 5 }, market: { name: 'Market', w: 8, h: 4 } },
+  };
+  if (pond) for (let y = 11; y < 13; y++) for (let x = 5; x <= 16; x++) world.terrain[y * 30 + x] = 'water';
+  const places = new Places(stage, world);
+  const people = new Cast(stage, world, places, { models: new Map() } as Resources);
+  return { clock, stage, world, places, people };
+}
+
+function resident(id: string, x: number, y: number): CharacterView {
+  return {
+    id,
+    name: id,
+    pos: { x, y },
+    look: { hair: '#986637', shirt: '#67232e' },
+    driver: 'routine',
+    facing: 'up',
+    status: 'awake',
+    job: 'miner',
+    doing: 'pausing',
+    thought: '',
+  };
+}
+
+// Nico and Quinn share a simulation tile behind the bakery when the sale goes through.
+function bakery() {
+  const { clock, places, people } = town();
+  const shop: Place = {
+    id: 'b555',
+    pos: { x: 7, y: 7 },
+    kind: 'bakery',
+    ownerId: 'owner',
+    condition: 95,
+    goods: [{ item: 'pie', qty: 3 }],
+    sale: { wares: 'pie', open: true },
+  };
+  const customer = resident('Quinn', 13, 6);
+  const helper = { ...customer, id: 'Nico', name: 'Nico', doing: 'selling for Bryn', serves: shop.id };
+  people.sync([helper, customer], []);
+  places.sync([shop], people.views);
+  const house = places.all.get(shop.id)!;
+  people.streets.update([house.plan]);
+  house.settle(people.streets, []);
+  const buyer = people.residents.get(customer.id)!.travel;
+  const seller = people.residents.get(helper.id)!.travel;
+  const frame = () => {
+    clock.now += 1000 / 30;
+    people.advance(clock.now, 1 / 30, null);
+  };
+  frame();
+  const buy = () => people.sync([{ ...customer, doing: 'buying pies', buys: shop.id }], []);
+  const stop = () => people.sync([customer], []);
+  return { people, buyer, seller, shop, helper, customer, frame, buy, stop };
+}
+
+test('an offer that vanishes after one frame leaves the buyer free to walk away', () => {
+  const { buy, stop, frame, buyer, customer } = bakery();
+  buy();
+  frame();
+  stop();
+  for (let i = 0; i < 180; i++) frame();
+  expect(buyer.settled).toBe(true);
+  expect(dist(buyer.pos, tile(customer.pos))).toBeLessThan(0.1);
+});
+
+test('a pond across the whole market front leaves a dry route to an end of the counter', () => {
+  for (const [w, h] of [
+    [1, 1],
+    [2, 1],
+    [3, 2],
+    [4, 3],
+    [7, 5],
+    [8, 8],
+  ]) {
+    const terrain = Array(30 * 30).fill('grass');
+    for (let x = 5; x < 9 + w; x++) terrain[(7 + h) * 30 + x] = 'water';
+    const streets = new Streets({ width: 30, height: 30, terrain } as World);
+    const market = new Plan(
+      { market: { w, h, name: 'Market' } },
+      {
+        id: 'market',
+        pos: { x: 7, y: 7 },
+        kind: 'market',
+        ownerId: null,
+        condition: 100,
+        size: { w, h },
+      }
+    );
+    streets.update([market]);
+    const [pitch] = keeperPitches(market, 1, streets);
+    const from = tile({ x: 7, y: 6 });
+    const to = customerSpot(pitch, (p) => streets.open(p, 0.25) && !!streets.path(from, p));
+    expect(to, `${w} by ${h}`).toBeDefined();
+    const { x, y } = cell(to!);
+    expect(streets.dry(x, y)).toBe(true);
+    expect(handy(dist(pitch.spot, to!), pitch.scale, 1)).toBe(true);
+    expect(streets.path(from, pitch.spot)).not.toBeNull();
+  }
+});
+
+test('every kind on sale fits beside the spaces for the keepers to pass it over', () => {
+  const stock = ['fish', 'berries', 'ore', 'bread', 'grain', 'pie', 'wood', 'plank', 'apple'].map((item, i) => ({
+    item,
+    qty: i + 1,
+  }));
+  for (const [w, h] of [
+    [1, 1],
+    [3, 2],
+    [8, 4],
+  ]) {
+    const plan = new Plan(
+      { market: { w, h, name: 'Market' } },
+      {
+        id: 'shop',
+        pos: { x: 5, y: 5 },
+        kind: 'market',
+        ownerId: null,
+        condition: 100,
+        stock,
+      }
+    );
+    const streets = new Streets({ width: 30, height: 30, terrain: Array(900).fill('grass') } as World);
+    streets.update([plan]);
+    for (const n of [1, 2, 3]) {
+      const gapsInStock = gaps(plan, keeperPitches(plan, n, streets));
+      const { cells, rows, size, stacks } = counterLayout(plan.counter!.w - 0.413, stock, gapsInStock);
+      expect(stacks).toEqual(stock);
+      expect(cells.length * rows).toBeGreaterThanOrEqual(stock.length);
+      expect(size).toBeGreaterThan(0);
+      for (const cell of cells)
+        for (const gap of gapsInStock)
+          expect(Math.abs(cell.x - gap.x)).toBeGreaterThanOrEqual((cell.w + gap.w) / 2 - 1e-6);
+    }
+  }
+});
+
+test('a table beside the bakery leaves the door and the approach to the seller clear', () => {
+  const streets = new Streets({ width: 30, height: 30, terrain: Array(900).fill('grass') } as World);
+  const plan = new Plan(
+    { bakery: { name: 'Bakery', w: 7, h: 5 } },
+    {
+      id: 'bakery',
+      kind: 'bakery',
+      pos: { x: 7, y: 7 },
+      ownerId: 'Bryn',
+      condition: 100,
+    }
+  );
+  streets.update([plan]);
+  const pitch = pitches(plan, streets, [], true)[0];
+  expect(pitch.table).toBeDefined();
+  streets.insert(pitch.table!);
+  const from = tile({ x: 13, y: 6 });
+  expect(streets.open(pitch.table!, 0.05)).toBe(false);
+  expect(streets.path(from, plan.door)).not.toBeNull();
+  expect(streets.open(pitch.spot, 0.25)).toBe(true);
+  expect(customerSpot(pitch, (p) => streets.open(p, 0.25) && !!streets.path(from, p))).toBeDefined();
+});
+
+test('the pies wait for the buyer to walk round the bakery and change hands before the buyer leaves', () => {
+  const { buy, stop, frame, buyer, seller, customer, helper, people, shop } = bakery();
+  buy();
+  frame();
+  stop();
+  people.deal(shop.ownerId!, customer.id, shop.id, helper.id);
+  people.served(helper.id, customer.id);
+  const waiting = () => people.awaited(helper.id, customer.id);
+  expect(waiting()).toBe(true);
+  let steps = 0;
+  while (waiting() && steps++ < 180) {
+    const last = { ...buyer.pos };
+    frame();
+    expect(dist(buyer.pos, last)).toBeLessThan(0.45);
+    expect(people.streets.open(buyer.pos, 0.08)).toBe(true);
+  }
+  expect(waiting()).toBe(false);
+  expect(dist(buyer.pos, seller.pos)).toBeGreaterThan(0.65);
+  expect(dist(buyer.pos, seller.pos)).toBeLessThan(1.65);
+  for (let i = 0; i < 300; i++) frame();
+  expect(dist(buyer.pos, tile(customer.pos))).toBeLessThan(0.1);
+});
+
+test.each(['one keeper', 'two keepers', 'water in front'])(
+  'three customers take turns at the actual seller with %s',
+  (layout) => {
+    const pond = layout === 'water in front';
+    const { clock, stage, world, places, people } = town(pond);
+    const market: Place = {
+      id: 'b401',
+      kind: 'market',
+      pos: { x: 7, y: 7 },
+      condition: 100,
+      ownerId: null,
+      stock: [
+        { item: 'fish', qty: 16 },
+        { item: 'berries', qty: 13 },
+        { item: 'ore', qty: 14 },
+      ],
+    };
+    const effects = new Effects(stage, people, world);
+    // The customers line up and their sales arrive in a different order.
+    const row = pond ? 6 : 11;
+    const seller = { ...resident('Jo', 7, row), serves: market.id };
+    const buyers = [resident('Malik', 11, row), resident('Tala', 12, row), resident('Quinn', 10, row)];
+    // The second keeper can draw a customer to the wrong part of the counter.
+    // The sale event names Jo as the one who actually receives the money.
+    const other = { ...resident('Rune', 11, 11), serves: market.id };
+    people.sync(
+      [seller, ...(layout === 'two keepers' ? [other] : []), ...buyers.map((b) => ({ ...b, buys: market.id }))],
+      []
+    );
+    places.sync([market], people.views);
+    people.streets.update([places.all.get(market.id)!.plan]);
+    const sales = [
+      [buyers[2], 'fish'],
+      [buyers[0], 'berries'],
+      [buyers[1], 'ore'],
+    ] as const;
+    const served = new Set<string>();
+    let simultaneous = 0,
+      signs = 0,
+      seated = 0,
+      wet = 0;
+    for (let f = 0; f < 540; f++) {
+      clock.now = (f * 1000) / 30;
+      clock.time = f / 30;
+      const index = (f - 78) / 6;
+      if (sales[index]) {
+        const [buyer, what] = sales[index];
+        // The simulation can have moved on to chatting before the queue clears.
+        people.sync([{ ...buyer, doing: 'keeping Jo company' }], []);
+        effects.pass([
+          { from: seller.id, to: buyer.id, what },
+          { from: buyer.id, to: seller.id, what: 'coin' },
+        ]);
+        people.deal('owner', buyer.id, market.id, seller.id);
+      }
+      people.advance(clock.now, 1 / 30, null);
+      people.draw(clock.now, 1 / 30);
+      effects.update(clock.now, f);
+      const shown = effects.root.children.filter((o) => o.visible && o.scale.x > 0.05);
+      simultaneous = Math.max(simultaneous, shown.length);
+      const here = buyers.map((b) => people.residents.get(b.id)!);
+      for (const guest of here) {
+        if (guest.errand && guest.rig.body.position.y < -0.5) seated++;
+        const { x, y } = cell(guest.travel.pos);
+        if (!people.streets.dry(x, y)) wet++;
+      }
+      signs = Math.max(signs, here.filter((a) => a.shown === 'trade').length);
+      if (shown.length) {
+        const hands = here.filter((guest) => guest.pose.held);
+        expect(hands).toHaveLength(1);
+        expect(hands[0].shown).toBe('trade');
+        expect(people.residents.get(seller.id)!.shown).toBe('trade');
+        served.add(hands[0].id);
+      }
+    }
+    expect.soft(simultaneous).toBe(1);
+    expect.soft(seated).toBe(0);
+    expect.soft(wet).toBe(0);
+    expect(served).toEqual(new Set(buyers.map((b) => b.id)));
+    expect(signs).toBe(1);
+    for (const b of buyers) expect(people.residents.get(b.id)!.errand).toBeUndefined();
+  }
+);

@@ -4,12 +4,13 @@ import { PASS_MS, type Passing } from '../exchange';
 import { burning, marksOf } from '../weather';
 import { Art, group, mat, pi, release, seeded, wood } from './art';
 import { arrow } from './implements';
+import { gesture, handy, passed, shown } from './handover';
 import { Route } from './route';
 import { good } from './goods';
 import { note } from './places';
 import type { Cast } from './cast';
 import { Hearth, type Stage } from './stage';
-import { TILE, clamp, type Point, type Things, type World } from './space';
+import { TILE, clamp, dist, mix, type Point, type Things, type World } from './space';
 
 type Flight = {
   start: T.Vector3;
@@ -19,6 +20,13 @@ type Flight = {
   duration: number;
   arc: number;
   deal?: Passing;
+  lag?: number;
+  /** All that changes hands in one deal. */
+  batch?: Passing[];
+  /** The first of them has been handed over, or is just now. */
+  begun?: boolean;
+  /** From hand to hand, by people who stand together. */
+  close?: boolean;
 };
 const forward = new T.Vector3(0, 0, 1),
   velocity = new T.Vector3();
@@ -67,11 +75,12 @@ export class Effects {
     // Coins follow the goods. Either participant can appear in a future
     // frame or step behind a wall while the handover is in progress.
     const now = this.stage.now;
+    for (const { from, to } of all) this.cast.served(from, to);
     for (const [i, deal] of all.entries()) {
       if (this.flights.length >= 64) break;
       const model = group(this.root),
         a = new Art();
-      good(a, deal.what, 0, 0, 0, 1.286);
+      good(a, deal.what, 0, 0, 0, 1);
       a.mesh(model, mat, false);
       model.visible = false;
       this.flights.push({
@@ -79,13 +88,110 @@ export class Effects {
         start: new T.Vector3(),
         end: new T.Vector3(),
         deal,
+        batch: all,
+        lag: i * PASS_MS * 0.5,
         at: now + i * PASS_MS * 0.5,
         duration: PASS_MS,
-        arc: deal.what === 'coin' ? 2.44 : 1.596,
+        arc: 0,
       });
     }
     this.tell();
   }
+  /** The two sides of a deal. Whoever is not at the counter has it handed
+   * over there for them. */
+  private sides({ from, to }: Passing) {
+    const left = this.cast.over(to, from),
+      right = this.cast.over(from, to);
+    return {
+      giver: left ? undefined : this.cast.ready(from),
+      taker: right ? undefined : this.cast.ready(to),
+      left,
+      right,
+    };
+  }
+  private near(deal: Passing) {
+    const { giver, taker, left, right } = this.sides(deal);
+    if (giver && taker) {
+      const { pos, scale } = giver.travel;
+      return handy(dist(pos, taker.travel.pos), scale, taker.travel.scale);
+    }
+    return !!((giver && right) || (taker && left));
+  }
+  /** One deal after the other for everybody, and only then the next customer. */
+  private turns(now: number) {
+    for (const a of this.cast.residents.values()) a.gesture = undefined;
+    const busy = new Map<string, Passing[]>();
+    const claim = (f: Flight) => {
+      for (const id of [f.deal!.from, f.deal!.to]) if (id) busy.set(id, f.batch!);
+    };
+    // Those who have begun come first, whoever asked before. Nobody at a
+    // counter has to do with two people at once, even if something is thrown.
+    for (const f of this.flights)
+      if (f.begun && (f.close !== false || this.cast.deals(f.deal!.from, f.deal!.to))) claim(f);
+    for (const f of this.flights) {
+      if (!f.deal) continue;
+      const { from, to } = f.deal;
+      // Nothing changes hands before the customer is at the counter.
+      if (this.cast.awaited(from, to)) f.at = now + 1 + (f.lag ?? 0);
+      const ids = [from, to].filter((id) => id !== undefined);
+      if (f.close === undefined && ids.some((id) => busy.has(id) && busy.get(id) !== f.batch)) {
+        f.at = now + 1 + (f.lag ?? 0);
+        for (const id of ids) this.cast.wait(id, now, !busy.has(id));
+      }
+      if (f.close === undefined && now >= f.at) {
+        f.close = this.near(f.deal);
+        if (f.close) {
+          // First the goods, then the money, in the same time as before.
+          f.at += (f.lag ?? 0) * 0.5;
+          f.duration = PASS_MS * 0.75;
+        }
+        if (!f.begun) {
+          const n = f.batch!.length;
+          this.cast.begin(ids, now + PASS_MS * (f.close ? 0.75 * n : 0.5 * (n + 1)));
+          for (const o of this.flights) if (o.batch === f.batch) o.begun = true;
+        }
+      }
+      if (f.close || (f.begun && this.cast.deals(from, to))) claim(f);
+    }
+  }
+  /** From hand to hand. Returns false when one of them has left. */
+  private handOver(f: Flight, k: number) {
+    const { deal, model, start, end } = f;
+    const { giver, taker, left, right } = this.sides(deal!);
+    if ((!giver && !left) || (!taker && !right) || (!giver && !taker)) return false;
+    const coin = deal!.what === 'coin';
+    const a = giver?.travel.pos ?? left!,
+      b = taker?.travel.pos ?? right!;
+    // Something on a table is as far away as an arm is long.
+    const mine = giver?.travel.scale ?? 0,
+      other = taker?.travel.scale ?? 0;
+    const gap = dist(a, b);
+    if (giver && taker && !handy(gap, mine, other)) return false;
+    if (giver) giver.gesture = gesture(k, true, gap, mine, other, b, !coin);
+    if (taker) taker.gesture = gesture(k, false, gap, other, mine, a, !coin);
+    // The hands were drawn just now, so the thing is exactly where they are.
+    const from = giver?.pose.held,
+      to = taker?.pose.held;
+    model.visible = !!(from || to);
+    if (from) start.copy(from);
+    if (to) end.copy(to);
+    if (!from) start.copy(end);
+    if (!to) end.copy(start);
+    const t = passed(k);
+    model.position.lerpVectors(start, end, t);
+    model.position.y += 4 * t * (1 - t) * 0.16 * Math.max(0, start.distanceTo(end) - 0.1);
+    model.rotation.set(0, Math.atan2(b.x - a.x, b.z - a.z), 0);
+    // What nobody holds out lies on the counter until it is taken, and stays there when it is left.
+    const size = (coin ? 0.34 : 0.6) * mix(mine || other, other || mine, t);
+    const seen = !giver
+      ? Math.min(shown(k), passed(k + 0.1))
+      : !taker
+        ? Math.min(shown(k), 1 - passed(k - 0.1))
+        : shown(k);
+    model.scale.setScalar(Math.max(0.001, size * seen));
+    return true;
+  }
+  /** Over some distance it is seen to go and to come. */
   private transfer(f: Flight, k: number) {
     const { start, end, deal, model } = f;
     const from = this.hand(start, deal!.from),
@@ -93,10 +199,11 @@ export class Effects {
     model.visible = from || to;
     if (!model.visible) return;
     let part = k;
-    if (from && to && start.distanceTo(end) < 15.75) {
+    const far = start.distanceTo(end);
+    if (from && to && far < 15.75) {
       const t = k * k * (3 - 2 * k);
       model.position.lerpVectors(start, end, t);
-      model.position.y += 4 * k * (1 - k) * f.arc;
+      model.position.y += 4 * k * (1 - k) * Math.min(1.4, 0.3 + far * 0.13);
     } else {
       // On a remote sale the seller sees the goods go and the buyer
       // receives them, even if they are at opposite ends of the valley.
@@ -106,15 +213,15 @@ export class Effects {
         model.position.copy(start);
         model.position.x += Math.cos(theta) * part * 1.82;
         model.position.z -= Math.sin(theta) * part * 1.82;
-        model.position.y += Math.sin(pi * part) * 1.16;
+        model.position.y += Math.sin(pi * part) * 0.7;
       } else {
         model.position.copy(end);
-        model.position.y += 1.8 + 0.84 * part;
+        model.position.y += 1.4 + 0.5 * part;
       }
     }
     model.rotation.y = k * pi * 1.47;
     model.rotation.x = deal!.what === 'coin' ? 1.16 : 0;
-    model.scale.setScalar(this.stage.still ? 1 : Math.min(1, part * 7, (1 - part) * 7));
+    model.scale.setScalar(0.85 * (this.stage.still ? 1 : Math.min(1, part * 7, (1 - part) * 7)));
   }
   private tell() {
     note('passing', this.flights.flatMap((f) => (f.deal ? [f.deal.what] : [])).join(' '));
@@ -228,9 +335,7 @@ export class Effects {
     if (this.marker?.visible) {
       const t = clamp((performance.now() - this.placed) / 1160, 0, 1);
       this.marker.visible = t < 1 && this.stage.lens.controlled;
-      this.marker.scale.setScalar(
-        this.stage.still ? 1 : 0.616 + 0.601 * Math.sin((Math.min(1, t * 4) * Math.PI) / 2)
-      );
+      this.marker.scale.setScalar(this.stage.still ? 1 : 0.616 + 0.601 * Math.sin((Math.min(1, t * 4) * Math.PI) / 2));
       this.marker.material.opacity = this.stage.still ? 1 : Math.min(1, (1 - t) * 2);
     }
     let n = 0;
@@ -240,16 +345,19 @@ export class Effects {
       if (active) n++;
     }
     note('fires', String(n));
+    this.turns(now);
     for (let i = this.flights.length - 1; i >= 0; i--) {
-      const f = this.flights[i],
-        k = clamp((now - f.at) / f.duration, 0, 1);
-      if (k === 1) {
+      const f = this.flights[i];
+      const k = clamp((now - f.at) / f.duration, 0, 1);
+      const over = k === 1 || (f.close && now >= f.at && !this.handOver(f, this.stage.still ? 0.5 : k));
+      if (over) {
         release(f.model);
         this.flights.splice(i, 1);
         this.tell();
         continue;
       }
       if (now < f.at) continue;
+      if (f.close) continue;
       if (f.deal) this.transfer(f, this.stage.still ? 0.44 : k);
       else {
         const t = k;

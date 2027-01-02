@@ -15,6 +15,7 @@ import { Travel } from './travel';
 import { Pastime } from './pastimes';
 import type { Task } from './tasks';
 
+import { palms, type Gesture } from './handover';
 import { ripple, reach, align, float, relax, grasp, take, turnHandle } from './grip';
 import { Sower, isSowing } from './sowing';
 import type { Furrows } from './furrows';
@@ -67,6 +68,8 @@ export class Pose {
   private nextShot = 0;
   private cant = -0.178;
   private chipsOn = false;
+  /** Where the thing is that they hold out to somebody. */
+  held?: T.Vector3;
   /** Root transform for the footing callback. Written once per draw, so nothing is allocated per frame. */
   private pin = { x: 0, z: 0, c: 1, s: 0, scale: 1, base: 0, off: true };
   /** Absolute soil height under a rig-space point. */
@@ -220,7 +223,28 @@ export class Pose {
     }
     return tool;
   }
-  draw(v: CharacterView, m: Travel, stage: Stage, now: number, dt: number, aim?: Position) {
+  /** Hold something out with a slight bow, or reach for it. */
+  private offer(gesture: Gesture) {
+    const { root, body, arms, legs, head } = this.rig;
+    const { x, y, z } = palms(gesture);
+    body.rotation.x = gesture.lean * gesture.out;
+    body.position.z = -hip * Math.sin(body.rotation.x);
+    body.position.y = hip * (1 - Math.cos(body.rotation.x));
+    step(legs, null, body, 4.06, 0, this.pin.off ? undefined : this.floor);
+    head.rotation.set(0.06, 0, 0);
+    for (const [i, side] of [-1, 1].entries()) {
+      if (!gesture.both && i === 0) continue;
+      // The thing lies on the palms, a little further out than they are.
+      hand
+        .set(side * x, y, z - 0.05 * gesture.raise)
+        .sub(body.position)
+        .applyAxisAngle(axis, -body.rotation.x);
+      reach(arms[i], hand.x, hand.y, hand.z);
+    }
+    root.updateWorldMatrix(true, false);
+    this.held = root.localToWorld(new T.Vector3(gesture.both ? 0 : x, y + 0.03, z));
+  }
+  draw(v: CharacterView, m: Travel, stage: Stage, now: number, dt: number, aim?: Position, gesture?: Gesture) {
     const { root: g, body, arms, legs, eyes, head, hat, shadow } = this.rig;
     const { pos, settled } = m,
       t = stage.still ? 0.185 : this.seed + stage.time;
@@ -229,9 +253,11 @@ export class Pose {
     const indoor = m.visit;
     const seat = settled && dst.visit?.goal;
     const sleep = settled && v.status !== 'awake';
+    const passes = gesture && settled && !sleep && !indoor ? gesture : undefined;
+    this.held = undefined;
     // On the last shot the simulation can issue its next activity before
     // the arrow is halfway there. Finish the release before putting away the bow.
-    if (this.model?.shaft && now < this.nextShot - 35 && settled && !sleep && !indoor && !stage.still) {
+    if (this.model?.shaft && !passes && now < this.nextShot - 35 && settled && !sleep && !indoor && !stage.still) {
       const t = clamp(1 - (this.nextShot - now) / 615, 0, 1);
       this.model.cord!.scale.x = this.model.cord!.scale.z = 0.03 + Math.max(0, (t - 0.72) * 3.3);
       this.model.g.rotation.z = this.cant + 0.035 * t;
@@ -243,13 +269,19 @@ export class Pose {
     this.resting =
       settled &&
       !seat &&
+      !passes &&
+      !task.buys &&
       !v.making &&
       !v.serves &&
       !v.works &&
       !v.felling &&
       sitsDown(v, m.idle * 1000, stage.weather, this.resting, stage.season);
     const sits = !!(seat && seat.pose === 'chair') || this.resting;
-    const tool = this.equipment(v, task, settled && !sleep);
+    // Nobody eats at the counter what is only being handed to them.
+    const tool =
+      passes || task.buys
+        ? this.equipment({ ...v, posy: undefined }, task, false)
+        : this.equipment(v, task, settled && !sleep);
     if (this.surface && task.aim) {
       this.surface.position.set(task.aim.x, task.aim.y, task.aim.z);
       this.surface.rotation.y = task.yaw;
@@ -257,7 +289,7 @@ export class Pose {
     g.visible = !indoor || indoor.open;
     g.position.set(pos.x, pos.y, pos.z);
     g.scale.setScalar(m.scale);
-    const goal = aim && settled ? facing(pos, aim) : m.yaw;
+    const goal = passes ? facing(pos, passes.toward) : aim && settled ? facing(pos, aim) : m.yaw;
     g.rotation.y +=
       turn(g.rotation.y, goal) *
       (stage.still || sleep || sits || tool === 'bow' || m.idle < dt * 1.1 ? 1 : 1 - Math.exp(-dt * 15));
@@ -305,6 +337,7 @@ export class Pose {
       );
     }
     this.chipsOn = false;
+    if (passes) return this.offer(passes);
     const game =
       settled && !indoor && !sleep && !tool ? (v.bowls ? 'bowls' : v.skips && !stage.still ? 'skips' : null) : null;
     if (this.game && this.game.mode !== game) {

@@ -212,7 +212,9 @@ export function exterior(g: T.Group, p: Plan): Outside {
     roof(porch, 2.082, 1.482, h + 0.804, 1.234, palette, r);
     balcony(g, a, z, UP, h + 0.804, cream);
   } else if (bake) {
-    awning(a, -Math.min(w * 0.35, 2.313), 2.318, z + 0.071, 1.989, 0.714, p.look?.colour ?? '#ce3923');
+    // Over the table with the goods, clear of whoever sells next to it.
+    const wide = Math.min(1.989, w / 2 - 2.08);
+    awning(a, -2.03 - wide / 2, 2.318, z + 0.071, wide, 0.714, p.look?.colour ?? '#ce3923');
     const dorm = group(g, 0, 0, z - 0.817);
     a.box(cream, 0, h + 0.59, z - 0.82, 1.55, 1.415, 1.361);
     roof(dorm, 1.557, 1.371, h + 1.28, 0.876, palette, r);

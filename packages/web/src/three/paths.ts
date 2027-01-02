@@ -114,6 +114,8 @@ export class Streets {
   private solids = new Map<number, Lot[]>();
   private buildings: Plan[] = [];
   workAreas: Lot[] = [];
+  /** Who stands in line at a counter. People go round them where they can. */
+  waiting: Lot[] = [];
   version = 0;
   constructor(private world: World) {}
   update(plans: Plan[], extras: Lot[] = []) {
@@ -131,7 +133,7 @@ export class Streets {
       if (plan.stoveOutside) this.insert({ ...plan.stoveOutside, w: 0.71 * plan.scale, d: 0.71 * plan.scale });
     }
   }
-  private insert(box: Lot) {
+  insert(box: Lot) {
     const from = cell(at(box.x - box.w / 2 - 0.6, box.z - box.d / 2 - 0.6)),
       to = cell(at(box.x + box.w / 2 + 0.6, box.z + box.d / 2 + 0.6));
     for (let y = from.y; y <= to.y; y++)
@@ -183,9 +185,20 @@ export class Streets {
   }
   path(from: Point, to: Point): Position[] | null {
     if (dist(from, to) < 0.08) return [xyz(to)];
-    for (const radius of [0.344, 0.232, 0.118]) {
-      const ok = (p: Point) => this.open(p, radius) && !this.workAreas.some((b) => within(p, b, radius));
-      const nodes = horizontal(from, to, ok, 0.344, 16);
+    // Look further to the side only if need be, as from behind a wide building.
+    const people = this.waiting.filter((b) => !within(from, b, 0.12) && !within(to, b, 0.12));
+    for (const [radius, margin, polite] of [
+      ...(people.length ? [[0.232, 16, 1]] : []),
+      [0.344, 16],
+      [0.232, 16],
+      [0.118, 16],
+      [0.232, 30],
+    ]) {
+      const ok = (p: Point) =>
+        this.open(p, radius) &&
+        !this.workAreas.some((b) => within(p, b, radius)) &&
+        !(polite && people.some((b) => within(p, b, radius)));
+      const nodes = horizontal(from, to, ok, 0.344, margin);
       if (nodes) return nodes.map((p) => xyz(p));
     }
     return null;

@@ -4,12 +4,14 @@ import { stone } from './riverbank';
 import { stockTag, canopy, counterTrim } from './canopy';
 import * as T from 'three';
 import type { Place } from '@metaville/shared';
-import { Art, contact, dark, gold, linen, pi, seeded, split, tau, timber, tint, wood } from './art';
+import { Art, contact, dark, gold, group, linen, pi, seeded, split, tau, timber, tint, wood } from './art';
 import { Plan } from './plan';
 import { Hearth } from './stage';
 import { lantern, type Outside } from './exterior';
 import { good, type Stock } from './goods';
 import { crate, keystone } from './props';
+import type { Gap } from './shopfront';
+import type { Lot } from './space';
 
 export function stall(g: T.Group, p: Plan): Outside {
   const c = p.counter!,
@@ -67,33 +69,51 @@ export function stall(g: T.Group, p: Plan): Outside {
 /** Keep the stock in front of the canvas. Unlike a flat stack of shelves,
  * a stepped display lets you see the lower row from above. The inspector
  * shows exact counts. Each model represents a real unit in that offer. */
-export function counterLayout(w: number, stock: Stock) {
+export function counterLayout(w: number, stock: Stock, gaps: Gap[] = []) {
   const stacks = stock.filter((o) => o.qty > 0);
-  const rows = Math.max(1, Math.ceil(stacks.length / Math.max(6, Math.floor(w / 0.674))));
+  // The stretches of the counter beside and between the keepers.
+  const spans: (Gap & { cells: number })[] = [];
+  let left = -w / 2;
+  for (const gap of [...gaps].sort((a, b) => a.x - b.x).concat({ x: w / 2, w: 0 })) {
+    const right = gap.x - gap.w / 2;
+    if (right - left > 0.2) spans.push({ x: (left + right) / 2, w: right - left, cells: 0 });
+    left = gap.x + gap.w / 2;
+  }
+  const room = spans.reduce((sum, s) => sum + s.w, 0);
+  const rows = Math.max(1, Math.ceil(stacks.length / Math.max(6, Math.floor(room / 0.674))));
   const cols = Math.max(4, Math.ceil(stacks.length / rows));
   const depth = Math.min(0.781, 1.12 / rows),
     rise = Math.min(0.192, 0.92 / rows);
-  const size = Math.min(1.228, w / cols / 0.675, depth / 0.493);
-  return { cols, rows, depth, rise, size, stacks };
+  // Share the crates out so that they are all about as wide.
+  for (let i = 0; i < cols; i++) spans.reduce((a, b) => (b.w / (b.cells + 1) > a.w / (a.cells + 1) ? b : a)).cells++;
+  const cells = spans.flatMap(({ x, w, cells }) =>
+    Array.from({ length: cells }, (_, i) => ({ x: x + ((i + 0.5) / cells - 0.5) * w, w: w / cells }))
+  );
+  const size = Math.min(1.228, Math.min(...cells.map((c) => c.w)) / 0.675, depth / 0.493);
+  return { cols, rows, depth, rise, size, stacks, spans, cells };
 }
-export function display(g: T.Group, p: Plan, items: Stock) {
-  const c = p.counter!,
-    a = new Art(),
+export function display(g: T.Group, c: Lot, items: Stock, gaps: Gap[] = []) {
+  const a = new Art(),
     w = c.w - 0.413;
-  const { cols, rows, depth, rise, size, stacks } = counterLayout(w, items);
-  const width = w / cols;
+  const { cols, rows, depth, rise, size, stacks, spans, cells } = counterLayout(w, items, gaps);
+  // A strip of cloth where things change hands.
+  for (const gap of gaps) {
+    const cloth = gap.w * 0.72;
+    a.surface('canvas', '#337575', gap.x, 1.029, c.z, cloth, 0.014, 1.045);
+    for (const s of [-1, 1]) a.box(linen, gap.x + s * cloth * 0.41, 1.033, c.z, 0.022, 0.014, 1.046);
+  }
   for (let row = 0; row < rows; row++) {
     const z = c.z + 0.587 - depth * (row + 0.5),
       y = 1.021 + rise * row;
-    if (row) {
-      a.plank(wood, 0, y - 0.057, z, w + 0.041, 0.114, depth + 0.032);
-      a.plank(timber, 0, 1.022 + (rise * row) / 2, z - depth * 0.41, w, rise * row, 0.065);
+    for (const { x, w } of row ? spans : []) {
+      a.plank(wood, x, y - 0.057, z, w + 0.041, 0.114, depth + 0.032);
+      a.plank(timber, x, 1.022 + (rise * row) / 2, z - depth * 0.41, w, rise * row, 0.065);
       for (const side of [-1, 1])
-        a.plank(timber, side * (w * 0.5 - 0.077), 1.022 + (rise * row) / 2, z, 0.105, rise * row, depth);
+        a.plank(timber, x + side * (w * 0.5 - 0.077), 1.022 + (rise * row) / 2, z, 0.105, rise * row, depth);
     }
     for (let j = 0; j < cols; j++) {
       const stack = stacks[row * cols + j];
-      const x = (j - (cols - 1) * 0.5) * width;
+      const { x, w: width } = cells[j];
       crate(a, x, y, z, width - 0.021, Math.max(0.15, depth - 0.024), Math.min(0.147, size * 0.165));
       if (!stack) continue;
       const many = stack.qty > 1 && width > 1.012;
@@ -110,6 +130,36 @@ export function display(g: T.Group, p: Plan, items: Stock) {
     }
   }
   a.mesh(g);
+}
+
+/** The table beside the door of a shop, in metres, with its front towards
+ * the street. Returns where the goods go: a counter like that of a stall, only smaller. */
+export function shopTable(g: T.Group, w: number, d: number, cloth: string) {
+  const a = new Art(),
+    high = 0.79;
+  contact(g, 0, 0.02, 0.05, w * 1.15, d * 1.7, 0.5);
+  for (const x of [-1, 1]) {
+    for (const z of [-1, 1]) a.plank(timber, x * (w / 2 - 0.06), high / 2, z * (d / 2 - 0.06), 0.075, high, 0.075);
+    a.plank(wood, x * (w / 2 - 0.06), 0.2, 0, 0.05, 0.06, d - 0.15);
+  }
+  a.plank(wood, 0, 0.2, 0, w - 0.12, 0.05, 0.07);
+  a.plank(split, 0, high, 0, w, 0.055, d);
+  const folds = Math.max(3, Math.round(w / 0.24));
+  for (let i = 0; i < folds; i++)
+    a.box(
+      i % 2 ? linen : cloth,
+      ((i + 0.5) / folds - 0.5) * (w - 0.03),
+      high - 0.13 - (i % 2) * 0.012,
+      d / 2 + 0.006,
+      (w - 0.03) / folds,
+      0.25,
+      0.016
+    );
+  a.mesh(g);
+  const s = d / 0.926,
+    goods = group(g, 0, high + 0.028 - 0.97 * s, 0);
+  goods.scale.setScalar(s);
+  return { goods, counter: { x: 0, z: 0, w: w / s + 0.3, d: 0.926 } };
 }
 
 export function well(g: T.Group) {

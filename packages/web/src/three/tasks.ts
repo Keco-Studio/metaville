@@ -34,6 +34,8 @@ export type Task = {
   eat?: string;
   site?: string;
   counter?: string;
+  /** The shop they buy or fetch something at. */
+  buys?: string;
 };
 const tools: Record<string, Tool> = {
   wood: 'axe',
@@ -84,16 +86,12 @@ export function fieldTask(
     t.aim = xyz(along(target, t.yaw, -radius), h);
   };
   const house = places.all.get(v.serves ?? '');
-  if (house?.plan.counter) {
-    const p = house.plan,
-      c = p.counter!;
-    const idx = house.keepers.get(v.id) ?? 0,
-      count = Math.max(1, house.keepers.size);
-    const width = Math.min(c.w - 0.911, 1.25 * (count - 1));
-    t.spot = p.toWorld(xyz(at(count === 1 ? 0 : (idx / (count - 1) - 0.5) * width, c.z - 1.229), -0.165));
-    t.scale = p.scale;
-    t.yaw = 0;
-    t.counter = house.b.id;
+  const pitch = house?.pitch?.(streets, v.id, pos);
+  if (pitch) {
+    t.spot = { y: 0, ...pitch.spot };
+    t.scale = pitch.scale;
+    t.yaw = pitch.out;
+    t.counter = house!.b.id;
     return t;
   }
   const fire = places.all.get(v.atFire ?? '')?.plan.stoveOutside;

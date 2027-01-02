@@ -9,13 +9,38 @@ import { Pose } from './pose';
 import { workAreas, fieldTask, implement, type Task } from './tasks';
 import { note, Places, type House } from './places';
 import { Streets } from './paths';
-import { dist, tile, xyz, within, TILE, type World } from './space';
+import { PASS_MS } from '../exchange';
+import type { Gesture } from './handover';
+import { clutter, customerSpot, waitingSpot, type Pitch } from './shopfront';
+import { dist, facing, tile, xyz, within, TILE, type Point, type Position, type World } from './space';
 import { Travel, type Destination } from './travel';
 import type { Resources } from './nature';
 import type { Stage } from './stage';
 
-type Sign = { what: 'trade' | 'talk'; other?: string; until: number };
+type Sign = { what: 'trade' | 'talk'; other?: string; from?: number; until: number };
+/** Somebody goes to a counter to buy or fetch something, and stays until they
+ * have it. The sale itself can be over before they have walked round the shop. */
+type Errand = {
+  shop: string;
+  spot: Position;
+  yaw: number;
+  /** Where the seller stands, or would. */
+  counter: Point;
+  until: number;
+  seller?: string;
+  /** When it changed hands in the town, and when it is seen to. */
+  sold?: number;
+  met?: number;
+  /** Since when it is their turn. Until then they wait beside the counter. */
+  turn?: number;
+  signs: string[];
+};
 type Actor = {
+  errand?: Errand;
+  /** They see to a customer at this shop, whatever they mean to do next. */
+  stays?: { shop: string; until: number };
+  /** What they hand over or take just now. */
+  gesture?: Gesture;
   id: string;
   style: string;
   rig: Figure;
@@ -98,8 +123,240 @@ export class Cast {
     this.creatures.get(id)?.remove(this.stage.now, this.stage.still);
   }
   private cutters = new Map<string, ByTree>();
+  /** Which of these people are still on their way to a counter for something
+   * that has been sold to them already. */
+  awaited(...ids: (string | undefined)[]) {
+    return ids.some((id) => {
+      const e = id ? this.residents.get(id)?.errand : undefined;
+      return !!e && e.sold !== undefined && e.met === undefined;
+    });
+  }
+  /** Something has changed hands: whoever is at a counter for it waits for it. */
+  served(...ids: (string | undefined)[]) {
+    for (const id of ids) {
+      const e = id ? this.residents.get(id)?.errand : undefined;
+      if (!e || e.met !== undefined) continue;
+      e.sold ??= this.stage.now;
+      this.residents.get(id!)!.travel.hurry();
+    }
+  }
+  /** The counter at which this customer deals with somebody who is not there
+   * with them: busy inside, or called away. */
+  over(customer?: string, other?: string): Point | undefined {
+    const a = customer ? this.residents.get(customer) : undefined,
+      e = a?.errand;
+    if (!e || e.met === undefined) return undefined;
+    const b = other ? this.residents.get(other) : undefined;
+    return b && !b.travel.visit && dist(b.travel.pos, e.counter) < 1.5 ? undefined : e.counter;
+  }
+  /** Somebody else is served first, so they wait for their turn. */
+  wait(id: string | undefined, ms: number, idle = false) {
+    const a = id ? this.residents.get(id) : undefined,
+      e = a?.errand;
+    if (e?.met !== undefined) e.until = Math.max(e.until, ms + PASS_MS * 1.5 + 50);
+    if (idle && a?.sign?.what === 'trade') a.sign = { what: 'trade', from: ms + 100, until: ms + SIGN };
+  }
+  /** Is one of them at a counter to buy or fetch something? */
+  deals(...ids: (string | undefined)[]) {
+    return ids.some((id) => !!id && !!this.residents.get(id)?.errand);
+  }
+  /** Now it changes hands. The sign over their heads stays until that is done. */
+  begin(ids: string[], until: number) {
+    for (const id of ids) {
+      const a = this.residents.get(id),
+        sign = a?.sign,
+        e = a?.errand;
+      if (sign?.what === 'trade') a!.sign = { what: 'trade', until };
+      if (!e?.signs.length) continue;
+      // No sign for a trade with somebody who has been called away.
+      const by = e.seller ? this.residents.get(e.seller) : undefined;
+      if (!by || dist(by.travel.pos, a!.travel.pos) < 5)
+        for (const who of e.signs) {
+          const actor = this.residents.get(who);
+          if (actor) actor.sign = { what: 'trade', until };
+        }
+      e.signs = [];
+    }
+  }
+  /** They stand where they can hand something over. */
+  ready(id?: string) {
+    const a = id ? this.residents.get(id) : undefined;
+    return a && a.travel.settled && !a.travel.visit && this.views.get(a.id)?.status === 'awake' ? a : undefined;
+  }
+  private errands(ms: number) {
+    for (const [id, a] of this.residents) {
+      const e = a.errand;
+      if (!e) continue;
+      const v = this.views.get(id)!,
+        buys = v.buys === e.shop;
+      // Whoever is called away too far would have to fly after themselves.
+      const place = tile(v.pos),
+        gone = !buys && (dist(e.spot, place) > 22 || dist(a.travel.pos, place) > 28);
+      if (e.sold === undefined) {
+        if (buys) e.until = ms + 500;
+      } else if (e.met === undefined) {
+        e.until = Infinity;
+        const since = e.turn === undefined ? undefined : Math.max(e.sold, e.turn);
+        // Settled somewhere else does not count: the one who really sells may stand further along.
+        const goal = a.travel.destination?.task.spot,
+          there = a.travel.settled && !!goal && dist(goal, e.spot) < 0.05;
+        if (gone || (since !== undefined && (there || ms - since > 12000))) {
+          e.met = ms;
+          this.dirty = true;
+          e.until = ms + PASS_MS * 1.5 + 50;
+        }
+      }
+      // The customer goes first, or both would walk round the shop together.
+      const by = e.sold !== undefined && e.seller ? this.residents.get(e.seller) : undefined;
+      if (by?.travel.destination?.task.counter === e.shop)
+        by.stays = { shop: e.shop, until: Math.min(e.until, ms + 6000) + 2000 };
+      if (ms > e.until || gone || v.status !== 'awake' || v.driver === 'human' || !this.places.all.has(e.shop)) {
+        if (e.turn !== undefined) this.leaving.set(id, { spot: e.spot, until: ms + 1500 });
+        a.errand = undefined;
+        this.dirty = true;
+      }
+    }
+    this.next(ms);
+    for (const [id, a] of this.residents) {
+      if (!a.stays) continue;
+      const v = this.views.get(id)!;
+      if (ms < a.stays.until && v.status === 'awake' && v.driver !== 'human' && dist(a.travel.pos, tile(v.pos)) < 24)
+        continue;
+      a.stays = undefined;
+      this.dirty = true;
+    }
+  }
+  /** Who has just been served, and still stands in the way of the next. */
+  private leaving = new Map<string, { spot: Point; until: number }>();
+  /** All who deal with the same seller, or help themselves at the same table. */
+  private line(e: Pick<Errand, 'shop' | 'counter'>) {
+    return [...this.residents.values()].filter(
+      (o) => o.errand?.shop === e.shop && dist(o.errand.counter, e.counter) < 0.5
+    );
+  }
+  private blocked(counter: Point) {
+    return [...this.leaving.values()].some((l) => dist(l.spot, counter) < 2.5);
+  }
+  /** Whoever has waited longest steps up when the one before has gone. */
+  private next(ms: number) {
+    for (const [id, { spot, until }] of this.leaving) {
+      const a = this.residents.get(id);
+      if (!a || ms > until || dist(a.travel.pos, spot) > 0.75) this.leaving.delete(id);
+    }
+    for (const a of this.residents.values()) {
+      const e = a.errand;
+      if (!e || e.turn !== undefined || this.blocked(e.counter)) continue;
+      const h = this.places.all.get(e.shop);
+      if (h?.plan.counter && h.changing) {
+        // The keepers take their places first.
+        this.dirty = true;
+        continue;
+      }
+      const line = this.line(e);
+      if (line.some((o) => o.errand!.turn !== undefined)) continue;
+      // Those who have paid come before those who still make up their minds.
+      const first = line.reduce((x, y) => ((y.errand!.sold ?? Infinity) < (x.errand!.sold ?? Infinity) ? y : x));
+      const mine = first.errand!;
+      mine.turn = ms;
+      const pitch = this.pitch(mine),
+        spot = pitch && this.place(first, pitch, mine);
+      if (spot) {
+        mine.spot = xyz(spot);
+        mine.yaw = facing(spot, pitch.spot);
+      }
+      this.dirty = true;
+    }
+  }
+  private pitch({ shop, seller }: Pick<Errand, 'shop' | 'seller'>) {
+    const h = this.places.all.get(shop),
+      keeper = seller ? this.views.get(seller) : undefined;
+    return h?.pitch(this.streets, keeper && seller, keeper && tile(keeper.pos));
+  }
+  /** Right before the seller when it is their turn, and else where they wait. */
+  private place(a: Actor, pitch: Pitch, e: Pick<Errand, 'shop' | 'turn'>): Point | undefined {
+    const { pos, visit } = a.travel,
+      nodes = this.places.all.get(e.shop)?.nodes ?? [],
+      taken: Point[] = [],
+      standing: Point[] = [];
+    for (const o of this.residents.values()) {
+      if (o === a) continue;
+      if (o.errand) taken.push(o.errand.spot);
+      else if (o.travel.settled && !o.travel.visit && dist(o.travel.pos, pitch.spot) < 6) standing.push(o.travel.pos);
+    }
+    const reached = (p: Point) =>
+      this.streets.open(p, 0.25) && (!!visit || (dist(pos, p) < 31 && !!this.streets.path(pos, p)));
+    const free = (p: Point) => taken.every((o) => dist(o, p) > 0.6) && reached(p);
+    const front =
+      customerSpot(pitch, (p) => !clutter(p, nodes) && standing.every((o) => dist(o, p) > 0.5) && free(p)) ??
+      customerSpot(pitch, free);
+    if (e.turn !== undefined) return front;
+    const first = this.line({ shop: e.shop, counter: pitch.spot }).find((o) => o.errand!.turn !== undefined),
+      there = first?.errand!.spot ?? front ?? pitch.spot,
+      away = first ? tile(this.views.get(first.id)!.pos) : undefined;
+    return (
+      waitingSpot(pitch, pos, there, away, [...taken, ...standing], reached, nodes) ??
+      // No room beside it, so they wait where they are.
+      (!visit && free(pos) ? pos : front)
+    );
+  }
+  /** Where they stand at the counter, kept for as long as they are there. */
+  private customer(a: Actor, v: CharacterView, ms: number): Errand | undefined {
+    const shop = v.buys;
+    if (!shop || a.errand?.shop === shop || v.status !== 'awake' || v.driver === 'human') return a.errand;
+    const h = this.places.all.get(shop),
+      // The seller who has the fewest to see to.
+      busy = (id: string) => [...this.residents.values()].filter((o) => o.errand?.seller === id).length,
+      seller = h && [...h.keepers.keys()].sort((x, y) => busy(x) - busy(y))[0];
+    const pitch = this.pitch({ shop, seller });
+    if (!pitch) return a.errand;
+    const alone = this.line({ shop, counter: pitch.spot }).every((o) => o === a) && !this.blocked(pitch.spot),
+      turn = alone && !(h?.plan.counter && h.changing) ? ms : undefined,
+      spot = this.place(a, pitch, { shop, turn });
+    if (!spot) return a.errand;
+    a.errand = {
+      shop,
+      spot: xyz(spot),
+      yaw: facing(spot, pitch.spot),
+      counter: pitch.spot,
+      until: ms + 500,
+      seller,
+      turn,
+      signs: [],
+    };
+    return a.errand;
+  }
+  /** The keepers of a stall move up when another comes or goes, or somebody
+   * else than expected sells. Customers who have not been served follow. */
+  private follow() {
+    for (const a of this.residents.values()) {
+      const e = a.errand;
+      if (!e || e.met !== undefined) continue;
+      if (this.places.all.get(e.shop)?.plan.counter) this.move(a, e);
+    }
+  }
+  /** Over to where their seller stands now, or into the line there. */
+  private move(a: Actor, e: Errand) {
+    const pitch = this.pitch(e);
+    if (!pitch || dist(pitch.spot, e.counter) < 0.05) return;
+    e.counter = pitch.spot;
+    if (this.line(e).some((o) => o !== a && o.errand!.turn !== undefined)) e.turn = undefined;
+    else if (e.turn !== undefined) e.turn = this.stage.now;
+    const spot = this.place(a, pitch, e) ?? e.spot;
+    e.spot = xyz(spot);
+    e.yaw = facing(spot, pitch.spot);
+    this.dirty = true;
+  }
   private assign(ms: number) {
-    const here = [...this.views.values()].filter((c) => !c.indoors && !c.serves);
+    // A shift can end while a customer is still on the way with the money.
+    // Then whoever has sold to them stays until they have met.
+    const views = new Map(this.views);
+    for (const [id, { stays }] of this.residents) {
+      const v = this.views.get(id)!;
+      if (!stays || v.serves) continue;
+      const { indoors: _, ...rest } = v;
+      views.set(id, { ...rest, serves: stays.shop });
+    }
+    const here = [...views.values()].filter((c) => !c.indoors && !c.serves);
     const crowd = spread(here.map((c) => ({ id: c.id, ...c.pos })));
     const workers = spread(here.filter((c) => c.making).map((c) => ({ id: c.id, ...c.pos })));
     this.cutters = besideTrees(
@@ -109,10 +366,22 @@ export class Cast {
     const marks: string[] = [],
       outside: Task[] = [];
     const goals = new Map<Actor, Destination>();
-    this.places.assign(this.views);
+    for (const h of this.places.all.values()) h.busy = false;
+    for (const { errand: e } of this.residents.values()) {
+      const h = e?.turn !== undefined ? this.places.all.get(e.shop) : undefined;
+      if (h) h.busy = true;
+    }
+    this.places.assign(views, this.streets);
+    this.follow();
     for (const [id, a] of this.residents) {
-      const v = this.views.get(id)!,
-        h = v.indoors ? this.places.all.get(v.indoors) : null;
+      const v = views.get(id)!;
+      const errand = this.customer(a, v, ms);
+      if (errand) {
+        const { spot, yaw, shop } = errand;
+        goals.set(a, { task: { spot, yaw, scale: 1, buys: shop }, calm: true });
+        continue;
+      }
+      const h = v.indoors ? this.places.all.get(v.indoors) : null;
       if (h?.available) {
         const goal = this.places.stop(h, v);
         const task: Task = { spot: h.plan.toWorld(goal), yaw: goal.face, scale: h.plan.scale };
@@ -130,10 +399,24 @@ export class Cast {
       if (by) marks.push(id + ':' + by.side + ':' + by.n);
       const offset = workers.get(id) ?? crowd.get(id) ?? 0;
       const task = fieldTask(v, this.streets, this.places, this.resources, offset * 0.0287, angle);
+      if (task.counter) {
+        // Turn to whoever stands at the counter.
+        const guest = [...this.residents.values()].find(
+          (o) => o.errand?.seller === id && o.errand.turn !== undefined && o.travel.settled
+        )?.errand;
+        if (guest) task.yaw = facing(task.spot, guest.spot);
+      }
       outside.push(task);
       goals.set(a, { task });
     }
     this.streets.workAreas = workAreas(outside, this.streets);
+    // Everybody keeps clear of the people in line, and of those who stand near a counter.
+    const counters = [...goals.keys()].flatMap((a) => (a.errand ? [a.errand.counter] : []));
+    this.streets.waiting = !counters.length
+      ? []
+      : [...goals].flatMap(([a, { task, visit }]) =>
+          !visit && (a.errand || counters.some((c) => dist(c, task.spot) < 6)) ? [{ ...task.spot, w: 0.5, d: 0.5 }] : []
+        );
     for (const [a, destination] of goals) a.travel.send(destination, this.streets, ms, this.stage.still);
     this.dirty = false;
     note('sides', marks.sort().join(' '));
@@ -162,6 +445,7 @@ export class Cast {
     if (actor) detail(actor.rig, this.views.get(actor.id)!, !!promote);
   }
   advance(ms: number, dt: number, followed: string | null) {
+    this.errands(ms);
     if (this.dirty) this.assign(ms);
     this.indoors.clear();
     this.detail(followed);
@@ -216,7 +500,7 @@ export class Cast {
         other && v.status === 'awake' && this.views.get(talk!)?.status === 'awake' && dist(m.pos, other) < TALK;
       if (sign && (ms >= sign.until || (sign.what === 'talk' && !near))) a.sign = undefined;
       const aim = t.animal ? this.creatures.get(t.animal)?.aim() : near && !t.tool && !v.serves ? other : undefined;
-      pose.draw(v, m, this.stage, ms, dt, aim);
+      pose.draw(v, m, this.stage, ms, dt, aim, a.gesture);
       if (a.knock) {
         const blow = leap(ms - a.knock.at, this.stage.still);
         if (blow) {
@@ -231,7 +515,7 @@ export class Cast {
           ? undefined
           : v.plays
             ? 'tune'
-            : sign?.what === 'trade' && ms < sign.until
+            : sign?.what === 'trade' && ms < sign.until && ms >= (sign.from ?? 0)
               ? 'trade'
               : near
                 ? 'talk'
@@ -259,7 +543,14 @@ export class Cast {
     }
   }
   deal(a?: string, b?: string, shop?: string, keeper?: string) {
-    const until = this.stage.now + 4132;
+    const until = this.stage.now + SIGN;
+    const errand = b ? this.residents.get(b)?.errand : undefined,
+      seller = keeper ?? a;
+    if (errand && seller && this.residents.get(seller)?.travel.destination?.task.counter === errand.shop) {
+      errand.seller = seller;
+      // They may have come to another keeper of the same shop.
+      if (errand.met === undefined) this.move(this.residents.get(b!)!, errand);
+    }
     const counters = [...this.places.all.values()].filter(
       (h) => !h.b.site && (shop ? h.b.id === shop : h.b.kind === 'market')
     );
@@ -275,7 +566,8 @@ export class Cast {
       const { pos } = person;
       const nearby = there?.status === 'awake' && Math.abs(there.pos.x - pos.x) + Math.abs(there.pos.y - pos.y) <= 3;
       if (nearby || counters.some((h) => within(tile(pos), h.plan.lot, TILE * 2))) {
-        this.residents.get(person.id)!.sign = { what: 'trade', until };
+        if (errand && this.awaited(b)) errand.signs.push(person.id);
+        else this.residents.get(person.id)!.sign = { what: 'trade', until };
       }
     }
   }
@@ -303,3 +595,5 @@ export class Cast {
   }
 }
 const TALK = 3.21;
+/** How long a sign stays over somebody's head. */
+const SIGN = 4132;
