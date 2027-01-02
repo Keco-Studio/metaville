@@ -40,13 +40,13 @@ function grab(spot: Point, out: number, c: Crate): { yaw: number; aim: Position;
   const up = c.y ?? 0;
   const all = (c.things ?? []).map((t) => {
     // Just over the edge of it, but never into the boards before it.
-    const z = Math.min(t.x * sin + t.z * cos + Math.max(0, t.face[side] - 0.045), half - 0.08),
+    const z = Math.min(t.x * sin + t.z * cos + Math.max(0, t.face[side] - 0.045), half - 0.18),
       // Both hands stay between the boards.
       room = Math.max(0, wide - 0.14),
-      aside = clamp(t.x * cos - t.z * sin, -room, room);
+      aside = clamp(t.x * cos - t.z * sin + t.aside[side], -room, room);
     const aim = xyz(
       along(along(c, out, z), out + Math.PI / 2, aside),
-      up + Math.min(HEIGHT, t.low + Math.max(0.09, t.tall[side]) + 0.03)
+      up + Math.min(HEIGHT, t.low + Math.max(0.09, t.tall[side]) - 0.01)
     );
     return { aim, far: dist(spot, aim), yaw: facing(spot, aim), cost: dist(spot, aim) + (t.low > 0.3 ? 0.3 : 0) };
   });

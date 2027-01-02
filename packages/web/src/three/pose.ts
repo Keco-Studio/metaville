@@ -73,6 +73,22 @@ function stoop(height: number, z: number) {
   return 0.95;
 }
 
+/** Over the side of a crate to what is in it at this height and distance: from the hips, which go back, so that the knees
+ * stay on this side of the boards and the weight over the boots. */
+function bow(height: number, z: number) {
+  for (let k = 0; ; k += 0.04) {
+    const pitch = 0.5 + 0.9 * k,
+      y = hip - 0.04 - 0.17 * k,
+      back = -0.05 - 0.03 * k;
+    const far = Math.hypot(
+      0.2,
+      y + (shoulder - hip) * Math.cos(pitch) - height,
+      z - back - (shoulder - hip) * Math.sin(pitch)
+    );
+    if (k >= 1 || far < palmCentre * 0.93) return { pitch, y, back };
+  }
+}
+
 export class Pose {
   private key = '';
   private model?: ReturnType<typeof toolModel>;
@@ -705,8 +721,14 @@ export class Pose {
     body.rotation.x = lean * 0.754;
     body.position.z = lean * 0.274 - hip * Math.sin(body.rotation.x);
     body.position.y = -0.388 * lean - 0.025 + hip * (1 - Math.cos(body.rotation.x));
-    if (!sits) step(legs, null, body, 4.06, -handSide * lead, this.floor, undefined, this.rough);
-    head.rotation.x = (spoon || tool === 'hammer' ? -0.089 : 0.113) - lean * 0.204;
+    const over = picks && task.draws !== undefined ? bow(height, z) : undefined;
+    if (over) {
+      body.rotation.x = over.pitch;
+      body.position.z = over.back - hip * Math.sin(over.pitch);
+      body.position.y = over.y - hip * Math.cos(over.pitch);
+    }
+    if (!sits) step(legs, null, body, 4.06, -handSide * (over ? 0.07 : lead), this.floor, undefined, this.rough);
+    head.rotation.x = over ? 0.1 - 0.35 * over.pitch : (spoon || tool === 'hammer' ? -0.089 : 0.113) - lean * 0.204;
     const twoHanded = tool === 'axe' || tool === 'pick' || tool === 'spade' || tool === 'hoe' || tool === 'peel';
     const smith = tool === 'hammer' && v.making?.item === 'tool';
     const h = clamp(height + 0.171, 0.967, smith ? 1.592 : 1.237);
@@ -770,8 +792,15 @@ export class Pose {
             .applyAxisAngle(axis, -body.rotation.x);
           reach(arm, hand.x, hand.y, hand.z);
         };
-        to(grip, 0.03 + 0.05 * back, height + 0.02 + 0.12 * back, z - 0.03 - (task.draws ?? 0.13) * back);
-        to(other, -0.075, height - 0.09, z - 0.04);
+        const draws = (task.draws ?? 0.13) * back;
+        if (over) {
+          // Both hands close to it: some of what lies there is thin.
+          to(grip, 0.02 + 0.05 * back, height + 0.12 * back, z - 0.03 - draws);
+          to(other, -0.04, height - 0.04, z + 0.01);
+        } else {
+          to(grip, 0.03 + 0.05 * back, height + 0.02 + 0.12 * back, z - 0.03 - draws);
+          to(other, -0.075, height - 0.09, z - 0.04);
+        }
       } else {
         reach(left, -0.158, 1.021 + wave * 0.093, hz);
         reach(right, 0.165, 1.021 - wave * 0.093, hz);

@@ -1058,12 +1058,12 @@ test('two people walking west stay on course as they briefly share a tile', () =
   }
 });
 
-test('the fish rests on the crate lining and Yara takes it where it lies', () => {
+test.each(['fish', 'grain', 'tool'])('the %s rests on the crate lining and Yara takes it where it lies', (item) => {
   const { resources, cast, draw, dispose } = shore('crates');
-  const fish = dropped('g751', 5, 7, 'fish');
+  const pile = dropped('g751', 5, 7, item);
   const crate = resources!;
-  const p = tile(fish.pos);
-  // Isolate the visible fish by comparing the loaded and empty crate at the same place.
+  const p = tile(pile.pos);
+  // Isolate the visible item by comparing the loaded and empty crate at the same place.
   const points = () => {
     const all = new Map<string, Vector3>();
     crate.root.updateMatrixWorld(true);
@@ -1078,17 +1078,18 @@ test('the fish rests on the crate lining and Yara takes it where it lies', () =>
     return all;
   };
   try {
-    crate.sync([], [{ ...fish, items: [] }]);
+    crate.sync([], [{ ...pile, items: [] }]);
     const bare = points();
     const floor = new Raycaster(new Vector3(p.x, 1, p.z), new Vector3(0, -1, 0)).intersectObject(crate.root, true)[0]!
       .point.y;
-    crate.sync([], [fish]);
+    crate.sync([], [pile]);
     const visible = [...points()].filter(([key]) => !bare.has(key)).map(([, v]) => v);
     const v = {
       ...yara(),
-      pos: { x: 5, y: 8 },
+      // From the west the gap beside the tool handle is directly ahead.
+      pos: item === 'tool' ? { x: 4, y: 7 } : { x: 5, y: 8 },
       facing: 'up' as const,
-      takes: fish.id,
+      takes: pile.id,
       doing: 'gathering things left on the ground',
     };
     cast.sync([v], []);
@@ -1103,6 +1104,7 @@ test('the fish rests on the crate lining and Yara takes it where it lies', () =>
       farthest = Math.max(farthest, nearest);
     }
     expect(visible.length).toBeGreaterThan(0);
+    if (item === 'grain') expect(visible.reduce((y, v) => Math.max(y, v.y), -Infinity)).toBeLessThan(0.62);
     const air = visible.reduce((y, v) => Math.min(y, v.y), Infinity) - floor;
 
     expect(Math.abs(air)).toBeLessThan(0.025);
@@ -1111,6 +1113,52 @@ test('the fish rests on the crate lining and Yara takes it where it lies', () =>
     dispose();
   }
 });
+
+test.each(['fish', 'grain', 'at the water', 'reduced motion'] as const)(
+  'a villager reaching for dropped goods keeps both knees outside the crate (%s)',
+  (how) => {
+    const narrow = how === 'at the water';
+    const { stage, resources, cast, draw, dispose } = shore(narrow ? 'cove' : 'crates');
+    const pile = dropped('g846', 5, 8, how === 'grain' ? 'grain' : 'fish');
+    try {
+      Object.assign(stage, { still: how === 'reduced motion' });
+      resources!.sync([], narrow ? [pile, dropped('g914', 5, 7, 'grain'), dropped('g970', 5, 8, 'bread')] : [pile]);
+      const v = {
+        ...yara(),
+        pos: { x: 5, y: narrow ? 7 : 9 },
+        takes: pile.id,
+        doing: 'gathering things left on the ground',
+      };
+      cast.sync([v], []);
+      draw(75);
+      const a = cast.residents.get(v.id)!;
+      expect(a.travel.settled).toBe(true);
+      expect(a.travel.destination?.task.tool).toBe('hands');
+      const p = new Vector3();
+      let inside = 0;
+      for (let frame = 0; frame < 24; frame++) {
+        draw(1);
+        for (const leg of a.rig.legs)
+          leg.traverseVisible((mesh) => {
+            if (!(mesh instanceof Mesh)) return;
+            const points = mesh.geometry.getAttribute('position');
+            for (let i = 0; i < points.count; i++) {
+              p.fromBufferAttribute(points, i).applyMatrix4(mesh.matrixWorld);
+              for (const c of resources!.crates) {
+                const y = p.y - (c.y ?? 0);
+                if (y > 0.02 && y < 0.4)
+                  inside = Math.max(inside, Math.min(c.w / 2 - Math.abs(p.x - c.x), c.d / 2 - Math.abs(p.z - c.z)));
+              }
+            }
+          });
+      }
+      expect(inside).toBeLessThan(0.005);
+    } finally {
+      dispose();
+    }
+  }
+);
+
 test('a crate leaves room for Yara to pass both ways in the one-tile lane by the water', () => {
   const { resources, cast, draw, dispose } = shore('cove');
   const entry = { ...yara(), pos: { x: 5, y: 6 }, doing: 'pausing' };
@@ -1183,6 +1231,37 @@ test('wheat parts around a dropped crate and returns to the same rows when it is
     expect(garden.crates[0]!.y).toBeGreaterThan(0.025);
     garden.sync([wheat], []);
     expect(sample()).toEqual(before);
+  } finally {
+    dispose();
+  }
+});
+
+test('a sheaf in a mixed crate stays clear of the gatherer’s face', () => {
+  const { cast, resources, draw, dispose } = shore('crates');
+  try {
+    const names = ['pie', 'grain', 'berries'];
+    const pile = dropped('g846', 5, 8, 'pie');
+    pile.items = names.map((item) => ({ ...pile.items[0]!, item }));
+    resources!.sync([], [pile]);
+    const v = { ...yara(), takes: pile.id, doing: 'gathering things left on the ground' };
+    cast.sync([v], []);
+    draw(74);
+    const a = cast.residents.get(v.id)!,
+      c = resources!.crates.find((b) => b.id === v.takes)!;
+    expect(a.travel.settled).toBe(true);
+    expect(a.travel.destination?.task.tool).toBe('hands');
+    expect(c.things).toHaveLength(names.length);
+    // The top of a sheaf must not reach somebody's face as they bend over.
+    const head = a.rig.head.getWorldPosition(new Vector3()),
+      point = new Vector3();
+    let near = Infinity;
+    resources!.root.traverseVisible((mesh) => {
+      if (!(mesh instanceof Mesh)) return;
+      const pos = mesh.geometry.getAttribute('position');
+      for (let i = 0; i < pos.count; i++)
+        near = Math.min(near, point.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld).distanceTo(head));
+    });
+    expect(near).toBeGreaterThan(0.12);
   } finally {
     dispose();
   }
