@@ -15,11 +15,13 @@ import * as T from 'three';
 import type { RoadView, Terrain } from '@metaville/shared';
 import { Footways } from '../footways';
 import { Art, group, sightline, mat, pick, pi, release, split, timber, tint, wood, type Vec } from './art';
-import { TILE, seeded, type Point, type Position, type World } from './space';
+import { TILE, dist, seeded, within, type Lot, type Point, type Position, type World } from './space';
 import { ridge as rocks, type Crag, type Ridge } from './crags';
 import type { Stage } from './stage';
 
 const CHUNK = 8;
+/** How far a tuft or a flower reaches from its root. */
+const TUFT = 0.18;
 /** Channels describe paths, water, woodland and soil at tile centers. The
  * fragment shader blends them at the banks. Footways is the original mask
  * between the doors of starter huts, independent of actual paved roads. */
@@ -118,7 +120,10 @@ export class Landscape {
   private season = { value: new T.Vector3() };
   private zones: ReturnType<typeof raster>;
   private materials: T.Material[] = [];
-  private details: { root: T.Group; point: Point }[] = [];
+  private details: { root: T.Group; point: Point; tufts: Tuft[]; mesh: T.Mesh }[] = [];
+  /** The crates on the meadow, and how high everything stood that is under them now. */
+  private crates: readonly Lot[] = [];
+  private under = new Map<Tuft, Float32Array>();
   private roadKey = '';
   private road?: T.Group;
   private posts = new Pilings();
@@ -320,6 +325,33 @@ export class Landscape {
     this.occupied.image.data!.set(occupied);
     this.occupied.needsUpdate = true;
   }
+  /** What grows under a crate is pressed down, and up again when the crate is gone. Only those few tufts are touched. */
+  private cover(crates: readonly Lot[]) {
+    this.crates = crates;
+    for (const { point, tufts, mesh } of this.details) {
+      const near = crates.filter((c) => dist(c, point) < CHUNK * TILE);
+      const p = mesh.geometry.attributes.position as T.BufferAttribute,
+        all = p.array as Float32Array;
+      for (const t of tufts) {
+        const was = this.under.get(t),
+          down = near.some((c) => within(t, c, TUFT));
+        if (down === !!was) continue;
+        if (was) {
+          for (const [i, y] of was.entries()) all[(t.from + i) * 3 + 1] = y;
+          this.under.delete(t);
+        } else {
+          const n = t.to - t.from;
+          this.under.set(
+            t,
+            Float32Array.from({ length: n }, (_, i) => all[(t.from + i) * 3 + 1])
+          );
+          for (let i = t.from; i < t.to; i++) all[i * 3 + 1] = -0.15;
+        }
+        p.addUpdateRange(t.from * 3, (t.to - t.from) * 3);
+        p.needsUpdate = true;
+      }
+    }
+  }
   private plant(paths: Footways) {
     const { width, height } = this.world;
     const verge = vegetation();
@@ -341,7 +373,8 @@ export class Landscape {
     for (let row = 0; row < height; row += CHUNK)
       for (let col = 0; col < width; col += CHUNK) {
         const a = new Art(),
-          r = seeded(31354 + row * width + col);
+          r = seeded(31354 + row * width + col),
+          all: Tuft[] = [];
         let any = false;
         for (let i = 0; i < CHUNK * CHUNK; i++) {
           const x = col + (i % CHUNK),
@@ -349,12 +382,17 @@ export class Landscape {
             k = this.kind(x, y);
           if (!k || k === 'wall' || k === 'water' || k === 'soil' || this.ground.bridged(x, y)) continue;
           any = true;
-          tufts(a, x, y, k, paths, r);
+          tufts(a, x, y, k, paths, r, all);
         }
         if (any) {
           const root = group(this.root);
-          a.mesh(root, verge, false);
-          this.details.push({ root, point: { x: (col + CHUNK / 2) * TILE, z: (row + CHUNK / 2) * TILE } });
+          const mesh = a.mesh(root, verge, false);
+          this.details.push({
+            root,
+            mesh,
+            tufts: all,
+            point: { x: (col + CHUNK / 2) * TILE, z: (row + CHUNK / 2) * TILE },
+          });
         }
       }
   }
@@ -391,6 +429,7 @@ export class Landscape {
   }
   update(focus?: Position) {
     const { stage } = this;
+    if (this.crates !== stage.crates) this.cover(stage.crates);
     if (focus) this.visitor.set(focus.x, focus.y + 0.91, focus.z);
     else this.visitor.set(0, -1000, 0);
     this.ridgePines.update(stage, focus);
@@ -462,7 +501,9 @@ function quay(a: Art, x: number, y: number, u: number, v: number) {
   a.ring('#e1a365', xx, 0.383, zz, 0.08, 0.013, 9);
 }
 
-function tufts(a: Art, x: number, y: number, k: Terrain, paths: Footways, r: () => number) {
+/** One of them: where it grows, and which corners of the mesh are its own. */
+type Tuft = Point & { from: number; to: number };
+function tufts(a: Art, x: number, y: number, k: Terrain, paths: Footways, r: () => number, all: Tuft[]) {
   const tall = k === 'tall_grass' || k === 'forest',
     lane = k === 'path';
   const n = lane ? 7 : tall ? 10 : 4;
@@ -486,7 +527,8 @@ function tufts(a: Art, x: number, y: number, k: Terrain, paths: Footways, r: () 
       continue;
     }
     const h = (tall ? 0.21 : 0.11) * (0.55 + r() * 1.07);
-    const show = flowers && i % 2 === 0;
+    const show = flowers && i % 2 === 0,
+      from = a.vertices;
     for (let j = -1; j <= 1; j++) {
       const dx = px + j * 0.046;
       grassTip(
@@ -501,6 +543,7 @@ function tufts(a: Art, x: number, y: number, k: Terrain, paths: Footways, r: () 
       );
     }
     if (show) blossom(a, [px, h + 0.006, pz - 0.052], hue, 0.101, i * 3.17);
+    all.push({ x: px, z: pz, from, to: a.vertices });
   }
 }
 type Pine = { x: number; y: number; z: number; height: number };

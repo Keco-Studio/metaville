@@ -687,6 +687,84 @@ test('talking on the ground turns the head and keeps the feet planted', () => {
   }
 });
 
+test('meadow growth under a dropped crate returns when the crate leaves', () => {
+  const { land, cast, resources, stage, draw, dispose } = shore('crates');
+  try {
+    // Check positions in the landscape itself, including the flowers.
+    Object.assign(stage.lens, { sees: () => true, scale: 80 });
+    const pile = dropped('g201', 5, 8, 'fish');
+    const center = tile(pile.pos);
+    const sample = (there: boolean) => {
+      resources!.sync([], there ? [pile] : []);
+      cast.dirty = true;
+      draw(1);
+      land.update();
+      const heights: number[] = [];
+      land.root.traverse((m) => {
+        if (!(m instanceof Mesh) || m instanceof InstancedMesh) return;
+        const p = m.geometry.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          if (Math.abs(p.getX(i) - center.x) < 0.55 && Math.abs(p.getZ(i) - center.z) < 0.43 && p.getY(i) > 0.07)
+            heights.push(p.getY(i));
+        }
+      });
+      return heights;
+    };
+    const growth = sample(false);
+    expect(growth.length).toBeGreaterThan(0);
+    expect(sample(true)).toEqual([]);
+    expect(sample(false)).toEqual(growth);
+  } finally {
+    dispose();
+  }
+});
+
+test.each(['berries', 'herbs'] as const)(
+  'a dropped crate stays clear of regrowing %s and can still be reached',
+  (what) => {
+    const { cast, resources, draw, dispose } = shore(what);
+    const { node } = resources!.models.get('n160')!;
+    const pile = dropped('g201', node.pos.x, node.pos.y, 'fish');
+    try {
+      resources!.sync([{ ...node, amount: 0 }], [pile]);
+      cast.sync([{ ...yara(), doing: 'gathering things left on the ground', takes: pile.id }], []);
+      draw(60);
+      const before = { ...resources!.crates[0]! };
+      resources!.sync([node], [pile]);
+      cast.dirty = true;
+      draw(10);
+      const c = resources!.crates[0]!;
+      expect(c.id).toBe(pile.id);
+      expect(dist(c, before)).toBeLessThan(0.001);
+      const visitor = cast.residents.get('c86')!;
+      expect(visitor.travel.settled).toBe(true);
+      const p = new Vector3();
+      const over = () => Math.abs(p.x - c.x) < c.w / 2 && Math.abs(p.z - c.z) < c.d / 2;
+      for (const a of visitor.rig.arms) {
+        a.palm.getWorldPosition(p);
+        expect(over()).toBe(true);
+      }
+      const { root } = resources!.models.get(node.id)!;
+      let leaves = 0,
+        through = 0;
+      root.traverse((m) => {
+        if (!(m instanceof Mesh)) return;
+        const v = m.geometry.attributes.position;
+        for (let i = 0; i < v.count; i++) {
+          p.fromBufferAttribute(v, i).applyMatrix4(m.matrixWorld);
+          if (p.y < 0.08) continue;
+          leaves++;
+          if (over()) through++;
+        }
+      });
+      expect(leaves).toBeGreaterThan(0);
+      expect(through).toBe(0);
+    } finally {
+      dispose();
+    }
+  }
+);
+
 function angler(name: string, bare: boolean): CharacterView {
   return {
     id: name,

@@ -120,7 +120,7 @@ export class Art {
   private n: number[] = [];
   private c: number[] = [];
   private i: number[] = [];
-  protected get vertices() {
+  get vertices() {
     return this.p.length / 3;
   }
 

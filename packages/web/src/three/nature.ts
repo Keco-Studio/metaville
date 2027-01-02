@@ -407,6 +407,7 @@ export class Resources {
     private world: World
   ) {
     this.root = group(stage.scene);
+    stage.crates = this.crates;
   }
   /** A copy of the model under `key`, built on first use. Each template owns its geometry alone. */
   private stock(key: string, build: (g: T.Group) => void) {
@@ -535,7 +536,7 @@ export class Resources {
     this.piles.set(pile.id, { key, root, pile, heap });
   }
   private stack() {
-    this.crates = [...this.piles.values()].map((p) => p.heap);
+    this.stage.crates = this.crates = [...this.piles.values()].map((p) => p.heap);
   }
   /** Several things can lie on the same tile, or where somebody lies. Each gets a place of its own. */
   arrange(streets: Streets, asleep: readonly Sleeper[], standing: readonly Point[]) {

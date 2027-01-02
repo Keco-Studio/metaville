@@ -198,6 +198,8 @@ export class Stage {
   scene = new T.Scene();
   renderer: T.WebGLRenderer;
   lens: Lens;
+  /** The crates that stand about, for what grows under them. */
+  crates: readonly Lot[] = [];
   readonly finish = new Finish(DISTANCE, true);
   private sun = new T.DirectionalLight(0xffecca, 2.5);
   private sky = new T.HemisphereLight(0xcceaff, 0xe0b8cb, 1.7);

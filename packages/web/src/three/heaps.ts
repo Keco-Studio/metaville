@@ -1,5 +1,6 @@
 import type { ResourceNode } from '@metaville/shared';
 import type { Crate, Streets } from './paths';
+import { nodeOrigin } from './nature';
 import { clutter } from './shopfront';
 import { along, at, dist, tile, within, type Point } from './space';
 
@@ -11,6 +12,9 @@ const GAP = 0.1;
 const SLIT = 0.03;
 /** Rather than so far away, or where somebody stands, it shares the place of another one. */
 const FAR = 2.4;
+
+/** From the middle of a plant to its outermost leaves. */
+const PATCH: Partial<Record<ResourceNode['kind'], Point>> = { herb_patch: at(1, 0.8), berry_bush: at(0.8, 0.8) };
 
 /** A crate as it is drawn. Until it has been `put` somewhere it stands in the middle of its tile. */
 export type Heap = Crate & {
@@ -26,6 +30,24 @@ const under = (c: Crate, { pos, yaw }: Sleeper) =>
   [-0.8, -0.4, 0, 0.4, 0.8].some((d) => within(along(pos, yaw, d), c, 0.2));
 const meets = (a: Crate, b: Crate) =>
   Math.abs(a.x - b.x) < (a.w + b.w) / 2 + GAP / 2 && Math.abs(a.z - b.z) < (a.d + b.d) / 2 + GAP / 2;
+/** Does this plant grow where the crate would stand? */
+const grows = (c: Crate, n: ResourceNode) => {
+  const size = PATCH[n.kind];
+  if (!size) return false;
+  const p = nodeOrigin(n),
+    sin = Math.abs(Math.sin(p.yaw)),
+    cos = Math.abs(Math.cos(p.yaw)),
+    { x: w, z: d } = size,
+    x = c.x - p.x,
+    z = c.z - p.z;
+  // No line along a side of the crate or of the patch runs between the two.
+  return (
+    Math.abs(x) < c.w / 2 + w * cos + d * sin &&
+    Math.abs(z) < c.d / 2 + w * sin + d * cos &&
+    Math.abs(x * Math.cos(p.yaw) - z * Math.sin(p.yaw)) < w + (c.w / 2) * cos + (c.d / 2) * sin &&
+    Math.abs(x * Math.sin(p.yaw) + z * Math.cos(p.yaw)) < d + (c.w / 2) * sin + (c.d / 2) * cos
+  );
+};
 /** At which of its sides there is room for somebody: in front, to the right, behind and to the left. */
 const sides = (c: Crate, all: readonly Crate[], streets: Streets) =>
   [0, 1, 2, 3].filter((k) => {
@@ -104,9 +126,10 @@ function find(
 ): Heap | undefined {
   const on = ({ x, z }: Point): Heap => ({ ...h, ...CRATE, x, z, put: true, row: undefined });
   const free = (c: Heap) => !taken.some((o) => meets(c, o)) && !asleep.some((s) => under(c, s));
-  const middle = on(h.home);
-  if (free(middle)) return middle;
   const near = nodes.filter((n) => dist(tile(n.pos), h.home) < 5);
+  const middle = on(h.home);
+  // Nobody puts one down on herbs or in a bush if there is room beside them.
+  if (free(middle) && !near.some((n) => grows(middle, n))) return middle;
   let best: Heap | undefined,
     least = Infinity;
   const w = CRATE.w + GAP,
@@ -119,7 +142,7 @@ function find(
       const ground = [-1, 0, 1].every((u) =>
         [-1, 0, 1].every((v) => streets.open(at(c.x + (u * c.w) / 2, c.z + (v * c.d) / 2), 0.05))
       );
-      if (!ground || much > 1 || streets.bush(c, 0.5)) continue;
+      if (!ground || much > 1 || streets.bush(c, 0.5) || near.some((n) => grows(c, n))) continue;
       // Somebody can still get at it, and at those around it.
       const all = [...taken, c];
       if (!all.every((o) => dist(o, c) > 2.5 || sides(o, all, streets).length)) continue;
