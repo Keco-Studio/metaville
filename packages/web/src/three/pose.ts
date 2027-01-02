@@ -89,6 +89,11 @@ export class Pose {
   /** Its height in rig units above the root, for step(). Exactly zero on level ground and indoors. */
   private readonly floor = (x: number, z: number) =>
     this.pin.off ? 0 : (this.underfoot(x, z) - this.pin.base) / this.pin.scale;
+  /** The same as it is drawn, for the steps of who walks over an edge. */
+  private readonly bare = (x: number, z: number) => {
+    const { x: ox, z: oz, c, s, scale, base } = this.pin;
+    return (this.ground!.at(ox + scale * (x * c + z * s), oz + scale * (z * c - x * s), false, true) - base) / scale;
+  };
   readonly seed: number;
   constructor(
     private parent: T.Group,
@@ -363,14 +368,16 @@ export class Pose {
     pin.s = Math.sin(g.rotation.y);
     pin.scale = m.scale;
     pin.off = !!indoor || (!this.furrows && !this.ground);
-    let base = pos.y;
+    let base = pos.y,
+      firm = false;
     this.rise = 0;
     if (!pin.off) {
       for (const x of SIDES)
         for (const z of walking ? GAIT : STANCE) base = Math.max(base, this.underfoot(x, z, 'soil'));
       if (base === 0) {
+        firm = walking && !!this.ground;
         // On a bank or a deck the lower foot carries them, and the other knee bends.
-        const far = walking ? 0.39 * Math.abs(Math.sin(m.stride)) : 0,
+        const far = walking ? 0.39 : 0,
           kind = walking ? 'even' : undefined;
         base = Math.min(...SIDES.flatMap((x) => [this.underfoot(x, far, kind), this.underfoot(x, -far, kind)]));
         // Whoever serves has to clear the goods with both arms, so only their legs reach down.
@@ -378,7 +385,7 @@ export class Pose {
         const was = this.last,
           moved = was && Math.hypot(pos.x - was.x, pos.z - was.z);
         if (was && moved! < 1 && !stage.still) {
-          const most = 0.25 * moved! + 0.2 * dt;
+          const most = 0.2 * moved! + 0.2 * dt;
           base = clamp(base, was.y - most, was.y + most);
         }
         this.rise = base / m.scale;
@@ -400,7 +407,15 @@ export class Pose {
     hat.visible = !sleep;
     blink(eyes, sleep ? 0.082 : dt > 0 && !stage.still ? eyelids(t) : 1);
     shadow.visible = !indoor && !sleep;
-    step(legs, walking ? m.stride : null, body, 4.06, 0, pin.off ? undefined : this.floor);
+    step(
+      legs,
+      walking ? m.stride : null,
+      body,
+      4.06,
+      0,
+      pin.off ? undefined : this.floor,
+      firm ? this.bare : undefined
+    );
     if (sits) seated(legs, !!seat);
     for (let i = 0; i < 2; i++) {
       const side = i === 0 ? -1 : 1;

@@ -7,13 +7,14 @@ import { Landscape } from '../src/three/land';
 import type { Resources } from '../src/three/nature';
 import { Places } from '../src/three/places';
 import type { Stage } from '../src/three/stage';
-import { cell, dist, type World } from '../src/three/space';
+import { Travel } from '../src/three/travel';
+import { cell, dist, TILE, type Position, type World } from '../src/three/space';
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function shore(kind: 'bank' | 'bridge' | 'stones' | 'earth' | 'river') {
+function shore(kind: 'bank' | 'bridge' | 'stones' | 'earth' | 'river' | 'paving' | 'quay') {
   vi.stubGlobal('document', { body: { dataset: {} } });
   const stage = {
     scene: new Scene(),
@@ -25,7 +26,8 @@ function shore(kind: 'bank' | 'bridge' | 'stones' | 'earth' | 'river') {
     lens: { whole: true, center: { x: 12, z: 12 }, buildings: () => {} },
     finish: { mirror: { water: [], add: () => {} } },
   } as unknown as Stage;
-  const width = 16;
+  const edge = kind === 'paving' || kind === 'quay';
+  const width = edge ? 17 : 16;
   const terrain: World['terrain'] = Array(width * width).fill('grass');
   const i = 7 * width + 6;
   const buildings: Place[] = [];
@@ -50,6 +52,15 @@ function shore(kind: 'bank' | 'bridge' | 'stones' | 'earth' | 'river') {
   } else if (kind === 'river') {
     for (let y = 1; y < width - 1; y++) for (let x = 7; x <= 9; x++) terrain[y * width + x] = 'water';
   }
+  const laid = kind === 'stones' ? [i] : [];
+  if (edge) {
+    for (let y = 1; y < width - 1; y++) {
+      const k = y * width + 8;
+      if (kind === 'quay') terrain[k] = 'path';
+      if (kind === 'quay' || (y >= 7 && y <= 10)) terrain[k + 1] = 'water';
+      if (y >= 7 && y <= 9) laid.push(k);
+    }
+  }
   const world = {
     width,
     height: width,
@@ -59,7 +70,7 @@ function shore(kind: 'bank' | 'bridge' | 'stones' | 'earth' | 'river') {
     piles: [],
     looks: { nodes: {}, species: {} },
     sizes: { market: { name: 'Market', w: 8, h: 4 } },
-    road: { laid: kind === 'stones' ? [i] : [], coming: kind === 'earth' ? [i] : [] },
+    road: { laid, coming: kind === 'earth' ? [i] : [] },
   } as unknown as World;
   const land = new Landscape(stage, world);
   const places = new Places(stage, world);
@@ -106,6 +117,15 @@ function shore(kind: 'bank' | 'bridge' | 'stones' | 'earth' | 'river') {
 
 // Measure against the triangles on screen. Comparing with the rig's own
 // height function would miss a discrepancy between the drawing and the pose.
+function surfaceBelow(land: Landscape, p: Vector3) {
+  const ray = new Raycaster(new Vector3(p.x, 0.122, p.z), new Vector3(0, -1, 0), 0, 0.66);
+  return ray
+    .intersectObject(land.root)
+    .find(
+      (hit) => hit.object instanceof Mesh && !(hit.object instanceof InstancedMesh) && (hit.face?.normal.y ?? 0) > 0.8
+    );
+}
+
 test.each(['bank', 'bridge', 'stones', 'earth'] as const)('both soles rest on the rendered %s', (kind) => {
   const { cast, land, draw, dispose } = shore(kind);
   try {
@@ -113,18 +133,58 @@ test.each(['bank', 'bridge', 'stones', 'earth'] as const)('both soles rest on th
     draw(10);
     expect(actor.travel.settled).toBe(true);
     if (kind === 'bank') expect(actor.travel.destination?.task.tool).toBe('hammer');
-    const down = new Vector3(0, -1, 0);
     for (const leg of actor.rig.legs) {
       const sole = leg.ankle.localToWorld(new Vector3(0, -heel, 0.036));
-      const hits = new Raycaster(new Vector3(sole.x, 0.122, sole.z), down, 0, 0.66).intersectObject(land.root);
-      const hit = hits.find(
-        (x) => x.object instanceof Mesh && !(x.object instanceof InstancedMesh) && (x.face?.normal.y ?? 0) > 0.8
-      );
+      const hit = surfaceBelow(land, sole);
       expect(hit).toBeDefined();
       if (kind === 'bank') expect(hit!.point.y).toBeLessThan(-0.06);
       else expect(hit!.point.y).toBeGreaterThan(0.02);
       expect(Math.abs(sole.y - hit!.point.y)).toBeLessThan(0.016);
     }
+  } finally {
+    dispose();
+  }
+});
+
+// Walk onto a raised surface from either direction. On a bank it can be nearly
+// 15 cm above the grass beneath the ankle when the toes reach it.
+test.each([
+  ['paving', -1, 0.46],
+  ['quay', 1, 0.24],
+] as const)('a planted boot clears the first slab on the %s', (kind, dir, gap) => {
+  const { cast, land, draw, dispose } = shore(kind);
+  try {
+    draw(1);
+    const actor = cast.residents.get('c26')!;
+    const x = 9 * TILE - gap;
+    const start = { x, y: 0, z: 8.5 * TILE - dir * 4.3 };
+    const end = { x, y: 0, z: 8.5 * TILE + dir * 4.3 };
+    const trip = new Travel(start);
+    actor.travel = trip;
+    const goal = (spot: Position) => ({ task: { spot, yaw: dir > 0 ? 0 : Math.PI, scale: 1 }, calm: true });
+    trip.send(goal(start), cast.streets, 33, false);
+    let depth = 0;
+    let contacts = 0;
+    for (let frame = 1; frame <= 60; frame++) {
+      if (frame === 33) trip.send(goal(end), cast.streets, (frame * 1000) / 30, false);
+      trip.step(1 / 30, false);
+      cast.draw((frame * 1000) / 30, 1 / 30);
+      if (frame <= 32) continue;
+      actor.rig.legs.forEach((leg, i) => {
+        const phase = (trip.stride / (2 * Math.PI) + 0.25 + i * 0.5) % 1;
+        if (phase >= 0.5) return;
+        for (const z of [-0.04, 0.036, 0.12]) {
+          const p = leg.ankle.localToWorld(new Vector3(0, -heel, z));
+          const floor = surfaceBelow(land, p);
+          if (floor && floor.point.y > 0.02) {
+            contacts++;
+            depth = Math.max(depth, floor.point.y - p.y);
+          }
+        }
+      });
+    }
+    expect(contacts).toBeGreaterThan(20);
+    expect(depth).toBeLessThan(0.035);
   } finally {
     dispose();
   }

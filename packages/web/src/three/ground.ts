@@ -79,14 +79,16 @@ export class Ground {
       for (const dy of [-0.245, 0.245]) if (this.kind(Math.floor(x + dx), Math.floor(y + dy)) === 'water') wet++;
     return -FALL[wet];
   }
-  /** `even` leaves out the gaps in a worn road: feet find them, but the body does not bob over each one. */
-  at(x: number, z: number, even = false) {
+  /** `even` leaves out the gaps in a worn road: feet find them, but the body does not bob over each one.
+   * `bare` is for who looks at the whole sole: each edge is where it is drawn, without room for a boot. */
+  at(x: number, z: number, even = false, bare = false) {
     const col = Math.floor(x / TILE),
       row = Math.floor(z / TILE);
     if (this.bridged(col, row)) return DECK;
     const dx = x - (col + 0.5) * TILE,
       dz = z - (row + 0.5) * TILE,
-      reach = TILE / 2 - 0.096 - TOE;
+      sole = bare ? 0 : SOLE,
+      reach = TILE / 2 - 0.096 - (bare ? 0.09 : TOE);
     const quay =
       this.kind(col, row) === 'path' &&
       ((Math.abs(dx) > reach && this.kind(col + Math.sign(dx), row) === 'water') ||
@@ -96,7 +98,7 @@ export class Ground {
       if (even && stones.length) return (BED + STONE + 0.035) / 2;
       let top = quay ? QUAY : BED;
       for (const o of stones)
-        if (Math.abs(dx - o.x) < 0.287 + SOLE && Math.abs(dz - o.z) < 0.21 + SOLE) top = Math.max(top, STONE + o.h / 2);
+        if (Math.abs(dx - o.x) < 0.287 + sole && Math.abs(dz - o.z) < 0.21 + sole) top = Math.max(top, STONE + o.h / 2);
       return top;
     }
     if (quay) return QUAY;

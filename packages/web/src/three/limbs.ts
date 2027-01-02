@@ -357,13 +357,47 @@ export function leg(a: Sculpt, parent: T.Group, side: number, look: Outfit) {
   const calf = a.mesh(knee);
   boot(a, hide);
   a.mesh(ankle);
-  return Object.assign(thigh, { lap, calf, knee, ankle });
+  /** Of the step they take with it: which one it is, and how far from the middle of it this foot and the next land. */
+  const pace: { n: number; here?: number; next?: number } = { n: NaN };
+  return Object.assign(thigh, { lap, calf, knee, ankle, pace });
 }
 type Leg = ReturnType<typeof leg>;
 
 function links(leg: Leg, length: number) {
   leg.knee.position.y = leg.ankle.position.y = -0.5 * length;
   leg.lap.scale.y = leg.calf.scale.y = length / strideLength;
+}
+/** The sole lies on the ground like a board: how high the ankle is above its thickness, and how it tilts. */
+type Tread = { up: number; along: number; across: number; firm: boolean };
+type Floor = (x: number, z: number) => number;
+const TILT = 0.466;
+function tread(floor: Floor, x: number, z: number): Tread {
+  // Two rows under the heel and two under the toes, so that a joint between two stones does not count.
+  const rows = [-0.09, -0.02, 0.05, 0.12, 0.19].map((d) => [d, floor(x - 0.057, z + d), floor(x + 0.057, z + d)]),
+    ends = (side: number) => [Math.max(rows[0][side], rows[1][side]), Math.max(rows[3][side], rows[4][side])],
+    [lh, lt] = ends(1),
+    [rh, rt] = ends(2),
+    heels = Math.max(lh, rh),
+    toes = Math.max(lt, rt);
+  const along = T.MathUtils.clamp((toes - heels) / 0.21, -TILT, TILT),
+    across = T.MathUtils.clamp((rh + rt - lh - lt) / 0.228, -TILT, TILT);
+  let up = -Infinity;
+  for (const [d, l, r] of rows) up = Math.max(up, l - along * d + across * 0.057, r - along * d - across * 0.057);
+  // Only the tip, the heel or a narrow joint may have nothing beneath it.
+  const hang = rows.filter(([d, l, r]) => up + along * d - Math.max(l, r) > 0.028).length;
+  return { up, along, across, firm: hang < 2 };
+}
+/** How much sooner or later somebody puts a foot down so as not to tread half on an edge. */
+function adjust(floor: Floor, x: number, z: number) {
+  const straight = tread(floor, x, z);
+  if (straight.firm) return 0;
+  for (const d of [0.04, 0.08, 0.12, 0.16])
+    for (const s of [-d, d]) {
+      const there = tread(floor, x, z + s);
+      // Rather a shorter step than a longer one, and rather back onto the edge than down from it, which may be into the water.
+      if (there.firm && there.up > straight.up - 0.1) return s;
+    }
+  return 0;
 }
 /** Two-link gait. The contact patch travels backwards with the ground.
  * Lean and roll about ground level move the hip, never the planted heel. */
@@ -373,10 +407,13 @@ export function step(
   body: T.Group,
   pace = 5.86,
   stance = 0,
-  floor?: (x: number, z: number) => number
+  floor?: Floor,
+  /** The ground as it is drawn, for who walks over it. */
+  bare?: Floor
 ) {
   for (const [i, leg] of legs.entries()) {
     const { knee, ankle } = leg;
+    let under: Tread | undefined;
     const pitch = body.rotation.x,
       roll = body.rotation.z;
     const h = hip * cos(roll) + leg.position.x * sin(roll);
@@ -387,15 +424,54 @@ export function step(
     let z = stance === 0 ? 0 : Math.abs(stance) * ((i === 1) === stance > 0 ? 1 : -0.473),
       lift = 0,
       lean = 0;
+    if (phase === null || !bare) leg.pace.n = NaN;
     if (phase !== null) {
-      const v = (((phase / tau + 0.25 + 0.5 * i) % 1) + 1) % 1;
+      const turn = phase / tau + 0.25 + 0.5 * i,
+        n = Math.floor(turn),
+        v = turn - n;
       const step = Math.min(0.403, (pi * 0.5) / pace);
       z = step * (v < 0.5 ? 1 - 4 * v : -cos((v - 0.5) * tau));
       lift = v < 0.5 ? 0 : 0.138 * sin((v - 0.5) * tau);
       lean = lift * 1.96 * sin(v * tau * 2);
+      if (bare) {
+        const { pace } = leg,
+          x = body.position.x + leg.position.x * cos(roll) - hip * sin(roll);
+        // Once a foot is down it stays, also while somebody turns.
+        if (pace.n !== n) {
+          pace.here = pace.n === n - 1 ? pace.next : undefined;
+          pace.next = undefined;
+          pace.n = n;
+        }
+        const last = step * (1 - 4 * v),
+          next = step * (5 - 4 * v);
+        pace.here ??= adjust(bare, x, last);
+        if (v < 0.5) under = tread(bare, x, (z += pace.here));
+        else {
+          // While they turn, where it will come down still changes.
+          pace.next = adjust(bare, x, next);
+          // From one foothold to the next, and over whatever lies between them.
+          const k = (1 - cos((v - 0.5) * tau)) / 2,
+            a = tread(bare, x, last + pace.here),
+            b = tread(bare, x, next + pace.next);
+          z += T.MathUtils.lerp(pace.here, pace.next, k);
+          const over = tread(bare, x, z);
+          under = {
+            up: Math.max(T.MathUtils.lerp(a.up, b.up, k), over.up - lift),
+            along: T.MathUtils.lerp(a.along, b.along, k),
+            across: T.MathUtils.lerp(a.across, b.across, k),
+            firm: true,
+          };
+        }
+      }
     }
     ankle.rotation.z = 0;
-    if (floor) {
+    if (under) {
+      const { up, along, across } = under,
+        slope = Math.atan(along);
+      lift += up + heel * (Math.hypot(1, across, along) - 1);
+      lean -= slope;
+      ankle.rotation.z = Math.atan(across * cos(slope));
+    } else if (floor) {
       // A single body can straddle two boards on the arched bridge.
       // Sample the slope at each planted foot and set the ankle a
       // sole's thickness off that plane, measured along its normal.

@@ -369,7 +369,12 @@ export class Landscape {
     for (const i of new Set([...road.laid, ...road.coming])) {
       const x = ((i % this.world.width) + 0.5) * TILE,
         z = (Math.floor(i / this.world.width) + 0.5) * TILE;
-      a.box(paved.has(i) && !worn.has(i) ? '#78716b' : '#aa6233', x, 0.013, z, TILE, 0.03, TILE);
+      // On a bank the bed reaches down to the soil all round.
+      const col = i % this.world.width,
+        row = Math.floor(i / this.world.width),
+        soil = Math.min(...[0, 0.5, 1].flatMap((u) => [0, 0.5, 1].map((v) => this.ground.corner(col + u, row + v)))),
+        deep = soil < -0.002 && !this.ground.bridged(col, row) ? 0.05 - soil : 0.03;
+      a.box(paved.has(i) && !worn.has(i) ? '#78716b' : '#aa6233', x, 0.028 - deep / 2, z, TILE, deep, TILE);
       if (!paved.has(i)) {
         if (i % 2 === 0) {
           a.plank(wood, x + 0.68, 0.2, z + 0.51, 0.097, 0.42, 0.116);
