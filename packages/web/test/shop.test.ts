@@ -1,5 +1,5 @@
 import type { CharacterView, Place } from '@metaville/shared';
-import { Box3, Raycaster, Scene, Vector3 } from 'three';
+import { Box3, Mesh, Raycaster, Scene, Triangle, Vector3 } from 'three';
 import { afterEach, expect, test, vi } from 'vitest';
 import { Cast } from '../src/three/cast';
 import { Effects } from '../src/three/effects';
@@ -12,6 +12,7 @@ import { customerSpot, gaps, keeperPitches, pitches } from '../src/three/shopfro
 import { counterLayout } from '../src/three/sites';
 import { cell, dist, tile, type World } from '../src/three/space';
 import type { Stage } from '../src/three/stage';
+import { fieldTask } from '../src/three/tasks';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -242,6 +243,98 @@ test('the frame of a market fits its finished awning even on a long narrow plot'
     people.dispose();
     places.dispose();
   }
+});
+
+test('a carpenter mending a market reaches the stall from the dry edges of its plot', () => {
+  for (const [w, h] of [
+    [1, 4],
+    [4, 2],
+    [6, 3],
+    [8, 4],
+  ]) {
+    for (const pond of [false, true]) {
+      const { world, places, people } = town();
+      const market: Place = {
+        id: 'stall',
+        kind: 'market',
+        ownerId: null,
+        condition: 32,
+        pos: { x: 7, y: 7 },
+        size: { w, h },
+      };
+      if (pond) for (let x = 6; x <= 7 + w; x++) world.terrain[(7 + h) * world.width + x] = 'water';
+      const worker = {
+        ...resident('Zuri', 7, pond ? 6 : 7 + h),
+        job: 'carpenter',
+        doing: 'repairing the market',
+        works: { building: market.id },
+      };
+      places.sync([market], people.views);
+      const shop = places.all.get(market.id)!;
+      const { streets } = people;
+      streets.update([shop.plan]);
+      shop.settle(streets, []);
+      const task = fieldTask(worker, streets, places, { models: new Map() }, 0, 0);
+      expect(task.tool).toBe('hammer');
+      expect(streets.open(task.spot, 0.2)).toBe(true);
+      expect(streets.path(tile(worker.pos), task.spot)).not.toBeNull();
+      expect(dist(task.spot, task.aim!)).toBeLessThan(1.3);
+      // The target must be against a real surface. On a long plot the far
+      // edge can be several metres away from any part of the stall.
+      shop.root.updateWorldMatrix(true, true);
+      const target = new Vector3().copy(task.aim!);
+      const triangle = new Triangle(),
+        nearest = new Vector3();
+      let gap = Infinity;
+      shop.outside.traverseVisible((o) => {
+        if (!(o instanceof Mesh)) return;
+        const { index, attributes } = o.geometry;
+        const vertex = (i: number) => index?.getX(i) ?? i;
+        const local = o.worldToLocal(target.clone());
+        for (let i = 0; i < (index?.count ?? attributes.position.count); i += 3) {
+          triangle.setFromAttributeAndIndices(attributes.position, vertex(i), vertex(i + 1), vertex(i + 2));
+          triangle.closestPointToPoint(local, nearest);
+          gap = Math.min(gap, nearest.applyMatrix4(o.matrixWorld).distanceTo(target));
+        }
+      });
+      expect.soft(gap, [w, h, pond ? 'pond' : 'dry'].join(' ')).toBeLessThan(0.2);
+      people.dispose();
+      places.dispose();
+    }
+  }
+});
+
+test('the first of three keepers can come from the side without walking through the rear post', () => {
+  const { places, people } = town();
+  const market: Place = {
+    id: 'stall',
+    kind: 'market',
+    ownerId: null,
+    condition: 100,
+    pos: { x: 11, y: 11 },
+    size: { w: 4, h: 8 },
+  };
+  places.sync([market], people.views);
+  const shop = places.all.get(market.id)!;
+  const { streets } = people;
+  streets.update([shop.plan]);
+  shop.settle(streets, []);
+  const [keeper] = keeperPitches(shop.plan, 3, streets);
+  const start = tile({ x: 10, y: 11 });
+  const path = streets.path(start, keeper.spot);
+  expect(path).not.toBeNull();
+  shop.root.updateWorldMatrix(true, true);
+  const frame = shop.outside.getObjectsByProperty('isMesh', true);
+  const waist = new Vector3(start.x, 0.88, start.z);
+  for (const p of path!) {
+    const end = new Vector3(p.x, waist.y, p.z);
+    const ray = new Raycaster(waist, end.clone().sub(waist).normalize(), 0, waist.distanceTo(end));
+    expect(ray.intersectObjects(frame, false).length).toBe(0);
+    waist.copy(end);
+  }
+  expect(dist(waist, keeper.spot)).toBeLessThan(0.01);
+  people.dispose();
+  places.dispose();
 });
 
 test('a distant wage appears only in the recipient’s hand, one payment at a time', () => {

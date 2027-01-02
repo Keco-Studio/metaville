@@ -17,6 +17,7 @@ import {
   within,
 } from './space';
 import { Streets } from './paths';
+import { customerSpot } from './shopfront';
 import type { Places } from './places';
 import type { Resources } from './nature';
 
@@ -155,6 +156,42 @@ export function fieldTask(
           : pos;
         if (step !== 0 && within(pos, part)) aim.z = part.z + (Math.sign(pos.z - part.z || 1) * part.d) / 2;
         use(aim, [0.749, 0.24, 0.89, 1.04, 1.04, 0.62][step] ?? 1.04, 1.132, 0, from);
+      } else if (p.stall) {
+        // They mend it at an end of the counter, below the goods, or at a post behind it.
+        // A small one has no such posts, so there it is the back of the counter.
+        const c = p.counter!,
+          ends = [-1, 1].map((u) => ({
+            ...p.toWorld(xyz(at(c.x + (u * c.w) / 2, c.z))),
+            face: (u * Math.PI) / 2,
+            h: 0.62,
+          }));
+        // They swing in from their left, so there it is the corner with no goods on that side.
+        const backs = p.small ? [p.toWorld(xyz(at(c.x + c.w / 2 + 0.02, c.z - c.d / 2)))] : p.rear;
+        const parts = [...ends, ...backs.map(({ x, z }) => ({ x, z, face: Math.PI, h: p.small ? 0.54 : 1 }))];
+        // Sellers, customers and the board beside a large stall need their places.
+        const board = p.small || !b.sale ? [] : [p.toWorld(xyz(at(p.right - 0.15, p.front + 0.425)))];
+        const taken = [h.pitch(streets)!, ...h.posts].flatMap((o) => [
+          o.spot,
+          customerSpot(o, (q) => streets.open(q, 0.25)) ?? o.spot,
+        ]);
+        let best = Infinity;
+        for (const o of parts)
+          for (const turn of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4]) {
+            // At the corner of a small counter there is only just room beside the goods.
+            if (turn && p.small && o.face === Math.PI) break;
+            const q = along(o, o.face + turn, 1.132);
+            if (!streets.open(q, p.small && o.face === Math.PI ? 0.14 : 0.25)) continue;
+            // Straight on, the hammer stays clear of the goods.
+            const room = Math.min(...taken.map((a) => dist(a, q)), ...board.map((a) => dist(a, q) + 0.15), 0.75),
+              cost = 0.5 * dist(q, pos) + 1.5 * Math.abs(turn) + 8 * (0.75 - room);
+            if (cost < best) {
+              best = cost;
+              t.spot = xyz(q);
+              t.yaw = facing(q, o);
+              t.aim = xyz(o, o.h);
+            }
+          }
+        if (best === Infinity) use(ends[0], 0.62, 1.132);
       } else {
         const step = b.site?.step;
         if (step === 0) {

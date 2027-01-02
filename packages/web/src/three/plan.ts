@@ -172,6 +172,13 @@ export class Plan {
       back = this.small ? c.z - 0.5 : Math.max(this.back + 0.16, c.z - 3.854);
     return { ...this.toWorld(xyz(at(c.x, (front + back) / 2))), w: c.w + (this.small ? 0.04 : 0), d: front - back };
   }
+  /** The two posts that carry the awning behind the keepers. A small stall has none there. */
+  get rear(): Lot[] {
+    if (!this.stall || this.small) return [];
+    const c = this.counter!,
+      z = Math.max(this.back + 0.16, c.z - 3.854);
+    return [-1, 1].map((u) => ({ ...this.toWorld(xyz(at(c.x + u * (c.w / 2 - 0.106), z))), w: 0.2, d: 0.2 }));
+  }
   /** A stall on a plot too narrow or too shallow for a whole one. */
   get small() {
     return this.stall && (this.w < 6.28 || this.d < 3.3);

@@ -127,6 +127,7 @@ export class Streets {
       if (plan.stall && plan.counter) {
         const pos = plan.toWorld(xyz(plan.counter));
         this.insert({ ...pos, w: plan.counter.w * plan.scale, d: plan.counter.d * plan.scale });
+        for (const post of plan.rear) this.insert(post);
         continue;
       }
       this.insert(plan.shell);

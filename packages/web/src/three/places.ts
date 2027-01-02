@@ -101,7 +101,7 @@ export class House {
   /** Who sells where, for as long as they do. */
   private sellers = new Map<string, Pitch>();
   /** Where the keepers of a stall stand, with room between the goods before each. */
-  private posts: Pitch[] = [];
+  posts: Pitch[] = [];
   private streets?: Streets;
   /** The streets for which these places were chosen. */
   private surveyed = -1;
