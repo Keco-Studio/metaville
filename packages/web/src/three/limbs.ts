@@ -3,6 +3,7 @@ import { group, pi, tau, tint, between, type Tint } from './art';
 import { Sculpt, sin, cos, shape, ramp, type Section } from './sculpt';
 import { attire, brass, flax, rawhide, sole, wide } from './wardrobe';
 import { heel, hip, hipWidth, lowerArm, strideLength, upperArm } from './anatomy';
+import { mix, smooth } from './space';
 import type { Outfit } from './figure';
 
 function openHand(a: Sculpt, skin: string, side: number) {
@@ -258,13 +259,7 @@ export function leg(a: Sculpt, parent: T.Group, side: number, look: Outfit) {
   const knee = group(thigh, 0, -0.5 * strideLength);
   const ankle = group(knee, 0, -0.5 * strideLength);
   const pants: Tint =
-    look.job === 'field'
-      ? '#554538'
-      : look.job === 'orchard'
-        ? '#493336'
-        : look.job === 'logs'
-          ? '#403329'
-          : '#373335';
+    look.job === 'field' ? '#554538' : look.job === 'orchard' ? '#493336' : look.job === 'logs' ? '#403329' : '#373335';
   a.use('wool').form(
     pants,
     [
@@ -421,6 +416,69 @@ export function step(
     leg.rotation.set(swing - bend - pitch, 0, -roll, 'ZXY');
     knee.rotation.x = 2 * bend;
     ankle.rotation.x = lean - swing - bend;
+  }
+}
+/** How high the hips are of somebody on both knees who sits back a little, and how far back. */
+const KNEES = { back: 0.1, thigh: 0.72 };
+export function kneeling(legs: Leg[], floor: (x: number, z: number) => number) {
+  const half = strideLength / 2,
+    z = half * sin(KNEES.thigh) - KNEES.back;
+  // The knees rest on the higher side of a bank that falls away sideways.
+  const ground = Math.max(...legs.map((leg) => floor(leg.position.x, z)));
+  return { ground, z: -KNEES.back, y: ground + 0.075 + half * cos(KNEES.thigh) };
+}
+/** From both feet (0) down onto the knees (1), one after the other. The hips are at `y` and `z`, and
+ * the body bends over by `pitch` from there. Until a knee goes down its foot stays where it is. */
+export function kneel(
+  legs: Leg[],
+  down: number,
+  y: number,
+  z: number,
+  pitch: number,
+  ground: number,
+  floor: (x: number, z: number) => number
+) {
+  const half = strideLength / 2;
+  for (const [i, leg] of legs.entries()) {
+    const x = leg.position.x,
+      k = i ? smooth(0.1, 0.8, down) : smooth(0.35, 1, down);
+    // Standing: thigh, shin and foot, each as it is turned in the world.
+    const vertical = Math.max(0.05, y - heel - floor(x, 0)),
+      length = Math.hypot(vertical, z),
+      swing = Math.atan2(z, vertical),
+      bend = Math.acos(Math.min(1, length / strideLength)),
+      slope = Math.atan((floor(x, 0.139) - floor(x, -0.063)) / 0.202);
+    // On the knees the shins lie along the ground behind them, with the toes out.
+    const knee = z + half * sin(KNEES.thigh),
+      rise = ground - floor(x, knee - half) - 0.035,
+      shin = Math.acos(Math.max(-0.5, Math.min(0.5, rise / half)));
+    links(leg, Math.max(strideLength, length * (1 - k)));
+    const thigh = mix(swing - bend, -KNEES.thigh, k),
+      foot = mix(-slope, shin + 0.85, k);
+    let calf = mix(swing + bend, shin, k);
+    // The foot tips over its toes on the way: fold the knee far enough for them to clear the ground.
+    const sunk = (angle: number) => {
+      const up = y - half * (cos(thigh) + cos(angle)),
+        ahead = z - half * (sin(thigh) + sin(angle));
+      const low = (along: number, sole: number) =>
+        floor(x, ahead + along * cos(foot) - sole * sin(foot)) - (up - along * sin(foot) - sole * cos(foot));
+      return (
+        Math.max(low(0.225, 0.07), low(0.139, heel), low(-0.063, heel)) * smooth(0, 0.1, k) * (1 - smooth(0.9, 1, k)) >
+        0.004
+      );
+    };
+    if (sunk(calf)) {
+      let most = Math.max(calf, shin) + 0.5;
+      for (let n = 0; n < 9; n++) {
+        const middle = (calf + most) / 2;
+        if (sunk(middle)) calf = middle;
+        else most = middle;
+      }
+      calf = most;
+    }
+    leg.rotation.set(thigh - pitch, 0, (i ? 0.1 : -0.1) * k);
+    leg.knee.rotation.x = calf - thigh;
+    leg.ankle.rotation.set(foot - calf, 0, 0);
   }
 }
 export function seated(legs: Leg[], seat: boolean) {

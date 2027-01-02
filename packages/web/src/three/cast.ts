@@ -6,7 +6,8 @@ import { group, pi, release } from './art';
 import { Beast } from './beasts';
 import { figure, detail, appearance, type Figure } from './figure';
 import { Pose } from './pose';
-import { workAreas, fieldTask, implement, type Task } from './tasks';
+import { workAreas, fieldTask, fishes, implement, type Task } from './tasks';
+import { Shore } from './shore';
 import { note, Places, type House } from './places';
 import { Streets } from './paths';
 import { PASS_MS } from '../exchange';
@@ -72,6 +73,7 @@ export class Cast {
     this.root = group(stage.scene);
     this.streets = new Streets(w);
     this.ground = new Ground(w);
+    this.shore = new Shore(this.ground);
   }
   sync(characters: CharacterView[], beasts: Creature[]) {
     const now = this.stage.now;
@@ -127,6 +129,7 @@ export class Cast {
     this.creatures.get(id)?.remove(this.stage.now, this.stage.still);
   }
   private cutters = new Map<string, ByTree>();
+  private shore: Shore;
   /** Which of these people are still on their way to a counter for something
    * that has been sold to them already. */
   awaited(...ids: (string | undefined)[]) {
@@ -360,6 +363,60 @@ export class Cast {
     e.yaw = facing(spot, pitch.spot);
     this.dirty = true;
   }
+  /** What those who fish were doing, and until when they stay at it. */
+  private fished = new Map<string, { at: CharacterView; until: number }>();
+  /** Between two catches the town lets them pause for a moment. They stay by the water then. */
+  private between(views: Map<string, CharacterView>, ms: number) {
+    const out = new Map<string, CharacterView>();
+    for (const [id, v] of views) {
+      if (fishes(v) && !v.indoors && !v.serves) {
+        this.fished.set(id, { at: v, until: Infinity });
+        continue;
+      }
+      const had = this.fished.get(id);
+      if (!had) continue;
+      const { works, doing, bare, pos } = had.at;
+      if (had.until === Infinity) had.until = ms + (v.driver === 'human' ? 900 : 6000);
+      const waits =
+        v.doing === 'pausing' &&
+        v.status === 'awake' &&
+        v.pos.x === pos.x &&
+        v.pos.y === pos.y &&
+        !(
+          v.indoors ||
+          v.serves ||
+          v.buys ||
+          v.making ||
+          v.felling ||
+          v.works ||
+          v.talks ||
+          v.plays ||
+          v.bowls ||
+          v.skips
+        );
+      if (waits && ms < had.until) out.set(id, { ...v, works, doing, bare });
+      else this.fished.delete(id);
+    }
+    for (const id of this.fished.keys()) if (!views.has(id)) this.fished.delete(id);
+    return out;
+  }
+  /** Where along the bank each of those who fish stands. */
+  private fishers(here: CharacterView[]) {
+    const all = here.flatMap((v) => {
+      const pool = fishes(v);
+      return pool ? [{ id: v.id, pool, from: tile(v.pos), bare: !!v.bare }] : [];
+    });
+    if (!all.length) return this.shore.assign(all, this.streets);
+    const standing = [...this.residents.values()]
+      .filter((o) => o.travel.settled && !o.travel.visit && !all.some((v) => v.id === o.id))
+      .map((o) => o.travel.pos);
+    return this.shore.assign(
+      all,
+      this.streets,
+      standing,
+      [...this.resources.models.values()].map((m) => m.node)
+    );
+  }
   private assign(ms: number) {
     // A shift can end while a customer is still on the way with the money.
     // Then whoever has sold to them stays until they have met.
@@ -370,6 +427,7 @@ export class Cast {
       const { indoors: _, ...rest } = v;
       views.set(id, { ...rest, serves: stays.shop });
     }
+    for (const [id, v] of this.between(views, ms)) views.set(id, v);
     const here = [...views.values()].filter((c) => !c.indoors && !c.serves);
     const crowd = spread(here.map((c) => ({ id: c.id, ...c.pos })));
     const workers = spread(here.filter((c) => c.making).map((c) => ({ id: c.id, ...c.pos })));
@@ -377,6 +435,7 @@ export class Cast {
       this.cutters,
       here.flatMap((c) => (c.felling && !c.making ? [{ id: c.id, ...c.felling }] : []))
     );
+    const fishers = this.fishers(here);
     const marks: string[] = [],
       outside: Task[] = [];
     const goals = new Map<Actor, Destination>();
@@ -412,7 +471,7 @@ export class Cast {
       const angle = by ? (by.side === 'left' ? -1 : 1) * [pi / 2 - 0.25, 0.53, 2.166, 2.91][by.n % 4] : 0;
       if (by) marks.push(id + ':' + by.side + ':' + by.n);
       const offset = workers.get(id) ?? crowd.get(id) ?? 0;
-      const task = fieldTask(v, this.streets, this.places, this.resources, offset * 0.0287, angle);
+      const task = fieldTask(v, this.streets, this.places, this.resources, offset * 0.0287, angle, fishers.get(id));
       if (task.counter) {
         // Turn to whoever stands at the counter.
         const guest = [...this.residents.values()].find(
@@ -426,11 +485,14 @@ export class Cast {
     this.streets.workAreas = workAreas(outside, this.streets);
     // Everybody keeps clear of the people in line, and of those who stand near a counter.
     const counters = [...goals.keys()].flatMap((a) => (a.errand ? [a.errand.counter] : []));
-    this.streets.waiting = !counters.length
-      ? []
-      : [...goals].flatMap(([a, { task, visit }]) =>
-          !visit && (a.errand || counters.some((c) => dist(c, task.spot) < 6)) ? [{ ...task.spot, w: 0.5, d: 0.5 }] : []
-        );
+    this.streets.waiting =
+      !counters.length && !fishers.size
+        ? []
+        : [...goals].flatMap(([a, { task, visit }]) =>
+            !visit && (a.errand || fishers.has(a.id) || counters.some((c) => dist(c, task.spot) < 6))
+              ? [{ ...task.spot, w: 0.5, d: 0.5 }]
+              : []
+          );
     for (const [a, destination] of goals) a.travel.send(destination, this.streets, ms, this.stage.still);
     this.dirty = false;
     note('sides', marks.sort().join(' '));
@@ -460,12 +522,13 @@ export class Cast {
   }
   advance(ms: number, dt: number, followed: string | null) {
     this.errands(ms);
+    for (const { until } of this.fished.values()) if (ms >= until) this.dirty = true;
     if (this.dirty) this.assign(ms);
     this.indoors.clear();
     this.detail(followed);
     for (const a of this.residents.values()) {
       const tr = a.travel;
-      tr.step(dt, this.stage.still);
+      tr.step(dt, this.stage.still, a.pose.down);
       const home = tr.visit ?? tr.destination?.visit?.home;
       if (home) {
         const id = home.b.id;

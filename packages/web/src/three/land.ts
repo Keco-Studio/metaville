@@ -1,4 +1,5 @@
 import { Ground, paving, STONE } from './ground';
+import { waterside } from './shore';
 import { material as natural, surface } from './surface';
 import { vegetation } from './art';
 import { forestFir, green, cool } from './leaves';
@@ -227,51 +228,22 @@ export class Landscape {
     this.root.add(river);
   }
   private bank(a: Art, x: number, y: number) {
-    const r = seeded(x + y * 452 + 4711);
-    for (const [u, v] of [
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-      [1, 0],
-    ]) {
-      const near = this.kind(x + u, y + v);
-      if (!near || near === 'water') continue;
-      if (near === 'path') {
-        if (!this.ground.bridged(x + u, y + v)) quay(a, x, y, u, v);
-        continue;
-      }
-      for (let j = 0; j < 4; j++) {
-        const off = (j + r()) / 4 - 0.5;
-        const xx = (x + 0.5 + 0.5 * u + v * off) * TILE,
-          zz = (y + 0.5 + 0.5 * v + u * off) * TILE;
-        const size = 0.26 + r() ** 2 * 0.66;
-        if (r() < 0.76) {
-          const colour = pick(['#80847a', '#a1977a', '#8e8980', '#b7a989'], r),
-            turn = r() * 0.15 + r() * pi + r() * 0.18,
-            hasMoss = r() < 0.55;
-          riverStone(
-            a,
-            colour,
-            xx,
-            -0.108,
-            zz,
-            size,
-            0.14 + size * 0.51,
-            size * 1.1,
-            hasMoss ? turn + r() * pi : turn,
-            hasMoss ? '#7d9832' : undefined
-          );
-        }
-        if (r() < 0.23) {
-          for (let k = 0; k < 8; k++) {
-            const px = xx - u * (0.14 + r() * 0.37) + v * (r() - 0.5) * 0.5,
-              pz = zz - v * (0.14 + r() * 0.37) + u * (r() - 0.5) * 0.5,
-              h = 0.12 + r() * 0.58;
-            rush(a, px, -0.205, pz, (r() - 0.5) * 0.34, h + 0.2, r() * 0.27, !k);
-          }
-        }
-      }
-    }
+    const { stones, rushes, quays, r } = waterside(this.ground, x, y);
+    for (const { u, v } of quays) quay(a, x, y, u, v);
+    for (const s of stones)
+      riverStone(
+        a,
+        s.colour,
+        s.x,
+        -0.108,
+        s.z,
+        s.size,
+        0.14 + s.size * 0.51,
+        s.size * 1.1,
+        s.turn,
+        s.moss ? '#7d9832' : undefined
+      );
+    for (const s of rushes) rush(a, s.x, -0.205, s.z, s.lean, s.h, s.bend, s.first);
     if (r() < 0.15)
       for (let k = 0; k < 4; k++) {
         const dx = (x + 0.2 + r() * 0.63) * TILE,

@@ -18,6 +18,7 @@ import type { Task } from './tasks';
 import { palms, type Gesture } from './handover';
 import { ripple, reach, align, float, relax, grasp, take, turnHandle } from './grip';
 import { Sower, isSowing } from './sowing';
+import { Groping } from './groping';
 import type { Furrows } from './furrows';
 import type { Ground } from './ground';
 const axis = new T.Vector3(1, 0, 0),
@@ -64,6 +65,7 @@ export class Pose {
   private float?: T.Group;
   private wake?: ReturnType<typeof ripple>;
   private sower?: Sower;
+  private groping?: Groping;
   private resting = false;
   private game?: Pastime;
   private nextShot = 0;
@@ -98,7 +100,7 @@ export class Pose {
     this.seed = (hash(id) % 8376) * 0.16;
   }
   change(rig: Figure) {
-    this.clear();
+    this.drop();
     this.rig = rig;
   }
   get chips() {
@@ -122,6 +124,11 @@ export class Pose {
     return this.rig.root.localToWorld(point.set(0.197, lips - 0.031, 0.033));
   }
   clear() {
+    this.groping?.dispose();
+    this.groping = undefined;
+    this.drop();
+  }
+  private drop() {
     this.sower?.dispose();
     this.sower = undefined;
     if (this.model) release(this.model.g);
@@ -165,7 +172,7 @@ export class Pose {
       sowing && 'sowing',
     ].join('-');
     if (this.key === key) return tool;
-    this.clear();
+    this.drop();
     this.key = key;
     if (tool) this.model = toolModel(this.rig.body, tool, snack ?? '');
     if (sowing && this.model) this.sower = new Sower(this.model.g);
@@ -257,6 +264,45 @@ export class Pose {
     root.updateWorldMatrix(true, false);
     this.held = root.localToWorld(new T.Vector3(gesture.both ? 0 : x, y + 0.03, z));
   }
+  /** Down to the water and up again. Returns whether they are at it, or still getting up. */
+  private wade(v: CharacterView, m: Travel, stage: Stage, dt: number, other: boolean) {
+    const { task } = m.destination!,
+      aim = task.wades && m.settled && !other ? task.aim : undefined,
+      was = this.stood;
+    this.stood = { ...m.pos };
+    if (!aim && !this.groping) return false;
+    this.groping ??= new Groping(this.parent, ((this.seed / 0.16) * 0.618) % 1);
+    // Those who are there from the start, or are suddenly elsewhere, do not get down first.
+    const at_once = stage.still || !!m.visit || !was || dist(was, m.pos) > 2.5;
+    if (this.groping.move(aim, !v.works, dt, stage.still, at_once)) {
+      this.groping.dispose();
+      this.groping = undefined;
+      return false;
+    }
+    return true;
+  }
+  private stood?: Position;
+  private grope(time: number, still: boolean) {
+    const { arms, root } = this.rig,
+      { x: ox, z: oz, c, s, scale, base } = this.pin;
+    this.groping!.work(
+      this.rig,
+      ({ x, y, z }) => ({
+        x: ((x - ox) * c - (z - oz) * s) / scale,
+        y: (y - base) / scale,
+        z: ((x - ox) * s + (z - oz) * c) / scale,
+      }),
+      this.floor,
+      time,
+      still
+    );
+    root.updateWorldMatrix(true, true);
+    this.held = arms[1].palm.getWorldPosition(new T.Vector3());
+  }
+  /** On their knees, or not quite on their feet yet: they cannot walk off. */
+  get down() {
+    return !!this.groping?.down;
+  }
   draw(v: CharacterView, m: Travel, stage: Stage, now: number, dt: number, aim?: Position, gesture?: Gesture) {
     const { root: g, body, arms, legs, eyes, head, hat, shadow } = this.rig;
     const { pos, settled } = m,
@@ -306,7 +352,8 @@ export class Pose {
     g.rotation.y +=
       turn(g.rotation.y, goal) *
       (stage.still || sleep || sits || tool === 'bow' || m.idle < dt * 1.1 ? 1 : 1 - Math.exp(-dt * 15));
-    const walking = !settled && !stage.still;
+    const fishes = this.wade(v, m, stage, dt, sleep || !!passes);
+    const walking = !settled && !stage.still && !fishes;
     // Stand on the highest soil under the feet, so no boot sinks into a furrow. A walker also
     // samples the stride, so the root never drops below a planted foot. Off the beds this is pos.y.
     const pin = this.pin;
@@ -365,6 +412,7 @@ export class Pose {
       arms[i].rotation.set(side * swing * 0.376 - breath + (sleep ? 0.112 : 0.038), 0, side * (sleep ? 0.021 : 0.112));
     }
     this.chipsOn = false;
+    if (fishes) return this.grope(t, stage.still);
     if (passes) return this.offer(passes);
     const game =
       settled && !indoor && !sleep && !tool ? (v.bowls ? 'bowls' : v.skips && !stage.still ? 'skips' : null) : null;

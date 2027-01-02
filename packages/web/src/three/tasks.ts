@@ -20,6 +20,7 @@ import { Streets } from './paths';
 import { customerSpot } from './shopfront';
 import type { Places } from './places';
 import type { Resources } from './nature';
+import type { Place } from './shore';
 
 export type Task = {
   spot: Position;
@@ -31,6 +32,8 @@ export type Task = {
   fire?: boolean;
   felling?: boolean;
   plot?: boolean;
+  /** They catch fish with their hands. */
+  wades?: boolean;
   object?: string;
   eat?: string;
   site?: string;
@@ -64,13 +67,27 @@ export function implement(v: CharacterView): Tool | undefined {
   if (verb === 'making' || verb === 'gathering') return own(tools, what) ?? 'hands';
   if (v.works || v.felling) return 'hands';
 }
+/** The tile of water somebody takes fish from just now. */
+export function fishes(v: CharacterView) {
+  const [verb, what] = v.doing.split(' ');
+  return v.status === 'awake' &&
+    verb === 'gathering' &&
+    what === 'fish' &&
+    !v.making &&
+    !v.felling &&
+    v.works &&
+    'x' in v.works
+    ? v.works
+    : undefined;
+}
 export function fieldTask(
   v: CharacterView,
   streets: Streets,
   places: Pick<Places, 'all'>,
   resources: Pick<Resources, 'models'>,
   offset: number,
-  side: number
+  side: number,
+  shore?: Place
 ): Task {
   const pos = tile(v.pos),
     spot = at(pos.x + offset, pos.z);
@@ -212,6 +229,13 @@ export function fieldTask(
       }
       return t;
     }
+  }
+  if (shore) {
+    t.spot = xyz(shore.spot);
+    t.yaw = shore.yaw;
+    t.wades = shore.bare;
+    t.aim = xyz(shore.aim, shore.bare ? -0.181 : -0.146);
+    return t;
   }
   if (target && 'x' in target) {
     const n = resources.models.get(target.node ?? '');

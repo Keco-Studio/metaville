@@ -162,11 +162,12 @@ export class Travel {
     if (p.scale === 1 || Math.abs(q.x) > 0.3) return p.scale;
     return mix(p.scale, 1, Math.max(0, Math.min(1, (q.z - p.threshold.z) / (p.front + 0.118 - p.threshold.z))));
   }
-  step(dt: number, still: boolean) {
+  /** Whoever is `held` has to get up first. */
+  step(dt: number, still: boolean, held = false) {
     if (!this.target) return;
     if (still && this.queue.length) this.finish(this.target, this.going?.path);
     let distance = 0;
-    let left = dt;
+    let left = held ? 0 : dt;
     while (this.queue.length && left > 0) {
       const next = this.queue[0],
         d = length(this.pos, next);
